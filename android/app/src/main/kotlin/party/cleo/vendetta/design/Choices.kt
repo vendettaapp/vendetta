@@ -21,12 +21,19 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -42,8 +49,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,9 +88,15 @@ fun <T> Segments(options: List<Pair<T, String>>, selected: T, modifier: Modifier
 fun Field(
     text: String, onChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null,
     clears: Boolean = false, keyboard: KeyboardOptions = KeyboardOptions.Default, style: TextStyle = Fonts.body, height: Dp = 44.dp,
-    visual: VisualTransformation = VisualTransformation.None, /** What the system may fill in. */ fills: ContentType? = null, onSubmit: () -> Unit = {},
+    visual: VisualTransformation = VisualTransformation.None, /** What the system may fill in. */ fills: ContentType? = null,
+    /** It is what a dialog is about. */ isAsked: Boolean = false, onSubmit: () -> Unit = {},
 ) {
     val focus = LocalFocusManager.current
+    // At the end of what is there already, to go on with.
+    var value by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
+    if (value.text != text) value = value.copy(text, TextRange(text.length))
+    val asked = remember { FocusRequester() }
+    if (isAsked) LaunchedEffect(Unit) { asked.requestFocus() }
     Row(
         modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(palette.fill.copy(alpha = 0.6f))
             .heightIn(min = height).padding(horizontal = 12.dp),
@@ -91,7 +106,10 @@ fun Field(
         Box(Modifier.weight(1f), Alignment.CenterStart) {
             if (text.isEmpty()) Text(placeholder, Modifier.fillMaxWidth().clearAndSetSemantics {}, style = style, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(
-                text, onChange, Modifier.fillMaxWidth().semantics {
+                value, {
+                    value = it
+                    if (it.text != text) onChange(it.text)
+                }, Modifier.fillMaxWidth().focusRequester(asked).semantics {
                     contentDescription = placeholder
                     if (fills != null) contentType = fills
                 }, textStyle = style.copy(color = palette.text), singleLine = true, visualTransformation = visual,

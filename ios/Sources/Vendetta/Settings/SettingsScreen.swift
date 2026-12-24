@@ -73,7 +73,7 @@ struct SettingsSheet: View {
         case .tracker: if let tracker = app.tracker { TrackerScreen(id: tracker.id, row: row) { dismiss() } }
         case .general, .appearance, .library, .notifications, .privacy: if let page = screen.page() { form(.page(page), screen, row) }
         case .reader: form(.reader(series: nil, usual: .automatic), screen, row)
-        case .sources: SourcesScreen(place: app.defaultPlace)
+        case .sources: SourcesScreen()
         case .comments: CommentsSettings()
         case .downloads: DownloadsScreen(row: row)
         case .backup: BackupScreen(row: row)

@@ -81,7 +81,7 @@ struct BackupScreen: View {
             case .failure(let error): self.error = error.core
             }
         }
-        .background { FilePicker(picks: $picks) { $0 == .folder ? pickedFolder($1) : picked($1) } }
+        .background { FilePicker(picks: $picks) { $0 == .folder ? pickedFolder($1[0]) : picked($1[0]) } }
         .confirmationDialog(T.backup.restoreThisBackup, isPresented: Binding(get: { found != nil }, set: { if !$0 { found = nil } }), titleVisibility: .visible, presenting: found) { found in
             Button(T.backup.restore2) { restore(found.data) }
         } message: { Text(describe($0.summary)) }

@@ -27,9 +27,7 @@ struct LinkSourceScreen: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                if app.defaultPlace == .server, app.sourceServer == nil {
-                    ThemedList { ConnectServer() }
-                } else if let sources {
+                if let sources {
                     results(settings.pinnedFirst(sources.filter {
                         SourceLanguages.shows($0.language) && !settings.hiddenSources.contains($0.id)
                     }))
@@ -41,7 +39,7 @@ struct LinkSourceScreen: View {
             }
             .themedBackground(palette)
             // Also when coming back, as extensions may have changed meanwhile.
-            .task(id: app.sourceServer) { await load() }
+            .task(id: app.servers) { await load() }
             .navigationTitle(T.linking.linkSource)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(T.common.cancel) { dismiss() } } }
@@ -70,7 +68,7 @@ struct LinkSourceScreen: View {
                     } description: {
                         Text(T.linking.getSomeToReadHere)
                     } actions: {
-                        NavigationLink(T.linking.getSources) { ExtensionsScreen(place: app.defaultPlace) }
+                        NavigationLink(T.linking.getSources) { if app.runsSources { ExtensionsScreen(place: .device) } else { SourcesScreen() } }
                     }
                 }
             }
@@ -81,7 +79,7 @@ struct LinkSourceScreen: View {
         .onChange(of: query) { if query.isEmpty { self.titles = nil } }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                NavigationLink { SourcesScreen(place: app.defaultPlace) } label: { Label(T.linking.readingSources, systemImage: "puzzlepiece.extension.fill").labelStyle(TileLabel(color: .orange)) }
+                NavigationLink { SourcesScreen() } label: { Label(T.linking.readingSources, systemImage: "puzzlepiece.extension.fill").labelStyle(TileLabel(color: .orange)) }
             }
         }
     }
@@ -89,7 +87,7 @@ struct LinkSourceScreen: View {
     private func load() async {
         failure = nil
         var found: [ReadingSource] = []
-        for place in [SourcePlace.device, .server] where place == .device ? app.defaultPlace == .device : app.sourceServer != nil {
+        for place in (try? app.core.readingPlaces()) ?? [] {
             do { found += try await app.core.readingSources(place: place) } catch {
                 if error.isCancellation { return }
                 failure = error.core

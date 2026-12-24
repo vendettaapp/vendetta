@@ -33,6 +33,7 @@ import party.cleo.vendetta.app.app
 import party.cleo.vendetta.app.check
 import party.cleo.vendetta.app.detail
 import party.cleo.vendetta.app.failure
+import party.cleo.vendetta.app.quietly
 import party.cleo.vendetta.app.host
 import party.cleo.vendetta.app.kept
 import party.cleo.vendetta.browse.id
@@ -64,7 +65,6 @@ import party.cleo.vendetta.sources.SiteCheck
 import party.cleo.vendetta.sources.SourceLabel
 import party.cleo.vendetta.sources.SourceLanguages
 import party.cleo.vendetta.sources.SourcesScreen
-import party.cleo.vendetta.sources.connectServer
 import party.cleo.vendetta.sources.pinnedFirst
 
 private class LinkModel(info: SeriesInfo, private val app: AppModel) {
@@ -89,8 +89,7 @@ private class LinkModel(info: SeriesInfo, private val app: AppModel) {
     suspend fun load() {
         error = null
         val found = mutableListOf<ReadingSource>()
-        val places = listOfNotNull(SourcePlace.DEVICE.takeIf { app.defaultPlace == it }, SourcePlace.SERVER.takeIf { app.sourceServer != null })
-        for (place in places) failure { found += app.ask { readingSources(place) } }?.let { error = it }
+        for (place in app.core.quietly { readingPlaces() }.orEmpty()) failure { found += app.ask { readingSources(place) } }?.let { error = it }
         if (found.isNotEmpty() || error == null) sources = found
     }
 }
@@ -124,15 +123,13 @@ fun LinkSourceScreen(info: SeriesInfo, linked: (SourceLink) -> Unit) {
     val perform = LocalPerform.current
     val model = kept("link") { LinkModel(info, app) }
     // Also after coming back, when extensions may have changed.
-    LaunchedEffect(app.sourceServer) { model.load() }
-    val needsServer = app.defaultPlace == SourcePlace.SERVER && app.sourceServer == null
+    LaunchedEffect(app.servers) { model.load() }
     Screen(
         T.linking.linkSource,
-        actions = { IconAction(T.linking.readingSources, R.drawable.ic_extension) { perform.open(Place.Own { SourcesScreen(app.defaultPlace) }) } },
-        below = { if (!needsServer) SearchField(model.query, model::type, info.title, onSubmit = model::submit) },
+        actions = { IconAction(T.linking.readingSources, R.drawable.ic_extension) { perform.open(Place.Own { SourcesScreen() }) } },
+        below = { SearchField(model.query, model::type, info.title, onSubmit = model::submit) },
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding + PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-            if (needsServer) return@LazyColumn connectServer()
             val sources = model.sources
             val error = model.error
             if (sources == null) return@LazyColumn item { if (error == null) Spinner() else ErrorView(error, retry = model::load) }
@@ -147,7 +144,7 @@ fun LinkSourceScreen(info: SeriesInfo, linked: (SourceLink) -> Unit) {
             if (error != null) item { Text(T.linking.noAnswer(error.detail), Modifier.padding(horizontal = Sizes.margin), style = Fonts.footnote, color = palette.muted) }
             if (shown.isEmpty()) item {
                 EmptyView(T.linking.noSources, R.drawable.ic_extension, T.linking.getSomeToReadHere) {
-                    Pill(T.linking.getSources) { perform.open(Place.Own { ExtensionsScreen(app.defaultPlace) }) }
+                    Pill(T.linking.getSources) { perform.open(Place.Own { if (app.runsSources) ExtensionsScreen(SourcePlace.DEVICE) else SourcesScreen() }) }
                 }
             }
         }

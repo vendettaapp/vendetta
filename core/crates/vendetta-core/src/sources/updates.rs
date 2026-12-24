@@ -17,7 +17,7 @@ impl Vendetta {
     pub async fn check_source_updates(&self) -> Result<u32> {
         let options = self.app_options()?;
         let place = self.default_source_place();
-        if !options.checks_extensions || place == SourcePlace::Server && self.source_server()?.is_none() {
+        if !options.checks_extensions || place == SourcePlace::Server && self.source_server(place)?.is_none() {
             return Ok(0);
         }
         let checked = self.store.setting(CHECKED)?.and_then(|t| t.parse::<i64>().ok()).unwrap_or(0);

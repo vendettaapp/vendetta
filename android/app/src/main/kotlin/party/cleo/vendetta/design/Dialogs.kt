@@ -58,7 +58,7 @@ fun AskText(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (message != null) Text(message, style = Fonts.subheadline)
-                Field(text, { text = it }, placeholder, keyboard = keyboard)
+                Field(text, { text = it }, placeholder, keyboard = keyboard, isAsked = true)
                 if (other != null) TextButton({
                     onClosed()
                     other.second()

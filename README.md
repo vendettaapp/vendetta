@@ -21,6 +21,7 @@ A native manga, manhwa and manhua tracker and reader for iPhone (iOS 17 and up) 
 - **Yours to change:** tabs, sections of a page, themes and styles, down to the code of a section.
 - **Private:** no server and no account of its own, no ads, nothing counted. It only talks to what you add.
 - **A full reader** with downloads, history and statistics, for when you bring something to read.
+- **Your own comics** as CBZ and ZIP files, or on a [Komga](https://komga.org) server.
 - **Import** your library from Mihon, Aidoku and Paperback.
 
 [Everything it has](spec/FEATURES.md) is one list, made from the code.

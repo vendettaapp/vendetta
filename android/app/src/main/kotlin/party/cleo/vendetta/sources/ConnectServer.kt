@@ -24,6 +24,7 @@ import party.cleo.vendetta.app.failure
 import party.cleo.vendetta.app.title
 import party.cleo.vendetta.core.Action
 import party.cleo.vendetta.core.CoreException
+import party.cleo.vendetta.core.SourcePlace
 import party.cleo.vendetta.core.SourceServer
 import party.cleo.vendetta.design.ButtonRow
 import party.cleo.vendetta.design.Confirm
@@ -39,7 +40,7 @@ import party.cleo.vendetta.design.palette
 import party.cleo.vendetta.design.pressable
 import party.cleo.vendetta.design.semibold
 
-fun LazyListScope.connected(server: SourceServer, failed: (CoreException) -> Unit) = group(T.sources.server) {
+fun LazyListScope.connected(place: SourcePlace, server: SourceServer, failed: (CoreException) -> Unit) = group(T.sources.server) {
     row { ValueRow(T.sources.address, server.url.replace(Regex("^https?://"), "")) }
     server.user?.let { row { ValueRow(T.sources.user, it) } }
     row {
@@ -47,18 +48,19 @@ fun LazyListScope.connected(server: SourceServer, failed: (CoreException) -> Uni
         var asks by remember { mutableStateOf(false) }
         ButtonRow(T.sources.disconnect, destructive = true) { asks = true }
         if (asks) Confirm(T.sources.disconnectTheServer, T.sources.linkedSeriesStayLinkedFor, T.sources.disconnect, onClosed = { asks = false }) {
-            app.scope.launch { failure { app.disconnectSources() }?.let(failed) }
+            app.scope.launch { failure { app.disconnect(place) }?.let(failed) }
         }
     }
 }
 
-// parity: sources.server
-fun LazyListScope.connectServer() {
-    item { ConnectServer() }
+// parity: sources.server, sources.komga
+fun LazyListScope.connectServer(place: SourcePlace) {
+    item { ConnectServer(place) }
 }
 
 @Composable
-private fun ConnectServer() {
+private fun ConnectServer(place: SourcePlace) {
+    val isKomga = place == SourcePlace.KOMGA
     val app = app
     val perform = LocalPerform.current
     var address by remember { mutableStateOf("") }
@@ -67,24 +69,25 @@ private fun ConnectServer() {
     var isBusy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<CoreException?>(null) }
     Column {
-        GroupTitle(T.sources.suwayomiServer2)
+        GroupTitle(T.sources.server)
         Column(Modifier.padding(horizontal = Sizes.margin), Arrangement.spacedBy(8.dp)) {
-            Field(address, { address = it }, "192.168.1.10:4567", keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri))
-            Field(user, { user = it }, T.sources.userNameIfItHas, keyboard = KeyboardOptions(autoCorrectEnabled = false))
-            if (user.isNotEmpty()) Field(password, { password = it }, T.sources.password, keyboard = KeyboardOptions(keyboardType = KeyboardType.Password), visual = PasswordVisualTransformation())
-            Pill(if (isBusy) T.sources.connecting else T.sources.connect, Modifier.fillMaxWidth(), prominent = true, enabled = address.isNotEmpty() && !isBusy, height = 48.dp) {
+            Field(address, { address = it }, if (isKomga) "192.168.1.10:25600" else "192.168.1.10:4567", keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri))
+            Field(user, { user = it }, if (isKomga) T.servers.email else T.sources.userNameIfItHas, keyboard = KeyboardOptions(autoCorrectEnabled = false, keyboardType = if (isKomga) KeyboardType.Email else KeyboardType.Text))
+            if (isKomga || user.isNotEmpty()) Field(password, { password = it }, T.sources.password, keyboard = KeyboardOptions(keyboardType = KeyboardType.Password), visual = PasswordVisualTransformation())
+            Pill(if (isBusy) T.sources.connecting else T.sources.connect, Modifier.fillMaxWidth(), prominent = true, enabled = address.isNotEmpty() && !isBusy && !(isKomga && user.isEmpty()), height = 48.dp) {
                 error = null
                 isBusy = true
                 app.scope.launch {
-                    error = failure { app.connectSources(address, user, password) }
+                    error = failure { app.connect(place, address, user, password) }
                     isBusy = false
                 }
             }
         }
         Column(Modifier.padding(horizontal = 32.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
             error?.let { Text("${it.title}. ${it.detail}", style = Fonts.footnote, color = palette.destructive) }
-            Text(T.sources.suwayomiIsAFreeProgram, style = Fonts.footnote, color = palette.muted)
-            Text(T.sources.getSuwayomi, Modifier.pressable { perform(Action.OpenUrl("https://github.com/Suwayomi/Suwayomi-Server")) }.padding(vertical = 4.dp), style = Fonts.footnote.semibold, color = palette.link)
+            Text(if (isKomga) T.servers.komgaText else T.sources.suwayomiIsAFreeProgram, style = Fonts.footnote, color = palette.muted)
+            val site = if (isKomga) "https://komga.org" else "https://github.com/Suwayomi/Suwayomi-Server"
+            Text(if (isKomga) T.servers.getKomga else T.sources.getSuwayomi, Modifier.pressable { perform(Action.OpenUrl(site)) }.padding(vertical = 4.dp), style = Fonts.footnote.semibold, color = palette.link)
         }
     }
 }

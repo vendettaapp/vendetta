@@ -29,12 +29,15 @@ import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.app
 import party.cleo.vendetta.app.failure
 import party.cleo.vendetta.core.SeriesInfo
+import party.cleo.vendetta.core.SourceLink
 import party.cleo.vendetta.core.SourcePlace
 import party.cleo.vendetta.design.Fonts
 import party.cleo.vendetta.design.IconAction
 import party.cleo.vendetta.design.Menu
 import party.cleo.vendetta.design.RemoteImage
+import party.cleo.vendetta.design.Symbol
 import party.cleo.vendetta.design.Text
+import party.cleo.vendetta.design.Tile
 import party.cleo.vendetta.design.bold
 import party.cleo.vendetta.design.pressable
 
@@ -60,7 +63,7 @@ fun SourcesButton(model: SourceLinks, info: SeriesInfo) {
         Submenu(T.linking.unlink, R.drawable.ic_do_not_disturb_on) { links.forEach { Item(it.sourceName, destructive = true) { model.unlink(it) } } }
     }) { open ->
         Box(Modifier.size(48.dp + STEP * (minOf(links.size, 3) - 1), 48.dp).pressable(onClick = open).semantics { contentDescription = T.linking.readsWith(links.joinToString { it.sourceName }) }, Alignment.Center) {
-            Logos(links.take(3).map { it.sourceName to icons[it.place to it.source] })
+            Logos(links.take(3).map { it to icons[it.place to it.source] })
         }
     }
 }
@@ -70,16 +73,21 @@ private val STEP = 19.dp
 
 /** Circles that overlap, each with a gap cut into the one behind it. */
 @Composable
-private fun Logos(logos: List<Pair<String, String?>>) = Box(Modifier.size(LOGO + STEP * (logos.size - 1), LOGO)) {
-    logos.forEachIndexed { index, (name, icon) ->
+private fun Logos(logos: List<Pair<SourceLink, String?>>) = Box(Modifier.size(LOGO + STEP * (logos.size - 1), LOGO)) {
+    logos.forEachIndexed { index, (link, icon) ->
+        val isOwn = link.place == SourcePlace.FILES
         Box(
             Modifier.offset(STEP * index).size(LOGO).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
                 drawContent()
                 if (index > 0) drawCircle(Color.Black, LOGO.toPx() / 2 + 2.dp.toPx(), Offset(LOGO.toPx() / 2 - STEP.toPx(), LOGO.toPx() / 2), blendMode = BlendMode.DstOut)
-            }.clip(CircleShape).background(Color.Gray),
+            }.clip(CircleShape).background(if (isOwn) Tile.files.color else Color.Gray),
             Alignment.Center,
         ) {
-            if (icon != null) RemoteImage(icon, Modifier.fillMaxSize()) else Text(name.take(1), style = Fonts.footnote.bold, color = Color.White)
+            when {
+                isOwn -> Symbol(Tile.files.icon, size = 14.dp, tint = Color.White)
+                icon != null -> RemoteImage(icon, Modifier.fillMaxSize())
+                else -> Text(link.sourceName.take(1), style = Fonts.footnote.bold, color = Color.White)
+            }
         }
     }
 }

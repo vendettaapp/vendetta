@@ -2,14 +2,19 @@
 
 pub(crate) mod catalogue;
 pub(crate) mod extensions;
+pub(crate) mod files;
+pub(crate) mod komga;
 pub(crate) mod matching;
 pub(crate) mod moving;
+pub(crate) mod names;
 pub(crate) mod problems;
 pub(crate) mod suwayomi;
 pub(crate) mod updates;
 
 use std::sync::Arc;
 
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
 use serde::{Deserialize, Serialize};
 
 use crate::all_sources::BUILT_IN;
@@ -17,24 +22,40 @@ use crate::error::{CoreError, Result};
 use crate::series::chapters::Chapter;
 use crate::sources::catalogue::{FilterChange, Listing, RawFilter, SourceDetails};
 use crate::sources::extensions::DeviceSources;
+use crate::sources::files::FILES;
+use crate::sources::komga::Komga;
 use crate::sources::matching::{ChapterChoice, ChapterMatch, SourceChapter, match_chapter};
 use crate::sources::suwayomi::Suwayomi;
 use crate::store::now;
 use crate::t;
 use crate::{Vendetta, matching::words};
 
-/// Whatever runs the extensions.
+/// Whatever runs the extensions, or has series itself.
 #[async_trait::async_trait]
 pub trait SourceProvider: Send + Sync {
     async fn check(&self) -> Result<()>;
     async fn sources(&self) -> Result<Vec<ReadingSource>>;
-    async fn extensions(&self, refresh: bool) -> Result<Vec<Extension>>;
-    async fn change_extension(&self, id: &str, change: ExtensionChange) -> Result<()>;
-    async fn repositories(&self) -> Result<Vec<ExtensionRepository>>;
-    async fn add_repository(&self, url: &str) -> Result<()>;
-    async fn remove_repository(&self, url: &str) -> Result<()>;
-    async fn settings(&self, source: &str) -> Result<Vec<SourceSetting>>;
-    async fn change_setting(&self, source: &str, position: u32, value: SettingValue) -> Result<Vec<SourceSetting>>;
+    async fn extensions(&self, _refresh: bool) -> Result<Vec<Extension>> {
+        Ok(vec![])
+    }
+    async fn change_extension(&self, _id: &str, _change: ExtensionChange) -> Result<()> {
+        Err(no_extensions())
+    }
+    async fn repositories(&self) -> Result<Vec<ExtensionRepository>> {
+        Ok(vec![])
+    }
+    async fn add_repository(&self, _url: &str) -> Result<()> {
+        Err(no_extensions())
+    }
+    async fn remove_repository(&self, _url: &str) -> Result<()> {
+        Err(no_extensions())
+    }
+    async fn settings(&self, _source: &str) -> Result<Vec<SourceSetting>> {
+        Ok(vec![])
+    }
+    async fn change_setting(&self, _source: &str, _position: u32, _value: SettingValue) -> Result<Vec<SourceSetting>> {
+        Err(no_extensions())
+    }
     /// From 1. `query` may be empty when `filters` aren't.
     async fn find(&self, source: &str, query: &str, filters: &[FilterChange], page: u32) -> Result<SourceResults>;
     async fn list(&self, source: &str, listing: Listing, page: u32) -> Result<SourceResults>;
@@ -52,19 +73,63 @@ pub trait SourceProvider: Send + Sync {
     async fn site(&self, link: &SourceLink, chapter: &SourceChapter) -> Result<Option<String>>;
 }
 
+fn no_extensions() -> CoreError {
+    CoreError::internal("nothing runs extensions there")
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, uniffi::Enum)]
 #[serde(rename_all = "camelCase")]
 pub enum SourcePlace {
+    /// Extensions that the app runs.
     Device,
     /// A Suwayomi server.
     #[default]
     Server,
+    /// What the reader added as files.
+    Files,
+    Komga,
+}
+impl SourcePlace {
+    pub(crate) const ALL: [Self; 4] = [Self::Device, Self::Server, Self::Files, Self::Komga];
+
+    /// For what is stored by it. Never changes.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Device => "device",
+            Self::Server => "server",
+            Self::Files => "files",
+            Self::Komga => "komga",
+        }
+    }
+    /// The first letter of its name, for the ids of series.
+    pub(crate) fn letter(self) -> &'static str {
+        &self.name()[..1]
+    }
+    /// Where its server is stored, for those that have one.
+    fn server_key(self) -> Result<&'static str> {
+        match self {
+            Self::Server => Ok(SERVER),
+            Self::Komga => Ok("komga-server"),
+            Self::Device | Self::Files => Err(CoreError::internal("there is no server")),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
 pub struct SourceServer {
     pub url: String,
     pub user: Option<String>,
+}
+
+impl SourceServer {
+    fn authorization(&self, password: Option<&str>) -> Option<String> {
+        let login = format!("{}:{}", self.user.as_ref()?, password.unwrap_or_default());
+        Some(format!("Basic {}", BASE64_STANDARD.encode(login)))
+    }
+}
+/// What to say when a server doesn't let us in.
+fn refused(had_login: bool) -> CoreError {
+    CoreError::plugin(if had_login { t::sources::THE_SERVER_REFUSED_THE_USER_NAME.get() } else { t::sources::THE_SERVER_WANTS_A_USER_NAME.get() })
 }
 
 /// Sent with every request to addresses that start with `url`.
@@ -190,33 +255,55 @@ const FRESH_SECONDS: i64 = 30 * 60;
 
 #[uniffi::export]
 impl Vendetta {
-    pub fn source_server(&self) -> Result<Option<SourceServer>> {
-        let Some(text) = self.store.setting(SERVER)? else { return Ok(None) };
+    /// The one of a place that needs one.
+    pub fn source_server(&self, place: SourcePlace) -> Result<Option<SourceServer>> {
+        let Some(text) = self.store.setting(place.server_key()?)? else { return Ok(None) };
         Ok(serde_json::from_str(&text).ok())
     }
 
     /// Checks that the server answers before keeping it.
-    pub async fn connect_source_server(&self, address: String, user: String, password: String) -> Result<SourceServer> {
+    pub async fn connect_source_server(&self, place: SourcePlace, address: String, user: String, password: String) -> Result<SourceServer> {
+        let key = place.server_key()?;
         let server = SourceServer { url: server_url(&address)?, user: (!user.trim().is_empty()).then(|| user.trim().to_owned()) };
         let password = server.user.is_some().then_some(password);
-        Suwayomi::new(self.platform.clone(), &server, password.as_deref()).check().await?;
-        self.platform.set_secret(SERVER.into(), password)?;
-        self.store.set_setting(SERVER, Some(&serde_json::to_string(&server).map_err(CoreError::internal)?))?;
+        self.on_server(place, &server, password.as_deref()).check().await?;
+        self.platform.set_secret(key.into(), password)?;
+        self.store.set_setting(key, Some(&serde_json::to_string(&server).map_err(CoreError::internal)?))?;
         Ok(server)
     }
 
     /// Links stay, for when the same server comes back.
-    pub fn disconnect_source_server(&self) -> Result<()> {
-        self.platform.set_secret(SERVER.into(), None)?;
-        self.store.set_setting(SERVER, None)
+    pub fn disconnect_source_server(&self, place: SourcePlace) -> Result<()> {
+        let key = place.server_key()?;
+        self.platform.set_secret(key.into(), None)?;
+        self.store.set_setting(key, None)
     }
 
     /// For loading covers and pages.
-    pub fn source_server_login(&self) -> Result<Option<ServerLogin>> {
-        let Some(server) = self.source_server()? else { return Ok(None) };
-        let password = self.platform.secret(SERVER.into());
-        let authorization = Suwayomi::new(self.platform.clone(), &server, password.as_deref()).authorization;
-        Ok(authorization.map(|authorization| ServerLogin { url: format!("{}/", server.url), authorization }))
+    pub fn source_logins(&self) -> Result<Vec<ServerLogin>> {
+        let mut logins = vec![];
+        for place in [SourcePlace::Server, SourcePlace::Komga] {
+            let Some(server) = self.source_server(place)? else { continue };
+            let password = self.platform.secret(place.server_key()?.into());
+            logins.extend(server.authorization(password.as_deref()).map(|authorization| ServerLogin { url: format!("{}/", server.url), authorization }));
+        }
+        Ok(logins)
+    }
+
+    /// Where there is something to read from.
+    pub fn reading_places(&self) -> Result<Vec<SourcePlace>> {
+        let mut places = vec![];
+        for place in SourcePlace::ALL {
+            let is_there = match place {
+                SourcePlace::Device => self.runs_extensions(),
+                SourcePlace::Server | SourcePlace::Komga => self.source_server(place)?.is_some(),
+                SourcePlace::Files => !self.store.own_series()?.is_empty(),
+            };
+            if is_there {
+                places.push(place);
+            }
+        }
+        Ok(places)
     }
 
     pub async fn reading_sources(&self, place: SourcePlace) -> Result<Vec<ReadingSource>> {
@@ -313,7 +400,12 @@ impl Vendetta {
     /// Newest first.
     pub async fn source_chapters(&self, link: SourceLink, refresh: bool) -> Result<Vec<SourceChapter>> {
         // Sources can have the same id on a server and here, and are asked in different ways.
-        let place = if link.place == SourcePlace::Device { "device " } else { "" };
+        let place = match link.place {
+            // Always here, and different as soon as the reader adds a file.
+            SourcePlace::Files => return self.provider(link.place)?.chapters(&link).await,
+            SourcePlace::Server => String::new(),
+            other => format!("{} ", other.name()),
+        };
         let key = format!("{place}{} {}", link.source, link.manga);
         if let Some((text, age)) = self.store.page_cached(SERVER, &key)?
             && age < if refresh { 60 } else { FRESH_SECONDS }
@@ -360,6 +452,9 @@ impl Vendetta {
 
     /// Loads a cover or page whose address starts with `extension:`.
     pub async fn extension_image(&self, address: String) -> Result<Vec<u8>> {
+        if let Ok(url) = url::Url::parse(&address) && url.host_str() == Some(FILES) {
+            return self.files().image(&url);
+        }
         self.device_sources()?.image(&address).await
     }
 }
@@ -398,12 +493,19 @@ impl Vendetta {
         Ok(Arc::new(problems::Watched { provider: self.bare_provider(place)?, place, store: self.store.clone() }))
     }
     fn bare_provider(&self, place: SourcePlace) -> Result<Arc<dyn SourceProvider>> {
-        if place == SourcePlace::Device {
-            return Ok(Arc::new(self.device_sources()?));
-        }
-        let server = self.source_server()?.ok_or_else(|| CoreError::plugin(t::sources::CONNECT_A_SUWAYOMI_SERVER_FIRST.get()))?;
-        let password = self.platform.secret(SERVER.into());
-        Ok(Arc::new(Suwayomi::new(self.platform.clone(), &server, password.as_deref())))
+        let missing = match place {
+            SourcePlace::Device => return Ok(Arc::new(self.device_sources()?)),
+            SourcePlace::Files => return Ok(Arc::new(self.files())),
+            SourcePlace::Server => t::sources::CONNECT_A_SUWAYOMI_SERVER_FIRST,
+            SourcePlace::Komga => t::servers::CONNECT_KOMGA_FIRST,
+        };
+        let server = self.source_server(place)?.ok_or_else(|| CoreError::plugin(missing.get()))?;
+        let password = self.platform.secret(place.server_key()?.into());
+        Ok(self.on_server(place, &server, password.as_deref()))
+    }
+    fn on_server(&self, place: SourcePlace, server: &SourceServer, password: Option<&str>) -> Arc<dyn SourceProvider> {
+        let platform = self.platform.clone();
+        if place == SourcePlace::Komga { Arc::new(Komga::new(platform, server, password)) } else { Arc::new(Suwayomi::new(platform, server, password)) }
     }
 }
 

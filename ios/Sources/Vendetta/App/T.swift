@@ -834,208 +834,208 @@ nonisolated enum T {
         static var installThemAutomatically: String { Texts.get(399) }
         /// Suwayomi Server
         static var suwayomiServer: String { Texts.get(400) }
-        /// Optional. If you already have one, you can read through it too.
-        static var optionalIfYouAlreadyHave: String { Texts.get(401) }
         /// Reading Sources
-        static var readingSources: String { Texts.get(402) }
+        static var readingSources: String { Texts.get(401) }
         /// Server
-        static var server: String { Texts.get(403) }
+        static var server: String { Texts.get(402) }
         /// Address
-        static var address: String { Texts.get(404) }
+        static var address: String { Texts.get(403) }
         /// User
-        static var user: String { Texts.get(405) }
+        static var user: String { Texts.get(404) }
         /// Disconnect
-        static var disconnect: String { Texts.get(406) }
+        static var disconnect: String { Texts.get(405) }
         /// Disconnect the server?
-        static var disconnectTheServer: String { Texts.get(407) }
+        static var disconnectTheServer: String { Texts.get(406) }
         /// Linked series stay linked for when you connect it again.
-        static var linkedSeriesStayLinkedFor: String { Texts.get(408) }
+        static var linkedSeriesStayLinkedFor: String { Texts.get(407) }
         /// Sources
-        static var sources: String { Texts.get(409) }
+        static var sources: String { Texts.get(408) }
         /// Languages
-        static var languages: String { Texts.get(410) }
+        static var languages: String { Texts.get(409) }
         /// Pinned
-        static var pinned: String { Texts.get(411) }
+        static var pinned: String { Texts.get(410) }
         /// Unpin
-        static var unpin: String { Texts.get(412) }
+        static var unpin: String { Texts.get(411) }
         /// Pin
-        static var pin: String { Texts.get(413) }
+        static var pin: String { Texts.get(412) }
         /// Turn On
-        static var turnOn: String { Texts.get(414) }
+        static var turnOn: String { Texts.get(413) }
         /// Turn Off
-        static var turnOff: String { Texts.get(415) }
+        static var turnOff: String { Texts.get(414) }
         /// User name
-        static var userName: String { Texts.get(416) }
+        static var userName: String { Texts.get(415) }
         /// User name, if it has one
-        static var userNameIfItHas: String { Texts.get(417) }
+        static var userNameIfItHas: String { Texts.get(416) }
         /// Password
-        static var password: String { Texts.get(418) }
+        static var password: String { Texts.get(417) }
         /// Connecting…
-        static var connecting: String { Texts.get(419) }
+        static var connecting: String { Texts.get(418) }
         /// Connect
-        static var connect: String { Texts.get(420) }
-        /// Suwayomi server
-        static var suwayomiServer2: String { Texts.get(421) }
+        static var connect: String { Texts.get(419) }
         /// Suwayomi is a free program for your computer or home server. It runs Mihon's sources, and Vendetta reads through it.
-        static var suwayomiIsAFreeProgram: String { Texts.get(422) }
+        static var suwayomiIsAFreeProgram: String { Texts.get(420) }
         /// Get Suwayomi
-        static var getSuwayomi: String { Texts.get(423) }
+        static var getSuwayomi: String { Texts.get(421) }
         /// None
-        static var none: String { Texts.get(424) }
+        static var none: String { Texts.get(422) }
         /// Updates
-        static var updates: String { Texts.get(425) }
+        static var updates: String { Texts.get(423) }
         /// Update All
-        static var updateAll: String { Texts.get(426) }
+        static var updateAll: String { Texts.get(424) }
         /// Installed
-        static var installed: String { Texts.get(427) }
+        static var installed: String { Texts.get(425) }
         /// Available
-        static var available: String { Texts.get(428) }
+        static var available: String { Texts.get(426) }
         /// Add a source repository
-        static var addASourceRepository: String { Texts.get(429) }
+        static var addASourceRepository: String { Texts.get(427) }
         /// Vendetta comes without any. Sources are made by others, so only add repositories you trust.
-        static var vendettaComesWithoutAnySources: String { Texts.get(430) }
+        static var vendettaComesWithoutAnySources: String { Texts.get(428) }
         /// Search sources
-        static var searchSources: String { Texts.get(431) }
+        static var searchSources: String { Texts.get(429) }
         /// Series linked to it can't be read until it is back.
-        static var seriesLinkedToItCant: String { Texts.get(432) }
+        static var seriesLinkedToItCant: String { Texts.get(430) }
         /// No longer offered
-        static var noLongerOffered: String { Texts.get(433) }
+        static var noLongerOffered: String { Texts.get(431) }
         /// Update
-        static var update: String { Texts.get(434) }
+        static var update: String { Texts.get(432) }
         /// Install
-        static var install: String { Texts.get(435) }
+        static var install: String { Texts.get(433) }
         /// Add Repository…
-        static var addRepository: String { Texts.get(436) }
+        static var addRepository: String { Texts.get(434) }
         /// Add Repository
-        static var addRepository2: String { Texts.get(437) }
+        static var addRepository2: String { Texts.get(435) }
         /// Enter the address of the repository's index.
-        static var enterTheAddressOfThe: String { Texts.get(438) }
+        static var enterTheAddressOfThe: String { Texts.get(436) }
         /// Not Working
-        static var problems: String { Texts.get(439) }
+        static var problems: String { Texts.get(437) }
         /// These failed the last time they were used, or are gone while series still use them.
-        static var problemsText: String { Texts.get(440) }
+        static var problemsText: String { Texts.get(438) }
         /// Used by {count} series
-        static func neededBy(_ count: some BinaryInteger) -> String { Texts.get(441, count, ["count": Texts.number(count)]) }
+        static func neededBy(_ count: some BinaryInteger) -> String { Texts.get(439, count, ["count": Texts.number(count)]) }
         /// Dismiss
-        static var dismiss: String { Texts.get(442) }
+        static var dismiss: String { Texts.get(440) }
     }
     enum `import` {
         /// This is a backup of Vendetta itself. Restore it instead
-        static var thisIsABackupOfVendetta: String { Texts.get(443) }
+        static var thisIsABackupOfVendetta: String { Texts.get(441) }
         /// This isn't a backup of Vendetta, Mihon, Aidoku or Paperback
-        static var thisIsntABackupOfVendetta: String { Texts.get(444) }
+        static var thisIsntABackupOfVendetta: String { Texts.get(442) }
         /// This backup is too large
-        static var thisBackupIsTooLarge: String { Texts.get(445) }
+        static var thisBackupIsTooLarge: String { Texts.get(443) }
         /// There are no series in this {app} backup
-        static func noSeries(app: some CustomStringConvertible) -> String { Texts.get(446, nil as Int?, ["app": app.description]) }
+        static func noSeries(app: some CustomStringConvertible) -> String { Texts.get(444, nil as Int?, ["app": app.description]) }
         /// Import from {app}
-        static func fromApp(app: some CustomStringConvertible) -> String { Texts.get(447, nil as Int?, ["app": app.description]) }
+        static func fromApp(app: some CustomStringConvertible) -> String { Texts.get(445, nil as Int?, ["app": app.description]) }
         /// They are added to your {tracker} account too. Progress never goes back.
-        static func toAccount(tracker: some CustomStringConvertible) -> String { Texts.get(448, nil as Int?, ["tracker": tracker.description]) }
+        static func toAccount(tracker: some CustomStringConvertible) -> String { Texts.get(446, nil as Int?, ["tracker": tracker.description]) }
         /// To read them here, get the sources {names}.
-        static func getSources(names: some CustomStringConvertible) -> String { Texts.get(449, nil as Int?, ["names": names.description]) }
+        static func getSources(names: some CustomStringConvertible) -> String { Texts.get(447, nil as Int?, ["names": names.description]) }
         /// Imported {series} and {chapters}.
-        static func done(chapters: some CustomStringConvertible, series: some CustomStringConvertible) -> String { Texts.get(450, nil as Int?, ["chapters": chapters.description, "series": series.description]) }
+        static func done(chapters: some CustomStringConvertible, series: some CustomStringConvertible) -> String { Texts.get(448, nil as Int?, ["chapters": chapters.description, "series": series.description]) }
         /// Import {count} series?
-        static func question(_ count: some BinaryInteger) -> String { Texts.get(451, count, ["count": Texts.number(count)]) }
+        static func question(_ count: some BinaryInteger) -> String { Texts.get(449, count, ["count": Texts.number(count)]) }
         /// Import
-        static var `import`: String { Texts.get(452) }
+        static var `import`: String { Texts.get(450) }
         /// Progress never goes back.
-        static var progressNeverGoesBack: String { Texts.get(453) }
+        static var progressNeverGoesBack: String { Texts.get(451) }
     }
     enum historyPeriod {
         /// Last Hour
-        static var hour: String { Texts.get(454) }
+        static var hour: String { Texts.get(452) }
         /// Last 24 Hours
-        static var day: String { Texts.get(455) }
+        static var day: String { Texts.get(453) }
         /// Last 7 Days
-        static var week: String { Texts.get(456) }
+        static var week: String { Texts.get(454) }
         /// Everything
-        static var all: String { Texts.get(457) }
+        static var all: String { Texts.get(455) }
     }
     enum plugins {
         /// The plugin file is damaged: its checksum doesn't match
-        static var thePluginFileIsDamagedIts: String { Texts.get(458) }
+        static var thePluginFileIsDamagedIts: String { Texts.get(456) }
         /// The plugin contains an unsafe path
-        static var thePluginContainsAnUnsafePath: String { Texts.get(459) }
+        static var thePluginContainsAnUnsafePath: String { Texts.get(457) }
         /// The plugin is too large
-        static var thePluginIsTooLarge: String { Texts.get(460) }
+        static var thePluginIsTooLarge: String { Texts.get(458) }
         /// The plugin has no manifest.json
-        static var thePluginHasNoManifestJson: String { Texts.get(461) }
+        static var thePluginHasNoManifestJson: String { Texts.get(459) }
         /// The plugin isn't the one that the repository describes
-        static var thePluginIsntTheOneThat: String { Texts.get(462) }
+        static var thePluginIsntTheOneThat: String { Texts.get(460) }
         /// The plugin has no plugin.js
-        static var thePluginHasNoPluginJs: String { Texts.get(463) }
+        static var thePluginHasNoPluginJs: String { Texts.get(461) }
         /// This one is part of the app
-        static var thisOneIsPartOfThe: String { Texts.get(464) }
+        static var thisOneIsPartOfThe: String { Texts.get(462) }
         /// This repository needs a newer version of Vendetta
-        static var thisRepositoryNeedsANewerVersion: String { Texts.get(465) }
+        static var thisRepositoryNeedsANewerVersion: String { Texts.get(463) }
         /// This isn't a Vendetta repository
-        static var thisIsntAVendettaRepository: String { Texts.get(466) }
+        static var thisIsntAVendettaRepository: String { Texts.get(464) }
         /// This repository is already added
-        static var thisRepositoryIsAlreadyAdded: String { Texts.get(467) }
+        static var thisRepositoryIsAlreadyAdded: String { Texts.get(465) }
         /// Remove the tracker first to install it from another repository
-        static var removeTheTrackerFirstToInstall: String { Texts.get(468) }
+        static var removeTheTrackerFirstToInstall: String { Texts.get(466) }
         /// This repository was removed
-        static var thisRepositoryWasRemoved: String { Texts.get(469) }
+        static var thisRepositoryWasRemoved: String { Texts.get(467) }
         /// This repository's signing key changed. Approve it first
-        static var thisRepositorysSigningKeyChangedApprove: String { Texts.get(470) }
+        static var thisRepositorysSigningKeyChangedApprove: String { Texts.get(468) }
         /// The file is too large
-        static var theFileIsTooLarge: String { Texts.get(471) }
+        static var theFileIsTooLarge: String { Texts.get(469) }
         /// This isn't a web address
-        static var thisIsntAWebAddress: String { Texts.get(472) }
+        static var thisIsntAWebAddress: String { Texts.get(470) }
         /// Repositories need an https address
-        static var repositoriesNeedAnHttpsAddress: String { Texts.get(473) }
+        static var repositoriesNeedAnHttpsAddress: String { Texts.get(471) }
         /// Repositories need https addresses
-        static var repositoriesNeedHttpsAddresses: String { Texts.get(474) }
+        static var repositoriesNeedHttpsAddresses: String { Texts.get(472) }
         /// The repository's signing key is damaged
-        static var theRepositorysSigningKeyIsDamaged: String { Texts.get(475) }
+        static var theRepositorysSigningKeyIsDamaged: String { Texts.get(473) }
         /// The plugin isn't signed by this repository's publisher
-        static var thePluginIsntSignedByThis: String { Texts.get(476) }
+        static var thePluginIsntSignedByThis: String { Texts.get(474) }
     }
     enum settingsScreen {
         /// General
-        static var general: String { Texts.get(477) }
+        static var general: String { Texts.get(475) }
         /// Appearance
-        static var appearance: String { Texts.get(478) }
+        static var appearance: String { Texts.get(476) }
         /// Library and Chapters
-        static var library: String { Texts.get(479) }
+        static var library: String { Texts.get(477) }
         /// Reader
-        static var reader: String { Texts.get(480) }
+        static var reader: String { Texts.get(478) }
         /// Reading Sources
-        static var sources: String { Texts.get(481) }
+        static var sources: String { Texts.get(479) }
         /// Comments
-        static var comments: String { Texts.get(482) }
+        static var comments: String { Texts.get(480) }
         /// Downloads
-        static var downloads: String { Texts.get(483) }
+        static var downloads: String { Texts.get(481) }
         /// Notifications
-        static var notifications: String { Texts.get(484) }
+        static var notifications: String { Texts.get(482) }
         /// Privacy
-        static var privacy: String { Texts.get(485) }
+        static var privacy: String { Texts.get(483) }
         /// Backup
-        static var backup: String { Texts.get(486) }
+        static var backup: String { Texts.get(484) }
         /// Storage
-        static var storage: String { Texts.get(487) }
+        static var storage: String { Texts.get(485) }
         /// About
-        static var about: String { Texts.get(488) }
+        static var about: String { Texts.get(486) }
         /// Tracker
-        static var tracker: String { Texts.get(489) }
+        static var tracker: String { Texts.get(487) }
     }
     enum settingsMenu {
         /// Get Sources
-        static var getSources: String { Texts.get(490) }
+        static var getSources: String { Texts.get(488) }
         /// Source Repositories
-        static var sourceRepositories: String { Texts.get(491) }
+        static var sourceRepositories: String { Texts.get(489) }
         /// Sources
-        static var sources: String { Texts.get(492) }
+        static var sources: String { Texts.get(490) }
         /// Languages
-        static var languages: String { Texts.get(493) }
+        static var languages: String { Texts.get(491) }
         /// Settings of a Source
-        static var settingsOfASource: String { Texts.get(494) }
+        static var settingsOfASource: String { Texts.get(492) }
         /// Move Series
-        static var moveSeries: String { Texts.get(495) }
+        static var moveSeries: String { Texts.get(493) }
         /// Source Updates
-        static var sourceUpdates: String { Texts.get(496) }
+        static var sourceUpdates: String { Texts.get(494) }
+        /// Files
+        static var files: String { Texts.get(495) }
+        /// Komga
+        static var komga: String { Texts.get(496) }
         /// Suwayomi Server
         static var suwayomiServer: String { Texts.get(497) }
         /// Show Comments From
@@ -2930,5 +2930,75 @@ nonisolated enum T {
         static var seriesShown: String { Texts.get(1385) }
         /// Removed from your history
         static var historyRemoved: String { Texts.get(1386) }
+    }
+    enum files {
+        /// Files
+        static var files: String { Texts.get(1387) }
+        /// Your Own
+        static var yourOwn: String { Texts.get(1388) }
+        /// Read comics that you have as files or on a server of your own.
+        static var yourOwnText: String { Texts.get(1389) }
+        /// Add Files…
+        static var addFiles: String { Texts.get(1390) }
+        /// Add a Folder…
+        static var addFolder: String { Texts.get(1391) }
+        /// Adding {number} of {total}
+        static func adding(number: some CustomStringConvertible, total: some CustomStringConvertible) -> String { Texts.get(1392, nil as Int?, ["number": number.description, "total": total.description]) }
+        /// Looking for files…
+        static var looking: String { Texts.get(1393) }
+        /// Vendetta copies CBZ and ZIP files with pictures. Names such as “Paper Boats v02 c010” tell it the series, volume and chapter.
+        static var help: String { Texts.get(1394) }
+        /// Added {count} chapters
+        static func added(_ count: some BinaryInteger) -> String { Texts.get(1395, count, ["count": Texts.number(count)]) }
+        /// Everything was here already
+        static var nothingNew: String { Texts.get(1396) }
+        /// {count} files couldn't be added
+        static func notAdded(_ count: some BinaryInteger) -> String { Texts.get(1397, count, ["count": Texts.number(count)]) }
+        /// Rename
+        static var rename: String { Texts.get(1398) }
+        /// Files with the same series name belong together. With the name of another series, the two become one.
+        static var renameText: String { Texts.get(1399) }
+        /// Delete Series
+        static var deleteSeries: String { Texts.get(1400) }
+        /// Delete {name}?
+        static func deleteQuestion(name: some CustomStringConvertible) -> String { Texts.get(1401, nil as Int?, ["name": name.description]) }
+        /// This deletes the copies in Vendetta. The original files stay where they are.
+        static var deleteText: String { Texts.get(1402) }
+        /// There are no CBZ or ZIP files in this folder
+        static var nothingFound: String { Texts.get(1403) }
+        /// Only CBZ and ZIP files with pictures can be added
+        static var onlyCbzAndZip: String { Texts.get(1404) }
+        /// There are no pictures in this file
+        static var noPictures: String { Texts.get(1405) }
+        /// This file is locked with a password
+        static var locked: String { Texts.get(1406) }
+        /// This file is damaged: {reason}
+        static func damaged(reason: some CustomStringConvertible) -> String { Texts.get(1407, nil as Int?, ["reason": reason.description]) }
+        /// This file isn't in Vendetta anymore
+        static var gone: String { Texts.get(1408) }
+        /// This is read from your files, so it is on this device already
+        static var alreadyHere: String { Texts.get(1409) }
+    }
+    enum servers {
+        /// Komga
+        static var komga: String { Texts.get(1410) }
+        /// Komga is a free server for your own comics. Vendetta reads what is on it.
+        static var komgaText: String { Texts.get(1411) }
+        /// Get Komga
+        static var getKomga: String { Texts.get(1412) }
+        /// Email
+        static var email: String { Texts.get(1413) }
+        /// Connect Komga first
+        static var connectKomgaFirst: String { Texts.get(1414) }
+        /// There is no Komga server at this address, or it is older than version 1.19
+        static var noKomga: String { Texts.get(1415) }
+        /// The server sent an answer that Vendetta doesn't understand: {reason}
+        static func oddAnswer(reason: some CustomStringConvertible) -> String { Texts.get(1416, nil as Int?, ["reason": reason.description]) }
+        /// Library
+        static var library: String { Texts.get(1417) }
+        /// On this device
+        static var onThisDevice: String { Texts.get(1418) }
+        /// On your server
+        static var onYourServer: String { Texts.get(1419) }
     }
 }

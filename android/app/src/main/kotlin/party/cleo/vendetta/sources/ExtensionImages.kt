@@ -16,6 +16,8 @@ import party.cleo.vendetta.app.VendettaApp
 class ExtensionImages(private val address: String, private val options: Options, private val disk: DiskCache?) : Fetcher {
     /** Kept like any other cover: the library shows them at every start, and without a connection. */
     override suspend fun fetch(): SourceFetchResult {
+        // The reader's own files are here anyway.
+        if (address.startsWith("$SCHEME://files/")) return SourceFetchResult(ImageSource(Buffer().write(load(address)), options.fileSystem), null, DataSource.DISK)
         disk?.openSnapshot(address)?.let { return SourceFetchResult(ImageSource(it.data, disk.fileSystem, address, it), null, DataSource.DISK) }
         val data = load(address)
         disk?.openEditor(address)?.let { editor ->

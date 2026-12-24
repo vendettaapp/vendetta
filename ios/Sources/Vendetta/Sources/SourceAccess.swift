@@ -2,21 +2,22 @@ import Foundation
 import os
 import VendettaCore
 
-/// The reading server's login, added to requests for covers and pages that the app loads itself.
+/// The logins of reading servers, added to requests for covers and pages that the app loads itself.
 nonisolated enum SourceAccess {
-    private static let stored = OSAllocatedUnfairLock<ServerLogin?>(uncheckedState: nil)
+    private static let stored = OSAllocatedUnfairLock<[ServerLogin]>(uncheckedState: [])
 
-    static var login: ServerLogin? {
+    static var logins: [ServerLogin] {
         get { stored.withLockUnchecked { $0 } }
         set { stored.withLockUnchecked { $0 = newValue } }
     }
     static func sign(_ request: inout URLRequest) {
-        guard let login, covers(request.url, login) else { return }
+        guard let login = logins.first(where: { covers(request.url, $0) }) else { return }
         request.setValue(login.authorization, forHTTPHeaderField: "Authorization")
     }
     /// After a redirect, which may lead away from the server.
     static func unsign(_ request: inout URLRequest) {
-        guard let login, request.value(forHTTPHeaderField: "Authorization") == login.authorization, !covers(request.url, login) else { return }
+        let sent = request.value(forHTTPHeaderField: "Authorization")
+        guard logins.contains(where: { $0.authorization == sent }), !logins.contains(where: { $0.authorization == sent && covers(request.url, $0) }) else { return }
         request.setValue(nil, forHTTPHeaderField: "Authorization")
     }
 

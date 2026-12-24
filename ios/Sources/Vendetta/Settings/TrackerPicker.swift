@@ -13,7 +13,7 @@ struct StartSheet: View {
             Group {
                 switch sheet {
                 case .trackers: MoreTrackersScreen()
-                case .sources: SourcesScreen(place: app.defaultPlace)
+                case .sources: SourcesScreen()
                 case .commentSeries(let provider, let series): CommentSeriesScreen(provider: provider, series: series)
                 }
             }

@@ -15,9 +15,9 @@ use crate::model::{ChapterSet, Component, HeaderSet, Page, Section, SeriesInfo, 
 use crate::net::HttpRequest;
 use crate::reader::leaves::direction_of;
 use crate::series::chapters::Chapter;
-use crate::sources::SourceLink;
+use crate::sources::{SourceLink, SourcePlace};
 use crate::sources::extensions::SCHEME;
-use crate::sources::matching::{ChapterMatch, SourceChapter};
+use crate::sources::matching::{ChapterMatch, SourceChapter, match_chapter};
 use crate::t;
 use crate::{ChapterFilter, Vendetta};
 
@@ -101,6 +101,11 @@ impl Vendetta {
     pub fn download_chapters(&self, tracker: String, item: SeriesItem, chapters: Vec<Chapter>) -> Result<()> {
         let (tracker, item) = self.real_item(tracker, item);
         let item = self.undressed(&tracker, item)?;
+        let asked = chapters.len();
+        let chapters = self.without_own(&tracker, &item.id, chapters)?;
+        if asked > 0 && chapters.is_empty() {
+            return Err(CoreError::plugin(t::files::ALREADY_HERE.get()));
+        }
         for chapter in chapters {
             self.store.add_download(&Wanted { tracker: tracker.clone(), item: item.clone(), chapter, from: None, pages: 0, size: 0, is_done: false, failure: None })?;
         }
@@ -117,7 +122,8 @@ impl Vendetta {
         // Whoever reads it again wants the next ones, although they were read too.
         let reads_again = !unread.contains(&current);
         let next = chapters[..place].iter().rev().filter(|c| reads_again || unread.contains(&c.id)).take(count).cloned().collect();
-        self.download_chapters(tracker, item, next)
+        let (owner, own) = self.real(tracker.clone(), item.id.clone());
+        self.download_chapters(tracker, item, self.without_own(&owner, &own, next)?)
     }
 
     /// What can be fetched of a series at once, without what is here or waiting. `chapters` are the tracker's, newest first.
@@ -293,7 +299,8 @@ impl Vendetta {
         let Some(next) = self.continue_reading(tracker.to_owned(), series.to_owned()).await? else { return Ok(false) };
         let place = next.chapters.iter().position(|c| c.id == next.chapter.id).map_or(0, |p| p + 1);
         let here = self.download_states(tracker.to_owned(), series.to_owned())?;
-        let wanted: Vec<_> = next.chapters[..place].iter().rev().take(count).filter(|c| !here.contains_key(&c.id)).cloned().collect();
+        let wanted = next.chapters[..place].iter().rev().take(count).filter(|c| !here.contains_key(&c.id)).cloned().collect();
+        let wanted = self.without_own(tracker, series, wanted)?;
         if wanted.is_empty() {
             return Ok(false);
         }
@@ -303,6 +310,14 @@ impl Vendetta {
         };
         self.download_chapters(tracker.to_owned(), item, wanted)?;
         Ok(true)
+    }
+    /// Files that are read from first need no copy.
+    fn without_own(&self, tracker: &str, series: &str, mut chapters: Vec<Chapter>) -> Result<Vec<Chapter>> {
+        let Some(link) = self.source_links(tracker.to_owned(), series.to_owned())?.into_iter().next().filter(|l| l.place == SourcePlace::Files) else { return Ok(chapters) };
+        let own = self.files().listed(&link.manga)?;
+        let (choices, rules) = (self.store.choices(tracker, series, &link)?, self.store.group_rules(tracker, Some(series))?);
+        chapters.retain(|c| !matches!(match_chapter(c, &own, &choices, &rules), ChapterMatch::Found { .. }));
+        Ok(chapters)
     }
     fn loading(&self) -> Option<PathBuf> {
         self.downloader.addresses.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|(folder, _)| folder.clone())
@@ -412,7 +427,7 @@ impl Vendetta {
         let data = if address.starts_with(SCHEME) {
             self.extension_image(address.to_owned()).await?
         } else {
-            let login = self.source_server_login()?.filter(|l| address.starts_with(&l.url));
+            let login = self.source_logins()?.into_iter().find(|l| address.starts_with(&l.url));
             let request = HttpRequest {
                 url: address.to_owned(),
                 method: "GET".into(),

@@ -58,7 +58,7 @@ impl Vendetta {
                 url: details.url,
                 latest_chapter: known.and_then(|e| e.item.chapter),
                 mature: source.is_ok_and(|s| s.mature),
-                reading: direction_of(&details.genres),
+                reading: details.direction.or(direction_of(&details.genres)),
                 genres: details.genres,
                 ..Default::default()
             },
@@ -85,7 +85,7 @@ pub(crate) fn uploads(chapters: &[SourceChapter]) -> Uploads {
         id: c.id.clone(),
         number: c.number.clone(),
         volume: c.volume.clone(),
-        title: chapter_title(&c.name, c.number.as_deref()),
+        title: chapter_title(&c.name, c.number.as_deref().or(c.volume.as_deref())),
         groups: c.group.iter().cloned().collect(),
         official: false,
         released_at: c.released_at.map(iso),

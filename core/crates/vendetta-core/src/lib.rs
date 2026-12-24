@@ -67,6 +67,7 @@ pub use settings::styles::*;
 pub use settings::tabs::{BarTab, TabContent};
 pub use settings::themes::ThemePart;
 pub use sources::extensions::ExtensionRuntime;
+pub use sources::files::{OwnFile, OwnFiles, PickedFile};
 pub use sources::matching::{ChapterChoice, ChapterMatch, SourceChapter};
 pub use sources::problems::SourceProblem;
 pub use sources::moving::{MovableSeries, SourceMatch, SourceMove, SourceUse};
@@ -98,6 +99,7 @@ pub struct Vendetta {
     store: Arc<Store>,
     trackers_dir: PathBuf,
     extensions_dir: PathBuf,
+    files_dir: PathBuf,
     backups_dir: PathBuf,
     downloads_dir: PathBuf,
     covers_dir: PathBuf,
@@ -128,6 +130,7 @@ impl Vendetta {
             store: Arc::new(Store::open(&data.join("vendetta.db"))?),
             trackers_dir,
             extensions_dir: data.join("extensions"),
+            files_dir: data.join("files"),
             backups_dir: data.join("backups"),
             downloads_dir: data.join("downloads"),
             covers_dir: data.join("covers"),

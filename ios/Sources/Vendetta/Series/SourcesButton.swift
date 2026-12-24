@@ -27,7 +27,7 @@ struct SourcesButton: View {
                     ForEach(links, id: \.self) { link in Button(link.sourceName, role: .destructive) { unlink(link) } }
                 }
             } label: {
-                SourceLogos(names: links.map(\.sourceName), icons: links.map { icons[key($0.place, $0.source)] })
+                SourceLogos(links: links, icons: links.map { icons[key($0.place, $0.source)] })
             }
             .accessibilityLabel(T.linking.readsWith(names: Texts.list(links.map(\.sourceName))))
             .task(id: links) { await loadIcons() }
@@ -47,14 +47,14 @@ struct SourcesButton: View {
 
 /// Circles that overlap, each with a gap cut into the one behind it.
 private struct SourceLogos: View {
-    let names: [String]
+    let links: [SourceLink]
     let icons: [String?]
     private let size: CGFloat = 28
     private let step: CGFloat = 19
     private let gap: CGFloat = 2
 
     var body: some View {
-        let count = min(names.count, 3)
+        let count = min(links.count, 3)
         ZStack(alignment: .leading) {
             ForEach(0..<count, id: \.self) { index in
                 logo(index)
@@ -72,11 +72,14 @@ private struct SourceLogos: View {
 
     private func logo(_ index: Int) -> some View {
         ZStack {
-            Circle().fill(.gray)
-            if let icon = icons[index] {
+            let isOwn = links[index].place == .files
+            Circle().fill(isOwn ? .blue : .gray)
+            if isOwn {
+                Image(systemName: "folder.fill").font(.system(size: size * 0.42, weight: .medium)).foregroundStyle(.white)
+            } else if let icon = icons[index] {
                 RemoteImage(icon, size: size)
             } else {
-                Text(names[index].prefix(1)).font(.footnote.bold()).foregroundStyle(.white)
+                Text(links[index].sourceName.prefix(1)).font(.footnote.bold()).foregroundStyle(.white)
             }
         }
         .frame(width: size, height: size)

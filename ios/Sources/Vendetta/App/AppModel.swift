@@ -14,8 +14,10 @@ final class AppModel {
     private(set) var comments: [CommentsProvider] = []
     /// The ones that show on chapters.
     var chapterComments: [CommentsProvider] { comments.filter { $0.onChapters == true } }
-    /// Where reading sources run, if one is set up.
-    private(set) var sourceServer: SourceServer?
+    /// The servers that are set up.
+    private(set) var servers: [SourcePlace: SourceServer] = [:]
+    /// Comics that the reader has as files.
+    let files: FilesModel
     private var currentID: String? = UserDefaults.standard.string(forKey: "tracker")
     /// Goes up when a setting changes what trackers return, so that screens load again.
     private(set) var generation = 0
@@ -43,13 +45,26 @@ final class AppModel {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 return try Vendetta(platform: device, config: config, runtime: runtime)
             }.value
+            keepOutOfBackups(folder)
             return .success(try AppModel(core))
         } catch { return .failure(error) }
+    }
+
+    /// Comics and downloads can be many gigabytes, and can be had again.
+    private static func keepOutOfBackups(_ folder: URL) {
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        for name in ["files", "downloads"] {
+            var folder = folder.appending(path: name, directoryHint: .isDirectory)
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? folder.setResourceValues(values)
+        }
     }
 
     private init(_ core: Vendetta) throws {
         self.core = core
         downloads = Downloads(core: core)
+        files = FilesModel(core: core)
         ExtensionImage.core = core
         AppSettings.shared.attach(core)
         try reload()
@@ -68,6 +83,11 @@ final class AppModel {
             select(other)
             asked = series
         }
+    }
+
+    /// One that a source has.
+    func show(source series: String) {
+        if let own = trackers.first(where: \.isBuiltIn) { show(series, of: own.id) }
     }
 
     /// What can be picked by holding the app's icon.
@@ -215,18 +235,20 @@ final class AppModel {
 
     /// Where extensions run unless the reader set up something else.
     var defaultPlace: SourcePlace { core.defaultSourcePlace() }
+    /// Some versions of the app only read from elsewhere.
+    var runsSources: Bool { defaultPlace == .device }
 
-    func connectSources(address: String, user: String, password: String) async throws {
-        _ = try await core.connectSourceServer(address: address, user: user, password: password)
+    func connect(_ place: SourcePlace, address: String, user: String, password: String) async throws {
+        _ = try await core.connectSourceServer(place: place, address: address, user: user, password: password)
         reloadSources()
     }
-    func disconnectSources() throws {
-        try core.disconnectSourceServer()
+    func disconnect(_ place: SourcePlace) throws {
+        try core.disconnectSourceServer(place: place)
         reloadSources()
     }
     private func reloadSources() {
-        sourceServer = try? core.sourceServer()
-        SourceAccess.login = try? core.sourceServerLogin()
+        for place in [SourcePlace.server, .komga] { servers[place] = try? core.sourceServer(place: place) }
+        SourceAccess.logins = (try? core.sourceLogins()) ?? []
     }
 
     func select(_ tracker: Tracker) {

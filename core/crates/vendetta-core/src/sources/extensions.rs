@@ -475,6 +475,7 @@ impl SourceProvider for DeviceSources {
             genres: found.genres.into_iter().filter_map(|g| some(Some(g))).collect(),
             status: status(found.status),
             url: some(found.site),
+            direction: None,
         })
     }
 

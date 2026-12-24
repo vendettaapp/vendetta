@@ -40,6 +40,7 @@ import party.cleo.vendetta.reader.ReaderModel
 import party.cleo.vendetta.reader.ReaderScreen
 import party.cleo.vendetta.settings.AppSettings
 import party.cleo.vendetta.sources.ExtensionHost
+import party.cleo.vendetta.sources.FilesModel
 import party.cleo.vendetta.sources.SourceAccess
 
 /** App-wide state. Everything durable lives in the Rust core. */
@@ -70,11 +71,15 @@ class AppModel private constructor(context: Context, val core: Vendetta) {
         private set
     /** The ones that show on chapters. */
     val chapterComments get() = comments.filter { it.onChapters == true }
-    /** Where reading sources run, if one is set up. */
-    var sourceServer by mutableStateOf<SourceServer?>(null)
+    /** The servers that are set up. */
+    var servers by mutableStateOf(emptyMap<SourcePlace, SourceServer>())
         private set
+    /** Comics that the reader has as files. */
+    val files = FilesModel(this)
     /** Where extensions run unless the reader set up something else. */
     val defaultPlace = core.defaultSourcePlace()
+    /** Some versions of the app only read from elsewhere. */
+    val runsSources get() = defaultPlace == SourcePlace.DEVICE
 
     /** What was opened on top of the tabs. */
     var sheet by mutableStateOf<AppSheet?>(null)
@@ -161,6 +166,9 @@ class AppModel private constructor(context: Context, val core: Vendetta) {
         sheet = null
         asked = listed ?: series
     }
+
+    /** One that a source has. */
+    fun showOfSource(series: String) { trackers.firstOrNull { it.isBuiltIn }?.let { show(series, it.id) } }
 
     /** A tab that was asked for from outside of the app. */
     var askedTab by mutableStateOf<TabContent?>(null)
@@ -280,17 +288,17 @@ class AppModel private constructor(context: Context, val core: Vendetta) {
         if (place == defaultPlace) extensionUpdates = extensions.count { it.installed && it.hasUpdate }
     }
 
-    suspend fun connectSources(address: String, user: String, password: String) {
-        ask { connectSourceServer(address, user, password) }
+    suspend fun connect(place: SourcePlace, address: String, user: String, password: String) {
+        ask { connectSourceServer(place, address, user, password) }
         reloadSources()
     }
-    suspend fun disconnectSources() {
-        ask { disconnectSourceServer() }
+    suspend fun disconnect(place: SourcePlace) {
+        ask { disconnectSourceServer(place) }
         reloadSources()
     }
     private fun reloadSources() {
-        sourceServer = core.quietly { sourceServer() }
-        SourceAccess.login = core.quietly { sourceServerLogin() }
+        servers = listOf(SourcePlace.SERVER, SourcePlace.KOMGA).mapNotNull { place -> core.quietly { sourceServer(place) }?.let { place to it } }.toMap()
+        SourceAccess.logins = core.quietly { sourceLogins() }.orEmpty()
     }
 
     suspend fun remove(id: String) {

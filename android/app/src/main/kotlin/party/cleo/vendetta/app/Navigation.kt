@@ -149,7 +149,7 @@ fun SheetView(sheet: AppSheet, close: () -> Unit) {
             when (sheet) {
                 AppSheet.SETTINGS -> SettingsMenu(close)
                 AppSheet.TRACKERS -> MoreTrackersScreen()
-                AppSheet.SOURCES -> SourcesScreen(app.defaultPlace)
+                AppSheet.SOURCES -> SourcesScreen()
             }
         }))
     }

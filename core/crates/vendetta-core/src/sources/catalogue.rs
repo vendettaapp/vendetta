@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::model::{Filter, FilterOption, FilterValue};
+use crate::model::{Filter, FilterOption, FilterValue, ReadingDirection};
 use crate::sources::SourceLink;
 use crate::t;
 
@@ -25,6 +25,8 @@ pub struct SourceDetails {
     pub genres: Vec<String>,
     pub status: Option<&'static str>,
     pub url: Option<String>,
+    /// Extensions never say, unlike files and servers.
+    pub direction: Option<ReadingDirection>,
 }
 
 /// Filters as extensions have them: a list where each one is known by its place, and groups hold others.

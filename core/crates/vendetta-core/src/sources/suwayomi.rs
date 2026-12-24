@@ -3,8 +3,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use base64::Engine;
-use base64::prelude::BASE64_STANDARD;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -19,7 +17,7 @@ use crate::t;
 pub struct Suwayomi {
     platform: Arc<dyn Platform>,
     url: String,
-    pub authorization: Option<String>,
+    authorization: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -90,12 +88,7 @@ const SETTINGS: &str = "preferences { type: __typename
 
 impl Suwayomi {
     pub fn new(platform: Arc<dyn Platform>, server: &SourceServer, password: Option<&str>) -> Self {
-        let login = server.user.as_ref().map(|user| format!("{user}:{}", password.unwrap_or_default()));
-        Self {
-            platform,
-            url: server.url.clone(),
-            authorization: login.map(|l| format!("Basic {}", BASE64_STANDARD.encode(l))),
-        }
+        Self { platform, url: server.url.clone(), authorization: server.authorization(password) }
     }
 
     async fn ask<T: DeserializeOwned>(&self, query: &str, variables: Value) -> Result<T> {
@@ -115,10 +108,7 @@ impl Suwayomi {
         let response = self.platform.http(request).await?;
         // It answers "404 Not Found" to a wrong login, but still asks for one.
         if matches!(response.status, 401 | 403) || response.headers.contains_key("www-authenticate") {
-            return Err(CoreError::plugin(match &self.authorization {
-                Some(_) => t::sources::THE_SERVER_REFUSED_THE_USER_NAME.get(),
-                None => t::sources::THE_SERVER_WANTS_A_USER_NAME.get(),
-            }));
+            return Err(refused(self.authorization.is_some()));
         }
         let response = match response.check(&url) {
             Err(CoreError::Http { status: 404 }) => return Err(CoreError::plugin(t::sources::THERE_IS_NO_SUWAYOMI_SERVER_AT.get())),
@@ -338,6 +328,7 @@ impl SourceProvider for Suwayomi {
             genres: manga.genre,
             status: statuses.iter().position(|s| *s == manga.status).and_then(|i| status(i as i64)),
             url: manga.real_url,
+            direction: None,
         })
     }
 

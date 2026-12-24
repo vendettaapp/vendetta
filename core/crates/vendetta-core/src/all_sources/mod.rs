@@ -42,18 +42,15 @@ pub(crate) fn listed_item(tracker: &str, item: SeriesItem) -> SeriesItem {
 
 /// Names a source, and with the source's own id a series.
 fn key(place: SourcePlace, source: &str) -> String {
-    format!("{}:{source}", if place == SourcePlace::Device { "d" } else { "s" })
+    format!("{}:{source}", place.letter())
 }
-fn series_id(place: SourcePlace, source: &str, manga: &str) -> String {
+pub(crate) fn series_id(place: SourcePlace, source: &str, manga: &str) -> String {
     format!("{}:{manga}", key(place, source))
 }
 fn parts(id: &str) -> Option<(SourcePlace, &str, &str)> {
     let mut parts = id.splitn(3, ':');
-    let place = match parts.next()? {
-        "d" => SourcePlace::Device,
-        "s" => SourcePlace::Server,
-        _ => return None,
-    };
+    let letter = parts.next()?;
+    let place = SourcePlace::ALL.into_iter().find(|p| p.letter() == letter)?;
     Some((place, parts.next()?, parts.next().unwrap_or_default()))
 }
 
@@ -164,11 +161,7 @@ impl Vendetta {
         }
         let mut all = vec![];
         let mut failure = None;
-        for place in [SourcePlace::Device, SourcePlace::Server] {
-            let is_there = if place == SourcePlace::Device { self.runs_extensions() } else { self.source_server()?.is_some() };
-            if !is_there {
-                continue;
-            }
+        for place in self.reading_places()? {
             match self.reading_sources(place).await {
                 Ok(some) => all.extend(some),
                 Err(e) => failure = Some(e),
@@ -241,7 +234,12 @@ impl Vendetta {
         let entry = self.store.library(BUILT_IN)?.into_iter().find(|e| e.item.id == series);
         let title = entry.map(|e| e.item.title).unwrap_or_default();
         let detail = (place == SourcePlace::Device).then(|| serde_json::json!({ "url": manga, "title": title }).to_string());
-        Ok(SourceLink { place, source: source.to_owned(), source_name: String::new(), manga: manga.to_owned(), title, cover: None, detail })
+        let source_name = match place {
+            SourcePlace::Device | SourcePlace::Server => String::new(),
+            SourcePlace::Files => t::files::FILES.get().to_owned(),
+            SourcePlace::Komga => t::servers::KOMGA.get().to_owned(),
+        };
+        Ok(SourceLink { place, source: source.to_owned(), source_name, manga: manga.to_owned(), title, cover: None, detail })
     }
     /// The one to read from, which the reader can change.
     fn link_in_use(&self, series: &str) -> Result<SourceLink> {

@@ -1,11 +1,12 @@
 import SwiftUI
 import VendettaCore
 
-/// What there is to read from. Extensions run on this device; a server that runs them is an extra.
+/// What there is to read from. Extensions run on this device; servers and the reader's own files are extras.
 // parity: sources.list
 // parity: sources.tracker
 struct SourcesScreen: View {
-    let place: SourcePlace
+    /// The others are behind the one for this device.
+    var place = SourcePlace.device
     @Environment(AppModel.self) private var app
     @State private var sources: [ReadingSource]?
     @State private var problems: [SourceProblem] = []
@@ -13,15 +14,25 @@ struct SourcesScreen: View {
     @State private var error: CoreError?
     @State private var isDisconnecting = false
 
-    private var isReady: Bool { place == .device || app.sourceServer != nil }
+    private var server: SourceServer? { app.servers[place] }
+    private var isReady: Bool { place == .device ? app.runsSources : server != nil }
+    private var title: String {
+        switch place {
+        case .device, .files: T.sources.readingSources
+        case .server: T.sources.suwayomiServer
+        case .komga: T.servers.komga
+        }
+    }
 
     var body: some View {
         @Bindable var settings = settings
         ThemedList {
-            if place == .server {
-                if let server = app.sourceServer { connected(server) } else { ConnectServer() }
+            if place != .device {
+                if let server { connected(server) } else { ConnectServer(place: place) }
             }
-            if isReady {
+            if isReady, place == .komga {
+                SourceProblems(place: place, problems: problems, changed: load)
+            } else if isReady {
                 SwiftUI.Section {
                     NavigationLink { ExtensionsScreen(place: place) } label: { Label(T.sources.getSources, systemImage: "puzzlepiece.extension.fill").labelStyle(TileLabel(color: .orange)) }
                         .badge(place == app.defaultPlace ? app.extensionUpdates : 0)
@@ -49,23 +60,32 @@ struct SourcesScreen: View {
             }
             if place == .device {
                 SwiftUI.Section {
-                    NavigationLink { SourcesScreen(place: .server) } label: {
-                        LabeledContent { Text(app.sourceServer == nil ? T.common.off : T.common.on) } label: { Label(T.sources.suwayomiServer, systemImage: "server.rack").labelStyle(TileLabel(color: .gray)) }
+                    NavigationLink { FilesScreen() } label: {
+                        LabeledContent { if !app.files.all.isEmpty { Text(T.counts.series(app.files.all.count)) } } label: { Label(T.files.files, systemImage: "folder.fill").labelStyle(TileLabel(color: .blue)) }
                     }
+                    own(.komga, T.servers.komga, "books.vertical.fill", .indigo)
+                    own(.server, T.sources.suwayomiServer, "server.rack", .gray)
+                } header: {
+                    Text(T.files.yourOwn)
                 } footer: {
-                    Text(T.sources.optionalIfYouAlreadyHave)
+                    Text(T.files.yourOwnText)
                 }
             }
         }
-        .navigationTitle(place == .device ? T.sources.readingSources : T.sources.suwayomiServer)
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load() }
-        .onChange(of: app.sourceServer) { if place == .server { sources = nil } }
+        .onChange(of: server) { if place != .device { (sources, problems) = (nil, []) } }
         // Also when coming back, as extensions may have changed meanwhile.
-        .task(id: app.sourceServer) { await load() }
+        .task(id: server) { await load() }
         .alert(for: $error)
     }
 
+    private func own(_ place: SourcePlace, _ name: String, _ symbol: String, _ color: Color) -> some View {
+        NavigationLink { SourcesScreen(place: place) } label: {
+            LabeledContent { Text(app.servers[place] == nil ? T.common.off : T.common.on) } label: { Label(name, systemImage: symbol).labelStyle(TileLabel(color: color)) }
+        }
+    }
     private func connected(_ server: SourceServer) -> some View {
         SwiftUI.Section(T.sources.server) {
             LabeledContent(T.sources.address, value: server.url.replacing(/^https?:\/\//, with: ""))
@@ -73,7 +93,7 @@ struct SourcesScreen: View {
             Button(T.sources.disconnect, role: .destructive) { isDisconnecting = true }
                 .confirmationDialog(T.sources.disconnectTheServer, isPresented: $isDisconnecting, titleVisibility: .visible) {
                     Button(T.sources.disconnect, role: .destructive) {
-                        do { try app.disconnectSources() } catch { self.error = error.core }
+                        do { try app.disconnect(place) } catch { self.error = error.core }
                     }
                 } message: {
                     Text(T.sources.linkedSeriesStayLinkedFor)
@@ -140,12 +160,30 @@ struct SourcesScreen: View {
 struct SourceLabel: View {
     let source: ReadingSource
 
+    private var subtitle: String {
+        let language = SourceLanguages.name(source.language)
+        return switch source.place {
+        case .device: language
+        case .server: T.sources.onServer(language: language)
+        case .files: T.servers.onThisDevice
+        case .komga: T.servers.onYourServer
+        }
+    }
+
     var body: some View {
         HStack(spacing: 12) {
-            RemoteImage(source.icon, size: 34).frame(width: 34, height: 34).clipShape(.rect(cornerRadius: 8, style: .continuous))
+            Group {
+                if source.place == .files {
+                    Image(systemName: "folder.fill").font(.system(size: 15, weight: .medium)).foregroundStyle(.white).frame(width: 34, height: 34).background(.blue)
+                } else {
+                    RemoteImage(source.icon, size: 34).frame(width: 34, height: 34)
+                }
+            }
+            .clipShape(.rect(cornerRadius: 8, style: .continuous))
+            .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(source.name)
-                Text(source.place == .server ? T.sources.onServer(language: SourceLanguages.name(source.language)) : SourceLanguages.name(source.language)).font(.caption).foregroundStyle(.secondary)
+                Text(subtitle).font(.caption).foregroundStyle(.secondary)
             }
         }
     }

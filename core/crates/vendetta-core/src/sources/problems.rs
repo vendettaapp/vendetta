@@ -33,7 +33,7 @@ pub struct SourceProblem {
 }
 
 fn key(place: SourcePlace, source: &str) -> String {
-    format!("{} {source}", if place == SourcePlace::Device { "device" } else { "server" })
+    format!("{} {source}", place.name())
 }
 
 impl Store {
@@ -60,6 +60,7 @@ impl Store {
 /// Whether it says something about the source, and not about the connection or the reader.
 fn is_its_own(place: SourcePlace, e: &CoreError) -> bool {
     match e {
+        _ if place == SourcePlace::Files => false,
         // A server that can't be reached fails for all of its sources.
         CoreError::Network { offline, .. } => !offline && place == SourcePlace::Device,
         CoreError::Http { .. } | CoreError::Challenge { .. } | CoreError::Plugin { .. } | CoreError::Internal { .. } => true,

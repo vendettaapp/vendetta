@@ -242,4 +242,15 @@ pub(super) const MIGRATIONS: &[&str] = &[r"
 ", r#"
     -- Whether its series show everywhere, as `CategoryRule` writes it.
     ALTER TABLE categories ADD COLUMN rule TEXT NOT NULL DEFAULT '"shown"';
-"#];
+"#, r"
+    -- Comics that the reader added as files, as the core writes them.
+    CREATE TABLE own_series (
+        id TEXT PRIMARY KEY,
+        data TEXT NOT NULL
+    ) WITHOUT ROWID;
+    CREATE TABLE own_chapters (
+        id TEXT PRIMARY KEY,
+        series TEXT NOT NULL,
+        data TEXT NOT NULL
+    ) WITHOUT ROWID;
+"];

@@ -836,208 +836,208 @@ object T {
         val installThemAutomatically: String get() = Texts.get(399)
         /** Suwayomi Server */
         val suwayomiServer: String get() = Texts.get(400)
-        /** Optional. If you already have one, you can read through it too. */
-        val optionalIfYouAlreadyHave: String get() = Texts.get(401)
         /** Reading Sources */
-        val readingSources: String get() = Texts.get(402)
+        val readingSources: String get() = Texts.get(401)
         /** Server */
-        val server: String get() = Texts.get(403)
+        val server: String get() = Texts.get(402)
         /** Address */
-        val address: String get() = Texts.get(404)
+        val address: String get() = Texts.get(403)
         /** User */
-        val user: String get() = Texts.get(405)
+        val user: String get() = Texts.get(404)
         /** Disconnect */
-        val disconnect: String get() = Texts.get(406)
+        val disconnect: String get() = Texts.get(405)
         /** Disconnect the server? */
-        val disconnectTheServer: String get() = Texts.get(407)
+        val disconnectTheServer: String get() = Texts.get(406)
         /** Linked series stay linked for when you connect it again. */
-        val linkedSeriesStayLinkedFor: String get() = Texts.get(408)
+        val linkedSeriesStayLinkedFor: String get() = Texts.get(407)
         /** Sources */
-        val sources: String get() = Texts.get(409)
+        val sources: String get() = Texts.get(408)
         /** Languages */
-        val languages: String get() = Texts.get(410)
+        val languages: String get() = Texts.get(409)
         /** Pinned */
-        val pinned: String get() = Texts.get(411)
+        val pinned: String get() = Texts.get(410)
         /** Unpin */
-        val unpin: String get() = Texts.get(412)
+        val unpin: String get() = Texts.get(411)
         /** Pin */
-        val pin: String get() = Texts.get(413)
+        val pin: String get() = Texts.get(412)
         /** Turn On */
-        val turnOn: String get() = Texts.get(414)
+        val turnOn: String get() = Texts.get(413)
         /** Turn Off */
-        val turnOff: String get() = Texts.get(415)
+        val turnOff: String get() = Texts.get(414)
         /** User name */
-        val userName: String get() = Texts.get(416)
+        val userName: String get() = Texts.get(415)
         /** User name, if it has one */
-        val userNameIfItHas: String get() = Texts.get(417)
+        val userNameIfItHas: String get() = Texts.get(416)
         /** Password */
-        val password: String get() = Texts.get(418)
+        val password: String get() = Texts.get(417)
         /** Connecting… */
-        val connecting: String get() = Texts.get(419)
+        val connecting: String get() = Texts.get(418)
         /** Connect */
-        val connect: String get() = Texts.get(420)
-        /** Suwayomi server */
-        val suwayomiServer2: String get() = Texts.get(421)
+        val connect: String get() = Texts.get(419)
         /** Suwayomi is a free program for your computer or home server. It runs Mihon's sources, and Vendetta reads through it. */
-        val suwayomiIsAFreeProgram: String get() = Texts.get(422)
+        val suwayomiIsAFreeProgram: String get() = Texts.get(420)
         /** Get Suwayomi */
-        val getSuwayomi: String get() = Texts.get(423)
+        val getSuwayomi: String get() = Texts.get(421)
         /** None */
-        val none: String get() = Texts.get(424)
+        val none: String get() = Texts.get(422)
         /** Updates */
-        val updates: String get() = Texts.get(425)
+        val updates: String get() = Texts.get(423)
         /** Update All */
-        val updateAll: String get() = Texts.get(426)
+        val updateAll: String get() = Texts.get(424)
         /** Installed */
-        val installed: String get() = Texts.get(427)
+        val installed: String get() = Texts.get(425)
         /** Available */
-        val available: String get() = Texts.get(428)
+        val available: String get() = Texts.get(426)
         /** Add a source repository */
-        val addASourceRepository: String get() = Texts.get(429)
+        val addASourceRepository: String get() = Texts.get(427)
         /** Vendetta comes without any. Sources are made by others, so only add repositories you trust. */
-        val vendettaComesWithoutAnySources: String get() = Texts.get(430)
+        val vendettaComesWithoutAnySources: String get() = Texts.get(428)
         /** Search sources */
-        val searchSources: String get() = Texts.get(431)
+        val searchSources: String get() = Texts.get(429)
         /** Series linked to it can't be read until it is back. */
-        val seriesLinkedToItCant: String get() = Texts.get(432)
+        val seriesLinkedToItCant: String get() = Texts.get(430)
         /** No longer offered */
-        val noLongerOffered: String get() = Texts.get(433)
+        val noLongerOffered: String get() = Texts.get(431)
         /** Update */
-        val update: String get() = Texts.get(434)
+        val update: String get() = Texts.get(432)
         /** Install */
-        val install: String get() = Texts.get(435)
+        val install: String get() = Texts.get(433)
         /** Add Repository… */
-        val addRepository: String get() = Texts.get(436)
+        val addRepository: String get() = Texts.get(434)
         /** Add Repository */
-        val addRepository2: String get() = Texts.get(437)
+        val addRepository2: String get() = Texts.get(435)
         /** Enter the address of the repository's index. */
-        val enterTheAddressOfThe: String get() = Texts.get(438)
+        val enterTheAddressOfThe: String get() = Texts.get(436)
         /** Not Working */
-        val problems: String get() = Texts.get(439)
+        val problems: String get() = Texts.get(437)
         /** These failed the last time they were used, or are gone while series still use them. */
-        val problemsText: String get() = Texts.get(440)
+        val problemsText: String get() = Texts.get(438)
         /** Used by {count} series */
-        fun neededBy(count: Number): String = Texts.get(441, count, "count" to Texts.number(count))
+        fun neededBy(count: Number): String = Texts.get(439, count, "count" to Texts.number(count))
         /** Dismiss */
-        val dismiss: String get() = Texts.get(442)
+        val dismiss: String get() = Texts.get(440)
     }
     object import {
         /** This is a backup of Vendetta itself. Restore it instead */
-        val thisIsABackupOfVendetta: String get() = Texts.get(443)
+        val thisIsABackupOfVendetta: String get() = Texts.get(441)
         /** This isn't a backup of Vendetta, Mihon, Aidoku or Paperback */
-        val thisIsntABackupOfVendetta: String get() = Texts.get(444)
+        val thisIsntABackupOfVendetta: String get() = Texts.get(442)
         /** This backup is too large */
-        val thisBackupIsTooLarge: String get() = Texts.get(445)
+        val thisBackupIsTooLarge: String get() = Texts.get(443)
         /** There are no series in this {app} backup */
-        fun noSeries(app: Any): String = Texts.get(446, null, "app" to app.toString())
+        fun noSeries(app: Any): String = Texts.get(444, null, "app" to app.toString())
         /** Import from {app} */
-        fun fromApp(app: Any): String = Texts.get(447, null, "app" to app.toString())
+        fun fromApp(app: Any): String = Texts.get(445, null, "app" to app.toString())
         /** They are added to your {tracker} account too. Progress never goes back. */
-        fun toAccount(tracker: Any): String = Texts.get(448, null, "tracker" to tracker.toString())
+        fun toAccount(tracker: Any): String = Texts.get(446, null, "tracker" to tracker.toString())
         /** To read them here, get the sources {names}. */
-        fun getSources(names: Any): String = Texts.get(449, null, "names" to names.toString())
+        fun getSources(names: Any): String = Texts.get(447, null, "names" to names.toString())
         /** Imported {series} and {chapters}. */
-        fun done(chapters: Any, series: Any): String = Texts.get(450, null, "chapters" to chapters.toString(), "series" to series.toString())
+        fun done(chapters: Any, series: Any): String = Texts.get(448, null, "chapters" to chapters.toString(), "series" to series.toString())
         /** Import {count} series? */
-        fun question(count: Number): String = Texts.get(451, count, "count" to Texts.number(count))
+        fun question(count: Number): String = Texts.get(449, count, "count" to Texts.number(count))
         /** Import */
-        val import: String get() = Texts.get(452)
+        val import: String get() = Texts.get(450)
         /** Progress never goes back. */
-        val progressNeverGoesBack: String get() = Texts.get(453)
+        val progressNeverGoesBack: String get() = Texts.get(451)
     }
     object historyPeriod {
         /** Last Hour */
-        val hour: String get() = Texts.get(454)
+        val hour: String get() = Texts.get(452)
         /** Last 24 Hours */
-        val day: String get() = Texts.get(455)
+        val day: String get() = Texts.get(453)
         /** Last 7 Days */
-        val week: String get() = Texts.get(456)
+        val week: String get() = Texts.get(454)
         /** Everything */
-        val all: String get() = Texts.get(457)
+        val all: String get() = Texts.get(455)
     }
     object plugins {
         /** The plugin file is damaged: its checksum doesn't match */
-        val thePluginFileIsDamagedIts: String get() = Texts.get(458)
+        val thePluginFileIsDamagedIts: String get() = Texts.get(456)
         /** The plugin contains an unsafe path */
-        val thePluginContainsAnUnsafePath: String get() = Texts.get(459)
+        val thePluginContainsAnUnsafePath: String get() = Texts.get(457)
         /** The plugin is too large */
-        val thePluginIsTooLarge: String get() = Texts.get(460)
+        val thePluginIsTooLarge: String get() = Texts.get(458)
         /** The plugin has no manifest.json */
-        val thePluginHasNoManifestJson: String get() = Texts.get(461)
+        val thePluginHasNoManifestJson: String get() = Texts.get(459)
         /** The plugin isn't the one that the repository describes */
-        val thePluginIsntTheOneThat: String get() = Texts.get(462)
+        val thePluginIsntTheOneThat: String get() = Texts.get(460)
         /** The plugin has no plugin.js */
-        val thePluginHasNoPluginJs: String get() = Texts.get(463)
+        val thePluginHasNoPluginJs: String get() = Texts.get(461)
         /** This one is part of the app */
-        val thisOneIsPartOfThe: String get() = Texts.get(464)
+        val thisOneIsPartOfThe: String get() = Texts.get(462)
         /** This repository needs a newer version of Vendetta */
-        val thisRepositoryNeedsANewerVersion: String get() = Texts.get(465)
+        val thisRepositoryNeedsANewerVersion: String get() = Texts.get(463)
         /** This isn't a Vendetta repository */
-        val thisIsntAVendettaRepository: String get() = Texts.get(466)
+        val thisIsntAVendettaRepository: String get() = Texts.get(464)
         /** This repository is already added */
-        val thisRepositoryIsAlreadyAdded: String get() = Texts.get(467)
+        val thisRepositoryIsAlreadyAdded: String get() = Texts.get(465)
         /** Remove the tracker first to install it from another repository */
-        val removeTheTrackerFirstToInstall: String get() = Texts.get(468)
+        val removeTheTrackerFirstToInstall: String get() = Texts.get(466)
         /** This repository was removed */
-        val thisRepositoryWasRemoved: String get() = Texts.get(469)
+        val thisRepositoryWasRemoved: String get() = Texts.get(467)
         /** This repository's signing key changed. Approve it first */
-        val thisRepositorysSigningKeyChangedApprove: String get() = Texts.get(470)
+        val thisRepositorysSigningKeyChangedApprove: String get() = Texts.get(468)
         /** The file is too large */
-        val theFileIsTooLarge: String get() = Texts.get(471)
+        val theFileIsTooLarge: String get() = Texts.get(469)
         /** This isn't a web address */
-        val thisIsntAWebAddress: String get() = Texts.get(472)
+        val thisIsntAWebAddress: String get() = Texts.get(470)
         /** Repositories need an https address */
-        val repositoriesNeedAnHttpsAddress: String get() = Texts.get(473)
+        val repositoriesNeedAnHttpsAddress: String get() = Texts.get(471)
         /** Repositories need https addresses */
-        val repositoriesNeedHttpsAddresses: String get() = Texts.get(474)
+        val repositoriesNeedHttpsAddresses: String get() = Texts.get(472)
         /** The repository's signing key is damaged */
-        val theRepositorysSigningKeyIsDamaged: String get() = Texts.get(475)
+        val theRepositorysSigningKeyIsDamaged: String get() = Texts.get(473)
         /** The plugin isn't signed by this repository's publisher */
-        val thePluginIsntSignedByThis: String get() = Texts.get(476)
+        val thePluginIsntSignedByThis: String get() = Texts.get(474)
     }
     object settingsScreen {
         /** General */
-        val general: String get() = Texts.get(477)
+        val general: String get() = Texts.get(475)
         /** Appearance */
-        val appearance: String get() = Texts.get(478)
+        val appearance: String get() = Texts.get(476)
         /** Library and Chapters */
-        val library: String get() = Texts.get(479)
+        val library: String get() = Texts.get(477)
         /** Reader */
-        val reader: String get() = Texts.get(480)
+        val reader: String get() = Texts.get(478)
         /** Reading Sources */
-        val sources: String get() = Texts.get(481)
+        val sources: String get() = Texts.get(479)
         /** Comments */
-        val comments: String get() = Texts.get(482)
+        val comments: String get() = Texts.get(480)
         /** Downloads */
-        val downloads: String get() = Texts.get(483)
+        val downloads: String get() = Texts.get(481)
         /** Notifications */
-        val notifications: String get() = Texts.get(484)
+        val notifications: String get() = Texts.get(482)
         /** Privacy */
-        val privacy: String get() = Texts.get(485)
+        val privacy: String get() = Texts.get(483)
         /** Backup */
-        val backup: String get() = Texts.get(486)
+        val backup: String get() = Texts.get(484)
         /** Storage */
-        val storage: String get() = Texts.get(487)
+        val storage: String get() = Texts.get(485)
         /** About */
-        val about: String get() = Texts.get(488)
+        val about: String get() = Texts.get(486)
         /** Tracker */
-        val tracker: String get() = Texts.get(489)
+        val tracker: String get() = Texts.get(487)
     }
     object settingsMenu {
         /** Get Sources */
-        val getSources: String get() = Texts.get(490)
+        val getSources: String get() = Texts.get(488)
         /** Source Repositories */
-        val sourceRepositories: String get() = Texts.get(491)
+        val sourceRepositories: String get() = Texts.get(489)
         /** Sources */
-        val sources: String get() = Texts.get(492)
+        val sources: String get() = Texts.get(490)
         /** Languages */
-        val languages: String get() = Texts.get(493)
+        val languages: String get() = Texts.get(491)
         /** Settings of a Source */
-        val settingsOfASource: String get() = Texts.get(494)
+        val settingsOfASource: String get() = Texts.get(492)
         /** Move Series */
-        val moveSeries: String get() = Texts.get(495)
+        val moveSeries: String get() = Texts.get(493)
         /** Source Updates */
-        val sourceUpdates: String get() = Texts.get(496)
+        val sourceUpdates: String get() = Texts.get(494)
+        /** Files */
+        val files: String get() = Texts.get(495)
+        /** Komga */
+        val komga: String get() = Texts.get(496)
         /** Suwayomi Server */
         val suwayomiServer: String get() = Texts.get(497)
         /** Show Comments From */
@@ -2932,5 +2932,75 @@ object T {
         val seriesShown: String get() = Texts.get(1385)
         /** Removed from your history */
         val historyRemoved: String get() = Texts.get(1386)
+    }
+    object files {
+        /** Files */
+        val files: String get() = Texts.get(1387)
+        /** Your Own */
+        val yourOwn: String get() = Texts.get(1388)
+        /** Read comics that you have as files or on a server of your own. */
+        val yourOwnText: String get() = Texts.get(1389)
+        /** Add Files… */
+        val addFiles: String get() = Texts.get(1390)
+        /** Add a Folder… */
+        val addFolder: String get() = Texts.get(1391)
+        /** Adding {number} of {total} */
+        fun adding(number: Any, total: Any): String = Texts.get(1392, null, "number" to number.toString(), "total" to total.toString())
+        /** Looking for files… */
+        val looking: String get() = Texts.get(1393)
+        /** Vendetta copies CBZ and ZIP files with pictures. Names such as “Paper Boats v02 c010” tell it the series, volume and chapter. */
+        val help: String get() = Texts.get(1394)
+        /** Added {count} chapters */
+        fun added(count: Number): String = Texts.get(1395, count, "count" to Texts.number(count))
+        /** Everything was here already */
+        val nothingNew: String get() = Texts.get(1396)
+        /** {count} files couldn't be added */
+        fun notAdded(count: Number): String = Texts.get(1397, count, "count" to Texts.number(count))
+        /** Rename */
+        val rename: String get() = Texts.get(1398)
+        /** Files with the same series name belong together. With the name of another series, the two become one. */
+        val renameText: String get() = Texts.get(1399)
+        /** Delete Series */
+        val deleteSeries: String get() = Texts.get(1400)
+        /** Delete {name}? */
+        fun deleteQuestion(name: Any): String = Texts.get(1401, null, "name" to name.toString())
+        /** This deletes the copies in Vendetta. The original files stay where they are. */
+        val deleteText: String get() = Texts.get(1402)
+        /** There are no CBZ or ZIP files in this folder */
+        val nothingFound: String get() = Texts.get(1403)
+        /** Only CBZ and ZIP files with pictures can be added */
+        val onlyCbzAndZip: String get() = Texts.get(1404)
+        /** There are no pictures in this file */
+        val noPictures: String get() = Texts.get(1405)
+        /** This file is locked with a password */
+        val locked: String get() = Texts.get(1406)
+        /** This file is damaged: {reason} */
+        fun damaged(reason: Any): String = Texts.get(1407, null, "reason" to reason.toString())
+        /** This file isn't in Vendetta anymore */
+        val gone: String get() = Texts.get(1408)
+        /** This is read from your files, so it is on this device already */
+        val alreadyHere: String get() = Texts.get(1409)
+    }
+    object servers {
+        /** Komga */
+        val komga: String get() = Texts.get(1410)
+        /** Komga is a free server for your own comics. Vendetta reads what is on it. */
+        val komgaText: String get() = Texts.get(1411)
+        /** Get Komga */
+        val getKomga: String get() = Texts.get(1412)
+        /** Email */
+        val email: String get() = Texts.get(1413)
+        /** Connect Komga first */
+        val connectKomgaFirst: String get() = Texts.get(1414)
+        /** There is no Komga server at this address, or it is older than version 1.19 */
+        val noKomga: String get() = Texts.get(1415)
+        /** The server sent an answer that Vendetta doesn't understand: {reason} */
+        fun oddAnswer(reason: Any): String = Texts.get(1416, null, "reason" to reason.toString())
+        /** Library */
+        val library: String get() = Texts.get(1417)
+        /** On this device */
+        val onThisDevice: String get() = Texts.get(1418)
+        /** On your server */
+        val onYourServer: String get() = Texts.get(1419)
     }
 }

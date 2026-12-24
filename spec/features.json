@@ -1223,6 +1223,32 @@
      ]
     },
     {
+     "id": "sources.files",
+     "what": "Read your own CBZ and ZIP files",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Add single files, or a folder with everything in it",
+      "Series, volume and chapter come from ComicInfo.xml or from the names of files and folders",
+      "One file can have many chapters, as folders or as files of their own",
+      "Rename a series, or join it with another one",
+      "Delete single chapters or a whole series; the original files stay",
+      "Can be searched, linked and read like any other source, without a connection"
+     ]
+    },
+    {
+     "id": "sources.komga",
+     "what": "Read from a Komga server",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Address, email and password",
+      "Search; filters for libraries, genres and status; sorting",
+      "Reading direction comes from the server",
+      "Books of text are left out"
+     ]
+    },
+    {
      "id": "sources.check",
      "what": "A site's check opens in a popup that the user answers",
      "ios": "done",

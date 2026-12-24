@@ -97,7 +97,11 @@ impl Vendetta {
         let id = page.params.get("source").cloned().unwrap_or_default();
         let source = self.source(&id).await?;
         let choice = |id: &str, title: &str| Choice { id: id.into(), title: title.into() };
-        let mut options = vec![choice("popular", t::everything::POPULAR.get())];
+        let mut options = vec![match source.place {
+            SourcePlace::Device | SourcePlace::Server => choice("popular", t::everything::POPULAR.get()),
+            // Nobody counts there.
+            SourcePlace::Files | SourcePlace::Komga => choice("popular", t::library::ALL.get()),
+        }];
         if source.has_latest {
             options.push(choice("latest", t::everything::LATEST.get()));
         }

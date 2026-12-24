@@ -55,7 +55,7 @@ impl Vendetta {
             match all.iter_mut().find(|u| u.place == link.place && u.source == link.source) {
                 Some(u) => u.series += 1,
                 None => all.push(SourceUse {
-                    installed: link.place == SourcePlace::Server || extensions.iter().any(|e| e.has(&link.source)),
+                    installed: link.place != SourcePlace::Device || extensions.iter().any(|e| e.has(&link.source)),
                     place: link.place,
                     source: link.source,
                     name: link.source_name,

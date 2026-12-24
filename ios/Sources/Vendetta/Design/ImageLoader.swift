@@ -38,6 +38,8 @@ actor ImageLoader {
     func data(_ url: URL) async throws -> Data { try await Self.data(url, session) }
     private nonisolated static func data(_ url: URL, _ session: URLSession) async throws -> Data {
         if url.scheme == ExtensionImage.scheme {
+            // The reader's own files are here anyway.
+            if url.host() == "files" { return try await ExtensionImage.load(url) }
             // Kept like any other cover: the library shows them at every start, and without a connection.
             let cache = session.configuration.urlCache
             let key = SHA256.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()

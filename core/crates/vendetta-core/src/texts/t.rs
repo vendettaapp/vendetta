@@ -5,7 +5,7 @@ use std::fmt::Display;
 
 use crate::texts::{Text, fill};
 
-pub(crate) const COUNT: usize = 1387;
+pub(crate) const COUNT: usize = 1420;
 pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
     ("en", [
         "English",
@@ -409,7 +409,6 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Look for Updates Daily",
         "Install Them Automatically",
         "Suwayomi Server",
-        "Optional. If you already have one, you can read through it too.",
         "Reading Sources",
         "Server",
         "Address",
@@ -429,7 +428,6 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Password",
         "Connecting…",
         "Connect",
-        "Suwayomi server",
         "Suwayomi is a free program for your computer or home server. It runs Mihon's sources, and Vendetta reads through it.",
         "Get Suwayomi",
         "None",
@@ -505,6 +503,8 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Settings of a Source",
         "Move Series",
         "Source Updates",
+        "Files",
+        "Komga",
         "Suwayomi Server",
         "Show Comments From",
         "Back Up Now",
@@ -1395,6 +1395,39 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Series hidden",
         "Series shown again",
         "Removed from your history",
+        "Files",
+        "Your Own",
+        "Read comics that you have as files or on a server of your own.",
+        "Add Files…",
+        "Add a Folder…",
+        "Adding {number} of {total}",
+        "Looking for files…",
+        "Vendetta copies CBZ and ZIP files with pictures. Names such as “Paper Boats v02 c010” tell it the series, volume and chapter.",
+        "Added {count} chapter\u{001f}Added {count} chapters",
+        "Everything was here already",
+        "{count} file couldn't be added\u{001f}{count} files couldn't be added",
+        "Rename",
+        "Files with the same series name belong together. With the name of another series, the two become one.",
+        "Delete Series",
+        "Delete {name}?",
+        "This deletes the copies in Vendetta. The original files stay where they are.",
+        "There are no CBZ or ZIP files in this folder",
+        "Only CBZ and ZIP files with pictures can be added",
+        "There are no pictures in this file",
+        "This file is locked with a password",
+        "This file is damaged: {reason}",
+        "This file isn't in Vendetta anymore",
+        "This is read from your files, so it is on this device already",
+        "Komga",
+        "Komga is a free server for your own comics. Vendetta reads what is on it.",
+        "Get Komga",
+        "Email",
+        "Connect Komga first",
+        "There is no Komga server at this address, or it is older than version 1.19",
+        "The server sent an answer that Vendetta doesn't understand: {reason}",
+        "Library",
+        "On this device",
+        "On your server",
     ]),
     ("de", [
         "Deutsch",
@@ -1798,7 +1831,6 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Täglich nach Updates suchen",
         "Automatisch installieren",
         "Suwayomi-Server",
-        "Optional. Wenn du schon einen hast, kannst du auch darüber lesen.",
         "Quellen",
         "Server",
         "Adresse",
@@ -1818,7 +1850,6 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Passwort",
         "Wird verbunden…",
         "Verbinden",
-        "Suwayomi-Server",
         "Suwayomi ist ein kostenloses Programm für deinen Computer oder Heimserver. Es führt die Quellen von Mihon aus, und Vendetta greift darauf zu.",
         "Suwayomi herunterladen",
         "Keine",
@@ -1894,6 +1925,8 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Einstellungen einer Quelle",
         "Quelle wechseln",
         "Updates für Quellen",
+        "Dateien",
+        "Komga",
         "Suwayomi-Server",
         "Kommentare von",
         "Backup jetzt erstellen",
@@ -2784,6 +2817,39 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Serie ausgeblendet",
         "Serie wird wieder angezeigt",
         "Aus deinem Verlauf entfernt",
+        "Dateien",
+        "Eigene",
+        "Lies Comics, die du als Dateien oder auf einem eigenen Server hast.",
+        "Dateien hinzufügen…",
+        "Ordner hinzufügen…",
+        "{number} von {total} wird hinzugefügt",
+        "Suche nach Dateien…",
+        "Vendetta kopiert CBZ- und ZIP-Dateien mit Bildern. Namen wie „Paper Boats v02 c010“ sagen, welche Serie, welcher Band und welches Kapitel es ist.",
+        "{count} Kapitel hinzugefügt\u{001f}{count} Kapitel hinzugefügt",
+        "Es war schon alles da",
+        "{count} Datei konnte nicht hinzugefügt werden\u{001f}{count} Dateien konnten nicht hinzugefügt werden",
+        "Umbenennen",
+        "Dateien mit demselben Seriennamen gehören zusammen. Mit dem Namen einer anderen Serie werden beide zu einer.",
+        "Serie löschen",
+        "{name} löschen?",
+        "Das löscht die Kopien in Vendetta. Die Originaldateien bleiben, wo sie sind.",
+        "In diesem Ordner sind keine CBZ- oder ZIP-Dateien",
+        "Nur CBZ- und ZIP-Dateien mit Bildern können hinzugefügt werden",
+        "In dieser Datei sind keine Bilder",
+        "Diese Datei ist mit einem Passwort geschützt",
+        "Diese Datei ist beschädigt: {reason}",
+        "Diese Datei ist nicht mehr in Vendetta",
+        "Das wird aus deinen Dateien gelesen und ist deshalb schon auf diesem Gerät",
+        "Komga",
+        "Komga ist ein kostenloser Server für eigene Comics. Vendetta liest, was darauf ist.",
+        "Komga holen",
+        "E-Mail",
+        "Verbinde zuerst Komga",
+        "Unter dieser Adresse ist kein Komga-Server, oder er ist älter als Version 1.19",
+        "Der Server hat eine Antwort geschickt, die Vendetta nicht versteht: {reason}",
+        "Bibliothek",
+        "Auf diesem Gerät",
+        "Auf deinem Server",
     ]),
     ("es", [
         "Español",
@@ -3187,7 +3253,6 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Buscar actualizaciones a diario",
         "Instalarlas automáticamente",
         "Servidor de Suwayomi",
-        "Opcional. Si ya tienes uno, también puedes leer a través de él.",
         "Fuentes de lectura",
         "Servidor",
         "Dirección",
@@ -3207,7 +3272,6 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Contraseña",
         "Conectando…",
         "Conectar",
-        "Servidor de Suwayomi",
         "Suwayomi es un programa gratuito para tu PC, Mac o servidor doméstico. Ejecuta las fuentes de Mihon, y Vendetta lee a través de él.",
         "Obtener Suwayomi",
         "Ninguno",
@@ -3283,6 +3347,8 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Ajustes de una fuente",
         "Mover series",
         "Actualizaciones de fuentes",
+        "Archivos",
+        "Komga",
         "Servidor de Suwayomi",
         "Mostrar comentarios de",
         "Hacer copia ahora",
@@ -4173,6 +4239,39 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Serie oculta",
         "La serie se vuelve a mostrar",
         "Quitado de tu historial",
+        "Archivos",
+        "Tuyo",
+        "Lee cómics que tengas como archivos o en un servidor propio.",
+        "Añadir archivos…",
+        "Añadir una carpeta…",
+        "Añadiendo {number} de {total}",
+        "Buscando archivos…",
+        "Vendetta copia archivos CBZ y ZIP con imágenes. Nombres como «Paper Boats v02 c010» indican la serie, el volumen y el capítulo.",
+        "{count} capítulo añadido\u{001f}{count} capítulos añadidos",
+        "Ya estaba todo aquí",
+        "No se pudo añadir {count} archivo\u{001f}No se pudieron añadir {count} archivos",
+        "Cambiar nombre",
+        "Los archivos con el mismo nombre de serie van juntos. Con el nombre de otra serie, las dos se convierten en una.",
+        "Eliminar serie",
+        "¿Eliminar {name}?",
+        "Se eliminan las copias de Vendetta. Los archivos originales se quedan donde están.",
+        "No hay archivos CBZ ni ZIP en esta carpeta",
+        "Solo se pueden añadir archivos CBZ y ZIP con imágenes",
+        "No hay imágenes en este archivo",
+        "Este archivo está protegido con contraseña",
+        "Este archivo está dañado: {reason}",
+        "Este archivo ya no está en Vendetta",
+        "Se lee desde tus archivos, así que ya está en este dispositivo",
+        "Komga",
+        "Komga es un servidor gratuito para tus propios cómics. Vendetta lee lo que hay en él.",
+        "Obtener Komga",
+        "Correo electrónico",
+        "Conecta primero Komga",
+        "No hay ningún servidor Komga en esta dirección, o es anterior a la versión 1.19",
+        "El servidor envió una respuesta que Vendetta no entiende: {reason}",
+        "Biblioteca",
+        "En este dispositivo",
+        "En tu servidor",
     ]),
     ("fr", [
         "Français",
@@ -4576,7 +4675,6 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Rechercher chaque jour",
         "Installer automatiquement",
         "Serveur Suwayomi",
-        "Facultatif. Si vous en avez déjà un, vous pouvez aussi vous en servir pour lire.",
         "Sources de lecture",
         "Serveur",
         "Adresse",
@@ -4596,7 +4694,6 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Mot de passe",
         "Connexion…",
         "Connecter",
-        "Serveur Suwayomi",
         "Suwayomi est un programme gratuit pour votre ordinateur ou votre serveur personnel. Il exécute les sources de Mihon, et Vendetta s’en sert pour lire.",
         "Obtenir Suwayomi",
         "Aucun",
@@ -4672,6 +4769,8 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Réglages d’une source",
         "Déplacer des séries",
         "Mises à jour des sources",
+        "Fichiers",
+        "Komga",
         "Serveur Suwayomi",
         "Afficher les commentaires de",
         "Sauvegarder maintenant",
@@ -5562,6 +5661,39 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Série masquée",
         "Série de nouveau affichée",
         "Retiré de votre historique",
+        "Fichiers",
+        "À vous",
+        "Lisez les BD que vous avez en fichiers ou sur votre propre serveur.",
+        "Ajouter des fichiers…",
+        "Ajouter un dossier…",
+        "Ajout de {number} sur {total}",
+        "Recherche de fichiers…",
+        "Vendetta copie les fichiers CBZ et ZIP qui contiennent des images. Des noms comme « Paper Boats v02 c010 » lui indiquent la série, le volume et le chapitre.",
+        "{count} chapitre ajouté\u{001f}{count} chapitres ajoutés",
+        "Tout était déjà là",
+        "{count} fichier n’a pas pu être ajouté\u{001f}{count} fichiers n’ont pas pu être ajoutés",
+        "Renommer",
+        "Les fichiers qui ont le même nom de série vont ensemble. Avec le nom d’une autre série, les deux n’en font plus qu’une.",
+        "Supprimer la série",
+        "Supprimer {name} ?",
+        "Cela supprime les copies dans Vendetta. Les fichiers d’origine restent où ils sont.",
+        "Il n’y a pas de fichiers CBZ ou ZIP dans ce dossier",
+        "Seuls les fichiers CBZ et ZIP avec des images peuvent être ajoutés",
+        "Il n’y a pas d’images dans ce fichier",
+        "Ce fichier est protégé par un mot de passe",
+        "Ce fichier est endommagé : {reason}",
+        "Ce fichier n’est plus dans Vendetta",
+        "C’est lu depuis vos fichiers, donc c’est déjà sur cet appareil",
+        "Komga",
+        "Komga est un serveur gratuit pour vos propres BD. Vendetta lit ce qui s’y trouve.",
+        "Obtenir Komga",
+        "E-mail",
+        "Connectez d’abord Komga",
+        "Il n’y a pas de serveur Komga à cette adresse, ou il est antérieur à la version 1.19",
+        "Le serveur a envoyé une réponse que Vendetta ne comprend pas : {reason}",
+        "Bibliothèque",
+        "Sur cet appareil",
+        "Sur votre serveur",
     ]),
     ("it", [
         "Italiano",
@@ -5965,7 +6097,6 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Cerca aggiornamenti ogni giorno",
         "Installa automaticamente",
         "Server Suwayomi",
-        "Facoltativo. Se ne hai già uno, puoi leggere anche da lì.",
         "Fonti di lettura",
         "Server",
         "Indirizzo",
@@ -5985,7 +6116,6 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Password",
         "Connessione…",
         "Connetti",
-        "Server Suwayomi",
         "Suwayomi è un programma gratuito per il computer o il server di casa. Esegue le fonti di Mihon e Vendetta le usa per leggere.",
         "Scarica Suwayomi",
         "Nessuno",
@@ -6061,6 +6191,8 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Impostazioni di una fonte",
         "Sposta serie",
         "Aggiornamenti fonti",
+        "File",
+        "Komga",
         "Server Suwayomi",
         "Mostra commenti da",
         "Esegui backup adesso",
@@ -6951,6 +7083,39 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Serie nascosta",
         "Serie di nuovo visibile",
         "Rimosso dalla cronologia",
+        "File",
+        "Tuoi",
+        "Leggi i fumetti che hai come file o su un tuo server.",
+        "Aggiungi file…",
+        "Aggiungi una cartella…",
+        "Aggiunta di {number} su {total}",
+        "Ricerca dei file…",
+        "Vendetta copia i file CBZ e ZIP con immagini. Nomi come “Paper Boats v02 c010” indicano la serie, il volume e il capitolo.",
+        "{count} capitolo aggiunto\u{001f}{count} capitoli aggiunti",
+        "C'era già tutto",
+        "Impossibile aggiungere {count} file\u{001f}Impossibile aggiungere {count} file",
+        "Rinomina",
+        "I file con lo stesso nome di serie stanno insieme. Con il nome di un'altra serie, le due diventano una sola.",
+        "Elimina serie",
+        "Eliminare {name}?",
+        "Elimina le copie in Vendetta. I file originali restano dove sono.",
+        "Non ci sono file CBZ o ZIP in questa cartella",
+        "Si possono aggiungere solo file CBZ e ZIP con immagini",
+        "Non ci sono immagini in questo file",
+        "Questo file è protetto da password",
+        "Questo file è danneggiato: {reason}",
+        "Questo file non è più in Vendetta",
+        "Si legge dai tuoi file, quindi è già su questo dispositivo",
+        "Komga",
+        "Komga è un server gratuito per i tuoi fumetti. Vendetta legge quello che contiene.",
+        "Ottieni Komga",
+        "Email",
+        "Prima collega Komga",
+        "A questo indirizzo non c'è un server Komga, oppure è precedente alla versione 1.19",
+        "Il server ha inviato una risposta che Vendetta non capisce: {reason}",
+        "Libreria",
+        "Su questo dispositivo",
+        "Sul tuo server",
     ]),
     ("ja", [
         "日本語",
@@ -7354,7 +7519,6 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "毎日アップデートを確認",
         "自動でインストール",
         "Suwayomiサーバー",
-        "必須ではありません。すでにお持ちの場合は、そのサーバー経由でも読めます。",
         "ソース",
         "サーバー",
         "アドレス",
@@ -7374,7 +7538,6 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "パスワード",
         "接続中…",
         "接続",
-        "Suwayomiサーバー",
         "Suwayomiは、パソコンやホームサーバーで使える無料のプログラムです。Mihonのソースを実行でき、Vendettaはそれを通して作品を読み込みます。",
         "Suwayomiを入手",
         "なし",
@@ -7450,6 +7613,8 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "各ソースの設定",
         "作品を移行",
         "ソースのアップデート",
+        "ファイル",
+        "Komga",
         "Suwayomiサーバー",
         "コメントの取得元",
         "今すぐバックアップ",
@@ -8340,6 +8505,39 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "作品を非表示にしました",
         "作品を再表示しました",
         "履歴から削除しました",
+        "ファイル",
+        "自分のもの",
+        "ファイルや自分のサーバーにあるコミックを読めます。",
+        "ファイルを追加…",
+        "フォルダを追加…",
+        "追加中 {number}/{total}",
+        "ファイルを探しています…",
+        "VendettaはCBZとZIPの画像ファイルをコピーします。「Paper Boats v02 c010」のような名前から、作品、巻、話がわかります。",
+        "{count}話を追加しました",
+        "すべて追加済みです",
+        "{count}個のファイルを追加できませんでした",
+        "名前を変更",
+        "作品名が同じファイルは1つにまとまります。ほかの作品の名前にすると、2つが1つになります。",
+        "作品を削除",
+        "{name}を削除しますか？",
+        "Vendetta内のコピーを削除します。元のファイルはそのまま残ります。",
+        "このフォルダにはCBZやZIPのファイルがありません",
+        "追加できるのは画像の入ったCBZとZIPのファイルだけです",
+        "このファイルには画像がありません",
+        "このファイルはパスワードで保護されています",
+        "このファイルは壊れています：{reason}",
+        "このファイルはもうVendettaにありません",
+        "自分のファイルから読んでいるので、すでにこのデバイスにあります",
+        "Komga",
+        "Komgaは、自分のコミックを置く無料のサーバーです。Vendettaでその中身を読めます。",
+        "Komgaを入手",
+        "メールアドレス",
+        "先にKomgaに接続してください",
+        "このアドレスにKomgaサーバーがないか、バージョン1.19より古いものです",
+        "サーバーの応答をVendettaが理解できません：{reason}",
+        "ライブラリ",
+        "このデバイス",
+        "自分のサーバー",
     ]),
     ("ko", [
         "한국어",
@@ -8743,7 +8941,6 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "매일 업데이트 확인",
         "자동으로 설치",
         "Suwayomi 서버",
-        "선택 사항입니다. 이미 사용하는 서버가 있다면 그 서버를 통해서도 읽을 수 있습니다.",
         "소스",
         "서버",
         "주소",
@@ -8763,7 +8960,6 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "비밀번호",
         "연결 중…",
         "연결",
-        "Suwayomi 서버",
         "Suwayomi는 컴퓨터나 홈 서버에서 사용하는 무료 프로그램입니다. Suwayomi가 Mihon의 소스를 실행하고, Vendetta는 이를 통해 작품을 표시합니다.",
         "Suwayomi 받기",
         "없음",
@@ -8839,6 +9035,8 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "소스별 설정",
         "작품 옮기기",
         "소스 업데이트",
+        "파일",
+        "Komga",
         "Suwayomi 서버",
         "댓글을 가져올 곳",
         "지금 백업",
@@ -9729,6 +9927,39 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "작품 숨김",
         "작품 다시 표시함",
         "기록에서 제거함",
+        "파일",
+        "내 만화",
+        "파일로 가지고 있거나 내 서버에 있는 만화를 읽습니다.",
+        "파일 추가…",
+        "폴더 추가…",
+        "{total}개 중 {number}개째 추가 중",
+        "파일을 찾는 중…",
+        "Vendetta는 그림이 든 CBZ와 ZIP 파일을 복사합니다. “Paper Boats v02 c010” 같은 이름으로 작품, 권, 화를 알아냅니다.",
+        "{count}화를 추가했습니다",
+        "모두 이미 있습니다",
+        "파일 {count}개를 추가하지 못했습니다",
+        "이름 변경",
+        "작품 이름이 같은 파일은 하나로 묶입니다. 다른 작품의 이름을 쓰면 둘이 하나가 됩니다.",
+        "작품 삭제",
+        "{name}을(를) 삭제할까요?",
+        "Vendetta에 있는 사본을 삭제합니다. 원본 파일은 그대로 남습니다.",
+        "이 폴더에는 CBZ나 ZIP 파일이 없습니다",
+        "그림이 든 CBZ와 ZIP 파일만 추가할 수 있습니다",
+        "이 파일에는 그림이 없습니다",
+        "이 파일은 암호로 잠겨 있습니다",
+        "이 파일은 손상되었습니다: {reason}",
+        "이 파일은 이제 Vendetta에 없습니다",
+        "내 파일에서 읽는 것이라 이미 이 기기에 있습니다",
+        "Komga",
+        "Komga는 내 만화를 두는 무료 서버입니다. Vendetta로 그 안의 만화를 읽습니다.",
+        "Komga 받기",
+        "이메일",
+        "먼저 Komga를 연결하세요",
+        "이 주소에 Komga 서버가 없거나 1.19보다 오래된 버전입니다",
+        "서버가 Vendetta가 이해할 수 없는 답을 보냈습니다: {reason}",
+        "라이브러리",
+        "이 기기에 있음",
+        "내 서버에 있음",
     ]),
     ("pl", [
         "Polski",
@@ -10132,7 +10363,6 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Szukaj uaktualnień codziennie",
         "Instaluj je automatycznie",
         "Serwer Suwayomi",
-        "Opcjonalnie. Jeśli już go masz, możesz czytać także przez niego.",
         "Źródła",
         "Serwer",
         "Adres",
@@ -10152,7 +10382,6 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Hasło",
         "Łączenie…",
         "Połącz",
-        "Serwer Suwayomi",
         "Suwayomi to darmowy program na komputer lub serwer domowy. Uruchamia źródła Mihona, a Vendetta czyta za jego pośrednictwem.",
         "Pobierz Suwayomi",
         "Brak",
@@ -10228,6 +10457,8 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Ustawienia źródła",
         "Przenieś serie",
         "Uaktualnienia źródeł",
+        "Pliki",
+        "Komga",
         "Serwer Suwayomi",
         "Pokazuj komentarze z",
         "Utwórz kopię teraz",
@@ -11118,6 +11349,39 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Ukryto serię",
         "Seria znów widoczna",
         "Usunięto z historii",
+        "Pliki",
+        "Twoje",
+        "Czytaj komiksy, które masz w plikach lub na własnym serwerze.",
+        "Dodaj pliki…",
+        "Dodaj folder…",
+        "Dodawanie {number} z {total}",
+        "Szukanie plików…",
+        "Vendetta kopiuje pliki CBZ i ZIP z obrazami. Nazwy takie jak „Paper Boats v02 c010” mówią, jaka to seria, tom i rozdział.",
+        "Dodano {count} rozdział\u{001f}Dodano {count} rozdziały\u{001f}Dodano {count} rozdziałów",
+        "Wszystko już tu było",
+        "Nie udało się dodać {count} pliku\u{001f}Nie udało się dodać {count} plików\u{001f}Nie udało się dodać {count} plików",
+        "Zmień nazwę",
+        "Pliki o tej samej nazwie serii należą do siebie. Z nazwą innej serii obie staną się jedną.",
+        "Usuń serię",
+        "Usunąć {name}?",
+        "Usuwa to kopie w Vendetcie. Oryginalne pliki zostają na swoim miejscu.",
+        "W tym folderze nie ma plików CBZ ani ZIP",
+        "Można dodać tylko pliki CBZ i ZIP z obrazami",
+        "W tym pliku nie ma obrazów",
+        "Ten plik jest zabezpieczony hasłem",
+        "Ten plik jest uszkodzony: {reason}",
+        "Tego pliku nie ma już w Vendetcie",
+        "To jest czytane z twoich plików, więc już jest na tym urządzeniu",
+        "Komga",
+        "Komga to darmowy serwer na własne komiksy. Vendetta czyta to, co na nim jest.",
+        "Pobierz Komgę",
+        "E-mail",
+        "Najpierw połącz Komgę",
+        "Pod tym adresem nie ma serwera Komga albo jest on starszy niż wersja 1.19",
+        "Serwer przysłał odpowiedź, której Vendetta nie rozumie: {reason}",
+        "Biblioteka",
+        "Na tym urządzeniu",
+        "Na twoim serwerze",
     ]),
     ("pt-BR", [
         "Português (Brasil)",
@@ -11521,7 +11785,6 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Buscar atualizações todo dia",
         "Instalar automaticamente",
         "Servidor Suwayomi",
-        "Opcional. Se você já tem um, também pode ler por ele.",
         "Fontes de leitura",
         "Servidor",
         "Endereço",
@@ -11541,7 +11804,6 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Senha",
         "Conectando…",
         "Conectar",
-        "Servidor Suwayomi",
         "O Suwayomi é um programa gratuito para o seu computador ou servidor doméstico. Ele roda as fontes do Mihon, e o Vendetta lê por meio dele.",
         "Obter o Suwayomi",
         "Nenhum",
@@ -11617,6 +11879,8 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Ajustes de uma fonte",
         "Migrar séries",
         "Atualizações de fontes",
+        "Arquivos",
+        "Komga",
         "Servidor Suwayomi",
         "Mostrar comentários de",
         "Fazer backup agora",
@@ -12507,6 +12771,39 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Série ocultada",
         "A série voltou a aparecer",
         "Removido do seu histórico",
+        "Arquivos",
+        "Seus",
+        "Leia quadrinhos que você tem em arquivos ou em um servidor próprio.",
+        "Adicionar arquivos…",
+        "Adicionar uma pasta…",
+        "Adicionando {number} de {total}",
+        "Procurando arquivos…",
+        "O Vendetta copia arquivos CBZ e ZIP com imagens. Nomes como “Paper Boats v02 c010” informam a série, o volume e o capítulo.",
+        "{count} capítulo adicionado\u{001f}{count} capítulos adicionados",
+        "Já estava tudo aqui",
+        "Não foi possível adicionar {count} arquivo\u{001f}Não foi possível adicionar {count} arquivos",
+        "Renomear",
+        "Arquivos com o mesmo nome de série ficam juntos. Com o nome de outra série, as duas viram uma só.",
+        "Excluir série",
+        "Excluir {name}?",
+        "Isso exclui as cópias no Vendetta. Os arquivos originais ficam onde estão.",
+        "Não há arquivos CBZ ou ZIP nesta pasta",
+        "Só é possível adicionar arquivos CBZ e ZIP com imagens",
+        "Não há imagens neste arquivo",
+        "Este arquivo é protegido por senha",
+        "Este arquivo está danificado: {reason}",
+        "Este arquivo não está mais no Vendetta",
+        "Isto é lido dos seus arquivos, então já está neste dispositivo",
+        "Komga",
+        "O Komga é um servidor gratuito para os seus quadrinhos. O Vendetta lê o que está nele.",
+        "Obter o Komga",
+        "E-mail",
+        "Conecte o Komga primeiro",
+        "Não há um servidor Komga neste endereço, ou ele é anterior à versão 1.19",
+        "O servidor enviou uma resposta que o Vendetta não entende: {reason}",
+        "Biblioteca",
+        "Neste dispositivo",
+        "No seu servidor",
     ]),
     ("ru", [
         "Русский",
@@ -12910,7 +13207,6 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Проверять каждый день",
         "Устанавливать автоматически",
         "Сервер Suwayomi",
-        "Необязательно. Если сервер у вас уже есть, можно читать и через него.",
         "Источники",
         "Сервер",
         "Адрес",
@@ -12930,7 +13226,6 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Пароль",
         "Подключение…",
         "Подключить",
-        "Сервер Suwayomi",
         "Suwayomi — бесплатная программа для компьютера или домашнего сервера. Она запускает источники Mihon, а Vendetta читает через неё.",
         "Скачать Suwayomi",
         "Нет",
@@ -13006,6 +13301,8 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Настройки источника",
         "Перенести тайтлы",
         "Обновления источников",
+        "Файлы",
+        "Komga",
         "Сервер Suwayomi",
         "Откуда комментарии",
         "Создать копию",
@@ -13896,6 +14193,39 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Тайтл скрыт",
         "Тайтл снова виден",
         "Удалено из истории",
+        "Файлы",
+        "Своё",
+        "Читайте комиксы, которые есть у вас в файлах или на своём сервере.",
+        "Добавить файлы…",
+        "Добавить папку…",
+        "Добавление: {number} из {total}",
+        "Поиск файлов…",
+        "Vendetta копирует файлы CBZ и ZIP с картинками. По именам вроде «Paper Boats v02 c010» она узнаёт тайтл, том и главу.",
+        "Добавлена {count} глава\u{001f}Добавлено {count} главы\u{001f}Добавлено {count} глав",
+        "Всё уже было здесь",
+        "Не удалось добавить {count} файл\u{001f}Не удалось добавить {count} файла\u{001f}Не удалось добавить {count} файлов",
+        "Переименовать",
+        "Файлы с одним названием тайтла идут вместе. Если дать название другого тайтла, оба станут одним.",
+        "Удалить тайтл",
+        "Удалить {name}?",
+        "Удалятся копии в Vendetta. Исходные файлы останутся на своих местах.",
+        "В этой папке нет файлов CBZ или ZIP",
+        "Можно добавить только файлы CBZ и ZIP с картинками",
+        "В этом файле нет картинок",
+        "Этот файл защищён паролем",
+        "Этот файл повреждён: {reason}",
+        "Этого файла больше нет в Vendetta",
+        "Это читается из ваших файлов, поэтому уже есть на этом устройстве",
+        "Komga",
+        "Komga — бесплатный сервер для ваших комиксов. Vendetta читает то, что на нём есть.",
+        "Скачать Komga",
+        "Эл. почта",
+        "Сначала подключите Komga",
+        "По этому адресу нет сервера Komga, или он старее версии 1.19",
+        "Сервер прислал ответ, который Vendetta не понимает: {reason}",
+        "Библиотека",
+        "На этом устройстве",
+        "На вашем сервере",
     ]),
     ("uk", [
         "Українська",
@@ -14299,7 +14629,6 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Шукати оновлення щодня",
         "Установлювати автоматично",
         "Сервер Suwayomi",
-        "Необов’язково. Якщо у вас уже є сервер, можна читати й через нього.",
         "Джерела для читання",
         "Сервер",
         "Адреса",
@@ -14319,7 +14648,6 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Пароль",
         "Під’єднання…",
         "Під’єднати",
-        "Сервер Suwayomi",
         "Suwayomi — безплатна програма для комп’ютера або домашнього сервера. Вона запускає джерела Mihon, а Vendetta читає через неї.",
         "Завантажити Suwayomi",
         "Немає",
@@ -14395,6 +14723,8 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Налаштування джерела",
         "Перенести тайтли",
         "Оновлення джерел",
+        "Файли",
+        "Komga",
         "Сервер Suwayomi",
         "Звідки показувати коментарі",
         "Створити копію зараз",
@@ -15285,6 +15615,39 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Тайтл приховано",
         "Тайтл знову видно",
         "Вилучено з історії",
+        "Файли",
+        "Своє",
+        "Читайте комікси, які маєте у файлах або на власному сервері.",
+        "Додати файли…",
+        "Додати папку…",
+        "Додавання: {number} з {total}",
+        "Пошук файлів…",
+        "Vendetta копіює файли CBZ і ZIP із зображеннями. З назв на кшталт «Paper Boats v02 c010» вона дізнається тайтл, том і розділ.",
+        "Додано {count} розділ\u{001f}Додано {count} розділи\u{001f}Додано {count} розділів",
+        "Усе вже було тут",
+        "Не вдалося додати {count} файл\u{001f}Не вдалося додати {count} файли\u{001f}Не вдалося додати {count} файлів",
+        "Перейменувати",
+        "Файли з однаковою назвою тайтлу належать разом. Якщо дати назву іншого тайтлу, обидва стануть одним.",
+        "Видалити тайтл",
+        "Видалити {name}?",
+        "Буде видалено копії у Vendetta. Оригінальні файли залишаться на своїх місцях.",
+        "У цій папці немає файлів CBZ або ZIP",
+        "Можна додати лише файли CBZ і ZIP із зображеннями",
+        "У цьому файлі немає зображень",
+        "Цей файл захищено паролем",
+        "Цей файл пошкоджено: {reason}",
+        "Цього файлу більше немає у Vendetta",
+        "Це читається з ваших файлів, тож воно вже є на цьому пристрої",
+        "Komga",
+        "Komga — безплатний сервер для ваших коміксів. Vendetta читає те, що на ньому є.",
+        "Завантажити Komga",
+        "Ел. пошта",
+        "Спершу підключіть Komga",
+        "За цією адресою немає сервера Komga, або він старіший за версію 1.19",
+        "Сервер надіслав відповідь, якої Vendetta не розуміє: {reason}",
+        "Бібліотека",
+        "На цьому пристрої",
+        "На вашому сервері",
     ]),
     ("zh-Hans", [
         "简体中文",
@@ -15688,7 +16051,6 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "每天检查更新",
         "自动安装更新",
         "Suwayomi 服务器",
-        "可选。如果你已有服务器，也可以通过它阅读。",
         "图源",
         "服务器",
         "地址",
@@ -15708,7 +16070,6 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "密码",
         "正在连接…",
         "连接",
-        "Suwayomi 服务器",
         "Suwayomi 是一款可在电脑或家用服务器上运行的免费程序。它负责运行 Mihon 的图源，Vendetta 则通过它阅读。",
         "获取 Suwayomi",
         "无",
@@ -15784,6 +16145,8 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "单个图源的设置",
         "迁移作品",
         "图源更新",
+        "文件",
+        "Komga",
         "Suwayomi 服务器",
         "评论来源",
         "立即备份",
@@ -16674,6 +17037,39 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "已隐藏作品",
         "已重新显示作品",
         "已从历史记录中移除",
+        "文件",
+        "自己的漫画",
+        "阅读你以文件形式保存或放在自己服务器上的漫画。",
+        "添加文件…",
+        "添加文件夹…",
+        "正在添加第 {number} 个，共 {total} 个",
+        "正在查找文件…",
+        "Vendetta 会复制含有图片的 CBZ 和 ZIP 文件，并从“Paper Boats v02 c010”这样的名称中识别作品、卷和话。",
+        "已添加 {count} 话",
+        "全部都已经有了",
+        "{count} 个文件无法添加",
+        "重命名",
+        "作品名相同的文件会归在一起。如果改成另一部作品的名称，两者会合并为一部。",
+        "删除作品",
+        "删除 {name}？",
+        "这会删除 Vendetta 中的副本。原文件会留在原处。",
+        "此文件夹中没有 CBZ 或 ZIP 文件",
+        "只能添加含有图片的 CBZ 和 ZIP 文件",
+        "此文件中没有图片",
+        "此文件有密码保护",
+        "此文件已损坏：{reason}",
+        "此文件已不在 Vendetta 中",
+        "这是从你的文件中读取的，所以已经在此设备上了",
+        "Komga",
+        "Komga 是存放自己漫画的免费服务器，Vendetta 可以阅读其中的内容。",
+        "获取 Komga",
+        "电子邮箱",
+        "请先连接 Komga",
+        "此地址没有 Komga 服务器，或其版本低于 1.19",
+        "服务器发来了 Vendetta 无法理解的回应：{reason}",
+        "资料库",
+        "在此设备上",
+        "在你的服务器上",
     ]),
     ("zh-Hant", [
         "繁體中文",
@@ -17077,7 +17473,6 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "每天檢查更新",
         "自動安裝更新",
         "Suwayomi 伺服器",
-        "非必要。如果你已經有伺服器，也可以透過它閱讀。",
         "閱讀來源",
         "伺服器",
         "位址",
@@ -17097,7 +17492,6 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "密碼",
         "正在連線…",
         "連線",
-        "Suwayomi 伺服器",
         "Suwayomi 是一款免費程式，可安裝在電腦或家用伺服器上。它能執行 Mihon 的來源，Vendetta 再透過它閱讀。",
         "取得 Suwayomi",
         "無",
@@ -17173,6 +17567,8 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "個別來源的設定",
         "轉移作品",
         "來源更新",
+        "檔案",
+        "Komga",
         "Suwayomi 伺服器",
         "顯示留言的網站",
         "立即備份",
@@ -18063,6 +18459,39 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "已隱藏作品",
         "已重新顯示作品",
         "已從歷史紀錄移除",
+        "檔案",
+        "自己的漫畫",
+        "閱讀你以檔案形式保存或放在自己伺服器上的漫畫。",
+        "加入檔案…",
+        "加入資料夾…",
+        "正在加入第 {number} 個，共 {total} 個",
+        "正在尋找檔案…",
+        "Vendetta 會複製含有圖片的 CBZ 和 ZIP 檔案，並從「Paper Boats v02 c010」這樣的名稱辨識作品、卷和話。",
+        "已加入 {count} 話",
+        "全部都已經有了",
+        "{count} 個檔案無法加入",
+        "重新命名",
+        "作品名稱相同的檔案會歸在一起。如果改成另一部作品的名稱，兩者會合併為一部。",
+        "刪除作品",
+        "刪除 {name}？",
+        "這會刪除 Vendetta 中的副本。原始檔案會留在原處。",
+        "此資料夾中沒有 CBZ 或 ZIP 檔案",
+        "只能加入含有圖片的 CBZ 和 ZIP 檔案",
+        "此檔案中沒有圖片",
+        "此檔案有密碼保護",
+        "此檔案已損毀：{reason}",
+        "此檔案已不在 Vendetta 中",
+        "這是從你的檔案讀取的，所以已經在此裝置上了",
+        "Komga",
+        "Komga 是存放自己漫畫的免費伺服器，Vendetta 可以閱讀其中的內容。",
+        "取得 Komga",
+        "電子郵件",
+        "請先連接 Komga",
+        "此位址沒有 Komga 伺服器，或其版本低於 1.19",
+        "伺服器傳來 Vendetta 無法理解的回應：{reason}",
+        "資料庫",
+        "在此裝置上",
+        "在你的伺服器上",
     ]),
 ];
 
@@ -19050,232 +19479,232 @@ pub(crate) mod sources {
     pub(crate) const INSTALL_THEM_AUTOMATICALLY: Text = Text(399);
     /// Suwayomi Server
     pub(crate) const SUWAYOMI_SERVER: Text = Text(400);
-    /// Optional. If you already have one, you can read through it too.
-    pub(crate) const OPTIONAL_IF_YOU_ALREADY_HAVE: Text = Text(401);
     /// Reading Sources
-    pub(crate) const READING_SOURCES: Text = Text(402);
+    pub(crate) const READING_SOURCES: Text = Text(401);
     /// Server
-    pub(crate) const SERVER: Text = Text(403);
+    pub(crate) const SERVER: Text = Text(402);
     /// Address
-    pub(crate) const ADDRESS: Text = Text(404);
+    pub(crate) const ADDRESS: Text = Text(403);
     /// User
-    pub(crate) const USER: Text = Text(405);
+    pub(crate) const USER: Text = Text(404);
     /// Disconnect
-    pub(crate) const DISCONNECT: Text = Text(406);
+    pub(crate) const DISCONNECT: Text = Text(405);
     /// Disconnect the server?
-    pub(crate) const DISCONNECT_THE_SERVER: Text = Text(407);
+    pub(crate) const DISCONNECT_THE_SERVER: Text = Text(406);
     /// Linked series stay linked for when you connect it again.
-    pub(crate) const LINKED_SERIES_STAY_LINKED_FOR: Text = Text(408);
+    pub(crate) const LINKED_SERIES_STAY_LINKED_FOR: Text = Text(407);
     /// Sources
-    pub(crate) const SOURCES: Text = Text(409);
+    pub(crate) const SOURCES: Text = Text(408);
     /// Languages
-    pub(crate) const LANGUAGES: Text = Text(410);
+    pub(crate) const LANGUAGES: Text = Text(409);
     /// Pinned
-    pub(crate) const PINNED: Text = Text(411);
+    pub(crate) const PINNED: Text = Text(410);
     /// Unpin
-    pub(crate) const UNPIN: Text = Text(412);
+    pub(crate) const UNPIN: Text = Text(411);
     /// Pin
-    pub(crate) const PIN: Text = Text(413);
+    pub(crate) const PIN: Text = Text(412);
     /// Turn On
-    pub(crate) const TURN_ON: Text = Text(414);
+    pub(crate) const TURN_ON: Text = Text(413);
     /// Turn Off
-    pub(crate) const TURN_OFF: Text = Text(415);
+    pub(crate) const TURN_OFF: Text = Text(414);
     /// User name
-    pub(crate) const USER_NAME: Text = Text(416);
+    pub(crate) const USER_NAME: Text = Text(415);
     /// User name, if it has one
-    pub(crate) const USER_NAME_IF_IT_HAS: Text = Text(417);
+    pub(crate) const USER_NAME_IF_IT_HAS: Text = Text(416);
     /// Password
-    pub(crate) const PASSWORD: Text = Text(418);
+    pub(crate) const PASSWORD: Text = Text(417);
     /// Connecting…
-    pub(crate) const CONNECTING: Text = Text(419);
+    pub(crate) const CONNECTING: Text = Text(418);
     /// Connect
-    pub(crate) const CONNECT: Text = Text(420);
-    /// Suwayomi server
-    pub(crate) const SUWAYOMI_SERVER_2: Text = Text(421);
+    pub(crate) const CONNECT: Text = Text(419);
     /// Suwayomi is a free program for your computer or home server. It runs Mihon's sources, and Vendetta reads through it.
-    pub(crate) const SUWAYOMI_IS_A_FREE_PROGRAM: Text = Text(422);
+    pub(crate) const SUWAYOMI_IS_A_FREE_PROGRAM: Text = Text(420);
     /// Get Suwayomi
-    pub(crate) const GET_SUWAYOMI: Text = Text(423);
+    pub(crate) const GET_SUWAYOMI: Text = Text(421);
     /// None
-    pub(crate) const NONE: Text = Text(424);
+    pub(crate) const NONE: Text = Text(422);
     /// Updates
-    pub(crate) const UPDATES: Text = Text(425);
+    pub(crate) const UPDATES: Text = Text(423);
     /// Update All
-    pub(crate) const UPDATE_ALL: Text = Text(426);
+    pub(crate) const UPDATE_ALL: Text = Text(424);
     /// Installed
-    pub(crate) const INSTALLED: Text = Text(427);
+    pub(crate) const INSTALLED: Text = Text(425);
     /// Available
-    pub(crate) const AVAILABLE: Text = Text(428);
+    pub(crate) const AVAILABLE: Text = Text(426);
     /// Add a source repository
-    pub(crate) const ADD_A_SOURCE_REPOSITORY: Text = Text(429);
+    pub(crate) const ADD_A_SOURCE_REPOSITORY: Text = Text(427);
     /// Vendetta comes without any. Sources are made by others, so only add repositories you trust.
-    pub(crate) const VENDETTA_COMES_WITHOUT_ANY_SOURCES: Text = Text(430);
+    pub(crate) const VENDETTA_COMES_WITHOUT_ANY_SOURCES: Text = Text(428);
     /// Search sources
-    pub(crate) const SEARCH_SOURCES: Text = Text(431);
+    pub(crate) const SEARCH_SOURCES: Text = Text(429);
     /// Series linked to it can't be read until it is back.
-    pub(crate) const SERIES_LINKED_TO_IT_CANT: Text = Text(432);
+    pub(crate) const SERIES_LINKED_TO_IT_CANT: Text = Text(430);
     /// No longer offered
-    pub(crate) const NO_LONGER_OFFERED: Text = Text(433);
+    pub(crate) const NO_LONGER_OFFERED: Text = Text(431);
     /// Update
-    pub(crate) const UPDATE: Text = Text(434);
+    pub(crate) const UPDATE: Text = Text(432);
     /// Install
-    pub(crate) const INSTALL: Text = Text(435);
+    pub(crate) const INSTALL: Text = Text(433);
     /// Add Repository…
-    pub(crate) const ADD_REPOSITORY: Text = Text(436);
+    pub(crate) const ADD_REPOSITORY: Text = Text(434);
     /// Add Repository
-    pub(crate) const ADD_REPOSITORY_2: Text = Text(437);
+    pub(crate) const ADD_REPOSITORY_2: Text = Text(435);
     /// Enter the address of the repository's index.
-    pub(crate) const ENTER_THE_ADDRESS_OF_THE: Text = Text(438);
+    pub(crate) const ENTER_THE_ADDRESS_OF_THE: Text = Text(436);
     /// Not Working
-    pub(crate) const PROBLEMS: Text = Text(439);
+    pub(crate) const PROBLEMS: Text = Text(437);
     /// These failed the last time they were used, or are gone while series still use them.
-    pub(crate) const PROBLEMS_TEXT: Text = Text(440);
+    pub(crate) const PROBLEMS_TEXT: Text = Text(438);
     /// Used by {count} series
     pub(crate) fn needed_by(count: u64) -> String {
-        fill(441, Some(count), &[("count", &count)])
+        fill(439, Some(count), &[("count", &count)])
     }
     /// Dismiss
-    pub(crate) const DISMISS: Text = Text(442);
+    pub(crate) const DISMISS: Text = Text(440);
 }
 
 pub(crate) mod import {
     use super::*;
     /// This is a backup of Vendetta itself. Restore it instead
-    pub(crate) const THIS_IS_A_BACKUP_OF_VENDETTA: Text = Text(443);
+    pub(crate) const THIS_IS_A_BACKUP_OF_VENDETTA: Text = Text(441);
     /// This isn't a backup of Vendetta, Mihon, Aidoku or Paperback
-    pub(crate) const THIS_ISNT_A_BACKUP_OF_VENDETTA: Text = Text(444);
+    pub(crate) const THIS_ISNT_A_BACKUP_OF_VENDETTA: Text = Text(442);
     /// This backup is too large
-    pub(crate) const THIS_BACKUP_IS_TOO_LARGE: Text = Text(445);
+    pub(crate) const THIS_BACKUP_IS_TOO_LARGE: Text = Text(443);
     /// There are no series in this {app} backup
     pub(crate) fn no_series(app: impl Display) -> String {
-        fill(446, None, &[("app", &app)])
+        fill(444, None, &[("app", &app)])
     }
     /// Import from {app}
     pub(crate) fn from_app(app: impl Display) -> String {
-        fill(447, None, &[("app", &app)])
+        fill(445, None, &[("app", &app)])
     }
     /// They are added to your {tracker} account too. Progress never goes back.
     pub(crate) fn to_account(tracker: impl Display) -> String {
-        fill(448, None, &[("tracker", &tracker)])
+        fill(446, None, &[("tracker", &tracker)])
     }
     /// To read them here, get the sources {names}.
     pub(crate) fn get_sources(names: impl Display) -> String {
-        fill(449, None, &[("names", &names)])
+        fill(447, None, &[("names", &names)])
     }
     /// Imported {series} and {chapters}.
     pub(crate) fn done(chapters: impl Display, series: impl Display) -> String {
-        fill(450, None, &[("chapters", &chapters), ("series", &series)])
+        fill(448, None, &[("chapters", &chapters), ("series", &series)])
     }
     /// Import {count} series?
     pub(crate) fn question(count: u64) -> String {
-        fill(451, Some(count), &[("count", &count)])
+        fill(449, Some(count), &[("count", &count)])
     }
     /// Import
-    pub(crate) const IMPORT: Text = Text(452);
+    pub(crate) const IMPORT: Text = Text(450);
     /// Progress never goes back.
-    pub(crate) const PROGRESS_NEVER_GOES_BACK: Text = Text(453);
+    pub(crate) const PROGRESS_NEVER_GOES_BACK: Text = Text(451);
 }
 
 pub(crate) mod history_period {
     use super::*;
     /// Last Hour
-    pub(crate) const HOUR: Text = Text(454);
+    pub(crate) const HOUR: Text = Text(452);
     /// Last 24 Hours
-    pub(crate) const DAY: Text = Text(455);
+    pub(crate) const DAY: Text = Text(453);
     /// Last 7 Days
-    pub(crate) const WEEK: Text = Text(456);
+    pub(crate) const WEEK: Text = Text(454);
     /// Everything
-    pub(crate) const ALL: Text = Text(457);
+    pub(crate) const ALL: Text = Text(455);
 }
 
 pub(crate) mod plugins {
     use super::*;
     /// The plugin file is damaged: its checksum doesn't match
-    pub(crate) const THE_PLUGIN_FILE_IS_DAMAGED_ITS: Text = Text(458);
+    pub(crate) const THE_PLUGIN_FILE_IS_DAMAGED_ITS: Text = Text(456);
     /// The plugin contains an unsafe path
-    pub(crate) const THE_PLUGIN_CONTAINS_AN_UNSAFE_PATH: Text = Text(459);
+    pub(crate) const THE_PLUGIN_CONTAINS_AN_UNSAFE_PATH: Text = Text(457);
     /// The plugin is too large
-    pub(crate) const THE_PLUGIN_IS_TOO_LARGE: Text = Text(460);
+    pub(crate) const THE_PLUGIN_IS_TOO_LARGE: Text = Text(458);
     /// The plugin has no manifest.json
-    pub(crate) const THE_PLUGIN_HAS_NO_MANIFEST_JSON: Text = Text(461);
+    pub(crate) const THE_PLUGIN_HAS_NO_MANIFEST_JSON: Text = Text(459);
     /// The plugin isn't the one that the repository describes
-    pub(crate) const THE_PLUGIN_ISNT_THE_ONE_THAT: Text = Text(462);
+    pub(crate) const THE_PLUGIN_ISNT_THE_ONE_THAT: Text = Text(460);
     /// The plugin has no plugin.js
-    pub(crate) const THE_PLUGIN_HAS_NO_PLUGIN_JS: Text = Text(463);
+    pub(crate) const THE_PLUGIN_HAS_NO_PLUGIN_JS: Text = Text(461);
     /// This one is part of the app
-    pub(crate) const THIS_ONE_IS_PART_OF_THE: Text = Text(464);
+    pub(crate) const THIS_ONE_IS_PART_OF_THE: Text = Text(462);
     /// This repository needs a newer version of Vendetta
-    pub(crate) const THIS_REPOSITORY_NEEDS_A_NEWER_VERSION: Text = Text(465);
+    pub(crate) const THIS_REPOSITORY_NEEDS_A_NEWER_VERSION: Text = Text(463);
     /// This isn't a Vendetta repository
-    pub(crate) const THIS_ISNT_A_VENDETTA_REPOSITORY: Text = Text(466);
+    pub(crate) const THIS_ISNT_A_VENDETTA_REPOSITORY: Text = Text(464);
     /// This repository is already added
-    pub(crate) const THIS_REPOSITORY_IS_ALREADY_ADDED: Text = Text(467);
+    pub(crate) const THIS_REPOSITORY_IS_ALREADY_ADDED: Text = Text(465);
     /// Remove the tracker first to install it from another repository
-    pub(crate) const REMOVE_THE_TRACKER_FIRST_TO_INSTALL: Text = Text(468);
+    pub(crate) const REMOVE_THE_TRACKER_FIRST_TO_INSTALL: Text = Text(466);
     /// This repository was removed
-    pub(crate) const THIS_REPOSITORY_WAS_REMOVED: Text = Text(469);
+    pub(crate) const THIS_REPOSITORY_WAS_REMOVED: Text = Text(467);
     /// This repository's signing key changed. Approve it first
-    pub(crate) const THIS_REPOSITORYS_SIGNING_KEY_CHANGED_APPROVE: Text = Text(470);
+    pub(crate) const THIS_REPOSITORYS_SIGNING_KEY_CHANGED_APPROVE: Text = Text(468);
     /// The file is too large
-    pub(crate) const THE_FILE_IS_TOO_LARGE: Text = Text(471);
+    pub(crate) const THE_FILE_IS_TOO_LARGE: Text = Text(469);
     /// This isn't a web address
-    pub(crate) const THIS_ISNT_A_WEB_ADDRESS: Text = Text(472);
+    pub(crate) const THIS_ISNT_A_WEB_ADDRESS: Text = Text(470);
     /// Repositories need an https address
-    pub(crate) const REPOSITORIES_NEED_AN_HTTPS_ADDRESS: Text = Text(473);
+    pub(crate) const REPOSITORIES_NEED_AN_HTTPS_ADDRESS: Text = Text(471);
     /// Repositories need https addresses
-    pub(crate) const REPOSITORIES_NEED_HTTPS_ADDRESSES: Text = Text(474);
+    pub(crate) const REPOSITORIES_NEED_HTTPS_ADDRESSES: Text = Text(472);
     /// The repository's signing key is damaged
-    pub(crate) const THE_REPOSITORYS_SIGNING_KEY_IS_DAMAGED: Text = Text(475);
+    pub(crate) const THE_REPOSITORYS_SIGNING_KEY_IS_DAMAGED: Text = Text(473);
     /// The plugin isn't signed by this repository's publisher
-    pub(crate) const THE_PLUGIN_ISNT_SIGNED_BY_THIS: Text = Text(476);
+    pub(crate) const THE_PLUGIN_ISNT_SIGNED_BY_THIS: Text = Text(474);
 }
 
 pub(crate) mod settings_screen {
     use super::*;
     /// General
-    pub(crate) const GENERAL: Text = Text(477);
+    pub(crate) const GENERAL: Text = Text(475);
     /// Appearance
-    pub(crate) const APPEARANCE: Text = Text(478);
+    pub(crate) const APPEARANCE: Text = Text(476);
     /// Library and Chapters
-    pub(crate) const LIBRARY: Text = Text(479);
+    pub(crate) const LIBRARY: Text = Text(477);
     /// Reader
-    pub(crate) const READER: Text = Text(480);
+    pub(crate) const READER: Text = Text(478);
     /// Reading Sources
-    pub(crate) const SOURCES: Text = Text(481);
+    pub(crate) const SOURCES: Text = Text(479);
     /// Comments
-    pub(crate) const COMMENTS: Text = Text(482);
+    pub(crate) const COMMENTS: Text = Text(480);
     /// Downloads
-    pub(crate) const DOWNLOADS: Text = Text(483);
+    pub(crate) const DOWNLOADS: Text = Text(481);
     /// Notifications
-    pub(crate) const NOTIFICATIONS: Text = Text(484);
+    pub(crate) const NOTIFICATIONS: Text = Text(482);
     /// Privacy
-    pub(crate) const PRIVACY: Text = Text(485);
+    pub(crate) const PRIVACY: Text = Text(483);
     /// Backup
-    pub(crate) const BACKUP: Text = Text(486);
+    pub(crate) const BACKUP: Text = Text(484);
     /// Storage
-    pub(crate) const STORAGE: Text = Text(487);
+    pub(crate) const STORAGE: Text = Text(485);
     /// About
-    pub(crate) const ABOUT: Text = Text(488);
+    pub(crate) const ABOUT: Text = Text(486);
     /// Tracker
-    pub(crate) const TRACKER: Text = Text(489);
+    pub(crate) const TRACKER: Text = Text(487);
 }
 
 pub(crate) mod settings_menu {
     use super::*;
     /// Get Sources
-    pub(crate) const GET_SOURCES: Text = Text(490);
+    pub(crate) const GET_SOURCES: Text = Text(488);
     /// Source Repositories
-    pub(crate) const SOURCE_REPOSITORIES: Text = Text(491);
+    pub(crate) const SOURCE_REPOSITORIES: Text = Text(489);
     /// Sources
-    pub(crate) const SOURCES: Text = Text(492);
+    pub(crate) const SOURCES: Text = Text(490);
     /// Languages
-    pub(crate) const LANGUAGES: Text = Text(493);
+    pub(crate) const LANGUAGES: Text = Text(491);
     /// Settings of a Source
-    pub(crate) const SETTINGS_OF_A_SOURCE: Text = Text(494);
+    pub(crate) const SETTINGS_OF_A_SOURCE: Text = Text(492);
     /// Move Series
-    pub(crate) const MOVE_SERIES: Text = Text(495);
+    pub(crate) const MOVE_SERIES: Text = Text(493);
     /// Source Updates
-    pub(crate) const SOURCE_UPDATES: Text = Text(496);
+    pub(crate) const SOURCE_UPDATES: Text = Text(494);
+    /// Files
+    pub(crate) const FILES: Text = Text(495);
+    /// Komga
+    pub(crate) const KOMGA: Text = Text(496);
     /// Suwayomi Server
     pub(crate) const SUWAYOMI_SERVER: Text = Text(497);
     /// Show Comments From
@@ -21530,4 +21959,90 @@ pub(crate) mod undo {
     pub(crate) const SERIES_SHOWN: Text = Text(1385);
     /// Removed from your history
     pub(crate) const HISTORY_REMOVED: Text = Text(1386);
+}
+
+pub(crate) mod files {
+    use super::*;
+    /// Files
+    pub(crate) const FILES: Text = Text(1387);
+    /// Your Own
+    pub(crate) const YOUR_OWN: Text = Text(1388);
+    /// Read comics that you have as files or on a server of your own.
+    pub(crate) const YOUR_OWN_TEXT: Text = Text(1389);
+    /// Add Files…
+    pub(crate) const ADD_FILES: Text = Text(1390);
+    /// Add a Folder…
+    pub(crate) const ADD_FOLDER: Text = Text(1391);
+    /// Adding {number} of {total}
+    pub(crate) fn adding(number: impl Display, total: impl Display) -> String {
+        fill(1392, None, &[("number", &number), ("total", &total)])
+    }
+    /// Looking for files…
+    pub(crate) const LOOKING: Text = Text(1393);
+    /// Vendetta copies CBZ and ZIP files with pictures. Names such as “Paper Boats v02 c010” tell it the series, volume and chapter.
+    pub(crate) const HELP: Text = Text(1394);
+    /// Added {count} chapters
+    pub(crate) fn added(count: u64) -> String {
+        fill(1395, Some(count), &[("count", &count)])
+    }
+    /// Everything was here already
+    pub(crate) const NOTHING_NEW: Text = Text(1396);
+    /// {count} files couldn't be added
+    pub(crate) fn not_added(count: u64) -> String {
+        fill(1397, Some(count), &[("count", &count)])
+    }
+    /// Rename
+    pub(crate) const RENAME: Text = Text(1398);
+    /// Files with the same series name belong together. With the name of another series, the two become one.
+    pub(crate) const RENAME_TEXT: Text = Text(1399);
+    /// Delete Series
+    pub(crate) const DELETE_SERIES: Text = Text(1400);
+    /// Delete {name}?
+    pub(crate) fn delete_question(name: impl Display) -> String {
+        fill(1401, None, &[("name", &name)])
+    }
+    /// This deletes the copies in Vendetta. The original files stay where they are.
+    pub(crate) const DELETE_TEXT: Text = Text(1402);
+    /// There are no CBZ or ZIP files in this folder
+    pub(crate) const NOTHING_FOUND: Text = Text(1403);
+    /// Only CBZ and ZIP files with pictures can be added
+    pub(crate) const ONLY_CBZ_AND_ZIP: Text = Text(1404);
+    /// There are no pictures in this file
+    pub(crate) const NO_PICTURES: Text = Text(1405);
+    /// This file is locked with a password
+    pub(crate) const LOCKED: Text = Text(1406);
+    /// This file is damaged: {reason}
+    pub(crate) fn damaged(reason: impl Display) -> String {
+        fill(1407, None, &[("reason", &reason)])
+    }
+    /// This file isn't in Vendetta anymore
+    pub(crate) const GONE: Text = Text(1408);
+    /// This is read from your files, so it is on this device already
+    pub(crate) const ALREADY_HERE: Text = Text(1409);
+}
+
+pub(crate) mod servers {
+    use super::*;
+    /// Komga
+    pub(crate) const KOMGA: Text = Text(1410);
+    /// Komga is a free server for your own comics. Vendetta reads what is on it.
+    pub(crate) const KOMGA_TEXT: Text = Text(1411);
+    /// Get Komga
+    pub(crate) const GET_KOMGA: Text = Text(1412);
+    /// Email
+    pub(crate) const EMAIL: Text = Text(1413);
+    /// Connect Komga first
+    pub(crate) const CONNECT_KOMGA_FIRST: Text = Text(1414);
+    /// There is no Komga server at this address, or it is older than version 1.19
+    pub(crate) const NO_KOMGA: Text = Text(1415);
+    /// The server sent an answer that Vendetta doesn't understand: {reason}
+    pub(crate) fn odd_answer(reason: impl Display) -> String {
+        fill(1416, None, &[("reason", &reason)])
+    }
+    /// Library
+    pub(crate) const LIBRARY: Text = Text(1417);
+    /// On this device
+    pub(crate) const ON_THIS_DEVICE: Text = Text(1418);
+    /// On your server
+    pub(crate) const ON_YOUR_SERVER: Text = Text(1419);
 }

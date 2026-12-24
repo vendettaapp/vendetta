@@ -94,10 +94,15 @@ impl Platform for Desktop {
     async fn authorize(&self, _: String, _: String) -> Result<String> {
         Err(CoreError::Internal { reason: "vendetta-cli can't sign in".into() })
     }
-    fn secret(&self, _: String) -> Option<String> {
-        None
+    fn secret(&self, key: String) -> Option<String> {
+        SECRETS.lock().unwrap().get(&key).cloned()
     }
-    fn set_secret(&self, _: String, _: Option<String>) -> Result<()> {
+    fn set_secret(&self, key: String, value: Option<String>) -> Result<()> {
+        let mut all = SECRETS.lock().unwrap();
+        match value {
+            Some(v) => drop(all.insert(key, v)),
+            None => drop(all.remove(&key)),
+        }
         Ok(())
     }
     fn log(&self, message: String) {
@@ -105,15 +110,23 @@ impl Platform for Desktop {
     }
 }
 
+/// Only for as long as this runs.
+static SECRETS: std::sync::Mutex<std::collections::BTreeMap<String, String>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let data = std::env::temp_dir().join(format!("vendetta-cli-{}", std::process::id()));
     let result = futures::executor::block_on(async {
         match args.as_slice() {
+            ["komga", server, user, password, rest @ ..] => {
+                let core = open(None, &data, None)?;
+                core.connect_source_server(SourcePlace::Komga, server.to_string(), user.to_string(), password.to_string()).await?;
+                read(&core, SourcePlace::Komga, rest).await
+            }
             ["read", server, rest @ ..] => {
                 let core = open(None, &data, None)?;
-                core.connect_source_server(server.to_string(), String::new(), String::new()).await?;
+                core.connect_source_server(SourcePlace::Server, server.to_string(), String::new(), String::new()).await?;
                 read(&core, SourcePlace::Server, rest).await
             }
             ["device", index, extension, rest @ ..] => {
@@ -130,6 +143,7 @@ fn main() {
             _ => {
                 eprintln!("usage: vendetta-cli REPOSITORY TRACKER page|section|search|filters|series|covers|chapters|comments|check|demo ...");
                 eprintln!("       vendetta-cli read SERVER [SOURCE [TITLE]]");
+                eprintln!("       vendetta-cli komga SERVER USER PASSWORD [SOURCE [TITLE]]");
                 std::process::exit(2);
             }
         }

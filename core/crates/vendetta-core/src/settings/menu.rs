@@ -75,6 +75,8 @@ impl SettingsScreen {
                 (t::settings_menu::SETTINGS_OF_A_SOURCE, "preferences"),
                 (t::settings_menu::MOVE_SERIES, "migrate change source"),
                 (t::settings_menu::SOURCE_UPDATES, "extension look for updates daily install them automatically"),
+                (t::settings_menu::FILES, "cbz zip comics local import own"),
+                (t::settings_menu::KOMGA, "server own comics self-hosted"),
                 (t::settings_menu::SUWAYOMI_SERVER, "tachidesk"),
             ],
             Self::Comments => &[(t::settings_menu::SHOW_COMMENTS_FROM, "comick provider talk discussion turn off")],

@@ -2,7 +2,7 @@
 
 Made by `scripts/parity.ts` with every build, from `features.json` and from the settings in the core. Don't edit it.
 
-183 features and 136 settings. A feature is on both phones unless it says otherwise.
+185 features and 138 settings. A feature is on both phones unless it says otherwise.
 
 **Features:** App · Tracker pages · Search · Series · Chapters · Library · History · Reader · Reading sources · Trackers · Comments · Settings · Downloads, notifications and moving
 
@@ -322,6 +322,18 @@ Made by `scripts/parity.ts` with every build, from `features.json` and from the 
 - **Use a Suwayomi server instead**
   - Address, user name and password
   - Disconnect keeps what is linked
+- **Read your own CBZ and ZIP files**
+  - Add single files, or a folder with everything in it
+  - Series, volume and chapter come from ComicInfo.xml or from the names of files and folders
+  - One file can have many chapters, as folders or as files of their own
+  - Rename a series, or join it with another one
+  - Delete single chapters or a whole series; the original files stay
+  - Can be searched, linked and read like any other source, without a connection
+- **Read from a Komga server**
+  - Address, email and password
+  - Search; filters for libraries, genres and status; sorting
+  - Reading direction comes from the server
+  - Books of text are left out
 - **A site's check opens in a popup that the user answers**
   - Closes by itself once answered
   - Never answered automatically
@@ -627,6 +639,8 @@ Made by `scripts/parity.ts` with every build, from `features.json` and from the 
 - **Settings of a Source**
 - **Move Series**
 - **Source Updates**
+- **Files**
+- **Komga**
 - **Suwayomi Server**
 
 ## Comments

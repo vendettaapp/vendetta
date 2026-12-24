@@ -44,6 +44,7 @@ import party.cleo.vendetta.design.SwitchRow
 import party.cleo.vendetta.design.Symbol
 import party.cleo.vendetta.design.Text
 import party.cleo.vendetta.design.Tile
+import party.cleo.vendetta.design.TileView
 import party.cleo.vendetta.design.Titles
 import party.cleo.vendetta.design.group
 import party.cleo.vendetta.design.palette
@@ -53,14 +54,14 @@ import party.cleo.vendetta.settings.AppSettings
 fun List<ReadingSource>.pinnedFirst() = partition { it.id in AppSettings.options.pinnedSources }.let { (pinned, others) -> pinned + others }
 private fun List<String>.toggled(value: String) = if (value in this) this - value else this + value
 
-/** What there is to read from. Extensions run on this device; a server that runs them is an extra. */
+/** What there is to read from. Extensions run on this device; servers and the reader's own files are extras. */
 // parity: sources.list, sources.tracker
 @Composable
-fun SourcesScreen(place: SourcePlace) {
+fun SourcesScreen(/** The others are behind the one for this device. */ place: SourcePlace = SourcePlace.DEVICE) {
     val app = app
     val perform = LocalPerform.current
-    val server = app.sourceServer
-    val isReady = place == SourcePlace.DEVICE || server != null
+    val server = app.servers[place]
+    val isReady = if (place == SourcePlace.DEVICE) app.runsSources else server != null
     var sources by kept("sources") { mutableStateOf<List<ReadingSource>?>(null) }
     var problems by kept("problems") { mutableStateOf(emptyList<SourceProblem>()) }
     var error by remember { mutableStateOf<CoreException?>(null) }
@@ -78,12 +79,18 @@ fun SourcesScreen(place: SourcePlace) {
         if (!isReady) sources = null
         load()
     }
-    Screen(if (place == SourcePlace.DEVICE) T.sources.readingSources else T.sources.suwayomiServer, refresh = load) { padding ->
+    val title = when (place) {
+        SourcePlace.DEVICE, SourcePlace.FILES -> T.sources.readingSources
+        SourcePlace.SERVER -> T.sources.suwayomiServer
+        SourcePlace.KOMGA -> T.servers.komga
+    }
+    Screen(title, refresh = load) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
-            if (place == SourcePlace.SERVER) {
-                if (server == null) connectServer() else connected(server) { error = it }
+            if (place != SourcePlace.DEVICE) {
+                if (server == null) connectServer(place) else connected(place, server) { error = it }
             }
-            if (isReady) {
+            if (isReady && place == SourcePlace.KOMGA) sourceProblems(place, problems, load)
+            else if (isReady) {
                 group(footer = if (sources?.isEmpty() == true) T.sources.addARepositoryThenGet else null) {
                     val updates = app.extensionUpdates.takeIf { place == app.defaultPlace && it > 0 }
                     row(hasTile = true) { LinkRow(T.sources.getSources, Tile.extensions, detail = updates?.toString()) { perform.open(Place.Own { ExtensionsScreen(place) }) } }
@@ -104,8 +111,12 @@ fun SourcesScreen(place: SourcePlace) {
                     row { SwitchRow(T.sources.installThemAutomatically, options.updatesExtensions, options.checksExtensions) { on -> AppSettings.change { it.copy(updatesExtensions = on) } } }
                 }
             }
-            if (place == SourcePlace.DEVICE) group(footer = T.sources.optionalIfYouAlreadyHave) {
-                row { LinkRow(T.sources.suwayomiServer, Tile.server, detail = if (server == null) T.common.off else T.common.on) { perform.open(Place.Own { SourcesScreen(SourcePlace.SERVER) }) } }
+            if (place == SourcePlace.DEVICE) group(T.files.yourOwn, T.files.yourOwnText) {
+                val own = app.files.all
+                row(hasTile = true) { LinkRow(T.files.files, Tile.files, detail = if (own.isEmpty()) null else T.counts.series(own.size)) { perform.open(Place.Own { FilesScreen() }) } }
+                for ((other, name, tile) in listOf(Triple(SourcePlace.KOMGA, T.servers.komga, Tile.komga), Triple(SourcePlace.SERVER, T.sources.suwayomiServer, Tile.server))) {
+                    row(hasTile = true) { LinkRow(name, tile, detail = if (other in app.servers) T.common.on else T.common.off) { perform.open(Place.Own { SourcesScreen(other) }) } }
+                }
             }
         }
     }
@@ -155,6 +166,12 @@ fun Logo(url: String?, size: Dp) = RemoteImage(url, Modifier.size(size).clip(Rou
 
 @Composable
 fun SourceLabel(source: ReadingSource, modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(Sizes.margin), Alignment.CenterVertically) {
-    Logo(source.icon, Sizes.tile)
-    Titles(source.name, SourceLanguages.name(source.language).let { if (source.place == SourcePlace.SERVER) T.sources.onServer(it) else it })
+    if (source.place == SourcePlace.FILES) TileView(Tile.files, Modifier) else Logo(source.icon, Sizes.tile)
+    val language = SourceLanguages.name(source.language)
+    Titles(source.name, when (source.place) {
+        SourcePlace.DEVICE -> language
+        SourcePlace.SERVER -> T.sources.onServer(language)
+        SourcePlace.FILES -> T.servers.onThisDevice
+        SourcePlace.KOMGA -> T.servers.onYourServer
+    })
 }

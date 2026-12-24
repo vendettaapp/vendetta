@@ -61,12 +61,12 @@ nonisolated enum BackupFolder {
     }
 }
 
-/// Gets a copy of any file. SwiftUI's own picker asks for the original, which some places don't give.
-enum Picks { case backup, folder }
+/// Gets copies of any files. SwiftUI's own picker asks for the original, which some places don't give.
+enum Picks { case backup, files, folder }
 
 struct FilePicker: UIViewControllerRepresentable {
     @Binding var picks: Picks?
-    let picked: (Picks, URL) -> Void
+    let picked: (Picks, [URL]) -> Void
 
     func makeUIViewController(context: Context) -> UIViewController { UIViewController() }
     func updateUIViewController(_ host: UIViewController, context: Context) {
@@ -74,6 +74,7 @@ struct FilePicker: UIViewControllerRepresentable {
         guard let picks, host.presentedViewController == nil, context.coordinator.open == nil else { return }
         let picker = picks == .folder ? UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
             : UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
+        picker.allowsMultipleSelection = picks == .files
         picker.delegate = context.coordinator
         context.coordinator.open = picks
         host.present(picker, animated: true)
@@ -89,7 +90,7 @@ struct FilePicker: UIViewControllerRepresentable {
             let picks = open
             close()
             // What comes next can only be shown once the picker is gone.
-            if let picks, let url = urls.first { controller.dismiss(animated: true) { self.parent.picked(picks, url) } }
+            if let picks, !urls.isEmpty { controller.dismiss(animated: true) { self.parent.picked(picks, urls) } }
         }
         func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { close() }
         private func close() {

@@ -101,13 +101,15 @@ class Tile(@DrawableRes val icon: Int, val color: Color) {
         val repositories get() = Tile(R.drawable.ic_package_2_fill, Color(0xffa2845e))
         val move get() = Tile(R.drawable.ic_swap_horiz, Color(0xff34c759))
         val languages get() = Tile(R.drawable.ic_language, Color(0xff007aff))
+        val files get() = Tile(R.drawable.ic_folder_fill, Color(0xff007aff))
+        val komga get() = Tile(R.drawable.ic_library_books_fill, Color(0xff5856d6))
         val server get() = Tile(R.drawable.ic_dns_fill, Color(0xff8e8e93))
     }
 }
 
 @Composable
-private fun TileView(tile: Tile) = Box(
-    Modifier.padding(end = Sizes.margin - Sizes.gap).size(Sizes.tile).background(tile.color, RoundedCornerShape(Sizes.tile * 0.24f)), Alignment.Center,
+fun TileView(tile: Tile, modifier: Modifier = Modifier.padding(end = Sizes.margin - Sizes.gap)) = Box(
+    modifier.size(Sizes.tile).background(tile.color, RoundedCornerShape(Sizes.tile * 0.24f)), Alignment.Center,
     // Small enough that wide symbols keep some room.
 ) { Symbol(tile.icon, size = 16.dp, tint = Color.White) }
 

@@ -2,6 +2,7 @@
 
 mod cache;
 mod downloads;
+mod files;
 mod history;
 mod library;
 mod migrations;

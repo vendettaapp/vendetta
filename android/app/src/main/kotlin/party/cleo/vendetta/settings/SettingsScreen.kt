@@ -105,7 +105,7 @@ private fun Destination(screen: SettingsScreen, row: String?, done: () -> Unit) 
     SettingsScreen.GENERAL, SettingsScreen.APPEARANCE, SettingsScreen.LIBRARY, SettingsScreen.NOTIFICATIONS, SettingsScreen.PRIVACY ->
         screen.page()?.let { FormScreen(Texts.said(screen.label()), FormKind.Page(it), row) } ?: Unit
     SettingsScreen.READER -> FormScreen(Texts.said(screen.label()), FormKind.Reader(null, ReaderMode.AUTOMATIC), row)
-    SettingsScreen.SOURCES -> SourcesScreen(app.defaultPlace)
+    SettingsScreen.SOURCES -> SourcesScreen()
     SettingsScreen.COMMENTS -> CommentsSettings()
     SettingsScreen.DOWNLOADS -> DownloadsScreen(row)
     SettingsScreen.BACKUP -> BackupScreen(row)

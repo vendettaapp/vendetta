@@ -32,6 +32,8 @@ object PageFiles {
         val place = when (link.place) {
             SourcePlace.DEVICE -> "device"
             SourcePlace.SERVER -> "server"
+            SourcePlace.FILES -> "files"
+            SourcePlace.KOMGA -> "komga"
         }
         val parts = listOf(place, link.source, link.manga, chapter.id, chapter.name, chapter.releasedAt ?: 0, page, count)
         return MessageDigest.getInstance("SHA-256").digest(parts.joinToString("\n").toByteArray()).joinToString("") { "%02x".format(it) }
