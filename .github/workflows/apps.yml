@@ -45,7 +45,7 @@ jobs:
         env:
           VENDETTA_KEYSTORE_PASSWORD: ${{ inputs.publish && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
         run: |
-          scripts/build-android.sh
+          scripts/ci.sh scripts/build-android.sh
           mv android/app/build/outputs/apk/release/app-release.apk Vendetta.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -76,7 +76,7 @@ jobs:
           key: iphone-${{ hashFiles('scripts/build-ios.sh', 'runtime/*.sh', 'core/Cargo.lock') }}
       - name: Build
         run: |
-          scripts/build-ios.sh
+          scripts/ci.sh scripts/build-ios.sh
           mv ios/xtool/Vendetta.ipa Vendetta.ipa
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
