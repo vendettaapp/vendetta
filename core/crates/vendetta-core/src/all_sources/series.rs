@@ -31,8 +31,7 @@ impl Vendetta {
         let status = details.status;
         let mut rows: Vec<_> = status.map(|s| MetadataRow { label: t::everything::STATUS.get().into(), value: Some(s.into()), chips: vec![] }).into_iter().collect();
         if let Ok(source) = &source {
-            let chip = Chip { text: source_name.clone(), image: source.icon.clone(), action: Some(open(source)), ..Default::default() };
-            rows.push(MetadataRow { label: t::everything::SOURCE.get().into(), value: None, chips: vec![chip] });
+            rows.push(MetadataRow { label: t::everything::SOURCE.get().into(), value: None, chips: vec![chip(source)] });
         }
         let filters = match &source {
             Ok(s) if !details.genres.is_empty() => shown(&self.raw_filters(s).await.unwrap_or_default()),

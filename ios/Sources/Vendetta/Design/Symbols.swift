@@ -12,7 +12,7 @@ func symbol(_ name: String?) -> String? {
         "warning": "exclamationmark.triangle.fill", "search": "magnifyingglass", "chart": "chart.bar.fill", "thumbsUp": "hand.thumbsup.fill",
         "compass": "safari", "crown": "crown.fill", "pause": "pause.fill", "seal": "checkmark.seal.fill", "pencil": "pencil", "shuffle": "shuffle",
         "info": "info.circle", "stack": "square.stack", "news": "newspaper", "up": "arrow.up", "down": "arrow.down", "grid": "square.grid.2x2",
-        "scale": "scalemass.fill", "library": "books.vertical", "history": "clock.arrow.circlepath", "download": "arrow.down.circle",
+        "scale": "scalemass.fill", "library": "books.vertical", "history": "clock.arrow.circlepath", "download": "arrow.down.circle", "folder": "folder.fill",
     ][name]
 }
 

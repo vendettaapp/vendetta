@@ -57,6 +57,7 @@ fun symbol(name: String?): Int? = when (name) {
     "down" -> R.drawable.ic_arrow_downward
     "grid" -> R.drawable.ic_grid_view
     "scale" -> R.drawable.ic_scale_fill
+    "folder" -> R.drawable.ic_folder_fill
     else -> null
 }
 

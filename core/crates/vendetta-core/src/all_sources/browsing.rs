@@ -83,7 +83,7 @@ impl Vendetta {
             sections.push(section("start", Component::buttons(buttons)));
             return Ok(Page { title: Some(t::everything::SOURCES.get().into()), tabs: vec![], sections });
         }
-        let chips = sources.iter().map(|s| Chip { text: title(s), image: s.icon.clone(), action: Some(open(s)), ..Default::default() }).collect();
+        let chips = sources.iter().map(chip).collect();
         sections.push(section("sources", Component::Chips(ChipSet { groups: vec![ChipGroup { title: None, chips }], layout: ChipLayout::Row, limit: None })));
         sections.extend(sources.iter().take(RAILS).map(|s| Section {
             title: Some(title(s)),
@@ -232,6 +232,12 @@ impl Vendetta {
 /// Several sources can have one name in different languages.
 pub(super) fn title(s: &ReadingSource) -> String {
     if matches!(s.language.as_str(), "all" | "en" | "") { s.name.clone() } else { format!("{} ({})", s.name, s.language.to_uppercase()) }
+}
+
+/// A button with its name and logo that opens it. Files have no site to take a logo from.
+pub(super) fn chip(s: &ReadingSource) -> Chip {
+    let icon = (s.place == SourcePlace::Files).then(|| "folder".into());
+    Chip { text: title(s), icon, image: s.icon.clone(), action: Some(open(s)), ..Default::default() }
 }
 
 pub(super) fn open(s: &ReadingSource) -> Action {
