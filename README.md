@@ -5,16 +5,24 @@
 A native manga, manhwa and manhua tracker and reader for iPhone (iOS 17 and up) and Android (8 and up). It is built around
 **trackers**: your home page, search and library come from the one you use, each in its own style.
 
-<p>
-  <img src="assets/screenshots/library.webp" width="32%" alt="The library, with a count of new chapters on each cover">
-  <img src="assets/screenshots/browse.webp" width="32%" alt="MangaBaka's home page">
-  <img src="assets/screenshots/series.webp" width="32%" alt="A series on AniList">
+<p align="center">
+  <img src="assets/screenshots/trackers.webp" alt="The home page, a series and the search of eight trackers in turn, each in its own theme">
 </p>
-<p>
-  <img src="assets/screenshots/themes.webp" width="32%" alt="Themes to start from">
-  <img src="assets/screenshots/styles.webp" width="32%" alt="Styles and corners">
-  <img src="assets/screenshots/language.webp" width="32%" alt="A series on Hikka, in Ukrainian">
+<p align="center">
+  <img src="assets/screenshots/platforms.webp" width="75%" alt="The same screens on an iPhone and on Android, next to each other">
 </p>
+<table>
+<tr>
+<td align="center" width="33%"><img src="assets/screenshots/library.webp" alt="The library, with a count of new chapters on each cover"><br><b>Library</b><br><sub>Comick, Gray theme · iPhone</sub></td>
+<td align="center" width="33%"><img src="assets/screenshots/browse.webp" alt="MangaBaka's page to browse"><br><b>Browse</b><br><sub>MangaBaka, Dark theme · iPhone</sub></td>
+<td align="center" width="33%"><img src="assets/screenshots/series.webp" alt="A series on Comick"><br><b>A series</b><br><sub>Comick, Gray theme · Android</sub></td>
+</tr>
+<tr>
+<td align="center" width="33%"><img src="assets/screenshots/themes.webp" alt="Themes to start from"><br><b>Themes</b><br><sub>Comick, Gray theme · iPhone</sub></td>
+<td align="center" width="33%"><img src="assets/screenshots/styles.webp" alt="Styles and corners"><br><b>Styles and corners</b><br><sub>Comick, Gray theme · iPhone</sub></td>
+<td align="center" width="33%"><img src="assets/screenshots/language.webp" alt="A series on Hikka, all in Ukrainian"><br><b>In Ukrainian</b><br><sub>Hikka, Dark theme · Android</sub></td>
+</tr>
+</table>
 
 - **Trackers:** Comick, MangaBaka, AniList, Kitsu, MangaUpdates, Hikka, Bangumi and Shikimori. How far each one is stands in
   [vendetta-plugins](https://github.com/vendettaapp/vendetta-plugins), and you can write your own.
