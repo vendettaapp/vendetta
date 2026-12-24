@@ -31,6 +31,8 @@ if on_mac; then
   xcode-select -p >/dev/null 2>&1 || fail "Apple's command line tools are missing. Get them with: xcode-select --install"
 fi
 
+# The old name of ANDROID_HOME. Gradle refuses to build when the two differ, and some computers set it.
+unset ANDROID_SDK_ROOT
 export ANDROID_HOME="$tools/sdk" ANDROID_USER_HOME="$tools/user" GRADLE_USER_HOME="$tools/gradle"
 if [ ! -d "$ANDROID_HOME/ndk/$ndk_version" ]; then
   echo "== Android SDK"
