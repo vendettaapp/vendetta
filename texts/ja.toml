@@ -664,6 +664,11 @@ half = "30分"
 hour = "1時間"
 two_hours = "2時間"
 
+[app_icon]
+v = "デフォルト（Vendetta）"
+fu = "Mihon風（ふくしゅう）"
+fuku = "Aidoku風（復讐）"
+
 [date_style]
 relative = "「3日前」など"
 date = "日付"

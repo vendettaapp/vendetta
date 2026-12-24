@@ -668,6 +668,11 @@ half = "30 хвилин"
 hour = "1 годину"
 two_hours = "2 години"
 
+[app_icon]
+v = "Типова (Vendetta)"
+fu = "У стилі Mihon (ふくしゅう)"
+fuku = "У стилі Aidoku (復讐)"
+
 [date_style]
 relative = "Скільки часу тому"
 date = "Дата"

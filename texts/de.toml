@@ -666,6 +666,11 @@ half = "30 Minuten"
 hour = "1 Stunde"
 two_hours = "2 Stunden"
 
+[app_icon]
+v = "Standard (Vendetta)"
+fu = "Wie Mihon (ふくしゅう)"
+fuku = "Wie Aidoku (復讐)"
+
 [date_style]
 relative = "Vergangene Zeit"
 date = "Datum"

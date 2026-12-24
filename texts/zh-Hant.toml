@@ -672,6 +672,11 @@ half = "30 分鐘"
 hour = "1 小時"
 two_hours = "2 小時"
 
+[app_icon]
+v = "預設（Vendetta）"
+fu = "Mihon 風格（ふくしゅう）"
+fuku = "Aidoku 風格（復讐）"
+
 [date_style]
 relative = "多久以前"
 date = "日期"

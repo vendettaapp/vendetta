@@ -703,6 +703,12 @@ half = "30 Minutes"
 hour = "1 Hour"
 two_hours = "2 Hours"
 
+[app_icon]
+# The icons of the app to choose from. The names in brackets are what they show: the app's name, and "revenge" in Japanese. Keep those.
+v = "Default (Vendetta)"
+fu = "Mihon-Like (ふくしゅう)"
+fuku = "Aidoku-Like (復讐)"
+
 # How dates of chapters show: "3 days ago" or the date.
 [date_style]
 relative = "Time Ago"

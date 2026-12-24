@@ -1239,1768 +1239,1776 @@ object T {
         /** 2 Hours */
         val twoHours: String get() = Texts.get(584)
     }
+    object appIcon {
+        /** Default (Vendetta) */
+        val v: String get() = Texts.get(585)
+        /** Mihon-Like (ふくしゅう) */
+        val fu: String get() = Texts.get(586)
+        /** Aidoku-Like (復讐) */
+        val fuku: String get() = Texts.get(587)
+    }
     object dateStyle {
         /** Time Ago */
-        val relative: String get() = Texts.get(585)
+        val relative: String get() = Texts.get(588)
         /** Date */
-        val date: String get() = Texts.get(586)
+        val date: String get() = Texts.get(589)
     }
     object readerMode {
         /** Automatic */
-        val automatic: String get() = Texts.get(587)
+        val automatic: String get() = Texts.get(590)
         /** Right to Left */
-        val rightToLeft: String get() = Texts.get(588)
+        val rightToLeft: String get() = Texts.get(591)
         /** Left to Right */
-        val leftToRight: String get() = Texts.get(589)
+        val leftToRight: String get() = Texts.get(592)
         /** Top to Bottom */
-        val vertical: String get() = Texts.get(590)
+        val vertical: String get() = Texts.get(593)
         /** Long Strip */
-        val strip: String get() = Texts.get(591)
+        val strip: String get() = Texts.get(594)
         /** Long Strip with Gaps */
-        val stripWithGaps: String get() = Texts.get(592)
+        val stripWithGaps: String get() = Texts.get(595)
     }
     object tapZones {
         /** Automatic */
-        val automatic: String get() = Texts.get(593)
+        val automatic: String get() = Texts.get(596)
         /** Left and Right */
-        val sides: String get() = Texts.get(594)
+        val sides: String get() = Texts.get(597)
         /** L Shape */
-        val lshape: String get() = Texts.get(595)
+        val lshape: String get() = Texts.get(598)
         /** Kindle */
-        val kindle: String get() = Texts.get(596)
+        val kindle: String get() = Texts.get(599)
         /** Edges */
-        val edges: String get() = Texts.get(597)
+        val edges: String get() = Texts.get(600)
         /** Off */
-        val off: String get() = Texts.get(598)
+        val off: String get() = Texts.get(601)
     }
     object tapSize {
         /** Small */
-        val small: String get() = Texts.get(599)
+        val small: String get() = Texts.get(602)
         /** Medium */
-        val medium: String get() = Texts.get(600)
+        val medium: String get() = Texts.get(603)
         /** Large */
-        val large: String get() = Texts.get(601)
+        val large: String get() = Texts.get(604)
     }
     object tapSwap {
         /** Off */
-        val none: String get() = Texts.get(602)
+        val none: String get() = Texts.get(605)
         /** Left and Right */
-        val horizontal: String get() = Texts.get(603)
+        val horizontal: String get() = Texts.get(606)
         /** Top and Bottom */
-        val vertical: String get() = Texts.get(604)
+        val vertical: String get() = Texts.get(607)
         /** Both */
-        val both: String get() = Texts.get(605)
+        val both: String get() = Texts.get(608)
     }
     object pageFit {
         /** Whole Page */
-        val screen: String get() = Texts.get(606)
+        val screen: String get() = Texts.get(609)
         /** Fill Width */
-        val width: String get() = Texts.get(607)
+        val width: String get() = Texts.get(610)
         /** Fill Height */
-        val height: String get() = Texts.get(608)
+        val height: String get() = Texts.get(611)
         /** Original Size */
-        val original: String get() = Texts.get(609)
+        val original: String get() = Texts.get(612)
     }
     object pageStart {
         /** Where Reading Starts */
-        val automatic: String get() = Texts.get(610)
+        val automatic: String get() = Texts.get(613)
         /** Left */
-        val left: String get() = Texts.get(611)
+        val left: String get() = Texts.get(614)
         /** Center */
-        val center: String get() = Texts.get(612)
+        val center: String get() = Texts.get(615)
         /** Right */
-        val right: String get() = Texts.get(613)
+        val right: String get() = Texts.get(616)
     }
     object widePages {
         /** Show Whole */
-        val whole: String get() = Texts.get(614)
+        val whole: String get() = Texts.get(617)
         /** Fill Height */
-        val zoom: String get() = Texts.get(615)
+        val zoom: String get() = Texts.get(618)
         /** Split in Two */
-        val split: String get() = Texts.get(616)
+        val split: String get() = Texts.get(619)
         /** Rotate */
-        val rotate: String get() = Texts.get(617)
+        val rotate: String get() = Texts.get(620)
     }
     object twoPages {
         /** Never */
-        val never: String get() = Texts.get(618)
+        val never: String get() = Texts.get(621)
         /** In Landscape */
-        val landscape: String get() = Texts.get(619)
+        val landscape: String get() = Texts.get(622)
         /** Always */
-        val always: String get() = Texts.get(620)
+        val always: String get() = Texts.get(623)
     }
     object readerBackdrop {
         /** Black */
-        val black: String get() = Texts.get(621)
+        val black: String get() = Texts.get(624)
         /** Gray */
-        val gray: String get() = Texts.get(622)
+        val gray: String get() = Texts.get(625)
         /** White */
-        val white: String get() = Texts.get(623)
+        val white: String get() = Texts.get(626)
         /** Automatic */
-        val system: String get() = Texts.get(624)
+        val system: String get() = Texts.get(627)
         /** Match the Page */
-        val page: String get() = Texts.get(625)
+        val page: String get() = Texts.get(628)
     }
     object readerRotation {
         /** Follow the Device */
-        val free: String get() = Texts.get(626)
+        val free: String get() = Texts.get(629)
         /** Portrait */
-        val portrait: String get() = Texts.get(627)
+        val portrait: String get() = Texts.get(630)
         /** Landscape */
-        val landscape: String get() = Texts.get(628)
+        val landscape: String get() = Texts.get(631)
     }
     object settings {
         /** Green goes on, orange goes back, and the rest shows the controls. */
-        val greenGoesOnOrangeGoesBack: String get() = Texts.get(629)
+        val greenGoesOnOrangeGoesBack: String get() = Texts.get(632)
         /** Pages */
-        val pages: String get() = Texts.get(630)
+        val pages: String get() = Texts.get(633)
         /** Size */
-        val size: String get() = Texts.get(631)
+        val size: String get() = Texts.get(634)
         /** Start At */
-        val startAt: String get() = Texts.get(632)
+        val startAt: String get() = Texts.get(635)
         /** Wide Pages */
-        val widePages: String get() = Texts.get(633)
+        val widePages: String get() = Texts.get(636)
         /** Swap the Halves */
-        val swapTheHalves: String get() = Texts.get(634)
+        val swapTheHalves: String get() = Texts.get(637)
         /** Two Pages */
-        val twoPages: String get() = Texts.get(635)
+        val twoPages: String get() = Texts.get(638)
         /** First Page Alone */
-        val firstPageAlone: String get() = Texts.get(636)
+        val firstPageAlone: String get() = Texts.get(639)
         /** Crop Borders */
-        val cropBorders: String get() = Texts.get(637)
+        val cropBorders: String get() = Texts.get(640)
         /** Swipe Down to Close */
-        val swipeDownToClose: String get() = Texts.get(638)
+        val swipeDownToClose: String get() = Texts.get(641)
         /** Taps on Pages */
-        val tapsOnPages: String get() = Texts.get(639)
+        val tapsOnPages: String get() = Texts.get(642)
         /** Taps */
-        val taps: String get() = Texts.get(640)
+        val taps: String get() = Texts.get(643)
         /** Tap Zones */
-        val tapZones: String get() = Texts.get(641)
+        val tapZones: String get() = Texts.get(644)
         /** Size of the Zones */
-        val sizeOfTheZones: String get() = Texts.get(642)
+        val sizeOfTheZones: String get() = Texts.get(645)
         /** Swap Sides */
-        val swapSides: String get() = Texts.get(643)
+        val swapSides: String get() = Texts.get(646)
         /** Strips */
-        val strips: String get() = Texts.get(644)
+        val strips: String get() = Texts.get(647)
         /** Side Margins */
-        val sideMargins: String get() = Texts.get(645)
+        val sideMargins: String get() = Texts.get(648)
         /** Use Them */
-        val useThem: String get() = Texts.get(646)
+        val useThem: String get() = Texts.get(649)
         /** Gaps Between Pages */
-        val gapsBetweenPages: String get() = Texts.get(647)
+        val gapsBetweenPages: String get() = Texts.get(650)
         /** Shorten Empty Stretches */
-        val shortenEmptyStretches: String get() = Texts.get(648)
+        val shortenEmptyStretches: String get() = Texts.get(651)
         /** Taps on Strips */
-        val tapsOnStrips: String get() = Texts.get(649)
+        val tapsOnStrips: String get() = Texts.get(652)
         /** Tap Scrolls */
-        val tapScrolls: String get() = Texts.get(650)
+        val tapScrolls: String get() = Texts.get(653)
         /** Automatic Reading */
-        val automaticReading: String get() = Texts.get(651)
+        val automaticReading: String get() = Texts.get(654)
         /** Turn Pages After */
-        val turnPagesAfter: String get() = Texts.get(652)
+        val turnPagesAfter: String get() = Texts.get(655)
         /** Scrolling Speed */
-        val scrollingSpeed: String get() = Texts.get(653)
+        val scrollingSpeed: String get() = Texts.get(656)
         /** Stop After */
-        val stopAfter: String get() = Texts.get(654)
+        val stopAfter: String get() = Texts.get(657)
         /** Screen */
-        val screen: String get() = Texts.get(655)
+        val screen: String get() = Texts.get(658)
         /** Background */
-        val background: String get() = Texts.get(656)
+        val background: String get() = Texts.get(659)
         /** Orientation */
-        val orientation: String get() = Texts.get(657)
+        val orientation: String get() = Texts.get(660)
         /** Page Number */
-        val pageNumber: String get() = Texts.get(658)
+        val pageNumber: String get() = Texts.get(661)
         /** Clock and Battery */
-        val clockAndBattery: String get() = Texts.get(659)
+        val clockAndBattery: String get() = Texts.get(662)
         /** Keep Screen On */
-        val keepScreenOn: String get() = Texts.get(660)
+        val keepScreenOn: String get() = Texts.get(663)
         /** Hide Controls When Moving */
-        val hideControlsWhenMoving: String get() = Texts.get(661)
+        val hideControlsWhenMoving: String get() = Texts.get(664)
         /** Double Tap to Zoom */
-        val doubleTapToZoom: String get() = Texts.get(662)
+        val doubleTapToZoom: String get() = Texts.get(665)
         /** Animate Taps */
-        val animateTaps: String get() = Texts.get(663)
+        val animateTaps: String get() = Texts.get(666)
         /** Volume Keys */
-        val volumeKeys: String get() = Texts.get(664)
+        val volumeKeys: String get() = Texts.get(667)
         /** Colours */
-        val colours: String get() = Texts.get(665)
+        val colours: String get() = Texts.get(668)
         /** Dim */
-        val dim: String get() = Texts.get(666)
+        val dim: String get() = Texts.get(669)
         /** Warmth */
-        val warmth: String get() = Texts.get(667)
+        val warmth: String get() = Texts.get(670)
         /** Contrast */
-        val contrast: String get() = Texts.get(668)
+        val contrast: String get() = Texts.get(671)
         /** Black and White */
-        val blackAndWhite: String get() = Texts.get(669)
+        val blackAndWhite: String get() = Texts.get(672)
         /** Invert */
-        val invert: String get() = Texts.get(670)
+        val invert: String get() = Texts.get(673)
         /** Quality */
-        val quality: String get() = Texts.get(671)
+        val quality: String get() = Texts.get(674)
         /** Very large pages are made smaller to save memory. Full resolution leaves them as they are. */
-        val veryLargePagesAreMadeSmaller: String get() = Texts.get(672)
+        val veryLargePagesAreMadeSmaller: String get() = Texts.get(675)
         /** Sharpen */
-        val sharpen: String get() = Texts.get(673)
+        val sharpen: String get() = Texts.get(676)
         /** Full Resolution */
-        val fullResolution: String get() = Texts.get(674)
+        val fullResolution: String get() = Texts.get(677)
         /** Chapters */
-        val chapters: String get() = Texts.get(675)
+        val chapters: String get() = Texts.get(678)
         /** Without breaks, chapters run into each other unless one is missing. */
-        val withoutBreaksChaptersRunIntoEach: String get() = Texts.get(676)
+        val withoutBreaksChaptersRunIntoEach: String get() = Texts.get(679)
         /** Load Ahead on Mobile Data */
-        val loadAheadOnMobileData: String get() = Texts.get(677)
+        val loadAheadOnMobileData: String get() = Texts.get(680)
         /** Load Next Chapter Early */
-        val loadNextChapterEarly: String get() = Texts.get(678)
+        val loadNextChapterEarly: String get() = Texts.get(681)
         /** Always Show Chapter Breaks */
-        val alwaysShowChapterBreaks: String get() = Texts.get(679)
+        val alwaysShowChapterBreaks: String get() = Texts.get(682)
         /** Skip Read Chapters */
-        val skipReadChapters: String get() = Texts.get(680)
+        val skipReadChapters: String get() = Texts.get(683)
         /** Only for this series. What you don't change here stays as it is for all series. */
-        val onlyForThisSeriesWhatYou: String get() = Texts.get(681)
+        val onlyForThisSeriesWhatYou: String get() = Texts.get(684)
         /** For all series, except where one has its own. Automatic goes by what the tracker says about a series. */
-        val forAllSeriesExceptWhereOne: String get() = Texts.get(682)
+        val forAllSeriesExceptWhereOne: String get() = Texts.get(685)
         /** Reading Mode */
-        val readingMode: String get() = Texts.get(683)
+        val readingMode: String get() = Texts.get(686)
         /** Reader Buttons */
-        val readerButtons: String get() = Texts.get(684)
+        val readerButtons: String get() = Texts.get(687)
         /** Hidden Pages */
-        val hiddenPages: String get() = Texts.get(685)
+        val hiddenPages: String get() = Texts.get(688)
         /** Reset Settings of This Series */
-        val resetThisSeries: String get() = Texts.get(686)
+        val resetThisSeries: String get() = Texts.get(689)
         /** Reset Settings of All Series */
-        val resetAllSeries: String get() = Texts.get(687)
+        val resetAllSeries: String get() = Texts.get(690)
         /** Reset settings of all series? */
-        val resetAllSeries2: String get() = Texts.get(688)
+        val resetAllSeries2: String get() = Texts.get(691)
         /** Those with settings of their own then use the ones on this page. */
-        val thoseWithSettingsOfTheirOwn: String get() = Texts.get(689)
+        val thoseWithSettingsOfTheirOwn: String get() = Texts.get(692)
         /** Reset */
-        val reset: String get() = Texts.get(690)
+        val reset: String get() = Texts.get(693)
         /** Reset Reader Settings */
-        val resetReaderSettings: String get() = Texts.get(691)
+        val resetReaderSettings: String get() = Texts.get(694)
         /** Chapters download in the background, one after another. */
-        val chaptersDownloadInTheBackgroundOne: String get() = Texts.get(692)
+        val chaptersDownloadInTheBackgroundOne: String get() = Texts.get(695)
         /** Chapters download while the app is open. */
-        val chaptersDownloadWhileTheAppIs: String get() = Texts.get(693)
+        val chaptersDownloadWhileTheAppIs: String get() = Texts.get(696)
         /** Use Mobile Data */
-        val useMobileData: String get() = Texts.get(694)
+        val useMobileData: String get() = Texts.get(697)
         /** While Reading, Get the Next */
-        val whileReadingGetTheNext: String get() = Texts.get(695)
+        val whileReadingGetTheNext: String get() = Texts.get(698)
         /** Off */
-        val off: String get() = Texts.get(696)
+        val off: String get() = Texts.get(699)
         /** Once a Chapter Is Read */
-        val onceAChapterIsRead: String get() = Texts.get(697)
+        val onceAChapterIsRead: String get() = Texts.get(700)
         /** Always Keep Bookmarked Ones */
-        val alwaysKeepBookmarkedOnes: String get() = Texts.get(698)
+        val alwaysKeepBookmarkedOnes: String get() = Texts.get(701)
         /** For series that you're reading. The system decides when the app may look, which is usually a few times a day. */
-        val forSeriesThatYoureReadingThe: String get() = Texts.get(699)
+        val forSeriesThatYoureReadingThe: String get() = Texts.get(702)
         /** New Chapters */
-        val newChapters: String get() = Texts.get(700)
+        val newChapters: String get() = Texts.get(703)
         /** Only When I'm Caught Up */
-        val onlyWhenImCaughtUp: String get() = Texts.get(701)
+        val onlyWhenImCaughtUp: String get() = Texts.get(704)
         /** Name the Series */
-        val nameTheSeries: String get() = Texts.get(702)
+        val nameTheSeries: String get() = Texts.get(705)
         /** Automatic Backups */
-        val automaticBackups: String get() = Texts.get(703)
+        val automaticBackups: String get() = Texts.get(706)
         /** Made when you open the app. They only help while the app is installed, unless copies also go to a folder. */
-        val madeWhenYouOpenTheApp: String get() = Texts.get(704)
+        val madeWhenYouOpenTheApp: String get() = Texts.get(707)
         /** Make a Backup */
-        val makeABackup: String get() = Texts.get(705)
+        val makeABackup: String get() = Texts.get(708)
         /** Keep */
-        val keep: String get() = Texts.get(706)
+        val keep: String get() = Texts.get(709)
         /** Automatic */
-        val automatic: String get() = Texts.get(707)
+        val automatic: String get() = Texts.get(710)
         /** Theme */
-        val theme: String get() = Texts.get(708)
+        val theme: String get() = Texts.get(711)
         /** Your Themes */
-        val yourThemes: String get() = Texts.get(709)
+        val yourThemes: String get() = Texts.get(712)
         /** Pure Black in Dark Themes */
-        val pureBlackInDarkThemes: String get() = Texts.get(710)
+        val pureBlackInDarkThemes: String get() = Texts.get(713)
         /** Own Accent Colour */
-        val ownAccentColour: String get() = Texts.get(711)
+        val ownAccentColour: String get() = Texts.get(714)
         /** Accent */
-        val accent: String get() = Texts.get(712)
+        val accent: String get() = Texts.get(715)
         /** Genres */
-        val genres: String get() = Texts.get(713)
+        val genres: String get() = Texts.get(716)
         /** Shapes */
-        val shapes: String get() = Texts.get(714)
+        val shapes: String get() = Texts.get(717)
         /** How buttons, cards and headings are drawn. Automatic goes by the tracker. Single sections can have their own, see Pages. */
-        val howButtonsCardsAndHeadingsAre: String get() = Texts.get(715)
+        val howButtonsCardsAndHeadingsAre: String get() = Texts.get(718)
         /** Style */
-        val style: String get() = Texts.get(716)
+        val style: String get() = Texts.get(719)
         /** Corners */
-        val corners: String get() = Texts.get(717)
+        val corners: String get() = Texts.get(720)
         /** Covers */
-        val covers: String get() = Texts.get(718)
+        val covers: String get() = Texts.get(721)
         /** Columns are how many covers stand next to each other where a page shows a grid. */
-        val columnsAreHowManyCoversStand: String get() = Texts.get(719)
+        val columnsAreHowManyCoversStand: String get() = Texts.get(722)
         /** Columns */
-        val columns: String get() = Texts.get(720)
+        val columns: String get() = Texts.get(723)
         /** Columns Sideways */
-        val columnsSideways: String get() = Texts.get(721)
+        val columnsSideways: String get() = Texts.get(724)
         /** Titles in Grids */
-        val titlesInGrids: String get() = Texts.get(722)
+        val titlesInGrids: String get() = Texts.get(725)
         /** Mark Series in Your Library */
-        val markSeriesInYourLibrary: String get() = Texts.get(723)
+        val markSeriesInYourLibrary: String get() = Texts.get(726)
         /** Tab Bar */
-        val tabBar: String get() = Texts.get(724)
+        val tabBar: String get() = Texts.get(727)
         /** Release Dates */
-        val releaseDates: String get() = Texts.get(725)
+        val releaseDates: String get() = Texts.get(728)
         /** App Icon */
-        val appIcon: String get() = Texts.get(726)
+        val appIcon: String get() = Texts.get(729)
         /** The icon didn't change. Apps inside LiveContainer can't have another one. */
-        val iconNotChanged: String get() = Texts.get(727)
+        val iconNotChanged: String get() = Texts.get(730)
         /** Right Away */
-        val rightAway: String get() = Texts.get(728)
+        val rightAway: String get() = Texts.get(731)
         /** Lock After */
-        val lockAfter: String get() = Texts.get(729)
+        val lockAfter: String get() = Texts.get(732)
         /** Hide in the App Switcher */
-        val hideInTheAppSwitcher: String get() = Texts.get(730)
+        val hideInTheAppSwitcher: String get() = Texts.get(733)
         /** What you read then leaves no history, and your tracker isn't told. */
-        val whatYouReadThenLeavesNo: String get() = Texts.get(731)
+        val whatYouReadThenLeavesNo: String get() = Texts.get(734)
         /** Private Reading */
-        val privateReading: String get() = Texts.get(732)
+        val privateReading: String get() = Texts.get(735)
         /** Always for Mature Series */
-        val alwaysForMatureSeries: String get() = Texts.get(733)
+        val alwaysForMatureSeries: String get() = Texts.get(736)
         /** Clear all history? */
-        val clearAllHistory: String get() = Texts.get(734)
+        val clearAllHistory: String get() = Texts.get(737)
         /** Clear History */
-        val clearHistory: String get() = Texts.get(735)
+        val clearHistory: String get() = Texts.get(738)
         /** Clear Reading History */
-        val clearReadingHistory: String get() = Texts.get(736)
+        val clearReadingHistory: String get() = Texts.get(739)
         /** Links that open outside go to your browser, where you may be signed in already. */
-        val linksThatOpenOutsideGoTo: String get() = Texts.get(737)
+        val linksThatOpenOutsideGoTo: String get() = Texts.get(740)
         /** Open On */
-        val openOn: String get() = Texts.get(738)
+        val openOn: String get() = Texts.get(741)
         /** Open On */
-        val libraryOpensOn: String get() = Texts.get(739)
+        val libraryOpensOn: String get() = Texts.get(742)
         /** Open Links Inside the App */
-        val openLinksInsideTheApp: String get() = Texts.get(740)
+        val openLinksInsideTheApp: String get() = Texts.get(743)
         /** Vibrations */
-        val vibrations: String get() = Texts.get(741)
+        val vibrations: String get() = Texts.get(744)
         /** Content */
-        val content: String get() = Texts.get(742)
+        val content: String get() = Texts.get(745)
         /** Includes series that trackers rate as erotic or pornographic, or that have a genre such as Adult or Smut. */
-        val includesSeriesThatTrackersRateAs: String get() = Texts.get(743)
+        val includesSeriesThatTrackersRateAs: String get() = Texts.get(746)
         /** Show Mature Content */
-        val showMatureContent: String get() = Texts.get(744)
+        val showMatureContent: String get() = Texts.get(747)
         /** All */
-        val all: String get() = Texts.get(745)
+        val all: String get() = Texts.get(748)
         /** Library */
-        val library: String get() = Texts.get(746)
+        val library: String get() = Texts.get(749)
         /** Categories */
-        val categories: String get() = Texts.get(747)
+        val categories: String get() = Texts.get(750)
         /** Unread Chapters on Covers */
-        val unreadChaptersOnCovers: String get() = Texts.get(748)
+        val unreadChaptersOnCovers: String get() = Texts.get(751)
         /** Progress on Covers */
-        val progressOnCovers: String get() = Texts.get(749)
+        val progressOnCovers: String get() = Texts.get(752)
         /** Refresh When Opening the App */
-        val refreshWhenOpeningTheApp: String get() = Texts.get(750)
+        val refreshWhenOpeningTheApp: String get() = Texts.get(753)
         /** After Finishing a Chapter */
-        val afterFinishingAChapter: String get() = Texts.get(751)
+        val afterFinishingAChapter: String get() = Texts.get(754)
         /** Add Series You Read */
-        val addSeriesYouRead: String get() = Texts.get(752)
+        val addSeriesYouRead: String get() = Texts.get(755)
         /** Newest First */
-        val newestFirst: String get() = Texts.get(753)
+        val newestFirst: String get() = Texts.get(756)
         /** Oldest First */
-        val oldestFirst: String get() = Texts.get(754)
+        val oldestFirst: String get() = Texts.get(757)
         /** Order */
-        val order: String get() = Texts.get(755)
+        val order: String get() = Texts.get(758)
         /** Mark Missing Chapters */
-        val markMissingChapters: String get() = Texts.get(756)
+        val markMissingChapters: String get() = Texts.get(759)
         /** Chapter Titles */
-        val chapterTitles: String get() = Texts.get(757)
+        val chapterTitles: String get() = Texts.get(760)
         /** Show Groups */
-        val showGroups: String get() = Texts.get(758)
+        val showGroups: String get() = Texts.get(761)
         /** Preferred and Hidden Groups */
-        val preferredAndHiddenGroups: String get() = Texts.get(759)
+        val preferredAndHiddenGroups: String get() = Texts.get(762)
         /** Hidden with Hide This Series, in the menu of a cover. */
-        val hiddenWithHideThisSeriesIn: String get() = Texts.get(760)
+        val hiddenWithHideThisSeriesIn: String get() = Texts.get(763)
         /** Hidden Series */
-        val hiddenSeries: String get() = Texts.get(761)
+        val hiddenSeries: String get() = Texts.get(764)
         /** Load {count} Pages Ahead */
-        fun loadAhead(count: Number): String = Texts.get(762, count, "count" to Texts.number(count))
+        fun loadAhead(count: Number): String = Texts.get(765, count, "count" to Texts.number(count))
         /** Automatic ({name}) */
-        fun automaticWith(name: Any): String = Texts.get(763, null, "name" to name.toString())
+        fun automaticWith(name: Any): String = Texts.get(766, null, "name" to name.toString())
         /** {count} Chapters */
-        fun chaptersCount(count: Number): String = Texts.get(764, count, "count" to Texts.number(count))
+        fun chaptersCount(count: Number): String = Texts.get(767, count, "count" to Texts.number(count))
         /** {count} Minutes */
-        fun minutes(count: Number): String = Texts.get(765, count, "count" to Texts.number(count))
+        fun minutes(count: Number): String = Texts.get(768, count, "count" to Texts.number(count))
         /** {count} Hours */
-        fun hours(count: Number): String = Texts.get(766, count, "count" to Texts.number(count))
+        fun hours(count: Number): String = Texts.get(769, count, "count" to Texts.number(count))
         /** Last {count} */
-        fun lastCount(count: Number): String = Texts.get(767, count, "count" to Texts.number(count))
+        fun lastCount(count: Number): String = Texts.get(770, count, "count" to Texts.number(count))
         /** Lock with {lock} */
-        fun lockWith(lock: Any): String = Texts.get(768, null, "lock" to lock.toString())
+        fun lockWith(lock: Any): String = Texts.get(771, null, "lock" to lock.toString())
         /** Also forgets which chapters you read and where you stopped. Your library on {tracker} stays as it is. */
-        fun clearHistoryText(tracker: Any): String = Texts.get(769, null, "tracker" to tracker.toString())
+        fun clearHistoryText(tracker: Any): String = Texts.get(772, null, "tracker" to tracker.toString())
         /** Saves your progress on {tracker}. Series that aren't in your library are only added when you turn that on. */
-        fun savesProgress(tracker: Any): String = Texts.get(770, null, "tracker" to tracker.toString())
+        fun savesProgress(tracker: Any): String = Texts.get(773, null, "tracker" to tracker.toString())
         /** Update {tracker} */
-        fun updateTracker(tracker: Any): String = Texts.get(771, null, "tracker" to tracker.toString())
+        fun updateTracker(tracker: Any): String = Texts.get(774, null, "tracker" to tracker.toString())
         /** {seconds} s */
-        fun seconds(seconds: Any): String = Texts.get(772, null, "seconds" to seconds.toString())
+        fun seconds(seconds: Any): String = Texts.get(775, null, "seconds" to seconds.toString())
         /** Language */
-        val language: String get() = Texts.get(773)
+        val language: String get() = Texts.get(776)
         /** Automatic */
-        val languageAutomatic: String get() = Texts.get(774)
+        val languageAutomatic: String get() = Texts.get(777)
         /** {setting}, only for this series */
-        fun onlyThisSeries(setting: Any): String = Texts.get(775, null, "setting" to setting.toString())
+        fun onlyThisSeries(setting: Any): String = Texts.get(778, null, "setting" to setting.toString())
         /** Clear {name} */
-        fun clearKind(name: Any): String = Texts.get(776, null, "name" to name.toString())
+        fun clearKind(name: Any): String = Texts.get(779, null, "name" to name.toString())
         /** Turn on the lock */
-        val turnOnTheLock: String get() = Texts.get(777)
+        val turnOnTheLock: String get() = Texts.get(780)
         /** Turn off the lock */
-        val turnOffTheLock: String get() = Texts.get(778)
+        val turnOffTheLock: String get() = Texts.get(781)
         /** Use the Setting for All Series */
-        val useTheSettingForAll: String get() = Texts.get(779)
+        val useTheSettingForAll: String get() = Texts.get(782)
         /** Search Settings */
-        val searchSettings: String get() = Texts.get(780)
+        val searchSettings: String get() = Texts.get(783)
         /** Settings */
-        val settings: String get() = Texts.get(781)
+        val settings: String get() = Texts.get(784)
         /** Leaves no history and no progress */
-        val leavesNoHistoryAndNo: String get() = Texts.get(782)
+        val leavesNoHistoryAndNo: String get() = Texts.get(785)
         /** Chapter Pages */
-        val chapterPages: String get() = Texts.get(783)
+        val chapterPages: String get() = Texts.get(786)
         /** Lists and Series */
-        val listsAndSeries: String get() = Texts.get(784)
+        val listsAndSeries: String get() = Texts.get(787)
         /** Kept so that things open faster. They load again when you need them, and nothing of yours is in here. */
-        val keptSoThatThingsOpen: String get() = Texts.get(785)
+        val keptSoThatThingsOpen: String get() = Texts.get(788)
         /** Keep Pages Up To */
-        val keepPagesUpTo: String get() = Texts.get(786)
+        val keepPagesUpTo: String get() = Texts.get(789)
         /** Clear Website Data */
-        val clearWebsiteData: String get() = Texts.get(787)
+        val clearWebsiteData: String get() = Texts.get(790)
         /** Clear website data? */
-        val clearWebsiteData2: String get() = Texts.get(788)
+        val clearWebsiteData2: String get() = Texts.get(791)
         /** Cookies and answered checks of reading sources. Sites may ask you to pass their check again. Your trackers stay signed in. */
-        val cookiesAndAnsweredChecksOf: String get() = Texts.get(789)
+        val cookiesAndAnsweredChecksOf: String get() = Texts.get(792)
         /** Storage */
-        val storage: String get() = Texts.get(790)
+        val storage: String get() = Texts.get(793)
         /** Looking… */
-        val looking: String get() = Texts.get(791)
+        val looking: String get() = Texts.get(794)
         /** Update Trackers */
-        val updateTrackers: String get() = Texts.get(792)
+        val updateTrackers: String get() = Texts.get(795)
         /** Licences */
-        val licences: String get() = Texts.get(793)
+        val licences: String get() = Texts.get(796)
         /** Log */
-        val log: String get() = Texts.get(794)
+        val log: String get() = Texts.get(797)
         /** What the app did since you opened it. Useful when something goes wrong. */
-        val whatTheAppDidSince: String get() = Texts.get(795)
+        val whatTheAppDidSince: String get() = Texts.get(798)
         /** Reset All Settings */
-        val resetAllSettings: String get() = Texts.get(796)
+        val resetAllSettings: String get() = Texts.get(799)
         /** Reset all settings? */
-        val resetAllSettings2: String get() = Texts.get(797)
+        val resetAllSettings2: String get() = Texts.get(800)
         /** Reset the settings */
-        val resetTheSettings: String get() = Texts.get(798)
+        val resetTheSettings: String get() = Texts.get(801)
         /** Your library, categories, history, linked sources and trackers stay. */
-        val yourLibraryCategoriesHistoryLinked: String get() = Texts.get(799)
+        val yourLibraryCategoriesHistoryLinked: String get() = Texts.get(802)
         /** About */
-        val about: String get() = Texts.get(800)
+        val about: String get() = Texts.get(803)
         /** Vendetta is built with these. Thank you. */
-        val vendettaIsBuiltWithThese: String get() = Texts.get(801)
+        val vendettaIsBuiltWithThese: String get() = Texts.get(804)
         /** Nothing logged */
-        val nothingLogged: String get() = Texts.get(802)
+        val nothingLogged: String get() = Texts.get(805)
     }
     object searchLayout {
         /** Row of Covers */
-        val covers: String get() = Texts.get(803)
+        val covers: String get() = Texts.get(806)
         /** Numbered Columns */
-        val ranked: String get() = Texts.get(804)
+        val ranked: String get() = Texts.get(807)
         /** List */
-        val list: String get() = Texts.get(805)
+        val list: String get() = Texts.get(808)
         /** Covers Without End */
-        val grid: String get() = Texts.get(806)
+        val grid: String get() = Texts.get(809)
     }
     object pageEditor {
         /** Series */
-        val series: String get() = Texts.get(807)
+        val series: String get() = Texts.get(810)
         /** At least one section has to stay. */
-        val atLeastOneSectionHasTo: String get() = Texts.get(808)
+        val atLeastOneSectionHasTo: String get() = Texts.get(811)
         /** This page has enough sections of your own. Delete one first. */
-        val thisPageHasEnoughSectionsOf: String get() = Texts.get(809)
+        val thisPageHasEnoughSectionsOf: String get() = Texts.get(812)
         /** My Section */
-        val mySection: String get() = Texts.get(810)
+        val mySection: String get() = Texts.get(813)
         /** New Chapters from Your Library */
-        val newChaptersFromYourLibrary: String get() = Texts.get(811)
+        val newChaptersFromYourLibrary: String get() = Texts.get(814)
         /** Reading History */
-        val readingHistory: String get() = Texts.get(812)
+        val readingHistory: String get() = Texts.get(815)
         /** Your Library */
-        val yourLibrary: String get() = Texts.get(813)
+        val yourLibrary: String get() = Texts.get(816)
         /** Saved Searches */
-        val savedSearches: String get() = Texts.get(814)
+        val savedSearches: String get() = Texts.get(817)
         /** The code describes no section */
-        val theCodeHasNoSection: String get() = Texts.get(815)
+        val theCodeHasNoSection: String get() = Texts.get(818)
         /** This section is gone. */
-        val thisSectionIsGone: String get() = Texts.get(816)
+        val thisSectionIsGone: String get() = Texts.get(819)
         /** This JSON has a mistake: {reason} */
-        fun jsonMistake(reason: Any): String = Texts.get(817, null, "reason" to reason.toString())
+        fun jsonMistake(reason: Any): String = Texts.get(820, null, "reason" to reason.toString())
         /** One of the sections has a mistake: {reason} */
-        fun sectionMistake(reason: Any): String = Texts.get(818, null, "reason" to reason.toString())
+        fun sectionMistake(reason: Any): String = Texts.get(821, null, "reason" to reason.toString())
         /** More from {tracker} */
-        fun moreFrom(tracker: Any): String = Texts.get(819, null, "tracker" to tracker.toString())
+        fun moreFrom(tracker: Any): String = Texts.get(822, null, "tracker" to tracker.toString())
         /** It becomes what {tracker} made it. Sections that you added are deleted. */
-        fun becomes(tracker: Any): String = Texts.get(820, null, "tracker" to tracker.toString())
+        fun becomes(tracker: Any): String = Texts.get(823, null, "tracker" to tracker.toString())
         /** Edit {page} */
-        fun editNamed(page: Any): String = Texts.get(821, null, "page" to page.toString())
+        fun editNamed(page: Any): String = Texts.get(824, null, "page" to page.toString())
         /** JavaScript, or JSON for fixed content. It reaches the tracker's websites, but never signed in as you. Only use what you understand or trust. */
-        val codeExplained: String get() = Texts.get(822)
+        val codeExplained: String get() = Texts.get(825)
         /** Code */
-        val code: String get() = Texts.get(823)
+        val code: String get() = Texts.get(826)
         /** Edit Section… */
-        val editSection: String get() = Texts.get(824)
+        val editSection: String get() = Texts.get(827)
         /** Remove from Page */
-        val removeFromPage: String get() = Texts.get(825)
+        val removeFromPage: String get() = Texts.get(828)
         /** Edit Page… */
-        val editPage: String get() = Texts.get(826)
+        val editPage: String get() = Texts.get(829)
         /** Style */
-        val style: String get() = Texts.get(827)
+        val style: String get() = Texts.get(830)
         /** Same as the Page */
-        val sameAsThePage: String get() = Texts.get(828)
+        val sameAsThePage: String get() = Texts.get(831)
         /** Pages */
-        val pages: String get() = Texts.get(829)
+        val pages: String get() = Texts.get(832)
         /** On the Page */
-        val onThePage: String get() = Texts.get(830)
+        val onThePage: String get() = Texts.get(833)
         /** What goes on without end always comes last. */
-        val whatGoesOnWithoutEnd: String get() = Texts.get(831)
+        val whatGoesOnWithoutEnd: String get() = Texts.get(834)
         /** Add a Section… */
-        val addASection: String get() = Texts.get(832)
+        val addASection: String get() = Texts.get(835)
         /** A search, something from another page, or code of your own. */
-        val aSearchSomethingFromAnother: String get() = Texts.get(833)
+        val aSearchSomethingFromAnother: String get() = Texts.get(836)
         /** Reset Page */
-        val resetPage: String get() = Texts.get(834)
+        val resetPage: String get() = Texts.get(837)
         /** Reset this page? */
-        val resetThisPage: String get() = Texts.get(835)
+        val resetThisPage: String get() = Texts.get(838)
         /** Edit Page */
-        val editPage2: String get() = Texts.get(836)
+        val editPage2: String get() = Texts.get(839)
         /** From a Search… */
-        val fromASearch: String get() = Texts.get(837)
+        val fromASearch: String get() = Texts.get(840)
         /** From Code… */
-        val fromCode: String get() = Texts.get(838)
+        val fromCode: String get() = Texts.get(841)
         /** From Code */
-        val fromCode2: String get() = Texts.get(839)
+        val fromCode2: String get() = Texts.get(842)
         /** Add as a New Section */
-        val addAsANewSection: String get() = Texts.get(840)
+        val addAsANewSection: String get() = Texts.get(843)
         /** Back to the Original */
-        val backToTheOriginal: String get() = Texts.get(841)
+        val backToTheOriginal: String get() = Texts.get(844)
         /** Add a Section */
-        val addASection2: String get() = Texts.get(842)
+        val addASection2: String get() = Texts.get(845)
         /** Title */
-        val title: String get() = Texts.get(843)
+        val title: String get() = Texts.get(846)
         /** Search For */
-        val searchFor: String get() = Texts.get(844)
+        val searchFor: String get() = Texts.get(847)
         /** Anything */
-        val anything: String get() = Texts.get(845)
+        val anything: String get() = Texts.get(848)
         /** Filters */
-        val filters: String get() = Texts.get(846)
+        val filters: String get() = Texts.get(849)
         /** None */
-        val none: String get() = Texts.get(847)
+        val none: String get() = Texts.get(850)
         /** Show As */
-        val showAs: String get() = Texts.get(848)
+        val showAs: String get() = Texts.get(851)
         /** It goes on for as long as you scroll, so it always comes last. */
-        val itGoesOnForAs: String get() = Texts.get(849)
+        val itGoesOnForAs: String get() = Texts.get(852)
         /** From a Search */
-        val fromASearch2: String get() = Texts.get(850)
+        val fromASearch2: String get() = Texts.get(853)
         /** Start with an Example */
-        val startWithAnExample: String get() = Texts.get(851)
+        val startWithAnExample: String get() = Texts.get(854)
     }
     object keepReady {
         /** Off */
-        val off: String get() = Texts.get(852)
+        val off: String get() = Texts.get(855)
         /** Next 3 */
-        val next3: String get() = Texts.get(853)
+        val next3: String get() = Texts.get(856)
         /** Next 5 */
-        val next5: String get() = Texts.get(854)
+        val next5: String get() = Texts.get(857)
         /** Next 10 */
-        val next10: String get() = Texts.get(855)
+        val next10: String get() = Texts.get(858)
         /** All Unread */
-        val all: String get() = Texts.get(856)
+        val all: String get() = Texts.get(859)
     }
     object statisticsPeriod {
         /** Week */
-        val week: String get() = Texts.get(857)
+        val week: String get() = Texts.get(860)
         /** Month */
-        val month: String get() = Texts.get(858)
+        val month: String get() = Texts.get(861)
         /** Year */
-        val year: String get() = Texts.get(859)
+        val year: String get() = Texts.get(862)
         /** All */
-        val all: String get() = Texts.get(860)
+        val all: String get() = Texts.get(863)
     }
     object style {
         /** See all */
-        val seeAll: String get() = Texts.get(861)
+        val seeAll: String get() = Texts.get(864)
         /** Round */
-        val round: String get() = Texts.get(862)
+        val round: String get() = Texts.get(865)
         /** Square */
-        val square: String get() = Texts.get(863)
+        val square: String get() = Texts.get(866)
         /** Poster */
-        val poster: String get() = Texts.get(864)
+        val poster: String get() = Texts.get(867)
         /** Soft */
-        val soft: String get() = Texts.get(865)
+        val soft: String get() = Texts.get(868)
         /** Banner */
-        val banner: String get() = Texts.get(866)
+        val banner: String get() = Texts.get(869)
         /** Index */
-        val index: String get() = Texts.get(867)
+        val index: String get() = Texts.get(870)
         /** Outline */
-        val outline: String get() = Texts.get(868)
+        val outline: String get() = Texts.get(871)
     }
     object tabBar {
         /** Home */
-        val home: String get() = Texts.get(869)
+        val home: String get() = Texts.get(872)
         /** Browse */
-        val browse: String get() = Texts.get(870)
+        val browse: String get() = Texts.get(873)
         /** Releases */
-        val releases: String get() = Texts.get(871)
+        val releases: String get() = Texts.get(874)
         /** Updates */
-        val updates: String get() = Texts.get(872)
+        val updates: String get() = Texts.get(875)
         /** Forum */
-        val forum: String get() = Texts.get(873)
+        val forum: String get() = Texts.get(876)
         /** Library */
-        val library: String get() = Texts.get(874)
+        val library: String get() = Texts.get(877)
         /** History */
-        val history: String get() = Texts.get(875)
+        val history: String get() = Texts.get(878)
         /** Downloads */
-        val downloads: String get() = Texts.get(876)
+        val downloads: String get() = Texts.get(879)
         /** Search */
-        val search: String get() = Texts.get(877)
+        val search: String get() = Texts.get(880)
         /** At least one tab has to stay. */
-        val atLeastOneTabHasTo: String get() = Texts.get(878)
+        val atLeastOneTabHasTo: String get() = Texts.get(881)
         /** There is only room for {count} tabs. */
-        fun noRoom(count: Number): String = Texts.get(879, count, "count" to Texts.number(count))
+        fun noRoom(count: Number): String = Texts.get(882, count, "count" to Texts.number(count))
         /** There is room for {count} tabs. Remove one to add another. */
-        fun room(count: Number): String = Texts.get(880, count, "count" to Texts.number(count))
+        fun room(count: Number): String = Texts.get(883, count, "count" to Texts.number(count))
         /** In the Bar */
-        val inTheBar: String get() = Texts.get(881)
+        val inTheBar: String get() = Texts.get(884)
         /** Reset Tab Bar */
-        val resetTabBar: String get() = Texts.get(882)
+        val resetTabBar: String get() = Texts.get(885)
         /** Tab Bar */
-        val tabBar: String get() = Texts.get(883)
+        val tabBar: String get() = Texts.get(886)
     }
     object theme {
         /** Background */
-        val background: String get() = Texts.get(884)
+        val background: String get() = Texts.get(887)
         /** Cards */
-        val cards: String get() = Texts.get(885)
+        val cards: String get() = Texts.get(888)
         /** Controls */
-        val controls: String get() = Texts.get(886)
+        val controls: String get() = Texts.get(889)
         /** Lines */
-        val lines: String get() = Texts.get(887)
+        val lines: String get() = Texts.get(890)
         /** Text */
-        val text: String get() = Texts.get(888)
+        val text: String get() = Texts.get(891)
         /** Quiet Text */
-        val quietText: String get() = Texts.get(889)
+        val quietText: String get() = Texts.get(892)
         /** Accent */
-        val accent: String get() = Texts.get(890)
+        val accent: String get() = Texts.get(893)
         /** Text on Accent */
-        val textOnAccent: String get() = Texts.get(891)
+        val textOnAccent: String get() = Texts.get(894)
         /** Links */
-        val links: String get() = Texts.get(892)
+        val links: String get() = Texts.get(895)
         /** Stars */
-        val stars: String get() = Texts.get(893)
+        val stars: String get() = Texts.get(896)
         /** Top of Pages */
-        val topOfPages: String get() = Texts.get(894)
+        val topOfPages: String get() = Texts.get(897)
         /** Text at the Top */
-        val textAtTheTop: String get() = Texts.get(895)
+        val textAtTheTop: String get() = Texts.get(898)
         /** That isn't a Vendetta theme. */
-        val thatIsntAVendettaTheme: String get() = Texts.get(896)
+        val thatIsntAVendettaTheme: String get() = Texts.get(899)
         /** My Theme */
-        val myTheme: String get() = Texts.get(897)
+        val myTheme: String get() = Texts.get(900)
         /** In Use */
-        val inUse: String get() = Texts.get(898)
+        val inUse: String get() = Texts.get(901)
         /** New Theme */
-        val newTheme: String get() = Texts.get(899)
+        val newTheme: String get() = Texts.get(902)
         /** Paste a Theme */
-        val pasteATheme: String get() = Texts.get(900)
+        val pasteATheme: String get() = Texts.get(903)
         /** They can be chosen for every tracker, under Theme. Sharing one sends its colours as text, which others can paste here. */
-        val theyCanBeChosenFor: String get() = Texts.get(901)
+        val theyCanBeChosenFor: String get() = Texts.get(904)
         /** Your Themes */
-        val yourThemes: String get() = Texts.get(902)
+        val yourThemes: String get() = Texts.get(905)
         /** Name */
-        val name: String get() = Texts.get(903)
+        val name: String get() = Texts.get(906)
         /** Dark */
-        val dark: String get() = Texts.get(904)
+        val dark: String get() = Texts.get(907)
         /** Says whether bars, menus and the keyboard are light or dark. */
-        val saysWhetherBarsMenusAnd: String get() = Texts.get(905)
+        val saysWhetherBarsMenusAnd: String get() = Texts.get(908)
         /** Colours */
-        val colours: String get() = Texts.get(906)
+        val colours: String get() = Texts.get(909)
         /** Share Theme */
-        val shareTheme: String get() = Texts.get(907)
+        val shareTheme: String get() = Texts.get(910)
         /** Edit Theme */
-        val editTheme: String get() = Texts.get(908)
+        val editTheme: String get() = Texts.get(911)
         /** Text may be hard to read. */
-        val textMayBeHardTo: String get() = Texts.get(909)
+        val textMayBeHardTo: String get() = Texts.get(912)
         /** Text on buttons may be hard to read. */
-        val textOnButtonsMayBe: String get() = Texts.get(910)
+        val textOnButtonsMayBe: String get() = Texts.get(913)
         /** Templates */
-        val templates: String get() = Texts.get(911)
+        val templates: String get() = Texts.get(914)
         /** Delete {name}? */
-        fun deleteTheme(name: Any): String = Texts.get(912, null, "name" to name.toString())
+        fun deleteTheme(name: Any): String = Texts.get(915, null, "name" to name.toString())
         /** Trackers that use it go back to their own theme. */
-        val trackersGoBack: String get() = Texts.get(913)
+        val trackersGoBack: String get() = Texts.get(916)
     }
     object errors {
         /** The server answered with status {status} */
-        fun serverStatus(status: Any): String = Texts.get(914, null, "status" to status.toString())
+        fun serverStatus(status: Any): String = Texts.get(917, null, "status" to status.toString())
         /** Too many requests. Try again in {count} seconds */
-        fun tooManyRequests(count: Number): String = Texts.get(915, count, "count" to Texts.number(count))
+        fun tooManyRequests(count: Number): String = Texts.get(918, count, "count" to Texts.number(count))
         /** The site wants to check that you are human */
-        val siteCheck: String get() = Texts.get(916)
+        val siteCheck: String get() = Texts.get(919)
         /** Sign in first */
-        val signInFirst: String get() = Texts.get(917)
+        val signInFirst: String get() = Texts.get(920)
         /** Permission is missing: {names} */
-        fun missingPermission(names: Any): String = Texts.get(918, null, "names" to names.toString())
+        fun missingPermission(names: Any): String = Texts.get(921, null, "names" to names.toString())
         /** Cancelled */
-        val cancelled: String get() = Texts.get(919)
+        val cancelled: String get() = Texts.get(922)
         /** Needs Vendetta {version} or newer */
-        fun needsVersion(version: Any): String = Texts.get(920, null, "version" to version.toString())
+        fun needsVersion(version: Any): String = Texts.get(923, null, "version" to version.toString())
         /** A newer version of Vendetta was used here before. Update the app to go on */
-        val thisDataIsFromANewerVersion: String get() = Texts.get(921)
+        val thisDataIsFromANewerVersion: String get() = Texts.get(924)
     }
     object counts {
         /** {count} series */
-        fun series(count: Number): String = Texts.get(922, count, "count" to Texts.number(count))
+        fun series(count: Number): String = Texts.get(925, count, "count" to Texts.number(count))
         /** {count} chapters */
-        fun chapters(count: Number): String = Texts.get(923, count, "count" to Texts.number(count))
+        fun chapters(count: Number): String = Texts.get(926, count, "count" to Texts.number(count))
         /** {count} read chapters */
-        fun readChapters(count: Number): String = Texts.get(924, count, "count" to Texts.number(count))
+        fun readChapters(count: Number): String = Texts.get(927, count, "count" to Texts.number(count))
         /** {count} linked sources */
-        fun linkedSources(count: Number): String = Texts.get(925, count, "count" to Texts.number(count))
+        fun linkedSources(count: Number): String = Texts.get(928, count, "count" to Texts.number(count))
         /** {count} categories */
-        fun categories(count: Number): String = Texts.get(926, count, "count" to Texts.number(count))
+        fun categories(count: Number): String = Texts.get(929, count, "count" to Texts.number(count))
         /** {count} bookmarks */
-        fun bookmarks(count: Number): String = Texts.get(927, count, "count" to Texts.number(count))
+        fun bookmarks(count: Number): String = Texts.get(930, count, "count" to Texts.number(count))
         /** {count} trackers */
-        fun trackers(count: Number): String = Texts.get(928, count, "count" to Texts.number(count))
+        fun trackers(count: Number): String = Texts.get(931, count, "count" to Texts.number(count))
         /** {count} ratings */
-        fun ratings(count: Number): String = Texts.get(929, count, "count" to Texts.number(count))
+        fun ratings(count: Number): String = Texts.get(932, count, "count" to Texts.number(count))
         /** {count} Selected */
-        fun selectedSeries(count: Number): String = Texts.get(930, count, "count" to Texts.number(count))
+        fun selectedSeries(count: Number): String = Texts.get(933, count, "count" to Texts.number(count))
         /** {count} Selected */
-        fun selectedChapters(count: Number): String = Texts.get(931, count, "count" to Texts.number(count))
+        fun selectedChapters(count: Number): String = Texts.get(934, count, "count" to Texts.number(count))
         /** {count} chapters missing */
-        fun missingChapters(count: Number): String = Texts.get(932, count, "count" to Texts.number(count))
+        fun missingChapters(count: Number): String = Texts.get(935, count, "count" to Texts.number(count))
         /** Show {count} more */
-        fun more(count: Number): String = Texts.get(933, count, "count" to Texts.number(count))
+        fun more(count: Number): String = Texts.get(936, count, "count" to Texts.number(count))
         /** {number} of {total} */
-        fun of(number: Any, total: Any): String = Texts.get(934, null, "number" to number.toString(), "total" to total.toString())
+        fun of(number: Any, total: Any): String = Texts.get(937, null, "number" to number.toString(), "total" to total.toString())
     }
     object failures {
         /** The server answered with status {status}. */
-        fun serverStatus(status: Any): String = Texts.get(935, null, "status" to status.toString())
+        fun serverStatus(status: Any): String = Texts.get(938, null, "status" to status.toString())
         /** Try again in {count} seconds. */
-        fun tryAgainIn(count: Number): String = Texts.get(936, count, "count" to Texts.number(count))
+        fun tryAgainIn(count: Number): String = Texts.get(939, count, "count" to Texts.number(count))
         /** Sign in again and turn on {names} on the permission screen. */
-        fun permissions(names: Any): String = Texts.get(937, null, "names" to names.toString())
+        fun permissions(names: Any): String = Texts.get(940, null, "names" to names.toString())
         /** This needs version {version} or newer. */
-        fun needsVersion(version: Any): String = Texts.get(938, null, "version" to version.toString())
+        fun needsVersion(version: Any): String = Texts.get(941, null, "version" to version.toString())
         /** The Keychain refused to save the login ({status}). */
-        fun keychain(status: Any): String = Texts.get(939, null, "status" to status.toString())
+        fun keychain(status: Any): String = Texts.get(942, null, "status" to status.toString())
         /** Bad URL {address} */
-        fun badUrl(address: Any): String = Texts.get(940, null, "address" to address.toString())
+        fun badUrl(address: Any): String = Texts.get(943, null, "address" to address.toString())
         /** You're offline */
-        val youreOffline: String get() = Texts.get(941)
+        val youreOffline: String get() = Texts.get(944)
         /** Couldn't connect */
-        val couldntConnect: String get() = Texts.get(942)
+        val couldntConnect: String get() = Texts.get(945)
         /** The site is having trouble */
-        val theSiteIsHavingTrouble: String get() = Texts.get(943)
+        val theSiteIsHavingTrouble: String get() = Texts.get(946)
         /** Not found */
-        val notFound: String get() = Texts.get(944)
+        val notFound: String get() = Texts.get(947)
         /** Something went wrong */
-        val somethingWentWrong: String get() = Texts.get(945)
+        val somethingWentWrong: String get() = Texts.get(948)
         /** Too many requests */
-        val tooManyRequests: String get() = Texts.get(946)
+        val tooManyRequests: String get() = Texts.get(949)
         /** The site wants to check on you */
-        val theSiteWantsToCheck: String get() = Texts.get(947)
+        val theSiteWantsToCheck: String get() = Texts.get(950)
         /** Sign in again */
-        val signInAgain: String get() = Texts.get(948)
+        val signInAgain: String get() = Texts.get(951)
         /** A permission is off */
-        val aPermissionIsOff: String get() = Texts.get(949)
+        val aPermissionIsOff: String get() = Texts.get(952)
         /** Cancelled */
-        val cancelled: String get() = Texts.get(950)
+        val cancelled: String get() = Texts.get(953)
         /** Vendetta needs an update */
-        val vendettaNeedsAnUpdate: String get() = Texts.get(951)
+        val vendettaNeedsAnUpdate: String get() = Texts.get(954)
         /** Check your connection and try again. */
-        val checkYourConnectionAndTry: String get() = Texts.get(952)
+        val checkYourConnectionAndTry: String get() = Texts.get(955)
         /** Open the check and answer it, and this loads again. */
-        val openTheCheckAndAnswer: String get() = Texts.get(953)
+        val openTheCheckAndAnswer: String get() = Texts.get(956)
         /** The login has ended. Your changes are kept on this device until you sign in. */
-        val theLoginHasEndedYour: String get() = Texts.get(954)
+        val theLoginHasEndedYour: String get() = Texts.get(957)
         /** The address isn't valid */
-        val theAddressIsntValid: String get() = Texts.get(955)
+        val theAddressIsntValid: String get() = Texts.get(958)
     }
     object common {
         /** “{name}” */
-        fun quoted(name: Any): String = Texts.get(956, null, "name" to name.toString())
+        fun quoted(name: Any): String = Texts.get(959, null, "name" to name.toString())
         /** Needs Vendetta {version} */
-        fun needsVendetta(version: Any): String = Texts.get(957, null, "version" to version.toString())
+        fun needsVendetta(version: Any): String = Texts.get(960, null, "version" to version.toString())
         /** From {name} */
-        fun fromPlace(name: Any): String = Texts.get(958, null, "name" to name.toString())
+        fun fromPlace(name: Any): String = Texts.get(961, null, "name" to name.toString())
         /** Add {name} */
-        fun addNamed(name: Any): String = Texts.get(959, null, "name" to name.toString())
+        fun addNamed(name: Any): String = Texts.get(962, null, "name" to name.toString())
         /** Remove {name} */
-        fun removeNamed(name: Any): String = Texts.get(960, null, "name" to name.toString())
+        fun removeNamed(name: Any): String = Texts.get(963, null, "name" to name.toString())
         /** Remove {name}? */
-        fun removeQuestion(name: Any): String = Texts.get(961, null, "name" to name.toString())
+        fun removeQuestion(name: Any): String = Texts.get(964, null, "name" to name.toString())
         /** Off */
-        val off: String get() = Texts.get(962)
+        val off: String get() = Texts.get(965)
         /** On */
-        val on: String get() = Texts.get(963)
+        val on: String get() = Texts.get(966)
         /** Delete */
-        val delete: String get() = Texts.get(964)
+        val delete: String get() = Texts.get(967)
         /** Hide */
-        val hide: String get() = Texts.get(965)
+        val hide: String get() = Texts.get(968)
         /** Done */
-        val done: String get() = Texts.get(966)
+        val done: String get() = Texts.get(969)
         /** Close */
-        val close: String get() = Texts.get(967)
+        val close: String get() = Texts.get(970)
         /** Remove */
-        val remove: String get() = Texts.get(968)
+        val remove: String get() = Texts.get(971)
         /** More */
-        val more: String get() = Texts.get(969)
+        val more: String get() = Texts.get(972)
         /** Add */
-        val add: String get() = Texts.get(970)
+        val add: String get() = Texts.get(973)
         /** Try Again */
-        val tryAgain: String get() = Texts.get(971)
+        val tryAgain: String get() = Texts.get(974)
         /** Cancel */
-        val cancel: String get() = Texts.get(972)
+        val cancel: String get() = Texts.get(975)
         /** Save */
-        val save: String get() = Texts.get(973)
+        val save: String get() = Texts.get(976)
         /** Reset */
-        val reset: String get() = Texts.get(974)
+        val reset: String get() = Texts.get(977)
         /** Clear */
-        val clear: String get() = Texts.get(975)
+        val clear: String get() = Texts.get(978)
         /** Options */
-        val options: String get() = Texts.get(976)
+        val options: String get() = Texts.get(979)
         /** Open Check */
-        val openCheck: String get() = Texts.get(977)
+        val openCheck: String get() = Texts.get(980)
         /** Copy */
-        val copy: String get() = Texts.get(978)
+        val copy: String get() = Texts.get(981)
         /** OK */
-        val ok: String get() = Texts.get(979)
+        val ok: String get() = Texts.get(982)
     }
     object lists {
         /** Rank {rank} */
-        fun rank(rank: Any): String = Texts.get(980, null, "rank" to rank.toString())
+        fun rank(rank: Any): String = Texts.get(983, null, "rank" to rank.toString())
         /** Score {score} */
-        fun score(score: Any): String = Texts.get(981, null, "score" to score.toString())
+        fun score(score: Any): String = Texts.get(984, null, "score" to score.toString())
         /** Up {number} */
-        fun upBy(number: Any): String = Texts.get(982, null, "number" to number.toString())
+        fun upBy(number: Any): String = Texts.get(985, null, "number" to number.toString())
         /** Down {number} */
-        fun downBy(number: Any): String = Texts.get(983, null, "number" to number.toString())
+        fun downBy(number: Any): String = Texts.get(986, null, "number" to number.toString())
         /** Add to Library */
-        val addToLibrary: String get() = Texts.get(984)
+        val addToLibrary: String get() = Texts.get(987)
         /** Hide This Series */
-        val hideThisSeries: String get() = Texts.get(985)
+        val hideThisSeries: String get() = Texts.get(988)
         /** Continue Reading */
-        val continueReading: String get() = Texts.get(986)
+        val continueReading: String get() = Texts.get(989)
         /** Columns */
-        val columns: String get() = Texts.get(987)
+        val columns: String get() = Texts.get(990)
         /** Automatic */
-        val automatic: String get() = Texts.get(988)
+        val automatic: String get() = Texts.get(991)
         /** Layout */
-        val layout: String get() = Texts.get(989)
+        val layout: String get() = Texts.get(992)
         /** List */
-        val list: String get() = Texts.get(990)
+        val list: String get() = Texts.get(993)
         /** Covers */
-        val covers: String get() = Texts.get(991)
+        val covers: String get() = Texts.get(994)
         /** Today */
-        val today: String get() = Texts.get(992)
+        val today: String get() = Texts.get(995)
         /** Yesterday */
-        val yesterday: String get() = Texts.get(993)
+        val yesterday: String get() = Texts.get(996)
         /** Unchanged */
-        val unchanged: String get() = Texts.get(994)
+        val unchanged: String get() = Texts.get(997)
     }
     object genres {
         /** Hidden */
-        val isHidden: String get() = Texts.get(995)
+        val isHidden: String get() = Texts.get(998)
         /** Colour of {genre} */
-        fun colourOf(genre: Any): String = Texts.get(996, null, "genre" to genre.toString())
+        fun colourOf(genre: Any): String = Texts.get(999, null, "genre" to genre.toString())
         /** Show Series with {genre} */
-        fun showSeries(genre: Any): String = Texts.get(997, null, "genre" to genre.toString())
+        fun showSeries(genre: Any): String = Texts.get(1000, null, "genre" to genre.toString())
         /** Hide Series with {genre} */
-        fun hideSeries(genre: Any): String = Texts.get(998, null, "genre" to genre.toString())
+        fun hideSeries(genre: Any): String = Texts.get(1001, null, "genre" to genre.toString())
         /** Red */
-        val red: String get() = Texts.get(999)
+        val red: String get() = Texts.get(1002)
         /** Orange */
-        val orange: String get() = Texts.get(1000)
+        val orange: String get() = Texts.get(1003)
         /** Amber */
-        val amber: String get() = Texts.get(1001)
+        val amber: String get() = Texts.get(1004)
         /** Yellow */
-        val yellow: String get() = Texts.get(1002)
+        val yellow: String get() = Texts.get(1005)
         /** Lime */
-        val lime: String get() = Texts.get(1003)
+        val lime: String get() = Texts.get(1006)
         /** Green */
-        val green: String get() = Texts.get(1004)
+        val green: String get() = Texts.get(1007)
         /** Teal */
-        val teal: String get() = Texts.get(1005)
+        val teal: String get() = Texts.get(1008)
         /** Cyan */
-        val cyan: String get() = Texts.get(1006)
+        val cyan: String get() = Texts.get(1009)
         /** Blue */
-        val blue: String get() = Texts.get(1007)
+        val blue: String get() = Texts.get(1010)
         /** Indigo */
-        val indigo: String get() = Texts.get(1008)
+        val indigo: String get() = Texts.get(1011)
         /** Purple */
-        val purple: String get() = Texts.get(1009)
+        val purple: String get() = Texts.get(1012)
         /** Pink */
-        val pink: String get() = Texts.get(1010)
+        val pink: String get() = Texts.get(1013)
         /** Brown */
-        val brown: String get() = Texts.get(1011)
+        val brown: String get() = Texts.get(1014)
         /** Gray */
-        val gray: String get() = Texts.get(1012)
+        val gray: String get() = Texts.get(1015)
         /** None */
-        val none: String get() = Texts.get(1013)
+        val none: String get() = Texts.get(1016)
         /** Colours on Covers */
-        val coloursOnCovers: String get() = Texts.get(1014)
+        val coloursOnCovers: String get() = Texts.get(1017)
         /** A genre with a colour shows as a small square on covers. Series with a hidden genre don't show in lists and search, unless they are in your library or you filter by that genre. You can also hold a genre on a series' page. */
-        val aGenreWithAColour: String get() = Texts.get(1015)
+        val aGenreWithAColour: String get() = Texts.get(1018)
         /** Hidden */
-        val hidden: String get() = Texts.get(1016)
+        val hidden: String get() = Texts.get(1019)
         /** With a Colour */
-        val withAColour: String get() = Texts.get(1017)
+        val withAColour: String get() = Texts.get(1020)
         /** Genres */
-        val genres: String get() = Texts.get(1018)
+        val genres: String get() = Texts.get(1021)
         /** Others */
-        val others: String get() = Texts.get(1019)
+        val others: String get() = Texts.get(1022)
         /** Remove All Colours */
-        val removeAllColours: String get() = Texts.get(1020)
+        val removeAllColours: String get() = Texts.get(1023)
         /** Search genres */
-        val searchGenres: String get() = Texts.get(1021)
+        val searchGenres: String get() = Texts.get(1024)
         /** No colour */
-        val noColour: String get() = Texts.get(1022)
+        val noColour: String get() = Texts.get(1025)
     }
     object history {
         /** Clear “{period}”? */
-        fun clearPeriod(period: Any): String = Texts.get(1023, null, "period" to period.toString())
+        fun clearPeriod(period: Any): String = Texts.get(1026, null, "period" to period.toString())
         /** {chapter}, page {page} */
-        fun atPage(chapter: Any, page: Any): String = Texts.get(1024, null, "chapter" to chapter.toString(), "page" to page.toString())
+        fun atPage(chapter: Any, page: Any): String = Texts.get(1027, null, "chapter" to chapter.toString(), "page" to page.toString())
         /** {chapter}, page {page} of {pages} */
-        fun atPageOf(chapter: Any, page: Any, pages: Any): String = Texts.get(1025, null, "chapter" to chapter.toString(), "page" to page.toString(), "pages" to pages.toString())
+        fun atPageOf(chapter: Any, page: Any, pages: Any): String = Texts.get(1028, null, "chapter" to chapter.toString(), "page" to page.toString(), "pages" to pages.toString())
         /** History */
-        val history: String get() = Texts.get(1026)
+        val history: String get() = Texts.get(1029)
         /** Bookmarks */
-        val bookmarks: String get() = Texts.get(1027)
+        val bookmarks: String get() = Texts.get(1030)
         /** Remove Bookmark */
-        val removeBookmark: String get() = Texts.get(1028)
+        val removeBookmark: String get() = Texts.get(1031)
         /** No bookmarks */
-        val noBookmarks: String get() = Texts.get(1029)
+        val noBookmarks: String get() = Texts.get(1032)
         /** Hold a chapter in a series' list to bookmark it. */
-        val holdAChapterInA: String get() = Texts.get(1030)
+        val holdAChapterInA: String get() = Texts.get(1033)
         /** Statistics */
-        val statistics: String get() = Texts.get(1031)
+        val statistics: String get() = Texts.get(1034)
         /** Nothing read yet */
-        val nothingReadYet: String get() = Texts.get(1032)
+        val nothingReadYet: String get() = Texts.get(1035)
         /** Chapters you read here are listed by day. */
-        val chaptersYouReadHereAre: String get() = Texts.get(1033)
+        val chaptersYouReadHereAre: String get() = Texts.get(1036)
         /** One Row per Series */
-        val oneRowPerSeries: String get() = Texts.get(1034)
+        val oneRowPerSeries: String get() = Texts.get(1037)
         /** Clear all history? */
-        val clearAllHistory: String get() = Texts.get(1035)
+        val clearAllHistory: String get() = Texts.get(1038)
         /** Clear History */
-        val clearHistory: String get() = Texts.get(1036)
+        val clearHistory: String get() = Texts.get(1039)
         /** Forget */
-        val forget: String get() = Texts.get(1037)
+        val forget: String get() = Texts.get(1040)
         /** Forget This Chapter */
-        val forgetThisChapter: String get() = Texts.get(1038)
+        val forgetThisChapter: String get() = Texts.get(1041)
         /** Forget the Whole Series */
-        val forgetTheWholeSeries: String get() = Texts.get(1039)
+        val forgetTheWholeSeries: String get() = Texts.get(1042)
     }
     object categories {
         /** Categories of {count} Series */
-        fun ofSeries(count: Number): String = Texts.get(1040, count, "count" to Texts.number(count))
+        fun ofSeries(count: Number): String = Texts.get(1043, count, "count" to Texts.number(count))
         /** Remove {count} series from your library? */
-        fun removeQuestion(count: Number): String = Texts.get(1041, count, "count" to Texts.number(count))
+        fun removeQuestion(count: Number): String = Texts.get(1044, count, "count" to Texts.number(count))
         /** Not in it */
-        val notInIt: String get() = Texts.get(1042)
+        val notInIt: String get() = Texts.get(1045)
         /** In it */
-        val inIt: String get() = Texts.get(1043)
+        val inIt: String get() = Texts.get(1046)
         /** Some are in it */
-        val someAreInIt: String get() = Texts.get(1044)
+        val someAreInIt: String get() = Texts.get(1047)
         /** New Category… */
-        val newCategory: String get() = Texts.get(1045)
+        val newCategory: String get() = Texts.get(1048)
         /** Categories */
-        val categories: String get() = Texts.get(1046)
+        val categories: String get() = Texts.get(1049)
         /** New Category */
-        val newCategory2: String get() = Texts.get(1047)
+        val newCategory2: String get() = Texts.get(1050)
         /** Categories stay on this device. A series can be in several, and removing one leaves its series alone. */
-        val categoriesStayOnThisDevice: String get() = Texts.get(1048)
+        val categoriesStayOnThisDevice: String get() = Texts.get(1051)
         /** Rename Category */
-        val renameCategory: String get() = Texts.get(1049)
+        val renameCategory: String get() = Texts.get(1052)
         /** Show Again */
-        val showAgain: String get() = Texts.get(1050)
+        val showAgain: String get() = Texts.get(1053)
         /** They don't come up in lists and in search. */
-        val theyDontComeUpIn: String get() = Texts.get(1051)
+        val theyDontComeUpIn: String get() = Texts.get(1054)
         /** No hidden series */
-        val noHiddenSeries: String get() = Texts.get(1052)
+        val noHiddenSeries: String get() = Texts.get(1055)
         /** Hidden Series */
-        val hiddenSeries: String get() = Texts.get(1053)
+        val hiddenSeries: String get() = Texts.get(1056)
         /** Show Its Series */
-        val showSeries: String get() = Texts.get(1054)
+        val showSeries: String get() = Texts.get(1057)
         /** Everywhere */
-        val ruleShown: String get() = Texts.get(1055)
+        val ruleShown: String get() = Texts.get(1058)
         /** Only Here */
-        val ruleHidden: String get() = Texts.get(1056)
+        val ruleHidden: String get() = Texts.get(1059)
         /** Only Here, Locked */
-        val ruleLocked: String get() = Texts.get(1057)
+        val ruleLocked: String get() = Texts.get(1060)
         /** Series that show only here stay out of the rest of the library and the home page. Locked ones ask for your face, fingerprint or passcode first, and also stay out of the history and the names in notifications. */
-        val rulesText: String get() = Texts.get(1058)
+        val rulesText: String get() = Texts.get(1061)
         /** Name */
-        val name: String get() = Texts.get(1059)
+        val name: String get() = Texts.get(1062)
         /** Status */
-        val status: String get() = Texts.get(1060)
+        val status: String get() = Texts.get(1063)
         /** No Score */
-        val noScore: String get() = Texts.get(1061)
+        val noScore: String get() = Texts.get(1064)
         /** Score */
-        val score: String get() = Texts.get(1062)
+        val score: String get() = Texts.get(1065)
         /** This also deletes your progress, scores, notes and list entries for them on the tracker. */
-        val thisAlsoDeletesYourProgress: String get() = Texts.get(1063)
+        val thisAlsoDeletesYourProgress: String get() = Texts.get(1066)
     }
     object linking {
         /** Your server didn't answer. {reason} */
-        fun noAnswer(reason: Any): String = Texts.get(1064, null, "reason" to reason.toString())
+        fun noAnswer(reason: Any): String = Texts.get(1067, null, "reason" to reason.toString())
         /** Reads with {names} */
-        fun readsWith(names: Any): String = Texts.get(1065, null, "names" to names.toString())
+        fun readsWith(names: Any): String = Texts.get(1068, null, "names" to names.toString())
         /** Link Source */
-        val linkSource: String get() = Texts.get(1066)
+        val linkSource: String get() = Texts.get(1069)
         /** Pick the same series. Its chapters open here then. */
-        val pickTheSameSeriesIts: String get() = Texts.get(1067)
+        val pickTheSameSeriesIts: String get() = Texts.get(1070)
         /** No sources */
-        val noSources: String get() = Texts.get(1068)
+        val noSources: String get() = Texts.get(1071)
         /** Get some to read here. */
-        val getSomeToReadHere: String get() = Texts.get(1069)
+        val getSomeToReadHere: String get() = Texts.get(1072)
         /** Get Sources */
-        val getSources: String get() = Texts.get(1070)
+        val getSources: String get() = Texts.get(1073)
         /** Reading Sources */
-        val readingSources: String get() = Texts.get(1071)
+        val readingSources: String get() = Texts.get(1074)
         /** Nothing found */
-        val nothingFound: String get() = Texts.get(1072)
+        val nothingFound: String get() = Texts.get(1075)
         /** Read with */
-        val readWith: String get() = Texts.get(1073)
+        val readWith: String get() = Texts.get(1076)
         /** Link Another Source */
-        val linkAnotherSource: String get() = Texts.get(1074)
+        val linkAnotherSource: String get() = Texts.get(1077)
         /** Unlink */
-        val unlink: String get() = Texts.get(1075)
+        val unlink: String get() = Texts.get(1078)
     }
     object matching {
         /** {count} stay out. */
-        fun stayOut(count: Number): String = Texts.get(1076, count, "count" to Texts.number(count))
+        fun stayOut(count: Number): String = Texts.get(1079, count, "count" to Texts.number(count))
         /** Looked up {number} of {total} on {name} */
-        fun progress(name: Any, number: Any, total: Any): String = Texts.get(1077, null, "name" to name.toString(), "number" to number.toString(), "total" to total.toString())
+        fun progress(name: Any, number: Any, total: Any): String = Texts.get(1080, null, "name" to name.toString(), "number" to number.toString(), "total" to total.toString())
         /** In {name} */
-        fun inPlace(name: Any): String = Texts.get(1078, null, "name" to name.toString())
+        fun inPlace(name: Any): String = Texts.get(1081, null, "name" to name.toString())
         /** On {name} */
-        fun onPlace(name: Any): String = Texts.get(1079, null, "name" to name.toString())
+        fun onPlace(name: Any): String = Texts.get(1082, null, "name" to name.toString())
         /** Search {name} */
-        fun search(name: Any): String = Texts.get(1080, null, "name" to name.toString())
+        fun search(name: Any): String = Texts.get(1083, null, "name" to name.toString())
         /** Check These */
-        val checkThese: String get() = Texts.get(1081)
+        val checkThese: String get() = Texts.get(1084)
         /** Not Found */
-        val notFound: String get() = Texts.get(1082)
+        val notFound: String get() = Texts.get(1085)
         /** Found */
-        val found: String get() = Texts.get(1083)
+        val found: String get() = Texts.get(1086)
         /** Leave This One Out */
-        val leaveThisOneOut: String get() = Texts.get(1084)
+        val leaveThisOneOut: String get() = Texts.get(1087)
         /** Nothing found. Search for another title. */
-        val nothingFoundSearchForAnother: String get() = Texts.get(1085)
+        val nothingFoundSearchForAnother: String get() = Texts.get(1088)
         /** Chosen */
-        val chosen: String get() = Texts.get(1086)
+        val chosen: String get() = Texts.get(1089)
         /** Which One Is It? */
-        val whichOneIsIt: String get() = Texts.get(1087)
+        val whichOneIsIt: String get() = Texts.get(1090)
     }
     object moving {
         /** {source} isn't installed. */
-        fun notInstalled(source: Any): String = Texts.get(1088, null, "source" to source.toString())
+        fun notInstalled(source: Any): String = Texts.get(1091, null, "source" to source.toString())
         /** Look for {count} Series */
-        fun lookFor(count: Number): String = Texts.get(1089, count, "count" to Texts.number(count))
+        fun lookFor(count: Number): String = Texts.get(1092, count, "count" to Texts.number(count))
         /** Move to {source} */
-        fun toSource(source: Any): String = Texts.get(1090, null, "source" to source.toString())
+        fun toSource(source: Any): String = Texts.get(1093, null, "source" to source.toString())
         /** Move {count} series? */
-        fun question(count: Number): String = Texts.get(1091, count, "count" to Texts.number(count))
+        fun question(count: Number): String = Texts.get(1094, count, "count" to Texts.number(count))
         /** Read up to chapter {number} */
-        fun readUpTo(number: Any): String = Texts.get(1092, null, "number" to number.toString())
+        fun readUpTo(number: Any): String = Texts.get(1095, null, "number" to number.toString())
         /** Has up to chapter {number} */
-        fun hasUpTo(number: Any): String = Texts.get(1093, null, "number" to number.toString())
+        fun hasUpTo(number: Any): String = Texts.get(1096, null, "number" to number.toString())
         /** {old} stays linked for chapters that {new} lacks. */
-        fun staysLinked(new: Any, old: Any): String = Texts.get(1094, null, "new" to new.toString(), "old" to old.toString())
+        fun staysLinked(new: Any, old: Any): String = Texts.get(1097, null, "new" to new.toString(), "old" to old.toString())
         /** {old} is unlinked from them. */
-        fun isUnlinked(old: Any): String = Texts.get(1095, null, "old" to old.toString())
+        fun isUnlinked(old: Any): String = Texts.get(1098, null, "old" to old.toString())
         /** Move */
-        val move: String get() = Texts.get(1096)
+        val move: String get() = Texts.get(1099)
         /** From */
-        val from: String get() = Texts.get(1097)
+        val from: String get() = Texts.get(1100)
         /** Choose */
-        val choose: String get() = Texts.get(1098)
+        val choose: String get() = Texts.get(1101)
         /** To */
-        val to: String get() = Texts.get(1099)
+        val to: String get() = Texts.get(1102)
         /** Keep the Old Source Too */
-        val keepTheOldSourceToo: String get() = Texts.get(1100)
+        val keepTheOldSourceToo: String get() = Texts.get(1103)
         /** The new one is used first. The old one fills in chapters that it lacks. */
-        val theNewOneIsUsed: String get() = Texts.get(1101)
+        val theNewOneIsUsed: String get() = Texts.get(1104)
         /** Look for Series */
-        val lookForSeries: String get() = Texts.get(1102)
+        val lookForSeries: String get() = Texts.get(1105)
         /** Move Series */
-        val moveSeries: String get() = Texts.get(1103)
+        val moveSeries: String get() = Texts.get(1106)
         /** Not started */
-        val notStarted: String get() = Texts.get(1104)
+        val notStarted: String get() = Texts.get(1107)
     }
     object trackers {
         /** Trackers */
-        val trackers: String get() = Texts.get(1105)
+        val trackers: String get() = Texts.get(1108)
         /** Your status, chapter and score on {tracker} are kept the same on these, and the other way round. Whichever is further ahead now stays. */
-        fun keptTheSame(tracker: Any): String = Texts.get(1106, null, "tracker" to tracker.toString())
+        fun keptTheSame(tracker: Any): String = Texts.get(1109, null, "tracker" to tracker.toString())
         /** Use {tracker} */
-        fun use(tracker: Any): String = Texts.get(1107, null, "tracker" to tracker.toString())
+        fun use(tracker: Any): String = Texts.get(1110, null, "tracker" to tracker.toString())
         /** Browsing, library and search then come from {tracker}. */
-        fun comeFrom(tracker: Any): String = Texts.get(1108, null, "tracker" to tracker.toString())
+        fun comeFrom(tracker: Any): String = Texts.get(1111, null, "tracker" to tracker.toString())
         /** This also signs you out. Your library stays on {tracker}. */
-        fun signsOutToo(tracker: Any): String = Texts.get(1109, null, "tracker" to tracker.toString())
+        fun signsOutToo(tracker: Any): String = Texts.get(1112, null, "tracker" to tracker.toString())
         /** {repository} is now signed by someone else, or not at all. Continue only if its publisher announced this. */
-        fun newSigner(repository: Any): String = Texts.get(1110, null, "repository" to repository.toString())
+        fun newSigner(repository: Any): String = Texts.get(1113, null, "repository" to repository.toString())
         /** + Add a Tracker */
-        val addATrackerPlus: String get() = Texts.get(1111)
+        val addATrackerPlus: String get() = Texts.get(1114)
         /** Other Trackers */
-        val otherTrackers: String get() = Texts.get(1112)
+        val otherTrackers: String get() = Texts.get(1115)
         /** Not tracked together */
-        val notTrackedTogether: String get() = Texts.get(1113)
+        val notTrackedTogether: String get() = Texts.get(1116)
         /** Stop Tracking Together */
-        val stopTrackingTogether: String get() = Texts.get(1114)
+        val stopTrackingTogether: String get() = Texts.get(1117)
         /** Tracker */
-        val tracker: String get() = Texts.get(1115)
+        val tracker: String get() = Texts.get(1118)
         /** Add a Tracker */
-        val addATracker: String get() = Texts.get(1116)
+        val addATracker: String get() = Texts.get(1119)
         /** Settings */
-        val settings: String get() = Texts.get(1117)
+        val settings: String get() = Texts.get(1120)
         /** Source updates available */
-        val sourceUpdatesAvailable: String get() = Texts.get(1118)
+        val sourceUpdatesAvailable: String get() = Texts.get(1121)
         /** Private Reading is on */
-        val privateReadingIsOn: String get() = Texts.get(1119)
+        val privateReadingIsOn: String get() = Texts.get(1122)
         /** Not signed in */
-        val notSignedIn: String get() = Texts.get(1120)
+        val notSignedIn: String get() = Texts.get(1123)
         /** In Use */
-        val inUse: String get() = Texts.get(1121)
+        val inUse: String get() = Texts.get(1124)
         /** Version */
-        val version: String get() = Texts.get(1122)
+        val version: String get() = Texts.get(1125)
         /** You can add it again later. */
-        val youCanAddItAgain: String get() = Texts.get(1123)
+        val youCanAddItAgain: String get() = Texts.get(1126)
         /** Repositories */
-        val repositories: String get() = Texts.get(1124)
+        val repositories: String get() = Texts.get(1127)
         /** Add Repository… */
-        val addRepository: String get() = Texts.get(1125)
+        val addRepository: String get() = Texts.get(1128)
         /** Trackers from a repository can see what you do in them. Only add repositories you trust. Removing one keeps its trackers, but they stop updating. */
-        val trackersFromARepositoryCan: String get() = Texts.get(1126)
+        val trackersFromARepositoryCan: String get() = Texts.get(1129)
         /** Add Repository */
-        val addRepository2: String get() = Texts.get(1127)
+        val addRepository2: String get() = Texts.get(1130)
         /** Enter the repository's web address. */
-        val enterTheRepositorysWebAddress: String get() = Texts.get(1128)
+        val enterTheRepositorysWebAddress: String get() = Texts.get(1131)
         /** Trust the new key? */
-        val trustTheNewKey: String get() = Texts.get(1129)
+        val trustTheNewKey: String get() = Texts.get(1132)
         /** Trust New Key */
-        val trustNewKey: String get() = Texts.get(1130)
+        val trustNewKey: String get() = Texts.get(1133)
         /** Signing key changed */
-        val signingKeyChanged: String get() = Texts.get(1131)
+        val signingKeyChanged: String get() = Texts.get(1134)
         /** Signed */
-        val signed: String get() = Texts.get(1132)
+        val signed: String get() = Texts.get(1135)
         /** Not signed */
-        val notSigned: String get() = Texts.get(1133)
+        val notSigned: String get() = Texts.get(1136)
         /** Link to a Tracker */
-        val linkToATracker: String get() = Texts.get(1134)
+        val linkToATracker: String get() = Texts.get(1137)
         /** Link to {name} */
-        fun linkTo(name: Any): String = Texts.get(1135, null, "name" to name.toString())
+        fun linkTo(name: Any): String = Texts.get(1138, null, "name" to name.toString())
         /** Link */
-        val link: String get() = Texts.get(1136)
+        val link: String get() = Texts.get(1139)
         /** Link {count} series? */
-        fun linkQuestion(count: Number): String = Texts.get(1137, count, "count" to Texts.number(count))
+        fun linkQuestion(count: Number): String = Texts.get(1140, count, "count" to Texts.number(count))
         /** It can then be read there with the same sources. Where you're signed in, your status, chapter and score stay the same in both places. */
-        val linkedTakesItAlong: String get() = Texts.get(1138)
+        val linkedTakesItAlong: String get() = Texts.get(1141)
     }
     object reader {
         /** {source} has no pages for this chapter. */
-        fun noPages(source: Any): String = Texts.get(1139, null, "source" to source.toString())
+        fun noPages(source: Any): String = Texts.get(1142, null, "source" to source.toString())
         /** {source} has no chapters of this series. */
-        fun noChapters(source: Any): String = Texts.get(1140, null, "source" to source.toString())
+        fun noChapters(source: Any): String = Texts.get(1143, null, "source" to source.toString())
         /** The source has no chapters of this series. */
-        val theSourceHasNoChapters: String get() = Texts.get(1141)
+        val theSourceHasNoChapters: String get() = Texts.get(1144)
         /** Page {number} */
-        fun page(number: Any): String = Texts.get(1142, null, "number" to number.toString())
+        fun page(number: Any): String = Texts.get(1145, null, "number" to number.toString())
         /** Load Page {number} Again */
-        fun loadPageAgain(number: Any): String = Texts.get(1143, null, "number" to number.toString())
+        fun loadPageAgain(number: Any): String = Texts.get(1146, null, "number" to number.toString())
         /** Back to Page {number} */
-        fun backToPage(number: Any): String = Texts.get(1144, null, "number" to number.toString())
+        fun backToPage(number: Any): String = Texts.get(1147, null, "number" to number.toString())
         /** Back to {chapter} */
-        fun backTo(chapter: Any): String = Texts.get(1145, null, "chapter" to chapter.toString())
+        fun backTo(chapter: Any): String = Texts.get(1148, null, "chapter" to chapter.toString())
         /** {count} chapters missing here */
-        fun missingHere(count: Number): String = Texts.get(1146, count, "count" to Texts.number(count))
+        fun missingHere(count: Number): String = Texts.get(1149, count, "count" to Texts.number(count))
         /** Find It on {source} */
-        fun findOn(source: Any): String = Texts.get(1147, null, "source" to source.toString())
+        fun findOn(source: Any): String = Texts.get(1150, null, "source" to source.toString())
         /** Find It on the Source */
-        val findOnSource: String get() = Texts.get(1148)
+        val findOnSource: String get() = Texts.get(1151)
         /** {source} has nothing that is clearly {chapter}. */
-        fun nothingClear(chapter: Any, source: Any): String = Texts.get(1149, null, "chapter" to chapter.toString(), "source" to source.toString())
+        fun nothingClear(chapter: Any, source: Any): String = Texts.get(1152, null, "chapter" to chapter.toString(), "source" to source.toString())
         /** The source has nothing that is clearly {chapter}. */
-        fun nothingClearOnSource(chapter: Any): String = Texts.get(1150, null, "chapter" to chapter.toString())
+        fun nothingClearOnSource(chapter: Any): String = Texts.get(1153, null, "chapter" to chapter.toString())
         /** These are the chapters on {source}. Your choice is remembered. */
-        fun chaptersOn(source: Any): String = Texts.get(1151, null, "source" to source.toString())
+        fun chaptersOn(source: Any): String = Texts.get(1154, null, "source" to source.toString())
         /** These are the chapters on the source. Your choice is remembered. */
-        val chaptersOnSource: String get() = Texts.get(1152)
+        val chaptersOnSource: String get() = Texts.get(1155)
         /** Which One Is {chapter}? */
-        fun whichOneIs(chapter: Any): String = Texts.get(1153, null, "chapter" to chapter.toString())
+        fun whichOneIs(chapter: Any): String = Texts.get(1156, null, "chapter" to chapter.toString())
         /** Read */
-        val isRead: String get() = Texts.get(1154)
+        val isRead: String get() = Texts.get(1157)
         /** Hidden page */
-        val hiddenPage: String get() = Texts.get(1155)
+        val hiddenPage: String get() = Texts.get(1158)
         /** Show Again */
-        val showAgain: String get() = Texts.get(1156)
+        val showAgain: String get() = Texts.get(1159)
         /** Pages that look like one of these are left out of every chapter. */
-        val pagesThatLookLikeOne: String get() = Texts.get(1157)
+        val pagesThatLookLikeOne: String get() = Texts.get(1160)
         /** No hidden pages */
-        val noHiddenPages: String get() = Texts.get(1158)
+        val noHiddenPages: String get() = Texts.get(1161)
         /** Hidden Pages */
-        val hiddenPages: String get() = Texts.get(1159)
+        val hiddenPages: String get() = Texts.get(1162)
         /** Looking for text… */
-        val lookingForText: String get() = Texts.get(1160)
+        val lookingForText: String get() = Texts.get(1163)
         /** No text was found on this page */
-        val noTextWasFoundOn: String get() = Texts.get(1161)
+        val noTextWasFoundOn: String get() = Texts.get(1164)
         /** Select Text */
-        val selectText: String get() = Texts.get(1162)
+        val selectText: String get() = Texts.get(1165)
         /** Close pages */
-        val closePages: String get() = Texts.get(1163)
+        val closePages: String get() = Texts.get(1166)
         /** Right */
-        val right: String get() = Texts.get(1164)
+        val right: String get() = Texts.get(1167)
         /** Left */
-        val left: String get() = Texts.get(1165)
+        val left: String get() = Texts.get(1168)
         /** Down */
-        val down: String get() = Texts.get(1166)
+        val down: String get() = Texts.get(1169)
         /** Up */
-        val up: String get() = Texts.get(1167)
+        val up: String get() = Texts.get(1170)
         /** Next Page */
-        val on: String get() = Texts.get(1168)
+        val on: String get() = Texts.get(1171)
         /** Shows all chapters */
-        val showsAllChapters: String get() = Texts.get(1169)
+        val showsAllChapters: String get() = Texts.get(1172)
         /** Shift Pairs by One */
-        val shiftPairsByOne: String get() = Texts.get(1170)
+        val shiftPairsByOne: String get() = Texts.get(1173)
         /** Wrong Chapter? */
-        val wrongChapter: String get() = Texts.get(1171)
+        val wrongChapter: String get() = Texts.get(1174)
         /** Open Website */
-        val openWebsite: String get() = Texts.get(1172)
+        val openWebsite: String get() = Texts.get(1175)
         /** Private Reading */
-        val privateReading: String get() = Texts.get(1173)
+        val privateReading: String get() = Texts.get(1176)
         /** Previous chapter */
-        val previousChapter: String get() = Texts.get(1174)
+        val previousChapter: String get() = Texts.get(1177)
         /** Page */
-        val page2: String get() = Texts.get(1175)
+        val page2: String get() = Texts.get(1178)
         /** Next chapter */
-        val nextChapter: String get() = Texts.get(1176)
+        val nextChapter: String get() = Texts.get(1179)
         /** Slower */
-        val slower: String get() = Texts.get(1177)
+        val slower: String get() = Texts.get(1180)
         /** Faster */
-        val faster: String get() = Texts.get(1178)
+        val faster: String get() = Texts.get(1181)
         /** Go On */
-        val goOn: String get() = Texts.get(1179)
+        val goOn: String get() = Texts.get(1182)
         /** Pause */
-        val pause: String get() = Texts.get(1180)
+        val pause: String get() = Texts.get(1183)
         /** Stop */
-        val stop: String get() = Texts.get(1181)
+        val stop: String get() = Texts.get(1184)
         /** Previous */
-        val previous: String get() = Texts.get(1182)
+        val previous: String get() = Texts.get(1185)
         /** Finished */
-        val finished: String get() = Texts.get(1183)
+        val finished: String get() = Texts.get(1186)
         /** Comments */
-        val comments: String get() = Texts.get(1184)
+        val comments: String get() = Texts.get(1187)
         /** Next */
-        val next: String get() = Texts.get(1185)
+        val next: String get() = Texts.get(1188)
         /** That was the newest chapter. */
-        val thatWasTheNewestChapter: String get() = Texts.get(1186)
+        val thatWasTheNewestChapter: String get() = Texts.get(1189)
         /** Back to Series */
-        val backToSeries: String get() = Texts.get(1187)
+        val backToSeries: String get() = Texts.get(1190)
         /** Score */
-        val score: String get() = Texts.get(1188)
+        val score: String get() = Texts.get(1191)
         /** No score */
-        val noScore: String get() = Texts.get(1189)
+        val noScore: String get() = Texts.get(1192)
         /** Status */
-        val status: String get() = Texts.get(1190)
+        val status: String get() = Texts.get(1193)
         /** Try Another Source */
-        val tryAnotherSource: String get() = Texts.get(1191)
+        val tryAnotherSource: String get() = Texts.get(1194)
         /** Which chapter is it? */
-        val whichChapterIsIt: String get() = Texts.get(1192)
+        val whichChapterIsIt: String get() = Texts.get(1195)
         /** Choose Chapter */
-        val chooseChapter: String get() = Texts.get(1193)
+        val chooseChapter: String get() = Texts.get(1196)
         /** Open now */
-        val openNow: String get() = Texts.get(1194)
+        val openNow: String get() = Texts.get(1197)
         /** Chapters */
-        val chapters: String get() = Texts.get(1195)
+        val chapters: String get() = Texts.get(1198)
         /** Pages */
-        val pages: String get() = Texts.get(1196)
+        val pages: String get() = Texts.get(1199)
         /** Share or Save… */
-        val shareOrSave: String get() = Texts.get(1197)
+        val shareOrSave: String get() = Texts.get(1200)
         /** Select Text… */
-        val selectText2: String get() = Texts.get(1198)
+        val selectText2: String get() = Texts.get(1201)
         /** Use as Cover */
-        val useAsCover: String get() = Texts.get(1199)
+        val useAsCover: String get() = Texts.get(1202)
         /** Hide Everywhere… */
-        val hideEverywhere: String get() = Texts.get(1200)
+        val hideEverywhere: String get() = Texts.get(1203)
         /** Load Again */
-        val loadAgain: String get() = Texts.get(1201)
+        val loadAgain: String get() = Texts.get(1204)
         /** Hide this page everywhere? */
-        val hideThisPageEverywhere: String get() = Texts.get(1202)
+        val hideThisPageEverywhere: String get() = Texts.get(1205)
         /** Pages that look like it are left out of every chapter, such as the same advertisement each time. You find them again in Settings, under Reader. */
-        val pagesThatLookLikeIt: String get() = Texts.get(1203)
+        val pagesThatLookLikeIt: String get() = Texts.get(1206)
         /** This page can't be hidden */
-        val thisPageCantBeHidden: String get() = Texts.get(1204)
+        val thisPageCantBeHidden: String get() = Texts.get(1207)
         /** There is too little on it to tell it from other pages. */
-        val thereIsTooLittleOn: String get() = Texts.get(1205)
+        val thereIsTooLittleOn: String get() = Texts.get(1208)
         /** Reader */
-        val reader: String get() = Texts.get(1206)
+        val reader: String get() = Texts.get(1209)
         /** Settings for */
-        val settingsFor: String get() = Texts.get(1207)
+        val settingsFor: String get() = Texts.get(1210)
         /** All Series */
-        val allSeries: String get() = Texts.get(1208)
+        val allSeries: String get() = Texts.get(1211)
         /** This Series */
-        val thisSeries: String get() = Texts.get(1209)
+        val thisSeries: String get() = Texts.get(1212)
     }
     object statistics {
         /** No chapter finished */
-        val noChapter: String get() = Texts.get(1210)
+        val noChapter: String get() = Texts.get(1213)
         /** {number} h */
-        fun hoursShort(number: Any): String = Texts.get(1211, null, "number" to number.toString())
+        fun hoursShort(number: Any): String = Texts.get(1214, null, "number" to number.toString())
         /** {number} min */
-        fun minutesShort(number: Any): String = Texts.get(1212, null, "number" to number.toString())
+        fun minutesShort(number: Any): String = Texts.get(1215, null, "number" to number.toString())
         /** Period */
-        val period: String get() = Texts.get(1213)
+        val period: String get() = Texts.get(1216)
         /** Series */
-        val series: String get() = Texts.get(1214)
+        val series: String get() = Texts.get(1217)
         /** Days with reading */
-        val daysWithReading: String get() = Texts.get(1215)
+        val daysWithReading: String get() = Texts.get(1218)
         /** Days in a row */
-        val daysInARow: String get() = Texts.get(1216)
+        val daysInARow: String get() = Texts.get(1219)
         /** Most Read */
-        val mostRead: String get() = Texts.get(1217)
+        val mostRead: String get() = Texts.get(1220)
         /** Statistics */
-        val statistics: String get() = Texts.get(1218)
+        val statistics: String get() = Texts.get(1221)
     }
     object search {
         /** Search {tracker} */
-        fun onTracker(tracker: Any): String = Texts.get(1219, null, "tracker" to tracker.toString())
+        fun onTracker(tracker: Any): String = Texts.get(1222, null, "tracker" to tracker.toString())
         /** Search */
-        val search: String get() = Texts.get(1220)
+        val search: String get() = Texts.get(1223)
         /** Recent */
-        val recent: String get() = Texts.get(1221)
+        val recent: String get() = Texts.get(1224)
         /** Browse */
-        val browse: String get() = Texts.get(1222)
+        val browse: String get() = Texts.get(1225)
         /** No results */
-        val noResults: String get() = Texts.get(1223)
+        val noResults: String get() = Texts.get(1226)
         /** Check the spelling or try another title. */
-        val checkTheSpellingOrTry: String get() = Texts.get(1224)
+        val checkTheSpellingOrTry: String get() = Texts.get(1227)
         /** Try removing some filters. */
-        val tryRemovingSomeFilters: String get() = Texts.get(1225)
+        val tryRemovingSomeFilters: String get() = Texts.get(1228)
         /** Hide Series in Your Library */
-        val hideSeriesInYourLibrary: String get() = Texts.get(1226)
+        val hideSeriesInYourLibrary: String get() = Texts.get(1229)
     }
     object seriesPage {
         /** About */
-        val about: String get() = Texts.get(1227)
+        val about: String get() = Texts.get(1230)
         /** Chapters */
-        val chapters: String get() = Texts.get(1228)
+        val chapters: String get() = Texts.get(1231)
         /** Comments */
-        val comments: String get() = Texts.get(1229)
+        val comments: String get() = Texts.get(1232)
         /** Reviews */
-        val reviews: String get() = Texts.get(1230)
+        val reviews: String get() = Texts.get(1233)
         /** Links */
-        val links: String get() = Texts.get(1231)
+        val links: String get() = Texts.get(1234)
         /** Authors */
-        val authors: String get() = Texts.get(1232)
+        val authors: String get() = Texts.get(1235)
         /** Information */
-        val information: String get() = Texts.get(1233)
+        val information: String get() = Texts.get(1236)
         /** Preview Pages */
-        val samples: String get() = Texts.get(1234)
+        val samples: String get() = Texts.get(1237)
         /** Tags */
-        val tags: String get() = Texts.get(1235)
+        val tags: String get() = Texts.get(1238)
         /** Share */
-        val share: String get() = Texts.get(1236)
+        val share: String get() = Texts.get(1239)
         /** Releases */
-        val releases: String get() = Texts.get(1237)
+        val releases: String get() = Texts.get(1240)
         /** Covers */
-        val covers: String get() = Texts.get(1238)
+        val covers: String get() = Texts.get(1241)
         /** Genres */
-        val genres: String get() = Texts.get(1239)
+        val genres: String get() = Texts.get(1242)
         /** Licensed */
-        val licensed: String get() = Texts.get(1240)
+        val licensed: String get() = Texts.get(1243)
         /** Ch. {chapter} */
-        fun ch(chapter: Any): String = Texts.get(1241, null, "chapter" to chapter.toString())
+        fun ch(chapter: Any): String = Texts.get(1244, null, "chapter" to chapter.toString())
         /** Characters */
-        val characters: String get() = Texts.get(1242)
+        val characters: String get() = Texts.get(1245)
         /** Artists */
-        val artists: String get() = Texts.get(1243)
+        val artists: String get() = Texts.get(1246)
         /** Demographic */
-        val audience: String get() = Texts.get(1244)
+        val audience: String get() = Texts.get(1247)
         /** Similar */
-        val similar: String get() = Texts.get(1245)
+        val similar: String get() = Texts.get(1248)
         /** Rating */
-        val rating: String get() = Texts.get(1246)
+        val rating: String get() = Texts.get(1249)
         /** On Lists */
-        val onLists: String get() = Texts.get(1247)
+        val onLists: String get() = Texts.get(1250)
         /** Related */
-        val related: String get() = Texts.get(1248)
+        val related: String get() = Texts.get(1251)
         /** Recommended by Readers */
-        val recommended: String get() = Texts.get(1249)
+        val recommended: String get() = Texts.get(1252)
         /** Similar Series */
-        val alike: String get() = Texts.get(1250)
+        val alike: String get() = Texts.get(1253)
         /** Published */
-        val published: String get() = Texts.get(1251)
+        val published: String get() = Texts.get(1254)
         /** Final chapter */
-        val finalChapter: String get() = Texts.get(1252)
+        val finalChapter: String get() = Texts.get(1255)
         /** Rank */
-        val rank: String get() = Texts.get(1253)
+        val rank: String get() = Texts.get(1256)
         /** Vol. {volume}, Ch. {chapter} */
-        fun volCh(chapter: Any, volume: Any): String = Texts.get(1254, null, "chapter" to chapter.toString(), "volume" to volume.toString())
+        fun volCh(chapter: Any, volume: Any): String = Texts.get(1257, null, "chapter" to chapter.toString(), "volume" to volume.toString())
         /** {amount} Ratings */
-        fun ratings(count: Number, amount: Any): String = Texts.get(1255, count, "count" to Texts.number(count), "amount" to amount.toString())
+        fun ratings(count: Number, amount: Any): String = Texts.get(1258, count, "count" to Texts.number(count), "amount" to amount.toString())
         /** Readers */
-        fun readers(count: Number): String = Texts.get(1256, count, "count" to Texts.number(count))
+        fun readers(count: Number): String = Texts.get(1259, count, "count" to Texts.number(count))
         /** From {amount} readers */
-        fun fromReaders(count: Number, amount: Any): String = Texts.get(1257, count, "count" to Texts.number(count), "amount" to amount.toString())
+        fun fromReaders(count: Number, amount: Any): String = Texts.get(1260, count, "count" to Texts.number(count), "amount" to amount.toString())
         /** Chapters */
-        fun chapterCount(count: Number): String = Texts.get(1258, count, "count" to Texts.number(count))
+        fun chapterCount(count: Number): String = Texts.get(1261, count, "count" to Texts.number(count))
     }
     object series {
         /** Shows all {count} names */
-        fun allNames(count: Number): String = Texts.get(1259, count, "count" to Texts.number(count))
+        fun allNames(count: Number): String = Texts.get(1262, count, "count" to Texts.number(count))
         /** Average {score} */
-        fun average(score: Any): String = Texts.get(1260, null, "score" to score.toString())
+        fun average(score: Any): String = Texts.get(1263, null, "score" to score.toString())
         /** Covers */
-        val covers: String get() = Texts.get(1261)
+        val covers: String get() = Texts.get(1264)
         /** Copy Title */
-        val copyTitle: String get() = Texts.get(1262)
+        val copyTitle: String get() = Texts.get(1265)
         /** Names */
-        val names: String get() = Texts.get(1263)
+        val names: String get() = Texts.get(1266)
         /** Shows how it was rated */
-        val showsHowItWasRated: String get() = Texts.get(1264)
+        val showsHowItWasRated: String get() = Texts.get(1267)
         /** [spoiler] */
-        val spoiler: String get() = Texts.get(1265)
+        val spoiler: String get() = Texts.get(1268)
         /** Show less */
-        val showLess: String get() = Texts.get(1266)
+        val showLess: String get() = Texts.get(1269)
         /** Show more */
-        val showMore: String get() = Texts.get(1267)
+        val showMore: String get() = Texts.get(1270)
         /** Shows the spoiler */
-        val showsTheSpoiler: String get() = Texts.get(1268)
+        val showsTheSpoiler: String get() = Texts.get(1271)
         /** Open */
-        val open: String get() = Texts.get(1269)
+        val open: String get() = Texts.get(1272)
         /** Select None */
-        val selectNone: String get() = Texts.get(1270)
+        val selectNone: String get() = Texts.get(1273)
         /** Select All */
-        val selectAll: String get() = Texts.get(1271)
+        val selectAll: String get() = Texts.get(1274)
         /** Categories… */
-        val categories: String get() = Texts.get(1272)
+        val categories: String get() = Texts.get(1275)
         /** Add a Note… */
-        val addANote: String get() = Texts.get(1273)
+        val addANote: String get() = Texts.get(1276)
         /** Edit Note… */
-        val editNote: String get() = Texts.get(1274)
+        val editNote: String get() = Texts.get(1277)
         /** Other Trackers… */
-        val otherTrackers: String get() = Texts.get(1275)
+        val otherTrackers: String get() = Texts.get(1278)
         /** Read Privately */
-        val readPrivately: String get() = Texts.get(1276)
+        val readPrivately: String get() = Texts.get(1279)
         /** No Notifications */
-        val noNotifications: String get() = Texts.get(1277)
+        val noNotifications: String get() = Texts.get(1280)
         /** Link to a Tracker… */
-        val linkToATracker: String get() = Texts.get(1278)
+        val linkToATracker: String get() = Texts.get(1281)
         /** Your Own Title… */
-        val ownTitle: String get() = Texts.get(1279)
+        val ownTitle: String get() = Texts.get(1282)
         /** Shown everywhere in Vendetta instead of the tracker's name. You can still search for either. */
-        val ownTitleText: String get() = Texts.get(1280)
+        val ownTitleText: String get() = Texts.get(1283)
         /** Use “{title}” */
-        fun useTitle(title: Any): String = Texts.get(1281, null, "title" to title.toString())
+        fun useTitle(title: Any): String = Texts.get(1284, null, "title" to title.toString())
     }
     object siteCheck {
         /** {site} wants to know that you're a person. This closes by itself once you've answered. */
-        fun explained(site: Any): String = Texts.get(1282, null, "site" to site.toString())
+        fun explained(site: Any): String = Texts.get(1285, null, "site" to site.toString())
         /** Site Check */
-        val siteCheck: String get() = Texts.get(1283)
+        val siteCheck: String get() = Texts.get(1286)
         /** Reload */
-        val reload: String get() = Texts.get(1284)
+        val reload: String get() = Texts.get(1287)
     }
     object lock {
         /** Passcode */
-        val passcode: String get() = Texts.get(1285)
+        val passcode: String get() = Texts.get(1288)
         /** Face ID */
-        val faceId: String get() = Texts.get(1286)
+        val faceId: String get() = Texts.get(1289)
         /** Touch ID */
-        val touchId: String get() = Texts.get(1287)
+        val touchId: String get() = Texts.get(1290)
         /** Unlock Vendetta */
-        val unlockVendetta: String get() = Texts.get(1288)
+        val unlockVendetta: String get() = Texts.get(1291)
         /** Unlock */
-        val unlock: String get() = Texts.get(1289)
+        val unlock: String get() = Texts.get(1292)
         /** Open “{name}” */
-        fun openCategory(name: Any): String = Texts.get(1290, null, "name" to name.toString())
+        fun openCategory(name: Any): String = Texts.get(1293, null, "name" to name.toString())
         /** Change “{name}” */
-        fun changeCategory(name: Any): String = Texts.get(1291, null, "name" to name.toString())
+        fun changeCategory(name: Any): String = Texts.get(1294, null, "name" to name.toString())
     }
     object chapterOptions {
         /** Go to Chapter */
-        val goToChapter: String get() = Texts.get(1292)
+        val goToChapter: String get() = Texts.get(1295)
         /** Go to chapter, by number or title */
-        val goToChapterByNumber: String get() = Texts.get(1293)
+        val goToChapterByNumber: String get() = Texts.get(1296)
         /** Go */
-        val go: String get() = Texts.get(1294)
+        val go: String get() = Texts.get(1297)
         /** Go to Where You Are */
-        val goToWhereYouAre: String get() = Texts.get(1295)
+        val goToWhereYouAre: String get() = Texts.get(1298)
         /** Show */
-        val show: String get() = Texts.get(1296)
+        val show: String get() = Texts.get(1299)
         /** Mark Missing Chapters */
-        val markMissingChapters: String get() = Texts.get(1297)
+        val markMissingChapters: String get() = Texts.get(1300)
         /** Show Groups */
-        val showGroups: String get() = Texts.get(1298)
+        val showGroups: String get() = Texts.get(1301)
         /** This Series */
-        val thisSeries: String get() = Texts.get(1299)
+        val thisSeries: String get() = Texts.get(1302)
         /** Prefer */
-        val prefer: String get() = Texts.get(1300)
+        val prefer: String get() = Texts.get(1303)
         /** All Series */
-        val allSeries: String get() = Texts.get(1301)
+        val allSeries: String get() = Texts.get(1304)
         /** Prefer Everywhere */
-        val preferEverywhere: String get() = Texts.get(1302)
+        val preferEverywhere: String get() = Texts.get(1305)
         /** Hide Everywhere */
-        val hideEverywhere: String get() = Texts.get(1303)
+        val hideEverywhere: String get() = Texts.get(1306)
         /** Groups */
-        val groups: String get() = Texts.get(1304)
+        val groups: String get() = Texts.get(1307)
         /** Chapters that only hidden groups made leave the list. When your source has a chapter more than once, the release of a preferred group opens. */
-        val chaptersThatOnlyHiddenGroups: String get() = Texts.get(1305)
+        val chaptersThatOnlyHiddenGroups: String get() = Texts.get(1308)
         /** Chapters */
-        val chapters: String get() = Texts.get(1306)
+        val chapters: String get() = Texts.get(1309)
         /** Preferred */
-        val preferred: String get() = Texts.get(1307)
+        val preferred: String get() = Texts.get(1310)
         /** Hidden */
-        val hidden: String get() = Texts.get(1308)
+        val hidden: String get() = Texts.get(1311)
         /** Add Group… */
-        val addGroup: String get() = Texts.get(1309)
+        val addGroup: String get() = Texts.get(1312)
         /** Counts for every series. A series can have its own rules, under the options of its chapter list. */
-        val countsForEverySeriesA: String get() = Texts.get(1310)
+        val countsForEverySeriesA: String get() = Texts.get(1313)
         /** Add Group */
-        val addGroup2: String get() = Texts.get(1311)
+        val addGroup2: String get() = Texts.get(1314)
     }
     object device {
         /** Without https, only servers on your own network or Tailscale can be used. */
-        val withoutHttpsOnlyServersOn: String get() = Texts.get(1312)
+        val withoutHttpsOnlyServersOn: String get() = Texts.get(1315)
         /** Bad sign-in address */
-        val badSignInAddress: String get() = Texts.get(1313)
+        val badSignInAddress: String get() = Texts.get(1316)
         /** Signing in failed */
-        val signingInFailed: String get() = Texts.get(1314)
+        val signingInFailed: String get() = Texts.get(1317)
     }
     object notes {
         /** Edits the note */
-        val editsTheNote: String get() = Texts.get(1315)
+        val editsTheNote: String get() = Texts.get(1318)
         /** Note */
-        val note: String get() = Texts.get(1316)
+        val note: String get() = Texts.get(1319)
         /** Only for you. It stays on this device and in your backups. */
-        val onlyForYouItStays: String get() = Texts.get(1317)
+        val onlyForYouItStays: String get() = Texts.get(1320)
         /** Delete Note */
-        val deleteNote: String get() = Texts.get(1318)
+        val deleteNote: String get() = Texts.get(1321)
     }
     object notifications {
         /** The system doesn't let this app send notifications. In LiveContainer, turn on Fix Local Notifications in its settings for Vendetta. */
-        val theSystemDoesntLetThis: String get() = Texts.get(1319)
+        val theSystemDoesntLetThis: String get() = Texts.get(1322)
         /** Notifications are turned off for this app. You can allow them in the Settings app. */
-        val notificationsAreTurnedOffFor: String get() = Texts.get(1320)
+        val notificationsAreTurnedOffFor: String get() = Texts.get(1323)
     }
     object iosAsks {
         /** Vendetta connects to your reading server when it is on your network. */
-        val localNetwork: String get() = Texts.get(1321)
+        val localNetwork: String get() = Texts.get(1324)
         /** Vendetta saves pages you choose to your photos. */
-        val photos: String get() = Texts.get(1322)
+        val photos: String get() = Texts.get(1325)
         /** Vendetta unlocks with your face when you turn on its lock. */
-        val faceId: String get() = Texts.get(1323)
+        val faceId: String get() = Texts.get(1326)
     }
     object android {
         /** Selected */
-        val selected: String get() = Texts.get(1324)
+        val selected: String get() = Texts.get(1327)
         /** Not selected */
-        val notSelected: String get() = Texts.get(1325)
+        val notSelected: String get() = Texts.get(1328)
         /** Back */
-        val back: String get() = Texts.get(1326)
+        val back: String get() = Texts.get(1329)
         /** Share… */
-        val share: String get() = Texts.get(1327)
+        val share: String get() = Texts.get(1330)
         /** Save… */
-        val save: String get() = Texts.get(1328)
+        val save: String get() = Texts.get(1331)
         /** Rename… */
-        val rename: String get() = Texts.get(1329)
+        val rename: String get() = Texts.get(1332)
         /** Move Up */
-        val moveUp: String get() = Texts.get(1330)
+        val moveUp: String get() = Texts.get(1333)
         /** Move Down */
-        val moveDown: String get() = Texts.get(1331)
+        val moveDown: String get() = Texts.get(1334)
         /** Move {name} */
-        fun moveNamed(name: Any): String = Texts.get(1332, null, "name" to name.toString())
+        fun moveNamed(name: Any): String = Texts.get(1335, null, "name" to name.toString())
         /** Delete {name} */
-        fun deleteNamed(name: Any): String = Texts.get(1333, null, "name" to name.toString())
+        fun deleteNamed(name: Any): String = Texts.get(1336, null, "name" to name.toString())
         /** Dark themes get light bars that fit. */
-        val darkThemesGetLightBars: String get() = Texts.get(1334)
+        val darkThemesGetLightBars: String get() = Texts.get(1337)
         /** No Results for “{query}” */
-        fun noResultsFor(query: Any): String = Texts.get(1335, null, "query" to query.toString())
+        fun noResultsFor(query: Any): String = Texts.get(1338, null, "query" to query.toString())
         /** Check the spelling or try a new search. */
-        val checkTheSpelling: String get() = Texts.get(1336)
+        val checkTheSpelling: String get() = Texts.get(1339)
         /** Screen Lock */
-        val screenLock: String get() = Texts.get(1337)
+        val screenLock: String get() = Texts.get(1340)
         /** One that goes to the cloud, for example. Then they are still there when the app or the phone is gone. */
-        val copiesHelp: String get() = Texts.get(1338)
+        val copiesHelp: String get() = Texts.get(1341)
         /** Chosen Folder */
-        val chosenFolder: String get() = Texts.get(1339)
+        val chosenFolder: String get() = Texts.get(1342)
         /** The file can't be read. */
-        val theFileCantBeRead: String get() = Texts.get(1340)
+        val theFileCantBeRead: String get() = Texts.get(1343)
         /** The file can't be written. */
-        val theFileCantBeWritten: String get() = Texts.get(1341)
+        val theFileCantBeWritten: String get() = Texts.get(1344)
         /** The folder can't be written to. */
-        val theFolderCantBeWrittenTo: String get() = Texts.get(1342)
+        val theFolderCantBeWrittenTo: String get() = Texts.get(1345)
         /** Too many redirects */
-        val tooManyRedirects: String get() = Texts.get(1343)
+        val tooManyRedirects: String get() = Texts.get(1346)
         /** This sign-in doesn't lead back to Vendetta. */
-        val thisSignInDoesntLeadBack: String get() = Texts.get(1344)
+        val thisSignInDoesntLeadBack: String get() = Texts.get(1347)
         /** The device's key store refused to save the login ({reason}). */
-        fun keyStoreRefused(reason: Any): String = Texts.get(1345, null, "reason" to reason.toString())
+        fun keyStoreRefused(reason: Any): String = Texts.get(1348, null, "reason" to reason.toString())
         /** The login couldn't be saved. */
-        val theLoginCouldntBeSaved: String get() = Texts.get(1346)
+        val theLoginCouldntBeSaved: String get() = Texts.get(1349)
         /** Signing in needs a browser. */
-        val signingInNeedsABrowser: String get() = Texts.get(1347)
+        val signingInNeedsABrowser: String get() = Texts.get(1350)
         /** Signing in… */
-        val signingIn: String get() = Texts.get(1348)
+        val signingIn: String get() = Texts.get(1351)
         /** Trust New Key… */
-        val trustNewKey: String get() = Texts.get(1349)
+        val trustNewKey: String get() = Texts.get(1352)
         /** Downloading chapters */
-        val downloadingChapters: String get() = Texts.get(1350)
+        val downloadingChapters: String get() = Texts.get(1353)
         /** They show on series, chapters and in the reader, whichever tracker you use. Hold one to remove it. */
-        val holdOneToRemoveIt: String get() = Texts.get(1351)
+        val holdOneToRemoveIt: String get() = Texts.get(1354)
         /** {count} dislikes */
-        fun dislikes(count: Number): String = Texts.get(1352, count, "count" to Texts.number(count))
+        fun dislikes(count: Number): String = Texts.get(1355, count, "count" to Texts.number(count))
         /** Paste */
-        val paste: String get() = Texts.get(1353)
+        val paste: String get() = Texts.get(1356)
         /** This isn't a source. */
-        val thisIsntASource: String get() = Texts.get(1354)
+        val thisIsntASource: String get() = Texts.get(1357)
         /** This source isn't signed by its repository. */
-        val notSignedByItsRepository: String get() = Texts.get(1355)
+        val notSignedByItsRepository: String get() = Texts.get(1358)
         /** This isn't a manga source. */
-        val thisIsntAMangaSource: String get() = Texts.get(1356)
+        val thisIsntAMangaSource: String get() = Texts.get(1359)
         /** Notifications are turned off for this app. You can allow them in Android's settings. */
-        val notificationsAreTurnedOff: String get() = Texts.get(1357)
+        val notificationsAreTurnedOff: String get() = Texts.get(1360)
         /** The download is gone. */
-        val theDownloadIsGone: String get() = Texts.get(1358)
+        val theDownloadIsGone: String get() = Texts.get(1361)
         /** The page can't be saved. */
-        val thePageCantBeSaved: String get() = Texts.get(1359)
+        val thePageCantBeSaved: String get() = Texts.get(1362)
         /** There isn't enough memory for this page. */
-        val thereIsntEnoughMemory: String get() = Texts.get(1360)
+        val thereIsntEnoughMemory: String get() = Texts.get(1363)
         /** This is the cover now */
-        val thisIsTheCoverNow: String get() = Texts.get(1361)
+        val thisIsTheCoverNow: String get() = Texts.get(1364)
         /** More about {name} */
-        fun moreAbout(name: Any): String = Texts.get(1362, null, "name" to name.toString())
+        fun moreAbout(name: Any): String = Texts.get(1365, null, "name" to name.toString())
         /** Decrease */
-        val decrease: String get() = Texts.get(1363)
+        val decrease: String get() = Texts.get(1366)
         /** Increase */
-        val increase: String get() = Texts.get(1364)
+        val increase: String get() = Texts.get(1367)
         /** Hue */
-        val hue: String get() = Texts.get(1365)
+        val hue: String get() = Texts.get(1368)
         /** Saturation */
-        val saturation: String get() = Texts.get(1366)
+        val saturation: String get() = Texts.get(1369)
         /** Brightness */
-        val brightness: String get() = Texts.get(1367)
+        val brightness: String get() = Texts.get(1370)
         /** show all */
-        val showAll: String get() = Texts.get(1368)
+        val showAll: String get() = Texts.get(1371)
         /** show all chapters */
-        val showAllChapters: String get() = Texts.get(1369)
+        val showAllChapters: String get() = Texts.get(1372)
         /** show all {count} names */
-        fun showNames(count: Number): String = Texts.get(1370, count, "count" to Texts.number(count))
+        fun showNames(count: Number): String = Texts.get(1373, count, "count" to Texts.number(count))
         /** show how it was rated */
-        val showRatings: String get() = Texts.get(1371)
+        val showRatings: String get() = Texts.get(1374)
         /** show the spoiler */
-        val showTheSpoiler: String get() = Texts.get(1372)
+        val showTheSpoiler: String get() = Texts.get(1375)
         /** edit the note */
-        val editTheNote: String get() = Texts.get(1373)
+        val editTheNote: String get() = Texts.get(1376)
     }
     object undo {
         /** Undo */
-        val undo: String get() = Texts.get(1374)
+        val undo: String get() = Texts.get(1377)
         /** Removed from your library */
-        val removed: String get() = Texts.get(1375)
+        val removed: String get() = Texts.get(1378)
         /** Removed {count} series */
-        fun removedSeries(count: Number): String = Texts.get(1376, count, "count" to Texts.number(count))
+        fun removedSeries(count: Number): String = Texts.get(1379, count, "count" to Texts.number(count))
         /** Changed {count} series */
-        fun changedSeries(count: Number): String = Texts.get(1377, count, "count" to Texts.number(count))
+        fun changedSeries(count: Number): String = Texts.get(1380, count, "count" to Texts.number(count))
         /** Added to your library */
-        val added: String get() = Texts.get(1378)
+        val added: String get() = Texts.get(1381)
         /** Status changed */
-        val statusChanged: String get() = Texts.get(1379)
+        val statusChanged: String get() = Texts.get(1382)
         /** Score changed */
-        val scoreChanged: String get() = Texts.get(1380)
+        val scoreChanged: String get() = Texts.get(1383)
         /** Progress changed */
-        val progressChanged: String get() = Texts.get(1381)
+        val progressChanged: String get() = Texts.get(1384)
         /** Category removed */
-        val categoryRemoved: String get() = Texts.get(1382)
+        val categoryRemoved: String get() = Texts.get(1385)
         /** Bookmark removed */
-        val bookmarkRemoved: String get() = Texts.get(1383)
+        val bookmarkRemoved: String get() = Texts.get(1386)
         /** Series hidden */
-        val seriesHidden: String get() = Texts.get(1384)
+        val seriesHidden: String get() = Texts.get(1387)
         /** Series shown again */
-        val seriesShown: String get() = Texts.get(1385)
+        val seriesShown: String get() = Texts.get(1388)
         /** Removed from your history */
-        val historyRemoved: String get() = Texts.get(1386)
+        val historyRemoved: String get() = Texts.get(1389)
     }
     object files {
         /** Files */
-        val files: String get() = Texts.get(1387)
+        val files: String get() = Texts.get(1390)
         /** Your Own */
-        val yourOwn: String get() = Texts.get(1388)
+        val yourOwn: String get() = Texts.get(1391)
         /** Read comics that you have as files or on a server of your own. */
-        val yourOwnText: String get() = Texts.get(1389)
+        val yourOwnText: String get() = Texts.get(1392)
         /** Add Files… */
-        val addFiles: String get() = Texts.get(1390)
+        val addFiles: String get() = Texts.get(1393)
         /** Add a Folder… */
-        val addFolder: String get() = Texts.get(1391)
+        val addFolder: String get() = Texts.get(1394)
         /** Adding {number} of {total} */
-        fun adding(number: Any, total: Any): String = Texts.get(1392, null, "number" to number.toString(), "total" to total.toString())
+        fun adding(number: Any, total: Any): String = Texts.get(1395, null, "number" to number.toString(), "total" to total.toString())
         /** Looking for files… */
-        val looking: String get() = Texts.get(1393)
+        val looking: String get() = Texts.get(1396)
         /** Vendetta copies CBZ and ZIP files with pictures. Names such as “Paper Boats v02 c010” tell it the series, volume and chapter. */
-        val help: String get() = Texts.get(1394)
+        val help: String get() = Texts.get(1397)
         /** Added {count} chapters */
-        fun added(count: Number): String = Texts.get(1395, count, "count" to Texts.number(count))
+        fun added(count: Number): String = Texts.get(1398, count, "count" to Texts.number(count))
         /** Everything was here already */
-        val nothingNew: String get() = Texts.get(1396)
+        val nothingNew: String get() = Texts.get(1399)
         /** {count} files couldn't be added */
-        fun notAdded(count: Number): String = Texts.get(1397, count, "count" to Texts.number(count))
+        fun notAdded(count: Number): String = Texts.get(1400, count, "count" to Texts.number(count))
         /** Rename */
-        val rename: String get() = Texts.get(1398)
+        val rename: String get() = Texts.get(1401)
         /** Files with the same series name belong together. With the name of another series, the two become one. */
-        val renameText: String get() = Texts.get(1399)
+        val renameText: String get() = Texts.get(1402)
         /** Delete Series */
-        val deleteSeries: String get() = Texts.get(1400)
+        val deleteSeries: String get() = Texts.get(1403)
         /** Delete {name}? */
-        fun deleteQuestion(name: Any): String = Texts.get(1401, null, "name" to name.toString())
+        fun deleteQuestion(name: Any): String = Texts.get(1404, null, "name" to name.toString())
         /** This deletes the copies in Vendetta. The original files stay where they are. */
-        val deleteText: String get() = Texts.get(1402)
+        val deleteText: String get() = Texts.get(1405)
         /** There are no CBZ or ZIP files in this folder */
-        val nothingFound: String get() = Texts.get(1403)
+        val nothingFound: String get() = Texts.get(1406)
         /** Only CBZ and ZIP files with pictures can be added */
-        val onlyCbzAndZip: String get() = Texts.get(1404)
+        val onlyCbzAndZip: String get() = Texts.get(1407)
         /** There are no pictures in this file */
-        val noPictures: String get() = Texts.get(1405)
+        val noPictures: String get() = Texts.get(1408)
         /** This file is locked with a password */
-        val locked: String get() = Texts.get(1406)
+        val locked: String get() = Texts.get(1409)
         /** This file is damaged: {reason} */
-        fun damaged(reason: Any): String = Texts.get(1407, null, "reason" to reason.toString())
+        fun damaged(reason: Any): String = Texts.get(1410, null, "reason" to reason.toString())
         /** This file isn't in Vendetta anymore */
-        val gone: String get() = Texts.get(1408)
+        val gone: String get() = Texts.get(1411)
         /** This is read from your files, so it is on this device already */
-        val alreadyHere: String get() = Texts.get(1409)
+        val alreadyHere: String get() = Texts.get(1412)
     }
     object servers {
         /** Komga */
-        val komga: String get() = Texts.get(1410)
+        val komga: String get() = Texts.get(1413)
         /** Komga is a free server for your own comics. Vendetta reads what is on it. */
-        val komgaText: String get() = Texts.get(1411)
+        val komgaText: String get() = Texts.get(1414)
         /** Get Komga */
-        val getKomga: String get() = Texts.get(1412)
+        val getKomga: String get() = Texts.get(1415)
         /** Email */
-        val email: String get() = Texts.get(1413)
+        val email: String get() = Texts.get(1416)
         /** Connect Komga first */
-        val connectKomgaFirst: String get() = Texts.get(1414)
+        val connectKomgaFirst: String get() = Texts.get(1417)
         /** There is no Komga server at this address, or it is older than version 1.19 */
-        val noKomga: String get() = Texts.get(1415)
+        val noKomga: String get() = Texts.get(1418)
         /** The server sent an answer that Vendetta doesn't understand: {reason} */
-        fun oddAnswer(reason: Any): String = Texts.get(1416, null, "reason" to reason.toString())
+        fun oddAnswer(reason: Any): String = Texts.get(1419, null, "reason" to reason.toString())
         /** Library */
-        val library: String get() = Texts.get(1417)
+        val library: String get() = Texts.get(1420)
         /** On this device */
-        val onThisDevice: String get() = Texts.get(1418)
+        val onThisDevice: String get() = Texts.get(1421)
         /** On your server */
-        val onYourServer: String get() = Texts.get(1419)
+        val onYourServer: String get() = Texts.get(1422)
     }
 }

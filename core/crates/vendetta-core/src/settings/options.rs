@@ -44,8 +44,8 @@ choices! {
     VolumeKeys { #[default] On = t::volume_keys::ON, Reversed = t::volume_keys::REVERSED, Off = t::volume_keys::OFF }
     /// How long pages turn and strips move by themselves.
     StopAfter { #[default] Never = t::stop_after::NEVER, Quarter = t::stop_after::QUARTER, Half = t::stop_after::HALF, Hour = t::stop_after::HOUR, TwoHours = t::stop_after::TWO_HOURS }
-    /// The app's icon on the home screen. The system keeps which one it is. They are called what they show.
-    AppIcon { #[default] V = "V", Fu = "ふ", Fuku = "復" } // not translated
+    /// The app's icon on the home screen. The system keeps which one it is.
+    AppIcon { #[default] V = t::app_icon::V, Fu = t::app_icon::FU, Fuku = t::app_icon::FUKU }
     DateStyle { #[default] Relative = t::date_style::RELATIVE, Date = t::date_style::DATE }
     ReaderMode {
         /// Goes by what the tracker says about a series.

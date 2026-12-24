@@ -666,6 +666,11 @@ half = "Через 30 минут"
 hour = "Через 1 час"
 two_hours = "Через 2 часа"
 
+[app_icon]
+v = "По умолчанию (Vendetta)"
+fu = "В стиле Mihon (ふくしゅう)"
+fuku = "В стиле Aidoku (復讐)"
+
 [date_style]
 relative = "Как давно"
 date = "Дата"
