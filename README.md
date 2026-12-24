@@ -2,8 +2,8 @@
 
 # Vendetta
 
-A native manga, manhwa and manhua tracker and reader for iPhone (iOS 17 and up) and Android (8 and up). It is built around
-**trackers**: your home page, search and library come from the one you use, each in its own style.
+A native manga tracker and reader for iPhone (iOS 17 and up) and Android (8 and up). Built around **trackers**:
+your home page, search and library come from the one you use, each in its own style.
 
 <p align="center">
   <img src="assets/screenshots/trackers.webp" alt="The home page, a series and the search of eight trackers in turn, each in its own theme">
@@ -34,14 +34,14 @@ A native manga, manhwa and manhua tracker and reader for iPhone (iOS 17 and up) 
 
 [Everything it has](spec/FEATURES.md) is one list, made from the code.
 
-Most of the code was written by AI. The plans, decisions and testing are a person's.
+Opus 5.6 wrote much of the code for this project. The plans and testing were done by a person (in addition to many, many automated physical device tests). If you choose to write off the project based on this, I respect that decision wholeheartedly.
 
 ## Install
 
-Vendetta is in testing. Files are under [Releases](https://github.com/vendettaapp/vendetta/releases) once there is one.
+Vendetta is in testing. Downloads are under [Releases](https://github.com/vendettaapp/vendetta/releases).
 
 - **Android:** open the `.apk` on your phone.
-- **iPhone:** the `.ipa` isn't signed, so add it with [AltStore](https://altstore.io), [SideStore](https://sidestore.io) or
+- **iPhone:** the `.ipa` is not signed, but it can be installed with [AltStore](https://altstore.io), [SideStore](https://sidestore.io) or
   [LiveContainer](https://github.com/LiveContainer/LiveContainer).
 
 Something is wrong or missing? [Tell us](https://github.com/vendettaapp/vendetta/issues/new/choose).
