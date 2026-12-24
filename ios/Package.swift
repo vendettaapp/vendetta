@@ -32,5 +32,7 @@ let package = Package(
             dependencies: ["OpenJDKRuntime"],
             linkerSettings: [.linkedFramework("CoreGraphics"), .linkedFramework("ImageIO")]
         ),
-    ] : [])
+    ] : []),
+    // Said here, because Apple's compiler takes an older one than Linux's.
+    cxxLanguageStandard: .gnucxx17
 )
