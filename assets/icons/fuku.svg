@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" fill="#dc2626" />
+  <g fill="#f4f4f5">
+    <path d="M 315 205 L 385 245 L 265 385 L 200 335 Z" />
+    <path d="M 325 365 L 392 405 L 250 575 L 190 520 Z" />
+    <rect x="255" y="480" width="80" height="345" />
+    <path d="M 505 195 L 580 215 L 495 360 L 420 325 Z" />
+    <path d="M 525 245 H 825 V 312 H 495 Z" />
+    <rect x="455" y="350" width="70" height="215" />
+    <rect x="725" y="350" width="70" height="215" />
+    <rect x="455" y="350" width="340" height="55" />
+    <rect x="455" y="435" width="340" height="50" />
+    <rect x="455" y="515" width="340" height="50" />
+    <path d="M 525 570 L 598 590 L 485 725 L 418 682 Z" />
+    <path d="M 535 612 H 758 V 674 H 505 Z" />
+    <path d="M 758 612 L 775 655 C 715 735, 595 805, 425 832 L 392 768 C 545 745, 640 695, 682 630 Z" />
+    <path d="M 545 660 C 625 715, 725 755, 845 772 L 812 835 C 685 812, 575 765, 490 702 Z" />
+  </g>
+</svg>

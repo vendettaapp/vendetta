@@ -1,0 +1,27 @@
+target/
+.build/
+node_modules/
+*.ipa
+.DS_Store
+
+# Made by scripts/build-ios.sh
+/ios/VendettaFFI.xcframework/
+/ios/Sources/VendettaCore/
+/ios/Sources/Vendetta/Resources/Trackers/
+/ios/xtool/
+/plugins/dist/
+
+# Made by scripts/build-android.sh
+/android/app/made/
+/android/**/build/
+/android/.gradle/
+/android/.kotlin/
+/android/local.properties
+
+# Recordings of websites can hold logins
+*.har
+*.log
+*.pem
+*.jks
+*.keystore
+.env*

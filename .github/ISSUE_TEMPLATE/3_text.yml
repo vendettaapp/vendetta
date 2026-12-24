@@ -1,0 +1,24 @@
+name: 🌍 Correct a text or translation
+description: Something is worded badly, wrong or not translated
+labels: [translation]
+body:
+  - type: input
+    id: language
+    attributes:
+      label: Language
+      placeholder: Français
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: What it says now, and where
+      description: Copy the text or add a screenshot.
+    validations:
+      required: true
+  - type: textarea
+    id: better
+    attributes:
+      label: What it should say
+    validations:
+      required: true

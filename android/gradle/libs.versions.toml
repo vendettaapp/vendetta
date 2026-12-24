@@ -1,0 +1,51 @@
+[versions]
+android = "9.5.3"
+kotlin = "2.5.0"
+mlkit = "16.0.1"
+
+[libraries]
+compose = "androidx.compose:compose-bom:2026.12.00"
+foundation = { module = "androidx.compose.foundation:foundation" }
+material3 = { module = "androidx.compose.material3:material3" }
+activity = "androidx.activity:activity-compose:1.13.1"
+lifecycle = "androidx.lifecycle:lifecycle-runtime-compose:2.11.1"
+navigation = "androidx.navigation3:navigation3-ui:1.2.2"
+browser = "androidx.browser:browser:1.10.0"
+work = "androidx.work:work-runtime:2.12.0"
+coil = "io.coil-kt.coil3:coil-compose:3.7.0"
+coil-okhttp = "io.coil-kt.coil3:coil-network-okhttp:3.7.0"
+okhttp = "com.squareup.okhttp3:okhttp:5.5.1"
+jna = "net.java.dev.jna:jna:5.19.1"
+coroutines = "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0"
+
+# Finds the text on a page. The models come with it, so it needs neither Google's services nor a connection.
+text-latin = { module = "com.google.mlkit:text-recognition", version.ref = "mlkit" }
+text-japanese = { module = "com.google.mlkit:text-recognition-japanese", version.ref = "mlkit" }
+text-korean = { module = "com.google.mlkit:text-recognition-korean", version.ref = "mlkit" }
+text-chinese = { module = "com.google.mlkit:text-recognition-chinese", version.ref = "mlkit" }
+
+# What Mihon's extensions expect to find in the app.
+okhttp-brotli = "com.squareup.okhttp3:okhttp-brotli:5.5.1"
+okhttp-dnsoverhttps = "com.squareup.okhttp3:okhttp-dnsoverhttps:5.5.1"
+okhttp-logging = "com.squareup.okhttp3:logging-interceptor:5.5.1"
+okhttp-zstd = "com.squareup.okhttp3:okhttp-zstd:5.5.1"
+serialization-json = "org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0"
+serialization-json-okio = "org.jetbrains.kotlinx:kotlinx-serialization-json-okio:1.13.0"
+serialization-protobuf = "org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.13.0"
+injekt = "uy.kohesive.injekt:injekt-core:1.16.1"
+jsoup = "org.jsoup:jsoup:1.24.1"
+preference = "androidx.preference:preference-ktx:1.2.1"
+quickjs = "com.github.zhanghai.quickjs-java:quickjs-android:547f5b1597"
+rxjava = "io.reactivex:rxjava:1.3.8"
+
+[bundles]
+text = ["text-latin", "text-japanese", "text-korean", "text-chinese"]
+extensions = [
+    "okhttp-brotli", "okhttp-dnsoverhttps", "okhttp-logging", "okhttp-zstd",
+    "serialization-json", "serialization-json-okio", "serialization-protobuf",
+    "injekt", "jsoup", "preference", "quickjs", "rxjava",
+]
+
+[plugins]
+android = { id = "com.android.application", version.ref = "android" }
+compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }

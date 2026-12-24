@@ -1,0 +1,4 @@
+/* Made by scripts/texts.ts from texts/*.toml. Don't edit it. */
+NSLocalNetworkUsageDescription = "同じネットワーク上にあるソースのサーバーに接続するために使用します。";
+NSPhotoLibraryAddUsageDescription = "選んだページを写真に保存するために使用します。";
+NSFaceIDUsageDescription = "Vendettaのロックを顔認証で解除するために使用します。";

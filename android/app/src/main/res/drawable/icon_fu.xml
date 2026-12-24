@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- assets/icons/fu.svg, a little smaller because launchers cut the edges off. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="1024" android:viewportHeight="1024">
+    <group android:pivotX="512" android:pivotY="512" android:scaleX="0.66" android:scaleY="0.66">
+        <path android:strokeColor="#dc2626" android:strokeWidth="76" android:pathData="M116 512a396 396 0 1 0 792 0a396 396 0 1 0 -792 0z" />
+        <group android:translateX="12" android:translateY="12">
+            <path android:fillColor="#f4f4f5" android:pathData="M 447 265 L 588 328 L 601 376 L 519 440 L 472 398 L 498 365 L 398 322 Z" />
+            <path android:fillColor="#f4f4f5" android:pathData="M 458 422 C 548 498, 608 575, 586 646 C 568 708, 495 726, 400 709 L 390 629 C 455 643, 504 634, 506 594 C 508 552, 464 514, 398 474 Z" />
+            <path android:fillColor="#f4f4f5" android:pathData="M 250 622 Q 318 574, 379 520 L 428 578 Q 365 638, 298 692 Z" />
+            <path android:fillColor="#f4f4f5" android:pathData="M 588 502 L 655 466 Q 708 552, 748 646 L 668 681 Q 632 588, 588 502 Z" />
+        </group>
+    </group>
+</vector>

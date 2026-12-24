@@ -1,0 +1,48 @@
+[package]
+name = "vendetta-core"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "vendetta_core"
+crate-type = ["lib", "staticlib", "cdylib"]
+
+[[bin]]
+name = "uniffi-bindgen"
+required-features = ["bindgen-cli"]
+
+[features]
+bindgen-cli = ["uniffi/cli"]
+
+[dependencies]
+async-lock = "3"
+async-trait = "0.1"
+base64 = "0.22"
+ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
+flate2 = "1"
+futures-channel = "0.3"
+futures-executor = "0.3"
+futures-timer = "3"
+getrandom = "0.3"
+prost = { version = "0.13", default-features = false, features = ["std", "derive"] }
+rquickjs = { version = "0.15", features = ["bindgen", "futures", "parallel"] }
+rusqlite = "0.44"
+semver = { version = "1", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+thiserror = "2"
+uniffi = "0.33"
+unicode-normalization = "0.1"
+url = "2"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+plist = { version = "1.11.0", default-features = false, features = ["serde"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
+
+# Android has no SQLite that apps may link against.
+[target.'cfg(target_os = "android")'.dependencies]
+rusqlite = { version = "0.44", features = ["bundled"] }
+
+[dev-dependencies]
+futures = "0.3"
+tempfile = "3"

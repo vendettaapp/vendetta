@@ -1,0 +1,177 @@
+package party.cleo.vendetta.series
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlin.math.min
+import party.cleo.vendetta.R
+import party.cleo.vendetta.app.Browser
+import party.cleo.vendetta.app.Dates
+import party.cleo.vendetta.app.LocalPerform
+import party.cleo.vendetta.app.Place
+import party.cleo.vendetta.app.T
+import party.cleo.vendetta.app.app
+import party.cleo.vendetta.comments.CommentMenu
+import party.cleo.vendetta.comments.ProviderIcon
+import party.cleo.vendetta.components.StatLine
+import party.cleo.vendetta.core.Chapter
+import party.cleo.vendetta.core.ChapterView
+import party.cleo.vendetta.core.DownloadState
+import party.cleo.vendetta.core.ListedChapter
+import party.cleo.vendetta.core.Upload
+import party.cleo.vendetta.core.chapterComments
+import party.cleo.vendetta.design.BarButton
+import party.cleo.vendetta.design.ButtonRow
+import party.cleo.vendetta.design.Fonts
+import party.cleo.vendetta.design.FormLine
+import party.cleo.vendetta.design.Line
+import party.cleo.vendetta.design.MenuScope
+import party.cleo.vendetta.design.Sheet
+import party.cleo.vendetta.design.SheetBar
+import party.cleo.vendetta.design.Sizes
+import party.cleo.vendetta.design.Symbol
+import party.cleo.vendetta.design.Text
+import party.cleo.vendetta.design.bold
+import party.cleo.vendetta.design.group
+import party.cleo.vendetta.design.palette
+import party.cleo.vendetta.design.pressable
+import party.cleo.vendetta.design.semibold
+import party.cleo.vendetta.design.striped
+import party.cleo.vendetta.downloads.DownloadMark
+import party.cleo.vendetta.reader.name
+import party.cleo.vendetta.settings.AppSettings
+
+@Composable
+fun MenuScope.ChapterMenu(model: ChapterListModel, chapter: Chapter, row: ListedChapter, view: ChapterView, known: Map<String, Chapter>) {
+    model.selection?.let { return Item(T.chapters.selectUpToHere, R.drawable.ic_done_all) { it.extend(row.id) } }
+    if (model.links.isNotEmpty()) {
+        Item(T.chapters.readIt, R.drawable.ic_menu_book) { model.open(chapter, view) }
+        // parity: chapters.private
+        if (!AppSettings.options.isPrivate) Item(T.chapters.readPrivately, R.drawable.ic_visibility_off) { model.open(chapter, view, isPrivate = true) }
+    }
+    Item(T.chapters.details, R.drawable.ic_info) { model.opened = chapter }
+    // parity: chapters.comments
+    CommentMenu(T.chapters.comments) { model.comment(it, chapter) }
+    Item(if (row.isBookmarked) T.chapters.removeBookmark else T.chapters.bookmark, if (row.isBookmarked) R.drawable.ic_bookmark_remove else R.drawable.ic_bookmark) { model.bookmark(listOf(chapter), !row.isBookmarked) }
+    if (!row.isRead) Item(T.chapters.markAsRead, R.drawable.ic_check) { model.mark(listOf(chapter)) }
+    val unread = view.unread.toSet()
+    val older = view.readable.dropWhile { it != chapter.id }.drop(1).filter { it in unread }.mapNotNull(known::get)
+    if (older.isNotEmpty()) Item(T.chapters.markOlderAsRead, R.drawable.ic_done_all) { model.mark(older) }
+    if (row.isRead || row.isRemembered) Item(T.chapters.markAsUnread, R.drawable.ic_undo) { model.unmark(listOf(chapter)) }
+    if (chapter.id in model.downloads) Item(T.chapters.removeDownload, R.drawable.ic_delete, destructive = true) { model.removeDownload(chapter) }
+    else if (model.links.isNotEmpty()) Item(T.chapters.downloadIt, R.drawable.ic_download_for_offline) { model.download(listOf(chapter)) }
+    Item(T.chapters.select, R.drawable.ic_check_circle) { model.selection = ChapterSelection(view.shown, row.id) }
+}
+
+// parity: chapters.bookmarks
+@Composable
+fun ChapterRow(chapter: Chapter, row: ListedChapter, index: Int, download: DownloadState?, /** Null outside of selecting. */ isSelected: Boolean?, onHold: (() -> Unit)?, onClick: () -> Unit) {
+    Column(Modifier.pressable(onHold = onHold, onClick = onClick).striped(index, palette)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Sizes.margin, vertical = 6.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            if (isSelected != null) {
+                if (isSelected) Symbol(R.drawable.ic_check_circle_fill, T.android.selected, tint = palette.primary) else Symbol(R.drawable.ic_circle, T.android.notSelected, tint = palette.muted)
+            }
+            Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(chapter.name, style = Fonts.subheadline.semibold, color = if (row.isRead) palette.muted else palette.text, maxLines = 1)
+                    row.subtitle?.let { Text(it, style = Fonts.subheadline, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+                val details = listOfNotNull(row.page, chapter.releasedAt?.let(Dates::age), row.groups).joinToString(" · ")
+                if (details.isNotEmpty()) Text(details, style = Fonts.caption, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (download != null) DownloadMark(download)
+            if (row.isBookmarked) Symbol(R.drawable.ic_bookmark_fill, T.chapters.bookmarked, size = 16.dp, tint = palette.link)
+            if (row.isNext) {
+                Text(T.chapters.next, Modifier.background(palette.primary, CircleShape).padding(horizontal = 8.dp, vertical = 3.dp), style = Fonts.caption2.bold, color = palette.onPrimary)
+            } else if (row.isRead) {
+                Symbol(R.drawable.ic_check, T.chapters.readIt, size = 16.dp, tint = palette.muted)
+            }
+        }
+        Line(Modifier.padding(start = Sizes.margin))
+    }
+}
+
+/** Everything known about one chapter, and what can be done with it. */
+@Composable
+fun ChapterSheet(chapter: Chapter, model: ChapterListModel, onClosed: () -> Unit) = Sheet(onClosed) { close ->
+    val app = app
+    val library = app.library
+    val isSignedIn = app.tracker.account != null
+    val context = LocalContext.current
+    val perform = LocalPerform.current
+    SheetBar(chapter.name, trailing = { BarButton(T.common.done, onClick = close) })
+    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+        if (model.links.isEmpty()) group(footer = T.chapters.thenChaptersOpenHere) {
+            row {
+                ButtonRow(T.chapters.linkASource, R.drawable.ic_link) {
+                    close()
+                    perform.open(Place.Own { LinkSourceScreen(model.info, model.sources::link) })
+                }
+            }
+        }
+        val number = chapter.number
+        if (library != null && number != null) {
+            val entry = library.entry(model.item.id)
+            val read = entry?.tracking?.chapter
+            if (entry != null || isSignedIn) {
+                group(
+                    footer = if (entry == null) T.chapters.thisAlsoAddsTheSeries
+                    else if (chapter.isRead(entry.tracking) && read != null && read != number) T.chapters.goesBack(from = read, to = number) else null,
+                ) {
+                    row {
+                        if (read == number && (chapter.volume == null || (entry?.tracking?.volume ?: "1") == chapter.volume)) FormLine {
+                            Symbol(R.drawable.ic_check, tint = palette.muted)
+                            Text(T.chapters.lastChapterYouRead, color = palette.muted)
+                        } else ButtonRow(T.chapters.markAsReadUpTo, R.drawable.ic_check) {
+                            library.readUpTo(chapter, entry?.item ?: model.item)
+                            close()
+                        }
+                    }
+                }
+            }
+        }
+        if (app.chapterComments.isNotEmpty()) group(T.chapters.comments) {
+            app.chapterComments.forEach { site ->
+                row {
+                    FormLine(onClick = { model.comment(site, chapter) }) {
+                        ProviderIcon(site, 24.dp)
+                        Text(site.name, Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        if (chapter.uploads.isNotEmpty()) group(T.chapters.releases) {
+            chapter.uploads.forEach { upload ->
+                row { FormLine(onClick = upload.url?.let { { Browser.open(context, it) } }) { UploadLine(upload) } }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UploadLine(upload: Upload) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(upload.groups.joinToString().ifEmpty { T.chapters.unknownGroup }, Modifier.weight(1f, fill = false), style = Fonts.subheadline)
+            if (upload.official) Symbol(R.drawable.ic_verified_fill, T.chapters.official, size = 16.dp, tint = palette.link)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            upload.releasedAt?.let(Dates::age)?.let { Text(it, style = Fonts.caption, color = palette.muted) }
+            StatLine(upload.stats)
+        }
+    }
+    if (upload.url != null) Symbol(R.drawable.ic_arrow_outward, size = 18.dp, tint = palette.muted)
+}

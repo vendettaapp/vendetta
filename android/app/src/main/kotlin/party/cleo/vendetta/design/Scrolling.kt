@@ -1,0 +1,58 @@
+package party.cleo.vendetta.design
+
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+
+/** Only the top of the padding counts: what spins stays below the bar. */
+@Composable
+fun Refreshing(refresh: suspend () -> Unit, padding: PaddingValues, content: @Composable () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val state = rememberPullToRefreshState()
+    var isBusy by remember { mutableStateOf(false) }
+    val start = {
+        scope.launch {
+            isBusy = true
+            try { refresh() } finally { isBusy = false }
+        }
+        Unit
+    }
+    PullToRefreshBox(isBusy, start, Modifier.fillMaxSize(), state, indicator = {
+        PullToRefreshDefaults.Indicator(
+            state, isBusy, Modifier.align(Alignment.TopCenter).layout { indicator, room ->
+                val placed = indicator.measure(room)
+                layout(placed.width, placed.height) { placed.place(0, padding.calculateTopPadding().roundToPx()) }
+            }, containerColor = palette.fill, color = palette.text,
+        )
+    }) {
+        val most = with(LocalDensity.current) { PullToRefreshDefaults.PositionalThreshold.toPx() }
+        val pulled = remember(state, most) { { state.distanceFraction * most } }
+        CompositionLocalProvider(LocalPulled provides pulled, content = content)
+    }
+}
+
+/** How far the page is pulled down, in pixels. Read late, because it changes with every step. */
+val LocalPulled = staticCompositionLocalOf { { 0f } }
+
+/** What the bar takes at the top of a page with a header, with the gap below it. */
+val barHeight @Composable get() = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 68.dp

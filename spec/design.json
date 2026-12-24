@@ -1,0 +1,7 @@
+{
+ "unit": "points on iPhone, dp on Android",
+ "sizes": { "margin": 16, "sectionGap": 28, "cover": 64, "card": 112, "gridMinimum": 104, "gap": 12, "row": 10, "lines": 4, "chip": 34, "chipGap": 8, "tile": 29 },
+ "tabs": ["tracker's pages", "Updates", "Library", "Search"],
+ "series": ["header", "stats", "tracking bar", "tabs", "content"],
+ "settings": ["search", "Trackers", "Private Reading", "the core's settings_menu"]
+}

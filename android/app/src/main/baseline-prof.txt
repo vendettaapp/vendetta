@@ -1,0 +1,3 @@
+# Android compiles these ahead, so that the first start and the first scroll don't have to wait for it. Libraries bring their own.
+Lparty/cleo/vendetta/**;
+HSPLparty/cleo/vendetta/**->**(**)**

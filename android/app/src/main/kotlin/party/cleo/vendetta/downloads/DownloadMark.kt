@@ -1,0 +1,69 @@
+package party.cleo.vendetta.downloads
+
+import party.cleo.vendetta.app.Texts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import party.cleo.vendetta.R
+import party.cleo.vendetta.app.T
+import party.cleo.vendetta.app.app
+import party.cleo.vendetta.core.DownloadState
+import party.cleo.vendetta.core.KeepReady
+import party.cleo.vendetta.design.MenuScope
+import party.cleo.vendetta.design.Symbol
+import party.cleo.vendetta.design.palette
+import party.cleo.vendetta.series.ChapterListModel
+
+/** Several chapters of a series at once, and what should always be here. */
+// parity: series.download, series.keep-ready
+@Composable
+fun MenuScope.DownloadMenu(model: ChapterListModel, ready: KeepReady, keep: (KeepReady) -> Unit) {
+    val app = app
+    Submenu(T.chapters.downloadIt, R.drawable.ic_download_for_offline) {
+        remember(app.readings, app.downloads.changes) { model.batches() }.forEach { batch -> Item(batch.label) { model.download(model.chapters.orEmpty().filter { it.id in batch.chapters }) } }
+        Gap()
+        Title(T.chapters.alwaysKeepReady)
+        Choices(KeepReady.entries.map { it to Texts.said(it.label()) }, ready, keep)
+    }
+}
+
+/** What a download is doing, next to its chapter. */
+// parity: chapters.download-ring
+@Composable
+fun DownloadMark(state: DownloadState) {
+    val size = 18.dp
+    when (state) {
+        is DownloadState.Done -> Symbol(R.drawable.ic_download_for_offline_fill, T.downloads.downloaded, size = size, tint = palette.muted)
+        is DownloadState.Waiting -> DownloadRing(0f, T.downloads.waitingToDownload, size)
+        is DownloadState.Loading -> DownloadRing(if (state.pages == 0u) 0f else state.done.toFloat() / state.pages.toFloat(), T.downloads.downloading, size)
+        is DownloadState.Failed -> Symbol(R.drawable.ic_error, T.downloads.couldntBeDownloaded, size = size, tint = palette.destructive)
+    }
+}
+
+/** Fills up around an arrow. */
+@Composable
+private fun DownloadRing(part: Float, name: String, size: Dp) {
+    val shown by animateFloatAsState(part)
+    val track = palette.muted.copy(alpha = 0.35f)
+    val front = palette.link
+    Box(Modifier.size(size), Alignment.Center) {
+        // As large as the circles in the symbols beside it.
+        Canvas(Modifier.size(size * 0.76f)) {
+            val line = Stroke(2.dp.toPx(), cap = StrokeCap.Round)
+            drawCircle(track, style = line)
+            if (shown > 0) drawArc(front, -90f, 360 * shown, false, style = line)
+        }
+        Symbol(R.drawable.ic_arrow_downward, name, size = size * 0.5f, tint = palette.muted)
+    }
+}

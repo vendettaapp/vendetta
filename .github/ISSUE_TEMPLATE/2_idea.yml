@@ -1,0 +1,42 @@
+name: 💡 Suggest something
+description: A new feature, or a better way to do something
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        [Everything the app has already](https://github.com/vendettaapp/vendetta/blob/main/spec/FEATURES.md) is one list, have a look there first. One idea for each suggestion, please.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: What you want to do, and what is in the way now.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: How could it look or work?
+      description: If another app does it well, say which one and add a screenshot.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Where?
+      description: Both apps get the same features, unless a system can't do it.
+      options:
+        - Both
+        - Only makes sense on iPhone
+        - Only makes sense on Android
+    validations:
+      required: true
+  - type: checkboxes
+    id: read
+    attributes:
+      label: Before you send it
+      options:
+        - label: I looked through the open and closed issues, and this one isn't there yet.
+          required: true
+        - label: It isn't in the newest version yet.
+          required: true
+        - label: I'm not asking for a source to be added, included or recommended.
+          required: true

@@ -1,0 +1,4 @@
+/* Made by scripts/texts.ts from texts/*.toml. Don't edit it. */
+NSLocalNetworkUsageDescription = "Vendetta verbindet sich mit deinem Server für Quellen, wenn er in deinem Netzwerk ist.";
+NSPhotoLibraryAddUsageDescription = "Vendetta speichert Seiten, die du auswählst, in deinen Fotos.";
+NSFaceIDUsageDescription = "Vendetta wird mit deinem Gesicht entsperrt, wenn du die Sperre einschaltest.";

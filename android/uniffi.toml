@@ -1,0 +1,5 @@
+[crates.vendetta_core.bindings.kotlin]
+package_name = "party.cleo.vendetta.core"
+android = true
+android_cleaner = true
+generate_immutable_records = true

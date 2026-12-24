@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleDisplayName</key><string>Vendetta</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <!-- Written by scripts/texts.ts. -->
+  <key>CFBundleLocalizations</key><array><string>en</string><string>de</string><string>es</string><string>fr</string><string>it</string><string>ja</string><string>ko</string><string>pl</string><string>pt-BR</string><string>ru</string><string>uk</string><string>zh-Hans</string><string>zh-Hant</string></array>
+  <!-- scripts/stamp-sdk.py puts the version of core/Cargo.toml here. -->
+  <key>CFBundleShortVersionString</key><string>0</string>
+  <key>CFBundleVersion</key><string>0</string>
+  <!-- Those besides icon.png are in ios/Icons, see AppIconScreen. -->
+  <key>CFBundleIcons</key><dict>
+    <key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key><array><string>icon</string></array></dict>
+    <key>CFBundleAlternateIcons</key><dict><key>icon-fu60x60</key><dict><key>CFBundleIconFiles</key><array><string>icon-fu60x60</string></array></dict><key>icon-fuku60x60</key><dict><key>CFBundleIconFiles</key><array><string>icon-fuku60x60</string></array></dict></dict>
+  </dict>
+  <key>CFBundleIcons~ipad</key><dict>
+    <key>CFBundlePrimaryIcon</key><dict><key>CFBundleIconFiles</key><array><string>icon</string></array></dict>
+    <key>CFBundleAlternateIcons</key><dict><key>icon-fu60x60</key><dict><key>CFBundleIconFiles</key><array><string>icon-fu60x60</string></array></dict><key>icon-fuku60x60</key><dict><key>CFBundleIconFiles</key><array><string>icon-fuku60x60</string></array></dict></dict>
+  </dict>
+  <key>UILaunchScreen</key><dict/>
+  <!-- For a Suwayomi server at home. Trackers have to use https; the core refuses anything else. -->
+  <key>NSAppTransportSecurity</key><dict>
+    <key>NSAllowsLocalNetworking</key><true/>
+    <key>NSExceptionDomains</key><dict>
+      <!-- Tailscale, which encrypts by itself. -->
+      <key>100.64.0.0/10</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+      <key>ts.net</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/><key>NSIncludesSubdomains</key><true/></dict>
+    </dict>
+  </dict>
+  <key>NSLocalNetworkUsageDescription</key><string>Vendetta connects to your reading server when it is on your network.</string>
+  <key>NSPhotoLibraryAddUsageDescription</key><string>Vendetta saves pages you choose to your photos.</string>
+  <key>NSFaceIDUsageDescription</key><string>Vendetta unlocks with your face when you turn on its lock.</string>
+  <key>UIBackgroundModes</key><array><string>fetch</string></array>
+  <key>BGTaskSchedulerPermittedIdentifiers</key><array><string>party.cleo.vendetta.chapters</string><string>party.cleo.vendetta.downloads</string></array>
+  <key>CADisableMinimumFrameDurationOnPhone</key><true/>
+  <key>UISupportedInterfaceOrientations</key><array>
+    <string>UIInterfaceOrientationPortrait</string>
+    <string>UIInterfaceOrientationLandscapeLeft</string>
+    <string>UIInterfaceOrientationLandscapeRight</string>
+  </array>
+</dict></plist>

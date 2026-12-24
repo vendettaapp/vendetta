@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 📚 Problem with one tracker, or an idea for a new one
+    url: https://github.com/vendettaapp/vendetta-plugins/issues/new/choose
+    about: Trackers and comments are in a repository of their own
+  - name: 🔒 Security problem
+    url: https://github.com/vendettaapp/vendetta/security/advisories/new
+    about: Report it privately, not as an issue
+  - name: ❌ Help with sources
+    url: https://github.com/vendettaapp/vendetta#sources
+    about: Vendetta has no sources, makes none and can't help with them. Ask whoever made yours

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- assets/icons/fuku.svg, a little smaller because launchers cut the edges off. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="1024" android:viewportHeight="1024">
+    <group android:pivotX="512" android:pivotY="512" android:scaleX="0.66" android:scaleY="0.66">
+        <path android:fillColor="#f4f4f5" android:pathData="M 315 205 L 385 245 L 265 385 L 200 335 Z" />
+        <path android:fillColor="#f4f4f5" android:pathData="M 325 365 L 392 405 L 250 575 L 190 520 Z" />
+        <path android:fillColor="#f4f4f5" android:pathData="M255 480h80v345h-80z" />
+        <path android:fillColor="#f4f4f5" android:pathData="M 505 195 L 580 215 L 495 360 L 420 325 Z" />
+        <path android:fillColor="#f4f4f5" android:pathData="M 525 245 H 825 V 312 H 495 Z" />
+        <path android:fillColor="#f4f4f5" android:pathData="M455 350h70v215h-70z" />
+        <path android:fillColor="#f4f4f5" android:pathData="M725 350h70v215h-70z" />
+        <path android:fillColor="#f4f4f5" android:pathData="M455 350h340v55h-340z" />
+        <path android:fillColor="#f4f4f5" android:pathData="M455 435h340v50h-340z" />
+        <path android:fillColor="#f4f4f5" android:pathData="M455 515h340v50h-340z" />
+        <path android:fillColor="#f4f4f5" android:pathData="M 525 570 L 598 590 L 485 725 L 418 682 Z" />
+        <path android:fillColor="#f4f4f5" android:pathData="M 535 612 H 758 V 674 H 505 Z" />
+        <path android:fillColor="#f4f4f5" android:pathData="M 758 612 L 775 655 C 715 735, 595 805, 425 832 L 392 768 C 545 745, 640 695, 682 630 Z" />
+        <path android:fillColor="#f4f4f5" android:pathData="M 545 660 C 625 715, 725 755, 845 772 L 812 835 C 685 812, 575 765, 490 702 Z" />
+    </group>
+</vector>

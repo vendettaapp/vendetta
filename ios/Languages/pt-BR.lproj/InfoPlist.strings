@@ -1,0 +1,4 @@
+/* Made by scripts/texts.ts from texts/*.toml. Don't edit it. */
+NSLocalNetworkUsageDescription = "O Vendetta se conecta ao seu servidor de leitura quando ele está na sua rede.";
+NSPhotoLibraryAddUsageDescription = "O Vendetta salva nas suas fotos as páginas que você escolher.";
+NSFaceIDUsageDescription = "O Vendetta usa seu rosto para desbloquear o app quando você ativa o bloqueio.";

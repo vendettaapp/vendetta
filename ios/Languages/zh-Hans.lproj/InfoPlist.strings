@@ -1,0 +1,4 @@
+/* Made by scripts/texts.ts from texts/*.toml. Don't edit it. */
+NSLocalNetworkUsageDescription = "Vendetta 需要访问本地网络，以连接你网络中的阅读服务器。";
+NSPhotoLibraryAddUsageDescription = "Vendetta 会将你选择的页面保存到照片图库。";
+NSFaceIDUsageDescription = "打开锁定功能后，Vendetta 会使用面容 ID 解锁。";

@@ -1,0 +1,102 @@
+name: 🐞 Report a problem
+description: Something in Vendetta doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing! One problem for each report, please. You can write in any language.
+
+        If only **one tracker** is wrong (a missing section, wrong data, a list that doesn't save), report it at [vendetta-plugins](https://github.com/vendettaapp/vendetta-plugins/issues/new/choose) instead.
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to get there
+      description: What you did, step by step, starting from opening the app.
+      placeholder: |
+        1. Open Library
+        2. Hold a cover and choose "…"
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happens
+      description: Screenshots and recordings help a lot. Check first that no name, account or private title is on them.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen instead
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Phone
+      options:
+        - iPhone
+        - Android
+        - Both
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Model and system version
+      placeholder: iPhone 16, iOS 26.1 / Pixel 9, Android 16
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Vendetta version
+      description: It stands in Settings › About.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How it is installed
+      description: On an iPhone this matters, because some ways run the app differently.
+      options:
+        - Android, the APK from Releases
+        - iPhone, AltStore or SideStore
+        - iPhone, LiveContainer
+        - iPhone, signed another way
+        - Built it myself
+    validations:
+      required: true
+  - type: input
+    id: tracker
+    attributes:
+      label: Tracker in use
+      placeholder: AniList
+  - type: textarea
+    id: logs
+    attributes:
+      label: Crash log
+      description: |
+        If the app closed by itself. iPhone: Settings › Privacy & Security › Analytics & Improvements › Analytics Data, then the newest file named Vendetta or LiveContainer.
+        Look through it before sending: logs can hold addresses.
+      render: text
+  - type: textarea
+    id: other
+    attributes:
+      label: Anything else
+  - type: checkboxes
+    id: read
+    attributes:
+      label: Before you send it
+      options:
+        - label: I looked through the open and closed issues, and this one isn't there yet.
+          required: true
+        - label: I use the newest version.
+          required: true
+        - label: This isn't about a source, its content or where to find one. Vendetta has none and can't help with them.
+          required: true
+        - label: No passwords, tokens or links to sources are in here.
+          required: true

@@ -1,0 +1,162 @@
+package party.cleo.vendetta.library
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.plus
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
+import party.cleo.vendetta.R
+import party.cleo.vendetta.app.AppModel
+import party.cleo.vendetta.app.LocalPerform
+import party.cleo.vendetta.app.Place
+import party.cleo.vendetta.app.T
+import party.cleo.vendetta.app.app
+import party.cleo.vendetta.app.detail
+import party.cleo.vendetta.app.failure
+import party.cleo.vendetta.app.kept
+import party.cleo.vendetta.app.quietly
+import party.cleo.vendetta.app.site
+import party.cleo.vendetta.app.title
+import party.cleo.vendetta.core.CoreException
+import party.cleo.vendetta.core.LibraryEntry
+import party.cleo.vendetta.core.OtherTracker
+import party.cleo.vendetta.core.SeriesItem
+import party.cleo.vendetta.core.Tracker
+import party.cleo.vendetta.design.ErrorDialog
+import party.cleo.vendetta.design.ErrorView
+import party.cleo.vendetta.design.Fonts
+import party.cleo.vendetta.design.FormLine
+import party.cleo.vendetta.design.Screen
+import party.cleo.vendetta.design.Sizes
+import party.cleo.vendetta.design.Spinner
+import party.cleo.vendetta.design.Symbol
+import party.cleo.vendetta.design.Text
+import party.cleo.vendetta.design.TrackerIcon
+import party.cleo.vendetta.design.group
+import party.cleo.vendetta.design.palette
+import party.cleo.vendetta.series.MatchAnswer
+import party.cleo.vendetta.series.MatchChoice
+import party.cleo.vendetta.series.MatchModel
+import party.cleo.vendetta.series.MatchOption
+import party.cleo.vendetta.series.MatchReview
+import party.cleo.vendetta.series.MatchRow
+import party.cleo.vendetta.settings.option
+
+/** Where series of this one can be tracked too. Those from sources can also be linked without an account. */
+fun AppModel.others(tracker: Tracker) = trackers.filter { !it.isBuiltIn && it.id != tracker.id && (tracker.isBuiltIn || it.account != null) }
+
+/** Which other trackers a series is on. A change to one goes to all of them. */
+// parity: trackers.several
+@Composable
+fun OtherTrackersScreen(tracker: Tracker, item: SeriesItem) {
+    val app = app
+    val perform = LocalPerform.current
+    fun known() = app.core.quietly { otherTrackers(tracker.id, item.id) }.orEmpty()
+    var others by remember { mutableStateOf(known()) }
+    var error by remember { mutableStateOf<CoreException?>(null) }
+    fun change(other: OtherTracker, twin: SeriesItem?) = app.scope.launch {
+        error = failure {
+            app.ask { if (twin != null) trackTogether(tracker.id, item, other.id, twin) else stopTrackingTogether(tracker.id, item.id, other.id) }
+            app.librariesEdited()
+            app.linksChanged()
+        }
+        others = known()
+    }
+    Screen(if (tracker.isBuiltIn) T.trackers.linkToATracker else T.trackers.otherTrackers) { padding ->
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = padding + PaddingValues(bottom = 24.dp)) {
+            group(footer = if (tracker.isBuiltIn) T.trackers.linkedTakesItAlong else T.trackers.keptTheSame(tracker.site)) {
+                others.forEach { other ->
+                    row {
+                        FormLine(onClick = { perform.open(Place.Own { OtherTrackerChoice(tracker, item, other) { change(other, it) } }) }) {
+                            TrackerIcon(other.iconPath, 30.dp)
+                            Column(Modifier.weight(1f), Arrangement.spacedBy(Sizes.lines)) {
+                                Text(other.name)
+                                Text(
+                                    other.item?.let { listOfNotNull(it.title, other.detail).joinToString(" · ") } ?: T.trackers.notTrackedTogether,
+                                    style = Fonts.footnote, color = palette.muted, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Symbol(R.drawable.ic_chevron_right, size = 20.dp, tint = palette.muted)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    ErrorDialog(error) { error = null }
+}
+
+/** Finds the series on the other tracker and lets the reader say which one it is. */
+@Composable
+private fun OtherTrackerChoice(tracker: Tracker, item: SeriesItem, other: OtherTracker, picked: (SeriesItem?) -> Unit) {
+    val app = app
+    var options by remember { mutableStateOf<List<MatchOption<SeriesItem>>?>(null) }
+    var error by remember { mutableStateOf<CoreException?>(null) }
+    suspend fun look() {
+        error = null
+        error = failure {
+            val found = app.ask { matchOnTracker(tracker.id, item.id, other.id) }.candidates
+            // What was picked stays on top.
+            options = (listOfNotNull(other.item) + found.filter { it.id != other.item?.id }).map(::option)
+        }
+    }
+    LaunchedEffect(Unit) { look() }
+    val problem = error
+    options?.let { found ->
+        return MatchChoice(
+            MatchRow(item.id, item.title, item.cover, item.subtitle.orEmpty()), tracker.name, other.name, found, other.item?.let(::option), T.trackers.stopTrackingTogether,
+            search = { query -> app.ask { searchForImport(other.id, query) }.map(::option) },
+        ) { picked(it?.value) }
+    }
+    Looking(other.name, problem) { look() }
+}
+
+/** Several series at once, for when a tracker comes later than the library. */
+@Composable
+fun LinkReview(tracker: Tracker, other: Tracker, entries: List<LibraryEntry>) {
+    val app = app
+    val model = kept("link") {
+        // In the list across all trackers, some are on that one already.
+        val items = entries.map { it.item }.filter { !it.id.startsWith("@${other.id}/") }.associateBy { it.id }
+        MatchModel(
+            T.trackers.linkTo(other.name), T.trackers.link, { T.trackers.linkQuestion(it) }, tracker.name, other.name,
+            items.values.sortedBy { it.title }.map { MatchRow(it.id, it.title, it.cover, it.subtitle.orEmpty()) }, T.trackers.linkedTakesItAlong,
+            look = { series ->
+                val found = app.ask { matchOnTracker(tracker.id, series, other.id) }
+                MatchAnswer(found.isCertain, found.candidates.map(::option))
+            },
+            search = { query -> app.ask { searchForImport(other.id, query) }.map(::option) },
+        ) { picks ->
+            app.ask { picks.forEach { (series, twin) -> trackTogether(tracker.id, items.getValue(series), other.id, twin) } }
+            app.librariesEdited()
+            app.linksChanged()
+        }
+    }
+    MatchReview(model)
+}
+
+/** Until there is something to pick from. */
+@Composable
+fun Looking(place: String, error: CoreException?, retry: suspend () -> Unit) = Screen(T.matching.whichOneIsIt) { padding ->
+    Column(Modifier.fillMaxSize().padding(padding), Arrangement.Center, Alignment.CenterHorizontally) {
+        if (error != null) ErrorView(error, retry = retry)
+        else {
+            Spinner()
+            Text(T.comments.lookingOn(place), style = Fonts.subheadline, color = palette.muted, textAlign = TextAlign.Center)
+        }
+    }
+}

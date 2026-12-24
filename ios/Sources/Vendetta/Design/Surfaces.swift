@@ -1,0 +1,106 @@
+import SwiftUI
+import VendettaCore
+
+extension View {
+    /// Filters, menus and tags, all of one size.
+    func chip(on: Bool = false, palette: Palette) -> some View {
+        font(.footnote.weight(.semibold))
+            .lineLimit(1)
+            .padding(.horizontal, 12)
+            .frame(minHeight: Sizes.chip)
+            .foregroundStyle(on ? palette.onChosen : palette.text)
+            .background(on ? palette.chosen : palette.style.isOutlined ? palette.card : palette.fill.opacity(0.6), in: palette.control)
+            .overlay { if on ? palette.style.isTinted : palette.style.isOutlined { palette.control.stroke(on ? palette.primary.opacity(0.4) : palette.border, lineWidth: 1) } }
+            .contentShape(palette.control)
+    }
+
+    /// Every other row, in styles that have no lines between them.
+    @ViewBuilder func striped(_ index: Int, _ palette: Palette) -> some View {
+        if palette.style.isStriped { background(index.isMultiple(of: 2) ? .clear : palette.card) } else { self }
+    }
+
+    /// A row of a `List` that looks like the rows of pages. Lists are for what can be swiped away.
+    func pageRow(_ index: Int = 0, _ palette: Palette) -> some View {
+        listRowInsets(Sizes.rowPadding).listRowSeparatorTint(palette.border)
+            .listRowSeparator(palette.style.isStriped ? .hidden : .automatic).listRowSeparator(.hidden, edges: .top)
+            .listRowBackground(palette.style.isStriped && !index.isMultiple(of: 2) ? palette.card : .clear)
+    }
+    /// Something between those rows, with room of its own.
+    func pagePart(top: CGFloat = 0, bottom: CGFloat = 0) -> some View {
+        listRowInsets(EdgeInsets(top: top, leading: 0, bottom: bottom, trailing: 0)).listRowSeparator(.hidden).listRowBackground(Color.clear)
+    }
+    func pageList() -> some View { listStyle(.plain).environment(\.defaultMinListRowHeight, 1) }
+
+    /// A box around things that belong together.
+    @ViewBuilder
+    func panel(_ palette: Palette, tint: Color? = nil) -> some View {
+        switch palette.style.panel {
+        case .filled: background((tint?.opacity(0.14)).map(AnyShapeStyle.init) ?? AnyShapeStyle(palette.card), in: palette.panel)
+        case .outlined: background(palette.card, in: palette.panel).background(tint?.opacity(0.2) ?? .clear, in: palette.panel).overlay { palette.panel.strokeBorder(tint?.opacity(0.7) ?? palette.border, lineWidth: 1) }
+        case .plain: if let tint { background(tint.opacity(0.14), in: palette.panel) } else { self }
+        }
+    }
+
+    /// Liquid Glass where it exists, a tinted capsule before that. Square buttons are plain boxes.
+    @ViewBuilder
+    func pill(prominent: Bool, palette: Palette) -> some View {
+        if palette.style.controls == .square {
+            background(prominent ? palette.primary : palette.fill, in: palette.control)
+                .overlay { if palette.style.isOutlined, !prominent { palette.control.stroke(palette.border, lineWidth: 1) } }
+        } else if #available(iOS 26, *) {
+            glassEffect(prominent ? .regular.tint(palette.primary).interactive() : .regular.interactive(), in: .capsule)
+        } else {
+            background(prominent ? AnyShapeStyle(palette.primary) : AnyShapeStyle(palette.fill), in: .capsule)
+        }
+    }
+
+    /// For white controls over the pages of a chapter. Many pages are white, on which clear glass can't be read.
+    @ViewBuilder
+    func pillOverPage() -> some View {
+        if #available(iOS 26, *) {
+            glassEffect(.regular.tint(.black.opacity(0.5)).interactive(), in: .capsule)
+        } else {
+            background(.black.opacity(0.55), in: .capsule)
+        }
+    }
+
+    /// For what opens over a page or a list. Glass is for buttons and bars; text on it is hard to read here.
+    // parity: app.solid-sheets
+    func solidSheet(_ heights: Set<PresentationDetent> = [.medium, .large]) -> some View {
+        environment(\.isInSheet, true).presentationDetents(heights).modifier(SheetColor())
+            // Scrolling first makes the sheet as tall as it gets.
+            .presentationContentInteraction(.resizes)
+    }
+
+    @ViewBuilder
+    func themedBackground(_ palette: Palette) -> some View {
+        let view = scrollContentBackground(.hidden).background {
+            palette.background
+                .overlay(alignment: .top) {
+                    if palette.style.hasGlow, !UIAccessibility.isReduceTransparencyEnabled {
+                        LinearGradient(colors: [palette.primary.opacity(palette.background.isBright ? 0.12 : 0.22), .clear], startPoint: .top, endPoint: .bottom).frame(height: 300)
+                    }
+                }
+                .ignoresSafeArea()
+        }
+        if #available(iOS 26, *) {
+            // Covers are busy; a hard edge under the title looks like a separate bar.
+            view.scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            view
+        }
+    }
+}
+
+private struct SheetColor: ViewModifier {
+    @Environment(\.palette) private var palette
+    func body(content: Content) -> some View { content.presentationBackground(palette.background) }
+}
+
+// parity: app.vibrations
+extension View {
+    /// A light tap when `trigger` changes, unless vibrations are off.
+    func selectionFeedback(_ trigger: some Equatable) -> some View {
+        sensoryFeedback(trigger: trigger) { _, _ in AppSettings.shared.vibrates ? .selection : nil }
+    }
+}

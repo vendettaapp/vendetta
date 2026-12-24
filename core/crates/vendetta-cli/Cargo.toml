@@ -1,0 +1,12 @@
+[package]
+name = "vendetta-cli"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+async-trait = "0.1"
+base64 = "0.22"
+futures = "0.3"
+serde_json = "1"
+ureq = "3"
+vendetta-core = { path = "../vendetta-core" }

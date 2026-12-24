@@ -1,0 +1,4 @@
+/* Made by scripts/texts.ts from texts/*.toml. Don't edit it. */
+NSLocalNetworkUsageDescription = "Vendetta 會連接你網路上的閱讀伺服器。";
+NSPhotoLibraryAddUsageDescription = "Vendetta 會將你選擇的頁面儲存到「照片」。";
+NSFaceIDUsageDescription = "開啟鎖定後，Vendetta 會使用 Face ID 解鎖。";

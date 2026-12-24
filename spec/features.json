@@ -1,0 +1,1512 @@
+{
+ "screens": [
+  {
+   "name": "App",
+   "features": [
+    {
+     "id": "app.tabs",
+     "what": "Tabs: the tracker's own pages, Updates, Library, Search, in this order",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "The title of a page moves next to the tracker's icon while scrolling"
+     ]
+    },
+    {
+     "id": "app.start",
+     "what": "Opens on the first tab, the library or search",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "app.themes",
+     "what": "A tracker's colours, corners and badges; its light and dark variants",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "app.icon",
+     "what": "The tracker's icon at the top left opens settings; a dot when sources have updates",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "app.tiles",
+     "what": "Rows that lead to a screen have a white symbol on a coloured tile",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "app.links",
+     "what": "Links open in the app or the browser",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "app.lock",
+     "what": "App lock with a delay; hidden in the app switcher",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Face ID, Touch ID or the passcode",
+      "Asks again before settings are reset"
+     ]
+    },
+    {
+     "id": "app.undo",
+     "what": "Undo for a few seconds after a change",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Status, score, progress, adding and removing, also of several series",
+      "Removed categories, bookmarks and history, and hidden series"
+     ]
+    },
+    {
+     "id": "app.vibrations",
+     "what": "Light vibrations that can be turned off",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "app.offline",
+     "what": "Earlier results show at once and while offline",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "app.welcome",
+     "what": "First start: the built-in Sources, with ways to add sources or a tracker",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Works without any account"
+     ]
+    },
+    {
+     "id": "app.tab-bar",
+     "what": "Tabs can be moved, removed and added, also History and Downloads; the core decides which there are",
+     "ios": "done",
+     "android": "done",
+     "note": "On iOS 26 the system sets search apart when it is the last tab, and the bar gets small while scrolling down",
+     "details": [
+      "Each tracker has its own",
+      "Up to five in the bar; the others wait below",
+      "Optional pages of a tracker, such as Updates or Forum",
+      "Reset"
+     ]
+    },
+    {
+     "id": "app.own-themes",
+     "what": "Own themes with a live drawing, a warning for text that is hard to read, shared as text",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Start from a template with a drawing of it: the tracker's own themes and 14 colour schemes, light and dark",
+      "Name, light or dark, and each colour",
+      "Edit and delete",
+      "Copy as text and paste from others",
+      "A live drawing shows the result"
+     ]
+    },
+    {
+     "id": "app.pictures",
+     "what": "Choices that change how something looks are shown as drawings from the core",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "app.switch-tracker",
+     "what": "Hold the tracker's icon to switch to another one",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "app.solid-sheets",
+     "what": "Sheets and menus that open over a page have a solid background",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Sheets, lists and settings have the colours of the theme"
+     ]
+    },
+    {
+     "id": "app.shortcuts",
+     "what": "Continue reading, library and search from the app's icon",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Continue Reading, Library, Search"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Tracker pages",
+   "features": [
+    {
+     "id": "page.sections",
+     "what": "Every section type a tracker's page can have: rows, ranked, lists, chapters, reviews, text",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Large banners",
+      "Rows of covers",
+      "Lists with facts",
+      "Rankings",
+      "Newest chapters",
+      "Reviews and lists by people",
+      "Expandable text and tags"
+     ]
+    },
+    {
+     "id": "page.selectors",
+     "what": "Choices at a section's title, such as 7d, 1m, 3m",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "A row that doesn't fit goes sideways",
+      "A field to search in the section, such as in a forum"
+     ]
+    },
+    {
+     "id": "page.more",
+     "what": "A section opens as a list of its own that loads further",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "page.layout",
+     "what": "Lists as rows or covers, switched at the top right",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Number of columns, apart for upright and sideways"
+     ]
+    },
+    {
+     "id": "page.marks",
+     "what": "A mark on series that are in the library",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "page.menu",
+     "what": "Hold a series anywhere to continue reading, add it, change its status, sort it into categories, or remove it",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Continue Reading",
+      "Add to Library with a status, or change it",
+      "Categories",
+      "Remove",
+      "Hide This Series",
+      "The same in lists, the library, the history, statistics and downloads"
+     ]
+    },
+    {
+     "id": "page.genre-squares",
+     "what": "Coloured squares for chosen genres",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Any colour for any genre",
+      "On covers everywhere; can be turned off",
+      "Remove all at once"
+     ]
+    },
+    {
+     "id": "page.hide-genres",
+     "what": "Series with chosen genres stay out of lists",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "page.styles",
+     "what": "Styles that change how components are drawn: by the tracker, for all, or for one section",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Round, Square, Poster, Soft, Banner, Index and Outline",
+      "Banner: a wide picture with the title and the cover over its edge",
+      "Index: headings as strips, striped lists and scores on covers",
+      "Outline: thin lines, tinted choices and a soft glow",
+      "Scores as columns, reading statuses as one bar in parts, collections with their writer",
+      "Reviews with an opinion, votes and how far the writer is",
+      "New releases by day, with who released them"
+     ]
+    },
+    {
+     "id": "page.people",
+     "what": "Characters and authors with their pictures",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "In a row, or in columns"
+     ]
+    },
+    {
+     "id": "page.more-components",
+     "what": "Numbered columns, days, collections, tiles, link lists, numbers, bars, pictures, news, notices and larger heroes",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Up and down marks in rankings",
+      "Release calendar by day",
+      "Picture gallery",
+      "News that opens in the app",
+      "Ratings as bars"
+     ]
+    },
+    {
+     "id": "page.edit",
+     "what": "Sections of a page can be moved, removed and added, and it can be reset",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Hold a section: edit it, remove it, or edit the whole page",
+      "A pencil next to each section opens its style and its code",
+      "A page with little to arrange, such as a forum, is changed from the settings only",
+      "Sections that go on without end always come last"
+     ]
+    },
+    {
+     "id": "page.add-section",
+     "what": "New sections from a search or from another page",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Own title, search words and filters",
+      "As a row of covers, numbered columns, a list or covers without end"
+     ]
+    },
+    {
+     "id": "page.code",
+     "what": "The code of every section can be looked at, copied, changed, and made into a new section",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Works for the tracker's sections, for own ones from a search or another page, and for new ones from pasted code",
+      "Code can take what the tracker shows and change it, or load something else from its websites, never signed in as you",
+      "JSON for fixed content, JavaScript for anything a tracker plugin can do",
+      "Tried before it is kept, and back to the original at any time"
+     ]
+    },
+    {
+     "id": "comments.votes",
+     "what": "Short opinions with how many agree in front",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "page.spoilers",
+     "what": "Spoilers in texts, reviews and comments stay hidden until they are tapped",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "page.comments",
+     "what": "Comments with their answers and pictures",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Age, votes and pictures",
+      "Long threads start short",
+      "Hold a comment to copy it",
+      "Writing and answering open the website inside the app"
+     ]
+    },
+    {
+     "id": "page.comment-pictures",
+     "what": "Tap a picture in a comment or post to see it large and zoom in",
+     "ios": "done",
+     "android": "done"
+    }
+   ]
+  },
+  {
+   "name": "Search",
+   "features": [
+    {
+     "id": "search.query",
+     "what": "Search as you type, with recent results kept",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "search.filters",
+     "what": "The tracker's filters: choices, three-way choices, ranges, sorting, notes",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Chosen filters stand above the results and go away with a tap",
+      "Reset"
+     ]
+    },
+    {
+     "id": "search.recent",
+     "what": "Recent searches while the field is empty",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Hold one to remove it, or clear all"
+     ]
+    },
+    {
+     "id": "search.saved",
+     "what": "Searches kept under a name, with their filters",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "search.hide-library",
+     "what": "Results without what is in the library",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "search.rows",
+     "what": "Rows with cover, facts, genres and description",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "search.address",
+     "what": "A pasted link to a series opens it",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Paste a link to a series into the search field"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Series",
+   "features": [
+    {
+     "id": "series.header",
+     "what": "Cover, state, title, other title, facts, people, rating, rank and followers",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Hold the title to copy it",
+      "A long title takes the place of the other one, and gets smaller before it is cut"
+     ]
+    },
+    {
+     "id": "series.covers",
+     "what": "The cover opens all covers of the series: swipe, zoom, share",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Strip of small covers below",
+      "Zoom, share, save"
+     ]
+    },
+    {
+     "id": "series.own-cover",
+     "what": "Any cover can be used for a series, everywhere in the app",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "series.scores",
+     "what": "The rating opens how often each score was given",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Number of ratings and the average"
+     ]
+    },
+    {
+     "id": "series.link-icons",
+     "what": "Links have the site's icon and the flag of its language",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "series.tracking",
+     "what": "One bar with status, chapter and score; each opens its own editor",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Chapter with plus, minus or by typing",
+      "Score in the steps of the tracker",
+      "Remove from the library, with a question first"
+     ]
+    },
+    {
+     "id": "series.tabs",
+     "what": "Chapters, About, Similar and Reviews below it",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "series.about",
+     "what": "Description, information, genres, tags with 'show more', links",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "series.genre-color",
+     "what": "Holding a genre picks its colour",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "series.continue",
+     "what": "A button that continues at the chapter and page",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "series.source-button",
+     "what": "Top right: linked sources as overlapping round icons, or a link symbol",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Choose which source is read with, link another, unlink"
+     ]
+    },
+    {
+     "id": "series.link",
+     "what": "Pick the same series in every source at once; site checks and mistakes shown per source",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Suggests the best match by title",
+      "Try again, or answer the site's check, for each source"
+     ]
+    },
+    {
+     "id": "series.categories",
+     "what": "Its categories, from the menu",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "series.buttons",
+     "what": "Add to Library and Start or Continue Reading side by side, of the same size",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "series.hide",
+     "what": "Series that never come up again in lists and search; the library settings bring them back",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "series.private",
+     "what": "A series that is always read privately",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "series.quiet",
+     "what": "No notifications about one series",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "series.note",
+     "what": "A note of one's own about a series, shown on its page",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Stays on the device and is part of backups"
+     ]
+    },
+    {
+     "id": "series.own-title",
+     "what": "A title of one's own for a series, shown everywhere",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "The tracker's title still finds it"
+     ]
+    },
+    {
+     "id": "series.samples",
+     "what": "Preview pages of a series, without spoilers",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Tapping one shows it large"
+     ]
+    },
+    {
+     "id": "series.download",
+     "what": "Next chapter, next 5 or 10, all unread or all, from the menu of the series",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Next, next 5, next 10, all unread, all"
+     ]
+    },
+    {
+     "id": "series.keep-ready",
+     "what": "The next unread chapters of a series are always downloaded",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Next 3, 5, 10 or all unread"
+     ]
+    },
+    {
+     "id": "series.titles",
+     "what": "A tap on the title shows all names of a series by language",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Copy any of them"
+     ]
+    },
+    {
+     "id": "series.ratings",
+     "what": "What other sites think, by their icons",
+     "ios": "done",
+     "android": "done"
+    }
+   ]
+  },
+  {
+   "name": "Chapters",
+   "features": [
+    {
+     "id": "chapters.list",
+     "what": "The tracker's own list, without a source or login: name, time, groups, read or not",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "chapters.language",
+     "what": "Language and order",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "chapters.options",
+     "what": "Filter, missing chapters, groups shown or not",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "All, unread, bookmarked or downloaded",
+      "Settings for this series and for all"
+     ]
+    },
+    {
+     "id": "chapters.groups",
+     "what": "Prefer or hide groups, for one series or all",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Prefer or hide; own groups can be typed in"
+     ]
+    },
+    {
+     "id": "chapters.missing",
+     "what": "A row where chapters are missing",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Says how many"
+     ]
+    },
+    {
+     "id": "chapters.bookmarks",
+     "what": "Bookmarks",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "chapters.mark-read",
+     "what": "Hold a chapter to mark it or all older ones as read, or it as unread",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Asks before progress goes back"
+     ]
+    },
+    {
+     "id": "chapters.select",
+     "what": "Choose several chapters, or a range: read, unread, bookmark",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Select up to here, all or none",
+      "Mark read or unread, bookmark, download"
+     ]
+    },
+    {
+     "id": "chapters.match",
+     "what": "Tapping opens the same chapter in the source, or asks which one it is",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Details of a chapter with all its releases, their groups and links",
+      "A choice is remembered"
+     ]
+    },
+    {
+     "id": "chapters.private",
+     "what": "Read one chapter privately, from its menu",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "chapters.download-ring",
+     "what": "A ring around the arrow fills while a chapter downloads",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "chapters.expected",
+     "what": "When the next chapter should come out, from how often they did",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "chapters.go-to",
+     "what": "Goes to a chapter by number or title, or to where you are",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "chapters.comments",
+     "what": "What people say about a chapter, from its menu",
+     "ios": "done",
+     "android": "done"
+    }
+   ]
+  },
+  {
+   "name": "Library",
+   "features": [
+    {
+     "id": "library.shelves",
+     "what": "Statuses and own categories at the top, with counts",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "library.filters",
+     "what": "Three-way filters and a range of scores",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Series with chosen genres, types, categories, statuses and sources, or without them"
+     ]
+    },
+    {
+     "id": "library.sort",
+     "what": "Sorting both ways",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Last changed, last read, date added, newest chapter, most unread, title, score"
+     ]
+    },
+    {
+     "id": "library.search",
+     "what": "Search in the library",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "library.select",
+     "what": "Choose several: status, score, categories, link, remove",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "library.link",
+     "what": "Link many series to another tracker at once, with a look at what isn't certain",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "library.menu",
+     "what": "Hold a series for its actions",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "library.unread",
+     "what": "Unread counts",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "library.progress",
+     "what": "A line on covers shows how far you are",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "In the colour of the status",
+      "Off until it is turned on"
+     ]
+    },
+    {
+     "id": "library.categories",
+     "what": "Add, rename, sort and remove categories",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "A series can be in several"
+     ]
+    },
+    {
+     "id": "library.hidden-categories",
+     "what": "Categories whose series show only there, or that ask for Face ID or a passcode first",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "They stay out of the other shelves and the home page",
+      "Locked ones also stay out of the history and the names in notifications"
+     ]
+    },
+    {
+     "id": "library.statistics",
+     "what": "Statistics",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Series, chapters read, unread, average score",
+      "How they divide by status, score and type"
+     ]
+    },
+    {
+     "id": "library.offline-edits",
+     "what": "Edits wait until the tracker can be reached",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Shows how many wait"
+     ]
+    },
+    {
+     "id": "library.groups",
+     "what": "Divided by status, category, type or reading source, with a heading for each",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "library.own-shelves",
+     "what": "Filters kept as a shelf of their own, next to the categories",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Hold one to delete it"
+     ]
+    },
+    {
+     "id": "library.random",
+     "what": "Opens a random series of what is shown",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "library.search-everywhere",
+     "what": "Below the results of a search, the same search on the tracker",
+     "ios": "done",
+     "android": "done"
+    }
+   ]
+  },
+  {
+   "name": "History",
+   "features": [
+    {
+     "id": "history.days",
+     "what": "What was read, by day, with search",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Chapters finished and time spent reading"
+     ]
+    },
+    {
+     "id": "history.statistics",
+     "what": "How much was read in a week, a month, a year, or ever",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Time for each day, month or year as bars; touch one for its numbers",
+      "Chapters finished, series, days with reading, days in a row",
+      "The ten series read most",
+      "Backups include it"
+     ]
+    },
+    {
+     "id": "history.continue",
+     "what": "Go on reading from a line of the history",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "history.bookmarks",
+     "what": "Bookmarks of all series",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "history.remove",
+     "what": "Forget a chapter, a series or everything",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "history.by-series",
+     "what": "One row per series",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "history.clear-period",
+     "what": "Clears the last hour, day or week, or everything",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Last hour, last 24 hours, last 7 days or everything"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Reader",
+   "features": [
+    {
+     "id": "reader.modes",
+     "what": "Automatic, both page directions, top to bottom, strip, strip with gaps",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "reader.continuous",
+     "what": "Chapters run into each other both ways, with a break in between that can be turned off",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "The break shows both chapters, their groups and what is missing in between"
+     ]
+    },
+    {
+     "id": "reader.loading",
+     "what": "Loads ahead, gets the next chapter ready, keeps pages on disk up to a limit",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "reader.retry-all",
+     "what": "Pages that failed load again together, and by themselves when the connection is back",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "reader.tap-zones",
+     "what": "Tap zones and swapping their sides, apart for pages and strips",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Zones can be small, medium or large, shown as a drawing"
+     ]
+    },
+    {
+     "id": "reader.buttons",
+     "what": "The buttons at the bottom of the reader can be chosen and moved; the rest is in its menu",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Up to five of Chapters, Pages, Automatic Reading, Reader Settings, Reading Mode, Orientation, Crop Borders, Source, Bookmark, Comments and Share",
+      "Reading mode, orientation and cropping changed here count for the series",
+      "Reset"
+     ]
+    },
+    {
+     "id": "reader.fit",
+     "what": "Page size, where a page starts, wide pages",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "reader.spreads",
+     "what": "Two pages side by side; first page alone",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Wide pages stand alone"
+     ]
+    },
+    {
+     "id": "reader.crop",
+     "what": "Crop borders",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "reader.picture",
+     "what": "Full resolution, sharpen",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "reader.colours",
+     "what": "Dim, warmth, black and white, invert",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "reader.screen",
+     "what": "Background, orientation, keep awake, page number",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "reader.zoom",
+     "what": "Pinch and double tap to zoom",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Also in strips"
+     ]
+    },
+    {
+     "id": "reader.slider",
+     "what": "Slider with a preview, page overview, chapter list",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Overview of all pages as small pictures",
+      "Chapter list with what is read and where you are"
+     ]
+    },
+    {
+     "id": "reader.auto",
+     "what": "Scrolls or turns by itself",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "reader.page-menu",
+     "what": "Share, copy, save and reload a page",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Hold a page for it",
+      "Open the chapter on the website of the source it is read from, or on the tracker's when the source has none"
+     ]
+    },
+    {
+     "id": "reader.text",
+     "what": "Select the text on a page, to copy, look up or translate it",
+     "ios": "done",
+     "android": "done",
+     "details": []
+    },
+    {
+     "id": "reader.hide-page",
+     "what": "Hide a page everywhere, such as an advertisement that comes with every chapter",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Pages that look like it are left out of every chapter, also when saved differently",
+      "The list of hidden pages, to show one again, is in the reader's settings once there is one",
+      "Backups include them"
+     ]
+    },
+    {
+     "id": "reader.bookmark",
+     "what": "Bookmark the chapter",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "reader.source",
+     "what": "Switch the source while reading; use another when one fails",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Try Another Source when a page fails",
+      "Wrong Chapter? lets you pick the right one"
+     ]
+    },
+    {
+     "id": "reader.position",
+     "what": "Continues inside a page",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "reader.series-settings",
+     "what": "Settings for one series or all",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "reader.close",
+     "what": "Swipe down to close",
+     "ios": "done",
+     "android": "done",
+     "note": "Android also closes with its back gesture"
+    },
+    {
+     "id": "reader.keyboard",
+     "what": "Keyboard",
+     "ios": "done",
+     "android": "done",
+     "note": "On Android the volume keys turn pages too",
+     "details": [
+      "Arrow keys, space and escape"
+     ]
+    },
+    {
+     "id": "reader.progress",
+     "what": "Finishing a chapter updates the tracker; can be off, and private reading",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "reader.score",
+     "what": "Score and status after the newest chapter, for series in the library",
+     "ios": "done",
+     "android": "done",
+     "details": []
+    },
+    {
+     "id": "reader.scrub",
+     "what": "Moving the slider opens a strip of pages that can be dragged too and stays until a tap outside",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "reader.back",
+     "what": "After a jump, a way back to the page before it",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "reader.opening",
+     "what": "A chapter that was only opened doesn't change where to continue; that takes moving on by a page",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "reader.auto-speed",
+     "what": "Pages that move by themselves can be held with a tap, and made faster or slower on the way",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Tap to hold it"
+     ]
+    },
+    {
+     "id": "reader.stop-after",
+     "what": "Automatic reading stops after a while, and the screen may go dark",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "15 or 30 minutes, 1 or 2 hours"
+     ]
+    },
+    {
+     "id": "reader.shift-pairs",
+     "what": "Two pages side by side can be shifted by one",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "reader.backdrop-page",
+     "what": "A background in the colour of the page's edge",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "reader.cut-gaps",
+     "what": "Long empty stretches in strips become short",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "reader.loading-ring",
+     "what": "A ring fills while a page loads",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "reader.clock",
+     "what": "Time and battery next to the page number",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "reader.comments",
+     "what": "Comments on a chapter at its end and in the menu, over the reader",
+     "ios": "done",
+     "android": "done"
+    }
+   ]
+  },
+  {
+   "name": "Reading sources",
+   "features": [
+    {
+     "id": "sources.list",
+     "what": "Sources with their languages, pinned first, turned off ones hidden",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Pin, turn off",
+      "Choose languages"
+     ]
+    },
+    {
+     "id": "sources.problems",
+     "what": "A list of sources that failed or are gone, with how many series use them",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Try Again, Dismiss"
+     ]
+    },
+    {
+     "id": "sources.tracker",
+     "what": "Sources as a built-in tracker: home with a row per source, each source's popular and latest, a library that joins all trackers and sources",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "sources.search",
+     "what": "Search in all sources at once or in one, with that source's own filters",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "sources.settings",
+     "what": "A source's own settings",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "sources.extensions",
+     "what": "Install, update and remove sources; search; 18+ marks",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Says when one is no longer offered"
+     ]
+    },
+    {
+     "id": "sources.repositories",
+     "what": "Add and remove source repositories",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "None comes with the app"
+     ]
+    },
+    {
+     "id": "sources.updates",
+     "what": "Looks for updates daily; installs them when wanted",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "sources.server",
+     "what": "Use a Suwayomi server instead",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Address, user name and password",
+      "Disconnect keeps what is linked"
+     ]
+    },
+    {
+     "id": "sources.check",
+     "what": "A site's check opens in a popup that the user answers",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Closes by itself once answered",
+      "Never answered automatically"
+     ]
+    },
+    {
+     "id": "sources.web-view",
+     "what": "Sources can use web pages in the background",
+     "ios": "done",
+     "android": "done"
+    }
+   ]
+  },
+  {
+   "name": "Trackers",
+   "features": [
+    {
+     "id": "trackers.page",
+     "what": "A tracker's page: account, its settings, version, remove",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Theme, genre colours, tab bar and pages",
+      "Whether finishing a chapter updates it, and adds series",
+      "Categories, groups, hidden series, and its own settings",
+      "Sign out warns about changes that weren't sent yet",
+      "Works for trackers that aren't in use, too"
+     ]
+    },
+    {
+     "id": "trackers.sign-in-here",
+     "what": "A form for trackers that only take a name and password, or a token",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "trackers.sign-in",
+     "what": "Sign in and out in the system's browser",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "trackers.repositories",
+     "what": "Add trackers and repositories; ask before trusting a new key",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Shows whether a repository is signed"
+     ]
+    },
+    {
+     "id": "trackers.updates",
+     "what": "Update trackers",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "trackers.settings",
+     "what": "A tracker's own settings, such as which types its lists have",
+     "ios": "done",
+     "android": "done"
+    }
+   ]
+  },
+  {
+   "name": "Comments",
+   "features": [
+    {
+     "id": "comments.provider",
+     "what": "Comments from the sites you choose, on every tracker",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "A tab on each series, and buttons on each chapter and in the reader",
+      "Turned on for series and for chapters apart",
+      "With several, the tab lets you switch between them, and a chapter has a button for each",
+      "Comick, MangaUpdates, Kitsu, Shikimori and Hikka. Each comes with its tracker, and can be added without it",
+      "The site of the tracker you are on comes first",
+      "The best or the newest first, where the site can do that",
+      "Remove one, or add others from a repository",
+      "Anyone can make one, see the guide in vendetta-plugins"
+     ]
+    },
+    {
+     "id": "comments.icon",
+     "what": "The site's icon beside everything that leads to comments",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "comments.series",
+     "what": "Finds the series on that site by its names and links",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Asks when several fit",
+      "Wrong Series? picks another one"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Settings",
+   "features": [
+    {
+     "id": "settings.order",
+     "what": "Trackers, each with everything that is only its own; then for all of them General, Appearance, Library and Chapters, Reader, Reading Sources, Comments, Downloads, Notifications, Privacy, Backup, Storage, About",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "settings.search",
+     "what": "Search in all settings, also by other names; opens the page at the row",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "settings.language",
+     "what": "The language of the app: the device's, or one of its own; changes everywhere at once, with dates and numbers",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "settings.general",
+     "what": "Start, links, vibrations, mature content",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "settings.appearance",
+     "what": "Theme, pure black, accent, genres, columns, corners, titles in grids, library marks, dates",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "settings.app-icon",
+     "what": "Three icons for the app to choose from",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "settings.library",
+     "what": "Categories, first shelf, unread counts, refresh, updating the tracker, chapter list",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "settings.storage",
+     "what": "What is kept, clearing it, limit for pages, website data",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Sizes of pages, covers and lists, each with Clear"
+     ]
+    },
+    {
+     "id": "settings.backup",
+     "what": "Save a backup and restore one",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "No logins or passwords in it",
+      "Restoring adds to what is here"
+     ]
+    },
+    {
+     "id": "settings.about",
+     "what": "Versions, log to share, reset",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Update trackers by hand"
+     ]
+    },
+    {
+     "id": "settings.licences",
+     "what": "The licences of everything built in",
+     "ios": "done",
+     "android": "done"
+    }
+   ]
+  },
+  {
+   "name": "Downloads, notifications and moving",
+   "features": [
+    {
+     "id": "backup.automatic",
+     "what": "Automatic backups on the device, with copies in a chosen folder",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "backup.import",
+     "what": "Bring a library from a backup of Mihon, Aidoku or Paperback",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Shows what was matched, to correct before anything is added"
+     ]
+    },
+    {
+     "id": "downloads",
+     "what": "Download chapters, by hand or ahead of the reader, and read them without a connection",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Progress in pages, size per series",
+      "Try again, remove, open the series",
+      "Delete one series or everything"
+     ]
+    },
+    {
+     "id": "notifications",
+     "what": "New chapters in the background",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Only when caught up, and without names, if you like"
+     ]
+    },
+    {
+     "id": "sources.move",
+     "what": "Move linked series to another source all at once",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Keep the old source too",
+      "Every match can be corrected first"
+     ]
+    },
+    {
+     "id": "trackers.several",
+     "what": "One series on several trackers: a change to one goes to all",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Whichever is further ahead stays",
+      "All of them can be read with the same sources",
+      "A series from Sources can be linked to any tracker, also without an account there"
+     ]
+    },
+    {
+     "id": "search.other-titles",
+     "what": "Library search by other titles",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "reader.cover",
+     "what": "Use a page as the cover",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "downloads.activity",
+     "what": "Downloads go on in the background, and the system shows how far they are: Dynamic Island and Lock Screen on the iPhone, a notification on Android",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "downloads.pause",
+     "what": "Downloads can be paused, resumed and cancelled together",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "downloads.order",
+     "what": "A waiting chapter can go first",
+     "ios": "done",
+     "android": "done"
+    }
+   ]
+  }
+ ],
+ "unusedCore": {
+  "ios": {
+   "source_chapters": "find_source_chapter brings them along; this is for the command line"
+  },
+  "android": {
+   "source_chapters": "find_source_chapter brings them along; this is for the command line"
+  }
+ }
+}

@@ -1,0 +1,4 @@
+/* Made by scripts/texts.ts from texts/*.toml. Don't edit it. */
+NSLocalNetworkUsageDescription = "Vendetta si connette al tuo server di lettura quando è nella tua rete.";
+NSPhotoLibraryAddUsageDescription = "Vendetta salva nelle tue foto le pagine che scegli.";
+NSFaceIDUsageDescription = "Vendetta si sblocca con il tuo volto quando ne attivi il blocco.";

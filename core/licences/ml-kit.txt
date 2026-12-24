@@ -1,0 +1,7 @@
+Google's text recognition, and the parts of Google Play services that it needs, are not open source. They are used under these terms:
+
+ML Kit Terms of Service: https://developers.google.com/ml-kit/terms
+Android Software Development Kit License Agreement: https://developer.android.com/studio/terms.html
+
+They contain open source software themselves. Its notices are in the file third_party_licenses.txt of each package that Google publishes at
+https://maven.google.com, such as com.google.mlkit:text-recognition.
