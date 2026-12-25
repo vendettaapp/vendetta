@@ -11,7 +11,7 @@ struct LibraryRow: View {
         HStack(spacing: 8) {
             SeriesButton(item: entry.item, section: "library", hasMenu: isSelected == nil) {
                 HStack(spacing: Sizes.gap) {
-                    Cover(url: entry.item.cover, width: Sizes.cover)
+                    Cover(url: entry.item.cover, width: Sizes.cover, isMature: entry.item.mature)
                         .overlay(alignment: .bottomTrailing) { GenreSquares(genres: entry.item.genres, limit: 4) }
                         .modifier(SelectionMark(isOn: isSelected))
                         .modifier(ZoomSource(id: "library/\(entry.item.id)"))

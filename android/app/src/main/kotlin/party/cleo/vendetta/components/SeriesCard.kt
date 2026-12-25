@@ -74,7 +74,7 @@ fun SeriesCard(
         if (note != null) Text(note, modifier.fillMaxWidth(), style = Fonts.caption2.semibold, color = palette.muted, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     @Composable
-    fun Picture(isBare: Boolean, more: @Composable BoxScope.() -> Unit = {}) = Cover(item.cover, width, isBare = isBare) {
+    fun Picture(isBare: Boolean, more: @Composable BoxScope.() -> Unit = {}) = Cover(item.cover, width, isBare = isBare, isMature = item.mature) {
         more()
         if (style.showsFacts) FactStrip(item, Modifier.align(Alignment.BottomStart).hiddenWhileLoading().padding(6.dp))
         val score = item.score

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::library::searching::*;
 use crate::library::shelf::GroupChoice;
-use crate::series::chapters::{Chapter, Upload};
+use crate::series::chapters::{Chapter, ReleaseGroup, Upload};
 use crate::settings::options::{ChapterTitles, choices};
 use crate::t;
 use crate::{Result, Tracking, TrackingStatus, Vendetta};
@@ -24,7 +24,7 @@ pub fn chapter_filters() -> Vec<ChapterFilter> {
 impl Upload {
     /// Whether all who made it are hidden. Uploads that name nobody are never hidden.
     fn is_hidden(&self, rules: &HashMap<String, GroupChoice>) -> bool {
-        !self.groups.is_empty() && self.groups.iter().all(|g| rules.get(g) == Some(&GroupChoice::Hide))
+        !self.groups.is_empty() && self.groups.iter().all(|g| rules.get(&g.name) == Some(&GroupChoice::Hide))
     }
 }
 
@@ -39,6 +39,16 @@ impl Chapter {
         let old = tracking.unwrap_or(Tracking { status: TrackingStatus::Reading, chapter: None, volume: None, score: None });
         let status = if matches!(old.status, TrackingStatus::Planned | TrackingStatus::OnHold) { TrackingStatus::Reading } else { old.status };
         Tracking { status, chapter: self.number.clone(), volume: self.volume.clone(), score: old.score }
+    }
+    /// Those of its groups that have a page, each once.
+    pub fn groups_with_page(&self) -> Vec<ReleaseGroup> {
+        let mut all: Vec<ReleaseGroup> = vec![];
+        for group in self.uploads.iter().flat_map(|u| &u.groups).filter(|g| g.page.is_some()) {
+            if !all.iter().any(|known| known.name == group.name) {
+                all.push(group.clone());
+            }
+        }
+        all
     }
     /// Whole chapters between this one and a later one that neither is.
     pub fn missing(&self, before: &Chapter) -> u32 {
@@ -108,8 +118,8 @@ pub struct ResumeChapter {
 pub(crate) fn groups(chapter: &Chapter, rules: &HashMap<String, GroupChoice>) -> Option<String> {
     let mut all: Vec<&str> = vec![];
     for group in chapter.uploads.iter().filter(|u| !u.is_hidden(rules)).flat_map(|u| &u.groups) {
-        if !all.contains(&group.as_str()) {
-            all.push(group);
+        if !all.contains(&group.name.as_str()) {
+            all.push(&group.name);
         }
     }
     // The preferred one is the one that will open.

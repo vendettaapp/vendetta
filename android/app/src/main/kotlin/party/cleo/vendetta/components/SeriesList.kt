@@ -50,7 +50,7 @@ fun SeriesRow(item: SeriesItem, layout: SeriesLayout, rank: Int, modifier: Modif
                 ChangeMark(item.change)
             }
         }
-        Cover(item.cover, width) { GenreSquares(item.genres, Modifier.align(Alignment.BottomEnd), if (isRich) 6 else 4) }
+        Cover(item.cover, width, isMature = item.mature) { GenreSquares(item.genres, Modifier.align(Alignment.BottomEnd), if (isRich) 6 else 4) }
         if (layout == SeriesLayout.COLUMNS) {
             Column(Modifier.widthIn(min = 34.dp), Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
                 Text("$rank", style = Fonts.title2.copy(fontWeight = FontWeight.ExtraBold).digits, color = if (rank <= 3) palette.link else palette.text, softWrap = false)

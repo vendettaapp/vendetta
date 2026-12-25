@@ -61,7 +61,7 @@ fun ChapterOptionsSheet(model: ChapterListModel, view: ChapterView?, onClosed: (
     var rules by remember { mutableStateOf(known()) }
     // The groups that made most of it come first.
     val groups = remember(model.chapters) {
-        model.chapters.orEmpty().flatMap { chapter -> chapter.uploads.flatMap { it.groups }.distinct() }.groupingBy { it }.eachCount()
+        model.chapters.orEmpty().flatMap { chapter -> chapter.uploads.flatMap { it.groups }.map { it.name }.distinct() }.groupingBy { it }.eachCount()
             .toList().sortedWith(compareBy({ -it.second }, { it.first }))
     }
     fun set(standing: GroupStanding, group: String) {

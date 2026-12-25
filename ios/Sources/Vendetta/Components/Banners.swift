@@ -12,7 +12,7 @@ struct BannerRail: View {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                     Button { perform(item.action) } label: {
                         ZStack(alignment: .bottomLeading) {
-                            RemoteImage(item.image, size: 220)
+                            RemoteImage(item.image, size: 220, isMature: item.mature)
                             LinearGradient(colors: [.black.opacity(0.1), .black.opacity(0.85)], startPoint: .top, endPoint: .bottom).hiddenWhileLoading()
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.title).font(.subheadline.bold()).foregroundStyle(.white).lineLimit(2)
@@ -51,7 +51,7 @@ struct SlimBanners: View {
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.leading, 14)
-                            RemoteImage(item.image, size: 120).frame(width: 104, height: 68).clipShape(Slanted(slant: 14))
+                            RemoteImage(item.image, size: 120, isMature: item.mature).frame(width: 104, height: 68).clipShape(Slanted(slant: 14))
                         }
                         .frame(height: 68)
                         .panel(palette)

@@ -177,6 +177,6 @@ private fun KeptRow(chapters: List<Download>, isOnPage: Boolean) {
         }
         Item(T.downloads.removeDownloads, R.drawable.ic_download, destructive = true) { app.downloads.remove(tracker, item.id, chapters.map { it.chapter }) }
     }) { open ->
-        FormLine(onHold = open, onClick = { app.show(item.id, tracker) }) { SeriesLine(item.cover, item.title, "${T.counts.chapters(chapters.size)} · $size", Modifier.weight(1f)) }
+        FormLine(onHold = open, onClick = { app.show(item.id, tracker) }) { SeriesLine(item.cover, item.title, "${T.counts.chapters(chapters.size)} · $size", Modifier.weight(1f), item.mature) }
     }
 }

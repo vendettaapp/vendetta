@@ -118,7 +118,7 @@ struct ReadingStatisticsScreen: View {
     private func row(_ read: ReadSeries) -> some View {
         Button { perform.series(read.item, from: "statistics \(read.item.id)") } label: {
             HStack(spacing: Sizes.gap) {
-                Cover(url: read.item.cover, width: Sizes.cover)
+                Cover(url: read.item.cover, width: Sizes.cover, isMature: read.item.mature)
                 VStack(alignment: .leading, spacing: Sizes.lines) {
                     Text(read.item.title).font(.subheadline.weight(.semibold)).foregroundStyle(palette.text).lineLimit(2)
                     Text(chapters(read.chapters)).font(.footnote).foregroundStyle(palette.muted)

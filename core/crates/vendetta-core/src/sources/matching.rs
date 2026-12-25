@@ -66,7 +66,7 @@ pub fn match_chapter(chapter: &Chapter, source: &[SourceChapter], choices: &[Cha
     if is_clear {
         matches.sort_by_key(|(_, s)| {
             let same_group = s.group.as_ref().is_some_and(|g| {
-                chapter.uploads.iter().flat_map(|u| &u.groups).any(|known| words(known) == words(g))
+                chapter.uploads.iter().flat_map(|u| &u.groups).any(|known| words(&known.name) == words(g))
             });
             let rule = s.group.as_ref().and_then(|g| rules.iter().find(|r| made_by(g, &r.group)).map(|r| r.choice));
             let taste = match rule {
@@ -129,7 +129,7 @@ pub fn words(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::series::chapters::Upload;
+    use crate::series::chapters::{ReleaseGroup, Upload};
 
     fn match_chapter(chapter: &Chapter, source: Vec<SourceChapter>, choices: Vec<ChapterChoice>) -> ChapterMatch {
         super::match_chapter(chapter, &source, &choices, &[])
@@ -138,7 +138,7 @@ mod tests {
     fn chapter(number: Option<&str>, volume: Option<&str>, title: Option<&str>, group: &str) -> Chapter {
         let text = |t: Option<&str>| t.map(str::to_owned);
         let upload = Upload {
-            id: "u".into(), number: None, volume: None, title: None, groups: vec![group.into()],
+            id: "u".into(), number: None, volume: None, title: None, groups: vec![ReleaseGroup { name: group.into(), page: None }],
             official: false, released_at: None, url: None, stats: vec![],
         };
         Chapter { id: "c".into(), number: text(number), volume: text(volume), title: text(title), name: String::new(), subtitle: None, released_at: None, uploads: vec![upload], language: String::new() }

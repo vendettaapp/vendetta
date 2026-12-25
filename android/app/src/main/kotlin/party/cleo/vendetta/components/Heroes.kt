@@ -52,7 +52,7 @@ import party.cleo.vendetta.reader.Picture
 @Composable
 fun HeroCarousel(items: List<SeriesItem>) = Rail {
     itemsIndexed(items) { _, item ->
-        SeriesButton(item) { Picture(item.cover, item.title, item.subtitle, Modifier.fillParentMaxWidth().height(260.dp), palette.cornerRadius * 2, isLarge = true) }
+        SeriesButton(item) { Picture(item.cover, item.title, item.subtitle, Modifier.fillParentMaxWidth().height(260.dp), palette.cornerRadius * 2, isLarge = true, isMature = item.mature) }
     }
 }
 
@@ -65,7 +65,7 @@ fun FullHero(items: List<SeriesItem>) = Box {
         val item = items.getOrNull(index) ?: return@HorizontalPager
         SeriesButton(item) {
             Box(Modifier.fillMaxWidth().height(380.dp), Alignment.BottomStart) {
-                RemoteImage(item.cover, Modifier.fillMaxSize())
+                RemoteImage(item.cover, Modifier.fillMaxSize(), isMature = item.mature)
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to palette.background.copy(alpha = 0f), 0.8f to palette.background.copy(alpha = 0.85f), 1f to palette.background)))
                 Column(Modifier.padding(start = Sizes.margin, end = 72.dp, bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
                     if (item.badges.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { item.badges.forEach { BadgeView(it) } }
@@ -110,7 +110,7 @@ fun FocusHero(items: List<SeriesItem>) = Column(verticalArrangement = Arrangemen
                     scaleX = 1 - 0.16f * away
                     scaleY = scaleX
                     alpha = 1 - 0.45f * away
-                }) { Cover(item.cover, width) { if (palette.style.showsFacts) FactStrip(item, Modifier.align(Alignment.BottomStart).hiddenWhileLoading().padding(8.dp)) } }
+                }) { Cover(item.cover, width, isMature = item.mature) { if (palette.style.showsFacts) FactStrip(item, Modifier.align(Alignment.BottomStart).hiddenWhileLoading().padding(8.dp)) } }
             }
         }
     }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -31,6 +32,7 @@ import party.cleo.vendetta.core.Chapter
 import party.cleo.vendetta.core.ChapterView
 import party.cleo.vendetta.core.DownloadState
 import party.cleo.vendetta.core.ListedChapter
+import party.cleo.vendetta.core.ReleaseGroup
 import party.cleo.vendetta.core.Upload
 import party.cleo.vendetta.core.chapterComments
 import party.cleo.vendetta.design.BarButton
@@ -65,6 +67,7 @@ fun MenuScope.ChapterMenu(model: ChapterListModel, chapter: Chapter, row: Listed
     Item(T.chapters.details, R.drawable.ic_info) { model.opened = chapter }
     // parity: chapters.comments
     CommentMenu(T.chapters.comments) { model.comment(it, chapter) }
+    GroupMenu(chapter)
     Item(if (row.isBookmarked) T.chapters.removeBookmark else T.chapters.bookmark, if (row.isBookmarked) R.drawable.ic_bookmark_remove else R.drawable.ic_bookmark) { model.bookmark(listOf(chapter), !row.isBookmarked) }
     if (!row.isRead) Item(T.chapters.markAsRead, R.drawable.ic_check) { model.mark(listOf(chapter)) }
     val unread = view.unread.toSet()
@@ -74,6 +77,17 @@ fun MenuScope.ChapterMenu(model: ChapterListModel, chapter: Chapter, row: Listed
     if (chapter.id in model.downloads) Item(T.chapters.removeDownload, R.drawable.ic_delete, destructive = true) { model.removeDownload(chapter) }
     else if (model.links.isNotEmpty()) Item(T.chapters.downloadIt, R.drawable.ic_download_for_offline) { model.download(listOf(chapter)) }
     Item(T.chapters.select, R.drawable.ic_check_circle) { model.selection = ChapterSelection(view.shown, row.id) }
+}
+
+/** What else is from those who made a chapter. */
+// parity: chapters.group-page
+@Composable
+private fun MenuScope.GroupMenu(chapter: Chapter) {
+    val perform = LocalPerform.current
+    val groups = remember(chapter) { chapter.groupsWithPage() }
+    fun open(group: ReleaseGroup) = group.page?.let { perform.open(Place.Page(it)) }
+    if (groups.size == 1) Item(T.chapters.moreFrom(groups.first().name), R.drawable.ic_group) { open(groups.first()) }
+    else if (groups.isNotEmpty()) Submenu(T.chapters.moreFromGroups, R.drawable.ic_group) { groups.forEach { Item(it.name) { open(it) } } }
 }
 
 // parity: chapters.bookmarks
@@ -112,6 +126,7 @@ fun ChapterSheet(chapter: Chapter, model: ChapterListModel, onClosed: () -> Unit
     val isSignedIn = app.tracker.account != null
     val context = LocalContext.current
     val perform = LocalPerform.current
+    val groups = remember(chapter) { chapter.groupsWithPage() }
     SheetBar(chapter.name, trailing = { BarButton(T.common.done, onClick = close) })
     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
         if (model.links.isEmpty()) group(footer = T.chapters.thenChaptersOpenHere) {
@@ -158,6 +173,19 @@ fun ChapterSheet(chapter: Chapter, model: ChapterListModel, onClosed: () -> Unit
                 row { FormLine(onClick = upload.url?.let { { Browser.open(context, it) } }) { UploadLine(upload) } }
             }
         }
+        if (groups.isNotEmpty()) group(T.chapterOptions.groups) {
+            groups.forEach { group ->
+                row {
+                    FormLine(onClick = {
+                        close()
+                        group.page?.let { perform.open(Place.Page(it)) }
+                    }) {
+                        Text(group.name, Modifier.weight(1f))
+                        Symbol(R.drawable.ic_chevron_right, size = 20.dp, tint = palette.muted)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -165,7 +193,7 @@ fun ChapterSheet(chapter: Chapter, model: ChapterListModel, onClosed: () -> Unit
 private fun UploadLine(upload: Upload) = Row(verticalAlignment = Alignment.CenterVertically) {
     Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(upload.groups.joinToString().ifEmpty { T.chapters.unknownGroup }, Modifier.weight(1f, fill = false), style = Fonts.subheadline)
+            Text(upload.groups.joinToString { it.name }.ifEmpty { T.chapters.unknownGroup }, Modifier.weight(1f, fill = false), style = Fonts.subheadline)
             if (upload.official) Symbol(R.drawable.ic_verified_fill, T.chapters.official, size = 16.dp, tint = palette.link)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

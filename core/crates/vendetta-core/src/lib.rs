@@ -47,7 +47,7 @@ pub use net::{HttpRequest, HttpResponse, Platform};
 pub use reader::leaves::{LeafPart, LeafPiece, PageShape};
 pub use reader::opening::OpenedChapter;
 pub use reader::page_lines::{PageCopy, PageFrame, PageRows};
-pub use series::chapters::{CachedChapters, Chapter, Upload};
+pub use series::chapters::{CachedChapters, Chapter, ReleaseGroup, Upload};
 pub use series::chapter_list::*;
 pub use series::covers::SeriesCover;
 pub use series::form::series_preview;

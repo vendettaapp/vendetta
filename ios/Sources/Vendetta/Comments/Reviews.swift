@@ -76,7 +76,7 @@ struct ReviewList: View {
 
     private func card(_ review: Comment, _ series: SeriesItem, _ index: Int) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Cover(url: series.cover, width: 78).modifier(ZoomSource(id: "\(section)\(index)/\(series.id)"))
+            Cover(url: series.cover, width: 78, isMature: series.mature).modifier(ZoomSource(id: "\(section)\(index)/\(series.id)"))
             VStack(alignment: .leading, spacing: 6) {
                 Text(series.title).font(.subheadline.bold()).foregroundStyle(palette.text).lineLimit(1)
                 byline(review)

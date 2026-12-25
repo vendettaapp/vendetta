@@ -48,7 +48,7 @@ fun LibraryRow(index: Int, entry: LibraryEntry, isSelected: Boolean?, onHold: ((
     val tracking = entry.tracking
     Column(Modifier.striped(index, palette).pressable(onHold = onHold, onClick = onClick)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = Sizes.margin, vertical = Sizes.row), Arrangement.spacedBy(Sizes.gap), Alignment.CenterVertically) {
-            Cover(entry.item.cover, Sizes.cover) {
+            Cover(entry.item.cover, Sizes.cover, isMature = entry.item.mature) {
                 GenreSquares(entry.item.genres, Modifier.align(Alignment.BottomEnd), 4)
                 if (isSelected != null) SelectionMark(isSelected)
             }

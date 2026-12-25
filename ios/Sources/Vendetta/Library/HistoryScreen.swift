@@ -90,7 +90,7 @@ private struct ChapterLine: View {
     private var line: some View {
         Button { perform.series(item, from: "history \(item.id)") } label: {
             HStack(spacing: Sizes.gap) {
-                Cover(url: item.cover, width: Sizes.cover)
+                Cover(url: item.cover, width: Sizes.cover, isMature: item.mature)
                 VStack(alignment: .leading, spacing: Sizes.lines) {
                     Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(palette.text).lineLimit(2)
                     Text(text).font(.footnote).foregroundStyle(palette.muted)

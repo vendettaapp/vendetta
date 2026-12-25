@@ -130,7 +130,7 @@ private fun FullReview(review: Comment, modifier: Modifier) = Column(modifier.fi
 
 @Composable
 private fun ReviewCard(review: Comment, series: SeriesItem) = Row(Modifier.fillMaxWidth().panel(palette).heightIn(min = 128.dp).padding(palette.inset(12.dp)), Arrangement.spacedBy(12.dp)) {
-    Cover(series.cover, 78.dp)
+    Cover(series.cover, 78.dp, isMature = series.mature)
     Column(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
         Text(series.title, style = Fonts.subheadline.bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Byline(review)

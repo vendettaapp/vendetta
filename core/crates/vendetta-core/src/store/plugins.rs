@@ -39,7 +39,7 @@ impl Store {
     /// covers. `settings` are those that only it has.
     pub fn remove_tracker(&self, id: &str, settings: &[String]) -> Result<()> {
         self.change(|tx| {
-            for table in ["library", "outbox", "source_chapters", "http_cache", "page_cache"] {
+            for table in ["library", "outbox", "source_chapters", "http_cache", "page_cache", "mature"] {
                 tx.execute(&format!("DELETE FROM {table} WHERE tracker = ?1"), [id])?;
             }
             for key in settings.iter().cloned().chain(["account", "last-account", "latest"].map(|name| format!("{name}:{id}"))) {

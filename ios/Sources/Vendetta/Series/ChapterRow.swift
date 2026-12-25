@@ -49,12 +49,31 @@ struct ChapterRow: View {
     }
 }
 
+/// What else is from those who made a chapter.
+// parity: chapters.group-page
+struct GroupMenu: View {
+    let chapter: Chapter
+    let open: (PageRef) -> Void
+
+    var body: some View {
+        let groups = chapter.groupsWithPage()
+        if let only = groups.first, groups.count == 1 {
+            Button(T.chapters.moreFrom(group: only.name), systemImage: "person.2") { only.page.map(open) }
+        } else if !groups.isEmpty {
+            Menu(T.chapters.moreFromGroups, systemImage: "person.2") {
+                ForEach(groups, id: \.name) { group in Button(group.name) { group.page.map(open) } }
+            }
+        }
+    }
+}
+
 /// Everything known about one chapter, and what can be done with it.
 struct ChapterSheet: View {
     let chapter: Chapter
     let series: String
     /// Set while the series has no source to read with.
     let link: (() -> Void)?
+    let openGroup: (PageRef) -> Void
     @State private var commented: OpenedComments?
     @Environment(AppModel.self) private var app
     @Environment(\.palette) private var palette
@@ -112,6 +131,17 @@ struct ChapterSheet: View {
                             .disabled(upload.url == nil)
                     }
                 }
+                let groups = chapter.groupsWithPage()
+                if !groups.isEmpty {
+                    SwiftUI.Section(T.chapterOptions.groups) {
+                        ForEach(groups, id: \.name) { group in
+                            Button { group.page.map(openGroup) } label: {
+                                LabeledContent { Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(palette.muted) } label: { Text(group.name).foregroundStyle(palette.text) }
+                                    .contentShape(.rect)
+                            }
+                        }
+                    }
+                }
             }
             .navigationTitle(chapter.name)
             .navigationBarTitleDisplayMode(.inline)
@@ -126,7 +156,7 @@ struct ChapterSheet: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(upload.groups.isEmpty ? T.chapters.unknownGroup : upload.groups.joined(separator: ", ")).foregroundStyle(palette.text)
+                    Text(upload.groups.isEmpty ? T.chapters.unknownGroup : upload.groups.map(\.name).joined(separator: ", ")).foregroundStyle(palette.text)
                     if upload.official { Image(systemName: "checkmark.seal.fill").foregroundStyle(palette.link).accessibilityLabel(T.chapters.official) }
                 }
                 .font(.subheadline)

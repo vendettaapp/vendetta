@@ -5,7 +5,7 @@ use std::fmt::Display;
 
 use crate::texts::{Text, fill};
 
-pub(crate) const COUNT: usize = 1423;
+pub(crate) const COUNT: usize = 1426;
 pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
     ("en", [
         "English",
@@ -225,6 +225,8 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Comments",
         "Remove Bookmark",
         "Bookmark",
+        "More from {group}",
+        "More from Groups",
         "Mark as Read",
         "Mark Older as Read",
         "Mark as Unread",
@@ -756,6 +758,7 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Content",
         "Includes series that trackers rate as erotic or pornographic, or that have a genre such as Adult or Smut.",
         "Show Mature Content",
+        "Blur Mature Covers in Lists",
         "All",
         "Library",
         "Categories",
@@ -1650,6 +1653,8 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Kommentare",
         "Lesezeichen entfernen",
         "Lesezeichen",
+        "Mehr von {group}",
+        "Mehr von den Gruppen",
         "Als gelesen markieren",
         "Ältere als gelesen markieren",
         "Als ungelesen markieren",
@@ -2181,6 +2186,7 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Inhalte",
         "Dazu gehören Serien, die Tracker als erotisch oder pornografisch einstufen oder die ein Genre wie Adult oder Smut haben.",
         "Inhalte ab 18 anzeigen",
+        "Cover ab 18 in Listen unscharf zeigen",
         "Alle",
         "Bibliothek",
         "Kategorien",
@@ -3075,6 +3081,8 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Comentarios",
         "Quitar marcador",
         "Añadir marcador",
+        "Más de {group}",
+        "Más de los grupos",
         "Marcar como leído",
         "Marcar anteriores como leídos",
         "Marcar como no leído",
@@ -3606,6 +3614,7 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Contenido",
         "Incluye series que los trackers clasifican como eróticas o pornográficas, o que tienen un género como Adult o Smut.",
         "Mostrar contenido para adultos",
+        "Difuminar portadas para adultos en listas",
         "Todas",
         "Biblioteca",
         "Categorías",
@@ -4500,6 +4509,8 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Commentaires",
         "Retirer le signet",
         "Ajouter un signet",
+        "Plus de {group}",
+        "Plus de ces équipes",
         "Marquer comme lu",
         "Marquer les précédents comme lus",
         "Marquer comme non lu",
@@ -5031,6 +5042,7 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Contenu",
         "Inclut les séries que les trackers classent comme érotiques ou pornographiques, ou dont un genre est par exemple Adult ou Smut.",
         "Contenu pour adultes",
+        "Flouter les couvertures pour adultes dans les listes",
         "Tout",
         "Bibliothèque",
         "Catégories",
@@ -5925,6 +5937,8 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Commenti",
         "Rimuovi segnalibro",
         "Aggiungi segnalibro",
+        "Altro da {group}",
+        "Altro dai gruppi",
         "Segna come letto",
         "Segna precedenti come letti",
         "Segna come non letto",
@@ -6456,6 +6470,7 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Contenuti",
         "Include le serie che i tracker classificano come erotiche o pornografiche, o che hanno un genere come Adult o Smut.",
         "Mostra contenuti per adulti",
+        "Sfoca le copertine per adulti negli elenchi",
         "Tutte",
         "Libreria",
         "Categorie",
@@ -7350,6 +7365,8 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "コメント",
         "ブックマークを削除",
         "ブックマーク",
+        "{group}の他の作品",
+        "グループの他の作品",
         "既読にする",
         "これより前を既読にする",
         "未読にする",
@@ -7881,6 +7898,7 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "コンテンツ",
         "トラッカーで性的またはポルノに分類されている作品や、Adult、Smut などのジャンルが付いた作品も含まれます。",
         "成人向けコンテンツを表示",
+        "一覧で成人向けの表紙をぼかす",
         "すべて",
         "ライブラリ",
         "カテゴリ",
@@ -8775,6 +8793,8 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "댓글",
         "책갈피 제거",
         "책갈피 추가",
+        "{group}의 다른 작품",
+        "그룹의 다른 작품",
         "읽음으로 표시",
         "이전 회차를 읽음으로 표시",
         "읽지 않음으로 표시",
@@ -9306,6 +9326,7 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "콘텐츠",
         "트래커에서 선정적이거나 노골적인 성인물로 분류한 작품과 Adult, Smut 같은 장르의 작품도 표시합니다.",
         "성인 콘텐츠 표시",
+        "목록에서 성인 표지 흐리게",
         "전체",
         "서재",
         "카테고리",
@@ -10200,6 +10221,8 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Komentarze",
         "Usuń zakładkę",
         "Dodaj zakładkę",
+        "Więcej od {group}",
+        "Więcej od tych grup",
         "Oznacz jako przeczytany",
         "Oznacz starsze jako przeczytane",
         "Oznacz jako nieprzeczytany",
@@ -10731,6 +10754,7 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Treści",
         "Obejmuje serie, które trackery oznaczają jako erotyczne lub pornograficzne albo które mają gatunek taki jak Adult lub Smut.",
         "Pokazuj treści dla dorosłych",
+        "Rozmywaj okładki dla dorosłych na listach",
         "Wszystkie",
         "Biblioteka",
         "Kategorie",
@@ -11625,6 +11649,8 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Comentários",
         "Remover marcador",
         "Adicionar marcador",
+        "Mais de {group}",
+        "Mais dos grupos",
         "Marcar como lido",
         "Marcar anteriores como lidos",
         "Marcar como não lido",
@@ -12156,6 +12182,7 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Conteúdo",
         "Inclui séries que os rastreadores classificam como eróticas ou pornográficas, ou que têm um gênero como Adult ou Smut.",
         "Mostrar conteúdo adulto",
+        "Desfocar capas adultas nas listas",
         "Todas",
         "Biblioteca",
         "Categorias",
@@ -13050,6 +13077,8 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Комментарии",
         "Удалить закладку",
         "В закладки",
+        "Ещё от {group}",
+        "Ещё от этих групп",
         "Отметить прочитанной",
         "Отметить предыдущие прочитанными",
         "Отметить непрочитанной",
@@ -13581,6 +13610,7 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Контент",
         "Сюда входят тайтлы, которые трекеры относят к эротике или порнографии, а также тайтлы с такими жанрами, как Adult или Smut.",
         "Показывать контент 18+",
+        "Размывать обложки 18+ в списках",
         "Все",
         "Библиотека",
         "Категории",
@@ -14475,6 +14505,8 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Коментарі",
         "Вилучити закладку",
         "Додати закладку",
+        "Більше від {group}",
+        "Більше від цих команд",
         "Позначити прочитаним",
         "Позначити старіші прочитаними",
         "Позначити непрочитаним",
@@ -15006,6 +15038,7 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Контент",
         "Зокрема тайтли, які трекери позначають як еротичні або порнографічні, а також тайтли з такими жанрами, як Adult або Smut.",
         "Показувати контент для дорослих",
+        "Розмивати обкладинки 18+ у списках",
         "Усі",
         "Бібліотека",
         "Категорії",
@@ -15900,6 +15933,8 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "评论",
         "移除书签",
         "添加书签",
+        "{group} 的更多作品",
+        "这些翻译组的更多作品",
         "标为已读",
         "将之前的标为已读",
         "标为未读",
@@ -16431,6 +16466,7 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "内容",
         "包括被追踪平台归为情色或色情的作品，以及带有 Adult、Smut 等类型的作品。",
         "显示成人内容",
+        "在列表中模糊成人封面",
         "全部",
         "书架",
         "分类",
@@ -17325,6 +17361,8 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "留言",
         "移除書籤",
         "加入書籤",
+        "{group} 的更多作品",
+        "這些翻譯組的更多作品",
         "標示為已讀",
         "將先前章節標示為已讀",
         "標示為未讀",
@@ -17856,6 +17894,7 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "內容",
         "包含追蹤平台分級為情色或色情的作品，以及帶有 Adult、Smut 等類型的作品。",
         "顯示成人內容",
+        "在列表中模糊成人封面",
         "全部",
         "書櫃",
         "分類",
@@ -19074,1775 +19113,1783 @@ pub(crate) mod chapters {
     pub(crate) const REMOVE_BOOKMARK: Text = Text(215);
     /// Bookmark
     pub(crate) const BOOKMARK: Text = Text(216);
+    /// More from {group}
+    pub(crate) fn more_from(group: impl Display) -> String {
+        fill(217, None, &[("group", &group)])
+    }
+    /// More from Groups
+    pub(crate) const MORE_FROM_GROUPS: Text = Text(218);
     /// Mark as Read
-    pub(crate) const MARK_AS_READ: Text = Text(217);
+    pub(crate) const MARK_AS_READ: Text = Text(219);
     /// Mark Older as Read
-    pub(crate) const MARK_OLDER_AS_READ: Text = Text(218);
+    pub(crate) const MARK_OLDER_AS_READ: Text = Text(220);
     /// Mark as Unread
-    pub(crate) const MARK_AS_UNREAD: Text = Text(219);
+    pub(crate) const MARK_AS_UNREAD: Text = Text(221);
     /// Remove Download
-    pub(crate) const REMOVE_DOWNLOAD: Text = Text(220);
+    pub(crate) const REMOVE_DOWNLOAD: Text = Text(222);
     /// Select
-    pub(crate) const SELECT: Text = Text(221);
+    pub(crate) const SELECT: Text = Text(223);
     /// Language
-    pub(crate) const LANGUAGE: Text = Text(222);
+    pub(crate) const LANGUAGE: Text = Text(224);
     /// Reverses the order
-    pub(crate) const REVERSES_THE_ORDER: Text = Text(223);
+    pub(crate) const REVERSES_THE_ORDER: Text = Text(225);
     /// Chapter options
-    pub(crate) const CHAPTER_OPTIONS: Text = Text(224);
+    pub(crate) const CHAPTER_OPTIONS: Text = Text(226);
     /// Always Keep Ready
-    pub(crate) const ALWAYS_KEEP_READY: Text = Text(225);
+    pub(crate) const ALWAYS_KEEP_READY: Text = Text(227);
     /// Mark Read
-    pub(crate) const MARK_READ: Text = Text(226);
+    pub(crate) const MARK_READ: Text = Text(228);
     /// Mark Unread
-    pub(crate) const MARK_UNREAD: Text = Text(227);
+    pub(crate) const MARK_UNREAD: Text = Text(229);
     /// Bookmarked
-    pub(crate) const BOOKMARKED: Text = Text(228);
+    pub(crate) const BOOKMARKED: Text = Text(230);
     /// Next
-    pub(crate) const NEXT: Text = Text(229);
+    pub(crate) const NEXT: Text = Text(231);
     /// Then chapters open here.
-    pub(crate) const THEN_CHAPTERS_OPEN_HERE: Text = Text(230);
+    pub(crate) const THEN_CHAPTERS_OPEN_HERE: Text = Text(232);
     /// Last chapter you read
-    pub(crate) const LAST_CHAPTER_YOU_READ: Text = Text(231);
+    pub(crate) const LAST_CHAPTER_YOU_READ: Text = Text(233);
     /// Mark as Read up to Here
-    pub(crate) const MARK_AS_READ_UP_TO: Text = Text(232);
+    pub(crate) const MARK_AS_READ_UP_TO: Text = Text(234);
     /// This also adds the series to your library.
-    pub(crate) const THIS_ALSO_ADDS_THE_SERIES: Text = Text(233);
+    pub(crate) const THIS_ALSO_ADDS_THE_SERIES: Text = Text(235);
     /// Releases
-    pub(crate) const RELEASES: Text = Text(234);
+    pub(crate) const RELEASES: Text = Text(236);
     /// Unknown group
-    pub(crate) const UNKNOWN_GROUP: Text = Text(235);
+    pub(crate) const UNKNOWN_GROUP: Text = Text(237);
     /// Official
-    pub(crate) const OFFICIAL: Text = Text(236);
+    pub(crate) const OFFICIAL: Text = Text(238);
 }
 
 pub(crate) mod comments {
     use super::*;
     /// This is no place for comments
-    pub(crate) const THIS_IS_NO_PLACE_FOR_COMMENTS: Text = Text(237);
+    pub(crate) const THIS_IS_NO_PLACE_FOR_COMMENTS: Text = Text(239);
     /// Comments
-    pub(crate) const COMMENTS: Text = Text(238);
+    pub(crate) const COMMENTS: Text = Text(240);
     /// Comments are turned off.
-    pub(crate) const COMMENTS_ARE_TURNED_OFF: Text = Text(239);
+    pub(crate) const COMMENTS_ARE_TURNED_OFF: Text = Text(241);
     /// Choose Series…
-    pub(crate) const CHOOSE_SERIES: Text = Text(240);
+    pub(crate) const CHOOSE_SERIES: Text = Text(242);
     /// Look for It…
-    pub(crate) const LOOK_FOR_IT: Text = Text(241);
+    pub(crate) const LOOK_FOR_IT: Text = Text(243);
     /// Wrong Series?
-    pub(crate) const WRONG_SERIES: Text = Text(242);
+    pub(crate) const WRONG_SERIES: Text = Text(244);
     /// Write a Comment
-    pub(crate) const WRITE_A_COMMENT: Text = Text(243);
+    pub(crate) const WRITE_A_COMMENT: Text = Text(245);
     /// It isn't clear which series on {name} this is.
     pub(crate) fn unsure(name: impl Display) -> String {
-        fill(244, None, &[("name", &name)])
+        fill(246, None, &[("name", &name)])
     }
     /// {name} doesn't seem to have this series.
     pub(crate) fn missing_series(name: impl Display) -> String {
-        fill(245, None, &[("name", &name)])
+        fill(247, None, &[("name", &name)])
     }
     /// {name} doesn't have this chapter.
     pub(crate) fn no_chapter(name: impl Display) -> String {
-        fill(246, None, &[("name", &name)])
+        fill(248, None, &[("name", &name)])
     }
     /// {name} doesn't have this series.
     pub(crate) fn no_series(name: impl Display) -> String {
-        fill(247, None, &[("name", &name)])
+        fill(249, None, &[("name", &name)])
     }
     /// No comments on {name} yet.
     pub(crate) fn none_yet(name: impl Display) -> String {
-        fill(248, None, &[("name", &name)])
+        fill(250, None, &[("name", &name)])
     }
     /// Comments on {name}
     pub(crate) fn on_provider(name: impl Display) -> String {
-        fill(249, None, &[("name", &name)])
+        fill(251, None, &[("name", &name)])
     }
     /// {count} comments on {name}
     pub(crate) fn count_on_provider(count: u64, name: impl Display) -> String {
-        fill(250, Some(count), &[("count", &count), ("name", &name)])
+        fill(252, Some(count), &[("count", &count), ("name", &name)])
     }
     /// {count} more answers
     pub(crate) fn more_answers(count: u64) -> String {
-        fill(251, Some(count), &[("count", &count)])
+        fill(253, Some(count), &[("count", &count)])
     }
     /// {count} likes
     pub(crate) fn likes(count: u64) -> String {
-        fill(252, Some(count), &[("count", &count)])
+        fill(254, Some(count), &[("count", &count)])
     }
     /// Looking on {name}…
     pub(crate) fn looking_on(name: impl Display) -> String {
-        fill(253, None, &[("name", &name)])
+        fill(255, None, &[("name", &name)])
     }
     /// Copy Text
-    pub(crate) const COPY_TEXT: Text = Text(254);
+    pub(crate) const COPY_TEXT: Text = Text(256);
     /// Picture
-    pub(crate) const PICTURE: Text = Text(255);
+    pub(crate) const PICTURE: Text = Text(257);
     /// Look for It Again
-    pub(crate) const LOOK_FOR_IT_AGAIN: Text = Text(256);
+    pub(crate) const LOOK_FOR_IT_AGAIN: Text = Text(258);
     /// On Series
-    pub(crate) const ON_SERIES: Text = Text(257);
+    pub(crate) const ON_SERIES: Text = Text(259);
     /// On Chapters
-    pub(crate) const ON_CHAPTERS: Text = Text(258);
+    pub(crate) const ON_CHAPTERS: Text = Text(260);
     /// They show whichever tracker you use. Swipe one to remove it.
-    pub(crate) const THEY_SHOW_ON_EVERY_TRACKER: Text = Text(259);
+    pub(crate) const THEY_SHOW_ON_EVERY_TRACKER: Text = Text(261);
     /// Best
-    pub(crate) const BEST: Text = Text(260);
+    pub(crate) const BEST: Text = Text(262);
     /// Newest
-    pub(crate) const NEWEST: Text = Text(261);
+    pub(crate) const NEWEST: Text = Text(263);
     /// {count} agree
     pub(crate) fn agree(count: u64) -> String {
-        fill(262, Some(count), &[("count", &count)])
+        fill(264, Some(count), &[("count", &count)])
     }
     /// {count} disagree
     pub(crate) fn disagree(count: u64) -> String {
-        fill(263, Some(count), &[("count", &count)])
+        fill(265, Some(count), &[("count", &count)])
     }
     /// {count} answers
     pub(crate) fn answers(count: u64) -> String {
-        fill(264, Some(count), &[("count", &count)])
+        fill(266, Some(count), &[("count", &count)])
     }
 }
 
 pub(crate) mod covers {
     use super::*;
     /// That picture isn't kept anymore
-    pub(crate) const THAT_PICTURE_ISNT_KEPT_ANYMORE: Text = Text(265);
+    pub(crate) const THAT_PICTURE_ISNT_KEPT_ANYMORE: Text = Text(267);
     /// Your Picture
-    pub(crate) const YOUR_PICTURE: Text = Text(266);
+    pub(crate) const YOUR_PICTURE: Text = Text(268);
     /// Share or Save
-    pub(crate) const SHARE_OR_SAVE: Text = Text(267);
+    pub(crate) const SHARE_OR_SAVE: Text = Text(269);
     /// Cover
-    pub(crate) const COVER: Text = Text(268);
+    pub(crate) const COVER: Text = Text(270);
     /// Use as Cover
-    pub(crate) const USE_AS_COVER: Text = Text(269);
+    pub(crate) const USE_AS_COVER: Text = Text(271);
     /// In Use
-    pub(crate) const IN_USE: Text = Text(270);
+    pub(crate) const IN_USE: Text = Text(272);
     /// Back to the Usual Cover
-    pub(crate) const BACK_TO_THE_USUAL_COVER: Text = Text(271);
+    pub(crate) const BACK_TO_THE_USUAL_COVER: Text = Text(273);
 }
 
 pub(crate) mod downloads {
     use super::*;
     /// Next Chapter
-    pub(crate) const NEXT_CHAPTER: Text = Text(272);
+    pub(crate) const NEXT_CHAPTER: Text = Text(274);
     /// Next 5
-    pub(crate) const NEXT_5: Text = Text(273);
+    pub(crate) const NEXT_5: Text = Text(275);
     /// Next 10
-    pub(crate) const NEXT_10: Text = Text(274);
+    pub(crate) const NEXT_10: Text = Text(276);
     /// The Only One Left
-    pub(crate) const THE_ONLY_ONE_LEFT: Text = Text(275);
+    pub(crate) const THE_ONLY_ONE_LEFT: Text = Text(277);
     /// You're offline. These are your downloads.
-    pub(crate) const YOURE_OFFLINE_THESE_ARE_YOUR_DOWNLOADS: Text = Text(276);
+    pub(crate) const YOURE_OFFLINE_THESE_ARE_YOUR_DOWNLOADS: Text = Text(278);
     /// No source is linked
-    pub(crate) const NO_SOURCE_IS_LINKED: Text = Text(277);
+    pub(crate) const NO_SOURCE_IS_LINKED: Text = Text(279);
     /// The sources don't have this chapter, or it isn't clear which one it is
-    pub(crate) const THE_SOURCES_DONT_HAVE_THIS_CHAPTER: Text = Text(278);
+    pub(crate) const THE_SOURCES_DONT_HAVE_THIS_CHAPTER: Text = Text(280);
     /// The source sent something that isn't a picture
-    pub(crate) const THE_SOURCE_SENT_SOMETHING_THAT_ISNT: Text = Text(279);
+    pub(crate) const THE_SOURCE_SENT_SOMETHING_THAT_ISNT: Text = Text(281);
     /// All {count} Unread
     pub(crate) fn all_unread(count: u64) -> String {
-        fill(280, Some(count), &[("count", &count)])
+        fill(282, Some(count), &[("count", &count)])
     }
     /// All {count}
     pub(crate) fn all_count(count: u64) -> String {
-        fill(281, Some(count), &[("count", &count)])
+        fill(283, Some(count), &[("count", &count)])
     }
     /// {chapter} · {number} of {total}
     pub(crate) fn progress(chapter: impl Display, number: impl Display, total: impl Display) -> String {
-        fill(282, None, &[("chapter", &chapter), ("number", &number), ("total", &total)])
+        fill(284, None, &[("chapter", &chapter), ("number", &number), ("total", &total)])
     }
     /// Downloading, {done} of {count} pages
     pub(crate) fn downloading_pages(count: u64, done: impl Display) -> String {
-        fill(283, Some(count), &[("count", &count), ("done", &done)])
+        fill(285, Some(count), &[("count", &count), ("done", &done)])
     }
     /// Waiting for Wi-Fi
-    pub(crate) const WAITING_FOR_WI_FI: Text = Text(284);
+    pub(crate) const WAITING_FOR_WI_FI: Text = Text(286);
     /// Downloading
-    pub(crate) const DOWNLOADING: Text = Text(285);
+    pub(crate) const DOWNLOADING: Text = Text(287);
     /// Getting ready
-    pub(crate) const GETTING_READY: Text = Text(286);
+    pub(crate) const GETTING_READY: Text = Text(288);
     /// Downloaded
-    pub(crate) const DOWNLOADED: Text = Text(287);
+    pub(crate) const DOWNLOADED: Text = Text(289);
     /// Waiting to download
-    pub(crate) const WAITING_TO_DOWNLOAD: Text = Text(288);
+    pub(crate) const WAITING_TO_DOWNLOAD: Text = Text(290);
     /// Couldn't be downloaded
-    pub(crate) const COULDNT_BE_DOWNLOADED: Text = Text(289);
+    pub(crate) const COULDNT_BE_DOWNLOADED: Text = Text(291);
     /// Downloads
-    pub(crate) const DOWNLOADS: Text = Text(290);
+    pub(crate) const DOWNLOADS: Text = Text(292);
     /// No downloads
-    pub(crate) const NO_DOWNLOADS: Text = Text(291);
+    pub(crate) const NO_DOWNLOADS: Text = Text(293);
     /// Hold a chapter in a series' list to download it.
-    pub(crate) const HOLD_A_CHAPTER_IN_A: Text = Text(292);
+    pub(crate) const HOLD_A_CHAPTER_IN_A: Text = Text(294);
     /// Resume
-    pub(crate) const RESUME: Text = Text(293);
+    pub(crate) const RESUME: Text = Text(295);
     /// Pause
-    pub(crate) const PAUSE: Text = Text(294);
+    pub(crate) const PAUSE: Text = Text(296);
     /// Cancel All
-    pub(crate) const CANCEL_ALL: Text = Text(295);
+    pub(crate) const CANCEL_ALL: Text = Text(297);
     /// Cancel all downloads?
-    pub(crate) const CANCEL_ALL_DOWNLOADS: Text = Text(296);
+    pub(crate) const CANCEL_ALL_DOWNLOADS: Text = Text(298);
     /// Cancel Downloads
-    pub(crate) const CANCEL_DOWNLOADS: Text = Text(297);
+    pub(crate) const CANCEL_DOWNLOADS: Text = Text(299);
     /// What is already here stays.
-    pub(crate) const WHAT_IS_ALREADY_HERE_STAYS: Text = Text(298);
+    pub(crate) const WHAT_IS_ALREADY_HERE_STAYS: Text = Text(300);
     /// Download Next
-    pub(crate) const DOWNLOAD_NEXT: Text = Text(299);
+    pub(crate) const DOWNLOAD_NEXT: Text = Text(301);
     /// Open Series
-    pub(crate) const OPEN_SERIES: Text = Text(300);
+    pub(crate) const OPEN_SERIES: Text = Text(302);
     /// Paused
-    pub(crate) const PAUSED: Text = Text(301);
+    pub(crate) const PAUSED: Text = Text(303);
     /// Waiting
-    pub(crate) const WAITING: Text = Text(302);
+    pub(crate) const WAITING: Text = Text(304);
     /// On This Device
-    pub(crate) const ON_THIS_DEVICE: Text = Text(303);
+    pub(crate) const ON_THIS_DEVICE: Text = Text(305);
     /// Delete All Downloads
-    pub(crate) const DELETE_ALL_DOWNLOADS: Text = Text(304);
+    pub(crate) const DELETE_ALL_DOWNLOADS: Text = Text(306);
     /// Delete all downloads?
-    pub(crate) const DELETE_ALL_DOWNLOADS_2: Text = Text(305);
+    pub(crate) const DELETE_ALL_DOWNLOADS_2: Text = Text(307);
     /// Delete All
-    pub(crate) const DELETE_ALL: Text = Text(306);
+    pub(crate) const DELETE_ALL: Text = Text(308);
     /// The source sent something that isn't a picture.
-    pub(crate) const THE_SOURCE_SENT_SOMETHING_THAT: Text = Text(307);
+    pub(crate) const THE_SOURCE_SENT_SOMETHING_THAT: Text = Text(309);
     /// Remove Downloads
-    pub(crate) const REMOVE_DOWNLOADS: Text = Text(308);
+    pub(crate) const REMOVE_DOWNLOADS: Text = Text(310);
 }
 
 pub(crate) mod everything {
     use super::*;
     /// Sources
-    pub(crate) const SOURCES: Text = Text(309);
+    pub(crate) const SOURCES: Text = Text(311);
     /// All your reading sources in one place, with a library on this device that also shows what your trackers have.
-    pub(crate) const ALL_YOUR_READING_SOURCES_IN_ONE: Text = Text(310);
+    pub(crate) const ALL_YOUR_READING_SOURCES_IN_ONE: Text = Text(312);
     /// Home
-    pub(crate) const HOME: Text = Text(311);
+    pub(crate) const HOME: Text = Text(313);
     /// This Device
-    pub(crate) const THIS_DEVICE: Text = Text(312);
+    pub(crate) const THIS_DEVICE: Text = Text(314);
     /// This source isn't installed anymore
-    pub(crate) const THIS_SOURCE_ISNT_INSTALLED_ANYMORE: Text = Text(313);
+    pub(crate) const THIS_SOURCE_ISNT_INSTALLED_ANYMORE: Text = Text(315);
     /// This series isn't from a reading source
-    pub(crate) const THIS_SERIES_ISNT_FROM_A_READING: Text = Text(314);
+    pub(crate) const THIS_SERIES_ISNT_FROM_A_READING: Text = Text(316);
     /// All Sources
-    pub(crate) const ALL_SOURCES: Text = Text(315);
+    pub(crate) const ALL_SOURCES: Text = Text(317);
     /// Source
-    pub(crate) const SOURCE: Text = Text(316);
+    pub(crate) const SOURCE: Text = Text(318);
     /// New Chapters
-    pub(crate) const NEW_CHAPTERS: Text = Text(317);
+    pub(crate) const NEW_CHAPTERS: Text = Text(319);
     /// Continue Reading
-    pub(crate) const CONTINUE_READING: Text = Text(318);
+    pub(crate) const CONTINUE_READING: Text = Text(320);
     /// Add sources to search and read them all from here.
-    pub(crate) const ADD_SOURCES_TO_SEARCH_AND_READ: Text = Text(319);
+    pub(crate) const ADD_SOURCES_TO_SEARCH_AND_READ: Text = Text(321);
     /// A tracker finds new series and keeps your library safe with an account. You can also go without one, and only use sources.
-    pub(crate) const A_TRACKER_FINDS_NEW_SERIES_AND: Text = Text(320);
+    pub(crate) const A_TRACKER_FINDS_NEW_SERIES_AND: Text = Text(322);
     /// No Sources Yet
-    pub(crate) const NO_SOURCES_YET: Text = Text(321);
+    pub(crate) const NO_SOURCES_YET: Text = Text(323);
     /// Welcome to Vendetta
-    pub(crate) const WELCOME_TO_VENDETTA: Text = Text(322);
+    pub(crate) const WELCOME_TO_VENDETTA: Text = Text(324);
     /// Add Sources
-    pub(crate) const ADD_SOURCES: Text = Text(323);
+    pub(crate) const ADD_SOURCES: Text = Text(325);
     /// Add a Tracker
-    pub(crate) const ADD_A_TRACKER: Text = Text(324);
+    pub(crate) const ADD_A_TRACKER: Text = Text(326);
     /// Popular
-    pub(crate) const POPULAR: Text = Text(325);
+    pub(crate) const POPULAR: Text = Text(327);
     /// Latest
-    pub(crate) const LATEST: Text = Text(326);
+    pub(crate) const LATEST: Text = Text(328);
     /// Search and Filter
-    pub(crate) const SEARCH_AND_FILTER: Text = Text(327);
+    pub(crate) const SEARCH_AND_FILTER: Text = Text(329);
     /// It took too long to answer
-    pub(crate) const IT_TOOK_TOO_LONG_TO_ANSWER: Text = Text(328);
+    pub(crate) const IT_TOOK_TOO_LONG_TO_ANSWER: Text = Text(330);
     /// Open Page
-    pub(crate) const OPEN_PAGE: Text = Text(329);
+    pub(crate) const OPEN_PAGE: Text = Text(331);
     /// Share
-    pub(crate) const SHARE: Text = Text(330);
+    pub(crate) const SHARE: Text = Text(332);
     /// Status
-    pub(crate) const STATUS: Text = Text(331);
+    pub(crate) const STATUS: Text = Text(333);
     /// Light
-    pub(crate) const LIGHT: Text = Text(332);
+    pub(crate) const LIGHT: Text = Text(334);
     /// Dark
-    pub(crate) const DARK: Text = Text(333);
+    pub(crate) const DARK: Text = Text(335);
     /// Black
-    pub(crate) const BLACK: Text = Text(334);
+    pub(crate) const BLACK: Text = Text(336);
     /// The filters of {source} didn't load. {reason}
     pub(crate) fn filters_failed(reason: impl Display, source: impl Display) -> String {
-        fill(335, None, &[("reason", &reason), ("source", &source)])
+        fill(337, None, &[("reason", &reason), ("source", &source)])
     }
     /// Couldn't search {sources}
     pub(crate) fn couldnt_search(sources: impl Display) -> String {
-        fill(336, None, &[("sources", &sources)])
+        fill(338, None, &[("sources", &sources)])
     }
     /// Multilingual
-    pub(crate) const MULTILINGUAL: Text = Text(337);
+    pub(crate) const MULTILINGUAL: Text = Text(339);
     /// Search all sources
-    pub(crate) const SEARCH_ALL_SOURCES: Text = Text(338);
+    pub(crate) const SEARCH_ALL_SOURCES: Text = Text(340);
     /// There are no sources yet. Add some in Settings › Reading Sources.
-    pub(crate) const NO_SOURCES_NOTE: Text = Text(339);
+    pub(crate) const NO_SOURCES_NOTE: Text = Text(341);
 }
 
 pub(crate) mod dates {
     use super::*;
     /// Next chapter expected around {weekday}
     pub(crate) fn expected_on_weekday(weekday: impl Display) -> String {
-        fill(340, None, &[("weekday", &weekday)])
+        fill(342, None, &[("weekday", &weekday)])
     }
     /// Next chapter expected around {day} {month}
     pub(crate) fn expected_on_date(day: impl Display, month: impl Display) -> String {
-        fill(341, None, &[("day", &day), ("month", &month)])
+        fill(343, None, &[("day", &day), ("month", &month)])
     }
     /// Thursday
-    pub(crate) const THURSDAY: Text = Text(342);
+    pub(crate) const THURSDAY: Text = Text(344);
     /// Friday
-    pub(crate) const FRIDAY: Text = Text(343);
+    pub(crate) const FRIDAY: Text = Text(345);
     /// Saturday
-    pub(crate) const SATURDAY: Text = Text(344);
+    pub(crate) const SATURDAY: Text = Text(346);
     /// Sunday
-    pub(crate) const SUNDAY: Text = Text(345);
+    pub(crate) const SUNDAY: Text = Text(347);
     /// Monday
-    pub(crate) const MONDAY: Text = Text(346);
+    pub(crate) const MONDAY: Text = Text(348);
     /// Tuesday
-    pub(crate) const TUESDAY: Text = Text(347);
+    pub(crate) const TUESDAY: Text = Text(349);
     /// Wednesday
-    pub(crate) const WEDNESDAY: Text = Text(348);
+    pub(crate) const WEDNESDAY: Text = Text(350);
     /// January
-    pub(crate) const JANUARY: Text = Text(349);
+    pub(crate) const JANUARY: Text = Text(351);
     /// February
-    pub(crate) const FEBRUARY: Text = Text(350);
+    pub(crate) const FEBRUARY: Text = Text(352);
     /// March
-    pub(crate) const MARCH: Text = Text(351);
+    pub(crate) const MARCH: Text = Text(353);
     /// April
-    pub(crate) const APRIL: Text = Text(352);
+    pub(crate) const APRIL: Text = Text(354);
     /// May
-    pub(crate) const MAY: Text = Text(353);
+    pub(crate) const MAY: Text = Text(355);
     /// June
-    pub(crate) const JUNE: Text = Text(354);
+    pub(crate) const JUNE: Text = Text(356);
     /// July
-    pub(crate) const JULY: Text = Text(355);
+    pub(crate) const JULY: Text = Text(357);
     /// August
-    pub(crate) const AUGUST: Text = Text(356);
+    pub(crate) const AUGUST: Text = Text(358);
     /// September
-    pub(crate) const SEPTEMBER: Text = Text(357);
+    pub(crate) const SEPTEMBER: Text = Text(359);
     /// October
-    pub(crate) const OCTOBER: Text = Text(358);
+    pub(crate) const OCTOBER: Text = Text(360);
     /// November
-    pub(crate) const NOVEMBER: Text = Text(359);
+    pub(crate) const NOVEMBER: Text = Text(361);
     /// December
-    pub(crate) const DECEMBER: Text = Text(360);
+    pub(crate) const DECEMBER: Text = Text(362);
     /// Next chapter expected any day now
-    pub(crate) const NEXT_CHAPTER_EXPECTED_ANY_DAY_NOW: Text = Text(361);
+    pub(crate) const NEXT_CHAPTER_EXPECTED_ANY_DAY_NOW: Text = Text(363);
     /// Next chapter expected around tomorrow
-    pub(crate) const NEXT_CHAPTER_EXPECTED_AROUND_TOMORROW: Text = Text(362);
+    pub(crate) const NEXT_CHAPTER_EXPECTED_AROUND_TOMORROW: Text = Text(364);
 }
 
 pub(crate) mod sources {
     use super::*;
     /// Off
-    pub(crate) const IS_OFF: Text = Text(363);
+    pub(crate) const IS_OFF: Text = Text(365);
     /// Repositories need an address that starts with https://
-    pub(crate) const REPOSITORIES_NEED_AN_ADDRESS_THAT_STARTS: Text = Text(364);
+    pub(crate) const REPOSITORIES_NEED_AN_ADDRESS_THAT_STARTS: Text = Text(366);
     /// The file is too large
-    pub(crate) const THE_FILE_IS_TOO_LARGE: Text = Text(365);
+    pub(crate) const THE_FILE_IS_TOO_LARGE: Text = Text(367);
     /// This source isn't installed
-    pub(crate) const THIS_SOURCE_ISNT_INSTALLED: Text = Text(366);
+    pub(crate) const THIS_SOURCE_ISNT_INSTALLED: Text = Text(368);
     /// No repository offers this source
-    pub(crate) const NO_REPOSITORY_OFFERS_THIS_SOURCE: Text = Text(367);
+    pub(crate) const NO_REPOSITORY_OFFERS_THIS_SOURCE: Text = Text(369);
     /// The repository sent another source than it promised
-    pub(crate) const THE_REPOSITORY_SENT_ANOTHER_SOURCE_THAN: Text = Text(368);
+    pub(crate) const THE_REPOSITORY_SENT_ANOTHER_SOURCE_THAN: Text = Text(370);
     /// This repository only has the older kind of index. Vendetta needs one that also offers an index.pb
-    pub(crate) const THIS_REPOSITORY_ONLY_HAS_THE_OLDER: Text = Text(369);
+    pub(crate) const THIS_REPOSITORY_ONLY_HAS_THE_OLDER: Text = Text(371);
     /// This repository has no sources that Vendetta can run
-    pub(crate) const THIS_REPOSITORY_HAS_NO_SOURCES_THAT: Text = Text(370);
+    pub(crate) const THIS_REPOSITORY_HAS_NO_SOURCES_THAT: Text = Text(372);
     /// This isn't a source repository. Its address usually ends with index.pb
-    pub(crate) const THIS_ISNT_A_SOURCE_REPOSITORY_ITS: Text = Text(371);
+    pub(crate) const THIS_ISNT_A_SOURCE_REPOSITORY_ITS: Text = Text(373);
     /// This link belongs to a server. Link the series again
-    pub(crate) const THIS_LINK_BELONGS_TO_A_SERVER: Text = Text(372);
+    pub(crate) const THIS_LINK_BELONGS_TO_A_SERVER: Text = Text(374);
     /// This version of Vendetta can't run sources itself
-    pub(crate) const THIS_VERSION_OF_VENDETTA_CANT_RUN: Text = Text(373);
+    pub(crate) const THIS_VERSION_OF_VENDETTA_CANT_RUN: Text = Text(375);
     /// Connect a Suwayomi server first
-    pub(crate) const CONNECT_A_SUWAYOMI_SERVER_FIRST: Text = Text(374);
+    pub(crate) const CONNECT_A_SUWAYOMI_SERVER_FIRST: Text = Text(376);
     /// This isn't a server address. It looks like 192.168.1.10:4567
-    pub(crate) const THIS_ISNT_A_SERVER_ADDRESS_IT: Text = Text(375);
+    pub(crate) const THIS_ISNT_A_SERVER_ADDRESS_IT: Text = Text(377);
     /// The server refused the user name or password
-    pub(crate) const THE_SERVER_REFUSED_THE_USER_NAME: Text = Text(376);
+    pub(crate) const THE_SERVER_REFUSED_THE_USER_NAME: Text = Text(378);
     /// The server wants a user name and password
-    pub(crate) const THE_SERVER_WANTS_A_USER_NAME: Text = Text(377);
+    pub(crate) const THE_SERVER_WANTS_A_USER_NAME: Text = Text(379);
     /// There is no Suwayomi server at this address
-    pub(crate) const THERE_IS_NO_SUWAYOMI_SERVER_AT: Text = Text(378);
+    pub(crate) const THERE_IS_NO_SUWAYOMI_SERVER_AT: Text = Text(380);
     /// The server sent an empty answer
-    pub(crate) const THE_SERVER_SENT_AN_EMPTY_ANSWER: Text = Text(379);
+    pub(crate) const THE_SERVER_SENT_AN_EMPTY_ANSWER: Text = Text(381);
     /// The source's settings changed. Open them again
-    pub(crate) const THE_SOURCES_SETTINGS_CHANGED_OPEN_THEM: Text = Text(380);
+    pub(crate) const THE_SOURCES_SETTINGS_CHANGED_OPEN_THEM: Text = Text(382);
     /// This link belongs to another kind of server
-    pub(crate) const THIS_LINK_BELONGS_TO_ANOTHER_KIND: Text = Text(381);
+    pub(crate) const THIS_LINK_BELONGS_TO_ANOTHER_KIND: Text = Text(383);
     /// The source failed without saying why
-    pub(crate) const THE_SOURCE_FAILED_WITHOUT_SAYING_WHY: Text = Text(382);
+    pub(crate) const THE_SOURCE_FAILED_WITHOUT_SAYING_WHY: Text = Text(384);
     /// {name} changed its key, so its updates are on hold. If you know why, remove it and add it again
     pub(crate) fn changed_key(name: impl Display) -> String {
-        fill(383, None, &[("name", &name)])
+        fill(385, None, &[("name", &name)])
     }
     /// The part that runs sources didn't start: {reason}
     pub(crate) fn didnt_start(reason: impl Display) -> String {
-        fill(384, None, &[("reason", &reason)])
+        fill(386, None, &[("reason", &reason)])
     }
     /// {count} hidden
     pub(crate) fn hidden_count(count: u64) -> String {
-        fill(385, Some(count), &[("count", &count)])
+        fill(387, Some(count), &[("count", &count)])
     }
     /// {count} for adults only are hidden. “Show Mature Content” in the general settings shows them.
     pub(crate) fn adults_only(count: u64) -> String {
-        fill(386, Some(count), &[("count", &count)])
+        fill(388, Some(count), &[("count", &count)])
     }
     /// {language} · Server
     pub(crate) fn on_server(language: impl Display) -> String {
-        fill(387, None, &[("language", &language)])
+        fill(389, None, &[("language", &language)])
     }
     /// Vendetta comes without any. Sources are programs by other people that run inside Vendetta, so only add repositories you trust.
-    pub(crate) const RUN_INSIDE: Text = Text(388);
+    pub(crate) const RUN_INSIDE: Text = Text(390);
     /// Vendetta comes without any. Sources are programs by other people that run on your server, so only add repositories you trust.
-    pub(crate) const RUN_ON_SERVER: Text = Text(389);
+    pub(crate) const RUN_ON_SERVER: Text = Text(391);
     /// The part that runs sources stopped working. Restart Vendetta.
-    pub(crate) const THE_PART_THAT_RUNS_SOURCES: Text = Text(390);
+    pub(crate) const THE_PART_THAT_RUNS_SOURCES: Text = Text(392);
     /// The app is incomplete.
-    pub(crate) const THE_APP_IS_INCOMPLETE: Text = Text(391);
+    pub(crate) const THE_APP_IS_INCOMPLETE: Text = Text(393);
     /// Get Sources
-    pub(crate) const GET_SOURCES: Text = Text(392);
+    pub(crate) const GET_SOURCES: Text = Text(394);
     /// Source Repositories
-    pub(crate) const SOURCE_REPOSITORIES: Text = Text(393);
+    pub(crate) const SOURCE_REPOSITORIES: Text = Text(395);
     /// Add a repository, then get sources from it.
-    pub(crate) const ADD_A_REPOSITORY_THEN_GET: Text = Text(394);
+    pub(crate) const ADD_A_REPOSITORY_THEN_GET: Text = Text(396);
     /// Move Series
-    pub(crate) const MOVE_SERIES: Text = Text(395);
+    pub(crate) const MOVE_SERIES: Text = Text(397);
     /// Links everything you read with one source to another.
-    pub(crate) const LINKS_EVERYTHING_YOU_READ_WITH: Text = Text(396);
+    pub(crate) const LINKS_EVERYTHING_YOU_READ_WITH: Text = Text(398);
     /// Source Updates
-    pub(crate) const SOURCE_UPDATES: Text = Text(397);
+    pub(crate) const SOURCE_UPDATES: Text = Text(399);
     /// Look for Updates Daily
-    pub(crate) const LOOK_FOR_UPDATES_DAILY: Text = Text(398);
+    pub(crate) const LOOK_FOR_UPDATES_DAILY: Text = Text(400);
     /// Install Them Automatically
-    pub(crate) const INSTALL_THEM_AUTOMATICALLY: Text = Text(399);
+    pub(crate) const INSTALL_THEM_AUTOMATICALLY: Text = Text(401);
     /// Suwayomi Server
-    pub(crate) const SUWAYOMI_SERVER: Text = Text(400);
+    pub(crate) const SUWAYOMI_SERVER: Text = Text(402);
     /// Reading Sources
-    pub(crate) const READING_SOURCES: Text = Text(401);
+    pub(crate) const READING_SOURCES: Text = Text(403);
     /// Server
-    pub(crate) const SERVER: Text = Text(402);
+    pub(crate) const SERVER: Text = Text(404);
     /// Address
-    pub(crate) const ADDRESS: Text = Text(403);
+    pub(crate) const ADDRESS: Text = Text(405);
     /// User
-    pub(crate) const USER: Text = Text(404);
+    pub(crate) const USER: Text = Text(406);
     /// Disconnect
-    pub(crate) const DISCONNECT: Text = Text(405);
+    pub(crate) const DISCONNECT: Text = Text(407);
     /// Disconnect the server?
-    pub(crate) const DISCONNECT_THE_SERVER: Text = Text(406);
+    pub(crate) const DISCONNECT_THE_SERVER: Text = Text(408);
     /// Linked series stay linked for when you connect it again.
-    pub(crate) const LINKED_SERIES_STAY_LINKED_FOR: Text = Text(407);
+    pub(crate) const LINKED_SERIES_STAY_LINKED_FOR: Text = Text(409);
     /// Sources
-    pub(crate) const SOURCES: Text = Text(408);
+    pub(crate) const SOURCES: Text = Text(410);
     /// Languages
-    pub(crate) const LANGUAGES: Text = Text(409);
+    pub(crate) const LANGUAGES: Text = Text(411);
     /// Pinned
-    pub(crate) const PINNED: Text = Text(410);
+    pub(crate) const PINNED: Text = Text(412);
     /// Unpin
-    pub(crate) const UNPIN: Text = Text(411);
+    pub(crate) const UNPIN: Text = Text(413);
     /// Pin
-    pub(crate) const PIN: Text = Text(412);
+    pub(crate) const PIN: Text = Text(414);
     /// Turn On
-    pub(crate) const TURN_ON: Text = Text(413);
+    pub(crate) const TURN_ON: Text = Text(415);
     /// Turn Off
-    pub(crate) const TURN_OFF: Text = Text(414);
+    pub(crate) const TURN_OFF: Text = Text(416);
     /// User name
-    pub(crate) const USER_NAME: Text = Text(415);
+    pub(crate) const USER_NAME: Text = Text(417);
     /// User name, if it has one
-    pub(crate) const USER_NAME_IF_IT_HAS: Text = Text(416);
+    pub(crate) const USER_NAME_IF_IT_HAS: Text = Text(418);
     /// Password
-    pub(crate) const PASSWORD: Text = Text(417);
+    pub(crate) const PASSWORD: Text = Text(419);
     /// Connecting…
-    pub(crate) const CONNECTING: Text = Text(418);
+    pub(crate) const CONNECTING: Text = Text(420);
     /// Connect
-    pub(crate) const CONNECT: Text = Text(419);
+    pub(crate) const CONNECT: Text = Text(421);
     /// Suwayomi is a free program for your computer or home server. It runs Mihon's sources, and Vendetta reads through it.
-    pub(crate) const SUWAYOMI_IS_A_FREE_PROGRAM: Text = Text(420);
+    pub(crate) const SUWAYOMI_IS_A_FREE_PROGRAM: Text = Text(422);
     /// Get Suwayomi
-    pub(crate) const GET_SUWAYOMI: Text = Text(421);
+    pub(crate) const GET_SUWAYOMI: Text = Text(423);
     /// None
-    pub(crate) const NONE: Text = Text(422);
+    pub(crate) const NONE: Text = Text(424);
     /// Updates
-    pub(crate) const UPDATES: Text = Text(423);
+    pub(crate) const UPDATES: Text = Text(425);
     /// Update All
-    pub(crate) const UPDATE_ALL: Text = Text(424);
+    pub(crate) const UPDATE_ALL: Text = Text(426);
     /// Installed
-    pub(crate) const INSTALLED: Text = Text(425);
+    pub(crate) const INSTALLED: Text = Text(427);
     /// Available
-    pub(crate) const AVAILABLE: Text = Text(426);
+    pub(crate) const AVAILABLE: Text = Text(428);
     /// Add a source repository
-    pub(crate) const ADD_A_SOURCE_REPOSITORY: Text = Text(427);
+    pub(crate) const ADD_A_SOURCE_REPOSITORY: Text = Text(429);
     /// Vendetta comes without any. Sources are made by others, so only add repositories you trust.
-    pub(crate) const VENDETTA_COMES_WITHOUT_ANY_SOURCES: Text = Text(428);
+    pub(crate) const VENDETTA_COMES_WITHOUT_ANY_SOURCES: Text = Text(430);
     /// Search sources
-    pub(crate) const SEARCH_SOURCES: Text = Text(429);
+    pub(crate) const SEARCH_SOURCES: Text = Text(431);
     /// Series linked to it can't be read until it is back.
-    pub(crate) const SERIES_LINKED_TO_IT_CANT: Text = Text(430);
+    pub(crate) const SERIES_LINKED_TO_IT_CANT: Text = Text(432);
     /// No longer offered
-    pub(crate) const NO_LONGER_OFFERED: Text = Text(431);
+    pub(crate) const NO_LONGER_OFFERED: Text = Text(433);
     /// Update
-    pub(crate) const UPDATE: Text = Text(432);
+    pub(crate) const UPDATE: Text = Text(434);
     /// Install
-    pub(crate) const INSTALL: Text = Text(433);
+    pub(crate) const INSTALL: Text = Text(435);
     /// Add Repository…
-    pub(crate) const ADD_REPOSITORY: Text = Text(434);
+    pub(crate) const ADD_REPOSITORY: Text = Text(436);
     /// Add Repository
-    pub(crate) const ADD_REPOSITORY_2: Text = Text(435);
+    pub(crate) const ADD_REPOSITORY_2: Text = Text(437);
     /// Enter the address of the repository's index.
-    pub(crate) const ENTER_THE_ADDRESS_OF_THE: Text = Text(436);
+    pub(crate) const ENTER_THE_ADDRESS_OF_THE: Text = Text(438);
     /// Not Working
-    pub(crate) const PROBLEMS: Text = Text(437);
+    pub(crate) const PROBLEMS: Text = Text(439);
     /// These failed the last time they were used, or are gone while series still use them.
-    pub(crate) const PROBLEMS_TEXT: Text = Text(438);
+    pub(crate) const PROBLEMS_TEXT: Text = Text(440);
     /// Used by {count} series
     pub(crate) fn needed_by(count: u64) -> String {
-        fill(439, Some(count), &[("count", &count)])
+        fill(441, Some(count), &[("count", &count)])
     }
     /// Dismiss
-    pub(crate) const DISMISS: Text = Text(440);
+    pub(crate) const DISMISS: Text = Text(442);
 }
 
 pub(crate) mod import {
     use super::*;
     /// This is a backup of Vendetta itself. Restore it instead
-    pub(crate) const THIS_IS_A_BACKUP_OF_VENDETTA: Text = Text(441);
+    pub(crate) const THIS_IS_A_BACKUP_OF_VENDETTA: Text = Text(443);
     /// This isn't a backup of Vendetta, Mihon, Aidoku or Paperback
-    pub(crate) const THIS_ISNT_A_BACKUP_OF_VENDETTA: Text = Text(442);
+    pub(crate) const THIS_ISNT_A_BACKUP_OF_VENDETTA: Text = Text(444);
     /// This backup is too large
-    pub(crate) const THIS_BACKUP_IS_TOO_LARGE: Text = Text(443);
+    pub(crate) const THIS_BACKUP_IS_TOO_LARGE: Text = Text(445);
     /// There are no series in this {app} backup
     pub(crate) fn no_series(app: impl Display) -> String {
-        fill(444, None, &[("app", &app)])
+        fill(446, None, &[("app", &app)])
     }
     /// Import from {app}
     pub(crate) fn from_app(app: impl Display) -> String {
-        fill(445, None, &[("app", &app)])
+        fill(447, None, &[("app", &app)])
     }
     /// They are added to your {tracker} account too. Progress never goes back.
     pub(crate) fn to_account(tracker: impl Display) -> String {
-        fill(446, None, &[("tracker", &tracker)])
+        fill(448, None, &[("tracker", &tracker)])
     }
     /// To read them here, get the sources {names}.
     pub(crate) fn get_sources(names: impl Display) -> String {
-        fill(447, None, &[("names", &names)])
+        fill(449, None, &[("names", &names)])
     }
     /// Imported {series} and {chapters}.
     pub(crate) fn done(chapters: impl Display, series: impl Display) -> String {
-        fill(448, None, &[("chapters", &chapters), ("series", &series)])
+        fill(450, None, &[("chapters", &chapters), ("series", &series)])
     }
     /// Import {count} series?
     pub(crate) fn question(count: u64) -> String {
-        fill(449, Some(count), &[("count", &count)])
+        fill(451, Some(count), &[("count", &count)])
     }
     /// Import
-    pub(crate) const IMPORT: Text = Text(450);
+    pub(crate) const IMPORT: Text = Text(452);
     /// Progress never goes back.
-    pub(crate) const PROGRESS_NEVER_GOES_BACK: Text = Text(451);
+    pub(crate) const PROGRESS_NEVER_GOES_BACK: Text = Text(453);
 }
 
 pub(crate) mod history_period {
     use super::*;
     /// Last Hour
-    pub(crate) const HOUR: Text = Text(452);
+    pub(crate) const HOUR: Text = Text(454);
     /// Last 24 Hours
-    pub(crate) const DAY: Text = Text(453);
+    pub(crate) const DAY: Text = Text(455);
     /// Last 7 Days
-    pub(crate) const WEEK: Text = Text(454);
+    pub(crate) const WEEK: Text = Text(456);
     /// Everything
-    pub(crate) const ALL: Text = Text(455);
+    pub(crate) const ALL: Text = Text(457);
 }
 
 pub(crate) mod plugins {
     use super::*;
     /// The plugin file is damaged: its checksum doesn't match
-    pub(crate) const THE_PLUGIN_FILE_IS_DAMAGED_ITS: Text = Text(456);
+    pub(crate) const THE_PLUGIN_FILE_IS_DAMAGED_ITS: Text = Text(458);
     /// The plugin contains an unsafe path
-    pub(crate) const THE_PLUGIN_CONTAINS_AN_UNSAFE_PATH: Text = Text(457);
+    pub(crate) const THE_PLUGIN_CONTAINS_AN_UNSAFE_PATH: Text = Text(459);
     /// The plugin is too large
-    pub(crate) const THE_PLUGIN_IS_TOO_LARGE: Text = Text(458);
+    pub(crate) const THE_PLUGIN_IS_TOO_LARGE: Text = Text(460);
     /// The plugin has no manifest.json
-    pub(crate) const THE_PLUGIN_HAS_NO_MANIFEST_JSON: Text = Text(459);
+    pub(crate) const THE_PLUGIN_HAS_NO_MANIFEST_JSON: Text = Text(461);
     /// The plugin isn't the one that the repository describes
-    pub(crate) const THE_PLUGIN_ISNT_THE_ONE_THAT: Text = Text(460);
+    pub(crate) const THE_PLUGIN_ISNT_THE_ONE_THAT: Text = Text(462);
     /// The plugin has no plugin.js
-    pub(crate) const THE_PLUGIN_HAS_NO_PLUGIN_JS: Text = Text(461);
+    pub(crate) const THE_PLUGIN_HAS_NO_PLUGIN_JS: Text = Text(463);
     /// This one is part of the app
-    pub(crate) const THIS_ONE_IS_PART_OF_THE: Text = Text(462);
+    pub(crate) const THIS_ONE_IS_PART_OF_THE: Text = Text(464);
     /// This repository needs a newer version of Vendetta
-    pub(crate) const THIS_REPOSITORY_NEEDS_A_NEWER_VERSION: Text = Text(463);
+    pub(crate) const THIS_REPOSITORY_NEEDS_A_NEWER_VERSION: Text = Text(465);
     /// This isn't a Vendetta repository
-    pub(crate) const THIS_ISNT_A_VENDETTA_REPOSITORY: Text = Text(464);
+    pub(crate) const THIS_ISNT_A_VENDETTA_REPOSITORY: Text = Text(466);
     /// This repository is already added
-    pub(crate) const THIS_REPOSITORY_IS_ALREADY_ADDED: Text = Text(465);
+    pub(crate) const THIS_REPOSITORY_IS_ALREADY_ADDED: Text = Text(467);
     /// Remove the tracker first to install it from another repository
-    pub(crate) const REMOVE_THE_TRACKER_FIRST_TO_INSTALL: Text = Text(466);
+    pub(crate) const REMOVE_THE_TRACKER_FIRST_TO_INSTALL: Text = Text(468);
     /// This repository was removed
-    pub(crate) const THIS_REPOSITORY_WAS_REMOVED: Text = Text(467);
+    pub(crate) const THIS_REPOSITORY_WAS_REMOVED: Text = Text(469);
     /// This repository's signing key changed. Approve it first
-    pub(crate) const THIS_REPOSITORYS_SIGNING_KEY_CHANGED_APPROVE: Text = Text(468);
+    pub(crate) const THIS_REPOSITORYS_SIGNING_KEY_CHANGED_APPROVE: Text = Text(470);
     /// The file is too large
-    pub(crate) const THE_FILE_IS_TOO_LARGE: Text = Text(469);
+    pub(crate) const THE_FILE_IS_TOO_LARGE: Text = Text(471);
     /// This isn't a web address
-    pub(crate) const THIS_ISNT_A_WEB_ADDRESS: Text = Text(470);
+    pub(crate) const THIS_ISNT_A_WEB_ADDRESS: Text = Text(472);
     /// Repositories need an https address
-    pub(crate) const REPOSITORIES_NEED_AN_HTTPS_ADDRESS: Text = Text(471);
+    pub(crate) const REPOSITORIES_NEED_AN_HTTPS_ADDRESS: Text = Text(473);
     /// Repositories need https addresses
-    pub(crate) const REPOSITORIES_NEED_HTTPS_ADDRESSES: Text = Text(472);
+    pub(crate) const REPOSITORIES_NEED_HTTPS_ADDRESSES: Text = Text(474);
     /// The repository's signing key is damaged
-    pub(crate) const THE_REPOSITORYS_SIGNING_KEY_IS_DAMAGED: Text = Text(473);
+    pub(crate) const THE_REPOSITORYS_SIGNING_KEY_IS_DAMAGED: Text = Text(475);
     /// The plugin isn't signed by this repository's publisher
-    pub(crate) const THE_PLUGIN_ISNT_SIGNED_BY_THIS: Text = Text(474);
+    pub(crate) const THE_PLUGIN_ISNT_SIGNED_BY_THIS: Text = Text(476);
 }
 
 pub(crate) mod settings_screen {
     use super::*;
     /// General
-    pub(crate) const GENERAL: Text = Text(475);
+    pub(crate) const GENERAL: Text = Text(477);
     /// Appearance
-    pub(crate) const APPEARANCE: Text = Text(476);
+    pub(crate) const APPEARANCE: Text = Text(478);
     /// Library and Chapters
-    pub(crate) const LIBRARY: Text = Text(477);
+    pub(crate) const LIBRARY: Text = Text(479);
     /// Reader
-    pub(crate) const READER: Text = Text(478);
+    pub(crate) const READER: Text = Text(480);
     /// Reading Sources
-    pub(crate) const SOURCES: Text = Text(479);
+    pub(crate) const SOURCES: Text = Text(481);
     /// Comments
-    pub(crate) const COMMENTS: Text = Text(480);
+    pub(crate) const COMMENTS: Text = Text(482);
     /// Downloads
-    pub(crate) const DOWNLOADS: Text = Text(481);
+    pub(crate) const DOWNLOADS: Text = Text(483);
     /// Notifications
-    pub(crate) const NOTIFICATIONS: Text = Text(482);
+    pub(crate) const NOTIFICATIONS: Text = Text(484);
     /// Privacy
-    pub(crate) const PRIVACY: Text = Text(483);
+    pub(crate) const PRIVACY: Text = Text(485);
     /// Backup
-    pub(crate) const BACKUP: Text = Text(484);
+    pub(crate) const BACKUP: Text = Text(486);
     /// Storage
-    pub(crate) const STORAGE: Text = Text(485);
+    pub(crate) const STORAGE: Text = Text(487);
     /// About
-    pub(crate) const ABOUT: Text = Text(486);
+    pub(crate) const ABOUT: Text = Text(488);
     /// Tracker
-    pub(crate) const TRACKER: Text = Text(487);
+    pub(crate) const TRACKER: Text = Text(489);
 }
 
 pub(crate) mod settings_menu {
     use super::*;
     /// Get Sources
-    pub(crate) const GET_SOURCES: Text = Text(488);
+    pub(crate) const GET_SOURCES: Text = Text(490);
     /// Source Repositories
-    pub(crate) const SOURCE_REPOSITORIES: Text = Text(489);
+    pub(crate) const SOURCE_REPOSITORIES: Text = Text(491);
     /// Sources
-    pub(crate) const SOURCES: Text = Text(490);
+    pub(crate) const SOURCES: Text = Text(492);
     /// Languages
-    pub(crate) const LANGUAGES: Text = Text(491);
+    pub(crate) const LANGUAGES: Text = Text(493);
     /// Settings of a Source
-    pub(crate) const SETTINGS_OF_A_SOURCE: Text = Text(492);
+    pub(crate) const SETTINGS_OF_A_SOURCE: Text = Text(494);
     /// Move Series
-    pub(crate) const MOVE_SERIES: Text = Text(493);
+    pub(crate) const MOVE_SERIES: Text = Text(495);
     /// Source Updates
-    pub(crate) const SOURCE_UPDATES: Text = Text(494);
+    pub(crate) const SOURCE_UPDATES: Text = Text(496);
     /// Files
-    pub(crate) const FILES: Text = Text(495);
+    pub(crate) const FILES: Text = Text(497);
     /// Komga
-    pub(crate) const KOMGA: Text = Text(496);
+    pub(crate) const KOMGA: Text = Text(498);
     /// Suwayomi Server
-    pub(crate) const SUWAYOMI_SERVER: Text = Text(497);
+    pub(crate) const SUWAYOMI_SERVER: Text = Text(499);
     /// Show Comments From
-    pub(crate) const SHOW_COMMENTS_FROM: Text = Text(498);
+    pub(crate) const SHOW_COMMENTS_FROM: Text = Text(500);
     /// Back Up Now
-    pub(crate) const BACK_UP_NOW: Text = Text(499);
+    pub(crate) const BACK_UP_NOW: Text = Text(501);
     /// Export a Backup
-    pub(crate) const EXPORT_A_BACKUP: Text = Text(500);
+    pub(crate) const EXPORT_A_BACKUP: Text = Text(502);
     /// Restore a Backup
-    pub(crate) const RESTORE_A_BACKUP: Text = Text(501);
+    pub(crate) const RESTORE_A_BACKUP: Text = Text(503);
     /// Copy to a Folder
-    pub(crate) const COPY_TO_A_FOLDER: Text = Text(502);
+    pub(crate) const COPY_TO_A_FOLDER: Text = Text(504);
     /// Import from Another App
-    pub(crate) const IMPORT_FROM_ANOTHER_APP: Text = Text(503);
+    pub(crate) const IMPORT_FROM_ANOTHER_APP: Text = Text(505);
     /// Chapter Pages
-    pub(crate) const CHAPTER_PAGES: Text = Text(504);
+    pub(crate) const CHAPTER_PAGES: Text = Text(506);
     /// Covers
-    pub(crate) const COVERS: Text = Text(505);
+    pub(crate) const COVERS: Text = Text(507);
     /// Lists and Series
-    pub(crate) const LISTS_AND_SERIES: Text = Text(506);
+    pub(crate) const LISTS_AND_SERIES: Text = Text(508);
     /// Keep Pages Up To
-    pub(crate) const KEEP_PAGES_UP_TO: Text = Text(507);
+    pub(crate) const KEEP_PAGES_UP_TO: Text = Text(509);
     /// Clear Website Data
-    pub(crate) const CLEAR_WEBSITE_DATA: Text = Text(508);
+    pub(crate) const CLEAR_WEBSITE_DATA: Text = Text(510);
     /// Version
-    pub(crate) const VERSION: Text = Text(509);
+    pub(crate) const VERSION: Text = Text(511);
     /// Licences
-    pub(crate) const LICENCES: Text = Text(510);
+    pub(crate) const LICENCES: Text = Text(512);
     /// Update Trackers
-    pub(crate) const UPDATE_TRACKERS: Text = Text(511);
+    pub(crate) const UPDATE_TRACKERS: Text = Text(513);
     /// Log
-    pub(crate) const LOG: Text = Text(512);
+    pub(crate) const LOG: Text = Text(514);
     /// Reset All Settings
-    pub(crate) const RESET_ALL_SETTINGS: Text = Text(513);
+    pub(crate) const RESET_ALL_SETTINGS: Text = Text(515);
     /// Tap one for what is only its own: account, theme, tabs, pages, categories and progress.
-    pub(crate) const TAP_ONE_FOR_ITS_OWN: Text = Text(514);
+    pub(crate) const TAP_ONE_FOR_ITS_OWN: Text = Text(516);
     /// For All Trackers
-    pub(crate) const FOR_ALL_TRACKERS: Text = Text(515);
+    pub(crate) const FOR_ALL_TRACKERS: Text = Text(517);
 }
 
 pub(crate) mod page {
     use super::*;
     /// Releasing
-    pub(crate) const RELEASING: Text = Text(516);
+    pub(crate) const RELEASING: Text = Text(518);
     /// Completed
-    pub(crate) const COMPLETED: Text = Text(517);
+    pub(crate) const COMPLETED: Text = Text(519);
     /// On Hiatus
-    pub(crate) const ON_HIATUS: Text = Text(518);
+    pub(crate) const ON_HIATUS: Text = Text(520);
     /// Cancelled
-    pub(crate) const CANCELLED: Text = Text(519);
+    pub(crate) const CANCELLED: Text = Text(521);
     /// Upcoming
-    pub(crate) const UPCOMING: Text = Text(520);
+    pub(crate) const UPCOMING: Text = Text(522);
     /// Positive
-    pub(crate) const POSITIVE: Text = Text(521);
+    pub(crate) const POSITIVE: Text = Text(523);
     /// Mixed
-    pub(crate) const MIXED: Text = Text(522);
+    pub(crate) const MIXED: Text = Text(524);
     /// Negative
-    pub(crate) const NEGATIVE: Text = Text(523);
+    pub(crate) const NEGATIVE: Text = Text(525);
     /// Notice
-    pub(crate) const NOTICE: Text = Text(524);
+    pub(crate) const NOTICE: Text = Text(526);
     /// Buttons
-    pub(crate) const BUTTONS: Text = Text(525);
+    pub(crate) const BUTTONS: Text = Text(527);
     /// Links
-    pub(crate) const LINKS: Text = Text(526);
+    pub(crate) const LINKS: Text = Text(528);
     /// Banner
-    pub(crate) const BANNER: Text = Text(527);
+    pub(crate) const BANNER: Text = Text(529);
     /// People
-    pub(crate) const PEOPLE: Text = Text(528);
+    pub(crate) const PEOPLE: Text = Text(530);
     /// Comments
-    pub(crate) const COMMENTS: Text = Text(529);
+    pub(crate) const COMMENTS: Text = Text(531);
     /// Articles
-    pub(crate) const ARTICLES: Text = Text(530);
+    pub(crate) const ARTICLES: Text = Text(532);
     /// Reviews
-    pub(crate) const REVIEWS: Text = Text(531);
+    pub(crate) const REVIEWS: Text = Text(533);
     /// Numbers
-    pub(crate) const NUMBERS: Text = Text(532);
+    pub(crate) const NUMBERS: Text = Text(534);
     /// Series
-    pub(crate) const SERIES: Text = Text(533);
+    pub(crate) const SERIES: Text = Text(535);
     /// Edit Page
-    pub(crate) const EDIT_PAGE: Text = Text(534);
+    pub(crate) const EDIT_PAGE: Text = Text(536);
     /// Loading…
-    pub(crate) const LOADING: Text = Text(535);
+    pub(crate) const LOADING: Text = Text(537);
     /// Show More
-    pub(crate) const SHOW_MORE: Text = Text(536);
+    pub(crate) const SHOW_MORE: Text = Text(538);
     /// Search
-    pub(crate) const SEARCH: Text = Text(537);
+    pub(crate) const SEARCH: Text = Text(539);
     /// See all
-    pub(crate) const SEE_ALL: Text = Text(538);
+    pub(crate) const SEE_ALL: Text = Text(540);
     /// Shows all
-    pub(crate) const SHOWS_ALL: Text = Text(539);
+    pub(crate) const SHOWS_ALL: Text = Text(541);
     /// Loading
-    pub(crate) const LOADING_2: Text = Text(540);
+    pub(crate) const LOADING_2: Text = Text(542);
     /// Trying…
-    pub(crate) const TRYING: Text = Text(541);
+    pub(crate) const TRYING: Text = Text(543);
     /// Try again
-    pub(crate) const TRY_AGAIN: Text = Text(542);
+    pub(crate) const TRY_AGAIN: Text = Text(544);
 }
 
 pub(crate) mod news {
     use super::*;
     /// New Chapter
-    pub(crate) const NEW_CHAPTER: Text = Text(543);
+    pub(crate) const NEW_CHAPTER: Text = Text(545);
     /// In a series that you're reading
-    pub(crate) const IN_A_SERIES_THAT_YOURE_READING: Text = Text(544);
+    pub(crate) const IN_A_SERIES_THAT_YOURE_READING: Text = Text(546);
     /// Chapter {number} is out
     pub(crate) fn chapter_out(number: impl Display) -> String {
-        fill(545, None, &[("number", &number)])
+        fill(547, None, &[("number", &number)])
     }
     /// Chapters {first} and {last} are out
     pub(crate) fn two_out(first: impl Display, last: impl Display) -> String {
-        fill(546, None, &[("first", &first), ("last", &last)])
+        fill(548, None, &[("first", &first), ("last", &last)])
     }
     /// Chapters {first} to {last} are out
     pub(crate) fn many_out(first: impl Display, last: impl Display) -> String {
-        fill(547, None, &[("first", &first), ("last", &last)])
+        fill(549, None, &[("first", &first), ("last", &last)])
     }
 }
 
 pub(crate) mod start_tab {
     use super::*;
     /// First Tab
-    pub(crate) const FIRST: Text = Text(548);
+    pub(crate) const FIRST: Text = Text(550);
     /// Library
-    pub(crate) const LIBRARY: Text = Text(549);
+    pub(crate) const LIBRARY: Text = Text(551);
     /// Search
-    pub(crate) const SEARCH: Text = Text(550);
+    pub(crate) const SEARCH: Text = Text(552);
 }
 
 pub(crate) mod corners {
     use super::*;
     /// Automatic
-    pub(crate) const TRACKER: Text = Text(551);
+    pub(crate) const TRACKER: Text = Text(553);
     /// Square
-    pub(crate) const SQUARE: Text = Text(552);
+    pub(crate) const SQUARE: Text = Text(554);
     /// Slight
-    pub(crate) const SMALL: Text = Text(553);
+    pub(crate) const SMALL: Text = Text(555);
     /// Rounded
-    pub(crate) const LARGE: Text = Text(554);
+    pub(crate) const LARGE: Text = Text(556);
 }
 
 pub(crate) mod chapter_titles {
     use super::*;
     /// Shown
-    pub(crate) const SHOWN: Text = Text(555);
+    pub(crate) const SHOWN: Text = Text(557);
     /// Hidden Until Read
-    pub(crate) const UNREAD: Text = Text(556);
+    pub(crate) const UNREAD: Text = Text(558);
     /// Hidden
-    pub(crate) const HIDDEN: Text = Text(557);
+    pub(crate) const HIDDEN: Text = Text(559);
 }
 
 pub(crate) mod margin_use {
     use super::*;
     /// Always
-    pub(crate) const ALWAYS: Text = Text(558);
+    pub(crate) const ALWAYS: Text = Text(560);
     /// Only Upright
-    pub(crate) const UPRIGHT: Text = Text(559);
+    pub(crate) const UPRIGHT: Text = Text(561);
     /// Only Sideways
-    pub(crate) const SIDEWAYS: Text = Text(560);
+    pub(crate) const SIDEWAYS: Text = Text(562);
 }
 
 pub(crate) mod backup_every {
     use super::*;
     /// Never
-    pub(crate) const NEVER: Text = Text(561);
+    pub(crate) const NEVER: Text = Text(563);
     /// Every Day
-    pub(crate) const DAY: Text = Text(562);
+    pub(crate) const DAY: Text = Text(564);
     /// Every Week
-    pub(crate) const WEEK: Text = Text(563);
+    pub(crate) const WEEK: Text = Text(565);
 }
 
 pub(crate) mod after_reading {
     use super::*;
     /// Keep It
-    pub(crate) const KEEP: Text = Text(564);
+    pub(crate) const KEEP: Text = Text(566);
     /// Delete It
-    pub(crate) const REMOVE: Text = Text(565);
+    pub(crate) const REMOVE: Text = Text(567);
     /// Keep the Last One
-    pub(crate) const KEEP1: Text = Text(566);
+    pub(crate) const KEEP1: Text = Text(568);
     /// Keep the Last 3
-    pub(crate) const KEEP3: Text = Text(567);
+    pub(crate) const KEEP3: Text = Text(569);
     /// Keep the Last 5
-    pub(crate) const KEEP5: Text = Text(568);
+    pub(crate) const KEEP5: Text = Text(570);
 }
 
 pub(crate) mod unread_mark {
     use super::*;
     /// Number
-    pub(crate) const NUMBER: Text = Text(569);
+    pub(crate) const NUMBER: Text = Text(571);
     /// Dot
-    pub(crate) const DOT: Text = Text(570);
+    pub(crate) const DOT: Text = Text(572);
     /// Off
-    pub(crate) const OFF: Text = Text(571);
+    pub(crate) const OFF: Text = Text(573);
 }
 
 pub(crate) mod library_grouping {
     use super::*;
     /// Nothing
-    pub(crate) const OFF: Text = Text(572);
+    pub(crate) const OFF: Text = Text(574);
     /// Status
-    pub(crate) const STATUS: Text = Text(573);
+    pub(crate) const STATUS: Text = Text(575);
     /// Category
-    pub(crate) const CATEGORY: Text = Text(574);
+    pub(crate) const CATEGORY: Text = Text(576);
     /// Type
-    pub(crate) const TYPE: Text = Text(575);
+    pub(crate) const TYPE: Text = Text(577);
     /// Reading Source
-    pub(crate) const SOURCE: Text = Text(576);
+    pub(crate) const SOURCE: Text = Text(578);
 }
 
 pub(crate) mod volume_keys {
     use super::*;
     /// Turn Pages
-    pub(crate) const ON: Text = Text(577);
+    pub(crate) const ON: Text = Text(579);
     /// Turn Pages, Reversed
-    pub(crate) const REVERSED: Text = Text(578);
+    pub(crate) const REVERSED: Text = Text(580);
     /// Volume
-    pub(crate) const OFF: Text = Text(579);
+    pub(crate) const OFF: Text = Text(581);
 }
 
 pub(crate) mod stop_after {
     use super::*;
     /// Never
-    pub(crate) const NEVER: Text = Text(580);
+    pub(crate) const NEVER: Text = Text(582);
     /// 15 Minutes
-    pub(crate) const QUARTER: Text = Text(581);
+    pub(crate) const QUARTER: Text = Text(583);
     /// 30 Minutes
-    pub(crate) const HALF: Text = Text(582);
+    pub(crate) const HALF: Text = Text(584);
     /// 1 Hour
-    pub(crate) const HOUR: Text = Text(583);
+    pub(crate) const HOUR: Text = Text(585);
     /// 2 Hours
-    pub(crate) const TWO_HOURS: Text = Text(584);
+    pub(crate) const TWO_HOURS: Text = Text(586);
 }
 
 pub(crate) mod app_icon {
     use super::*;
     /// Default (Vendetta)
-    pub(crate) const V: Text = Text(585);
+    pub(crate) const V: Text = Text(587);
     /// Mihon-Like (ふくしゅう)
-    pub(crate) const FU: Text = Text(586);
+    pub(crate) const FU: Text = Text(588);
     /// Aidoku-Like (復讐)
-    pub(crate) const FUKU: Text = Text(587);
+    pub(crate) const FUKU: Text = Text(589);
 }
 
 pub(crate) mod date_style {
     use super::*;
     /// Time Ago
-    pub(crate) const RELATIVE: Text = Text(588);
+    pub(crate) const RELATIVE: Text = Text(590);
     /// Date
-    pub(crate) const DATE: Text = Text(589);
+    pub(crate) const DATE: Text = Text(591);
 }
 
 pub(crate) mod reader_mode {
     use super::*;
     /// Automatic
-    pub(crate) const AUTOMATIC: Text = Text(590);
+    pub(crate) const AUTOMATIC: Text = Text(592);
     /// Right to Left
-    pub(crate) const RIGHT_TO_LEFT: Text = Text(591);
+    pub(crate) const RIGHT_TO_LEFT: Text = Text(593);
     /// Left to Right
-    pub(crate) const LEFT_TO_RIGHT: Text = Text(592);
+    pub(crate) const LEFT_TO_RIGHT: Text = Text(594);
     /// Top to Bottom
-    pub(crate) const VERTICAL: Text = Text(593);
+    pub(crate) const VERTICAL: Text = Text(595);
     /// Long Strip
-    pub(crate) const STRIP: Text = Text(594);
+    pub(crate) const STRIP: Text = Text(596);
     /// Long Strip with Gaps
-    pub(crate) const STRIP_WITH_GAPS: Text = Text(595);
+    pub(crate) const STRIP_WITH_GAPS: Text = Text(597);
 }
 
 pub(crate) mod tap_zones {
     use super::*;
     /// Automatic
-    pub(crate) const AUTOMATIC: Text = Text(596);
+    pub(crate) const AUTOMATIC: Text = Text(598);
     /// Left and Right
-    pub(crate) const SIDES: Text = Text(597);
+    pub(crate) const SIDES: Text = Text(599);
     /// L Shape
-    pub(crate) const LSHAPE: Text = Text(598);
+    pub(crate) const LSHAPE: Text = Text(600);
     /// Kindle
-    pub(crate) const KINDLE: Text = Text(599);
+    pub(crate) const KINDLE: Text = Text(601);
     /// Edges
-    pub(crate) const EDGES: Text = Text(600);
+    pub(crate) const EDGES: Text = Text(602);
     /// Off
-    pub(crate) const OFF: Text = Text(601);
+    pub(crate) const OFF: Text = Text(603);
 }
 
 pub(crate) mod tap_size {
     use super::*;
     /// Small
-    pub(crate) const SMALL: Text = Text(602);
+    pub(crate) const SMALL: Text = Text(604);
     /// Medium
-    pub(crate) const MEDIUM: Text = Text(603);
+    pub(crate) const MEDIUM: Text = Text(605);
     /// Large
-    pub(crate) const LARGE: Text = Text(604);
+    pub(crate) const LARGE: Text = Text(606);
 }
 
 pub(crate) mod tap_swap {
     use super::*;
     /// Off
-    pub(crate) const NONE: Text = Text(605);
+    pub(crate) const NONE: Text = Text(607);
     /// Left and Right
-    pub(crate) const HORIZONTAL: Text = Text(606);
+    pub(crate) const HORIZONTAL: Text = Text(608);
     /// Top and Bottom
-    pub(crate) const VERTICAL: Text = Text(607);
+    pub(crate) const VERTICAL: Text = Text(609);
     /// Both
-    pub(crate) const BOTH: Text = Text(608);
+    pub(crate) const BOTH: Text = Text(610);
 }
 
 pub(crate) mod page_fit {
     use super::*;
     /// Whole Page
-    pub(crate) const SCREEN: Text = Text(609);
+    pub(crate) const SCREEN: Text = Text(611);
     /// Fill Width
-    pub(crate) const WIDTH: Text = Text(610);
+    pub(crate) const WIDTH: Text = Text(612);
     /// Fill Height
-    pub(crate) const HEIGHT: Text = Text(611);
+    pub(crate) const HEIGHT: Text = Text(613);
     /// Original Size
-    pub(crate) const ORIGINAL: Text = Text(612);
+    pub(crate) const ORIGINAL: Text = Text(614);
 }
 
 pub(crate) mod page_start {
     use super::*;
     /// Where Reading Starts
-    pub(crate) const AUTOMATIC: Text = Text(613);
+    pub(crate) const AUTOMATIC: Text = Text(615);
     /// Left
-    pub(crate) const LEFT: Text = Text(614);
+    pub(crate) const LEFT: Text = Text(616);
     /// Center
-    pub(crate) const CENTER: Text = Text(615);
+    pub(crate) const CENTER: Text = Text(617);
     /// Right
-    pub(crate) const RIGHT: Text = Text(616);
+    pub(crate) const RIGHT: Text = Text(618);
 }
 
 pub(crate) mod wide_pages {
     use super::*;
     /// Show Whole
-    pub(crate) const WHOLE: Text = Text(617);
+    pub(crate) const WHOLE: Text = Text(619);
     /// Fill Height
-    pub(crate) const ZOOM: Text = Text(618);
+    pub(crate) const ZOOM: Text = Text(620);
     /// Split in Two
-    pub(crate) const SPLIT: Text = Text(619);
+    pub(crate) const SPLIT: Text = Text(621);
     /// Rotate
-    pub(crate) const ROTATE: Text = Text(620);
+    pub(crate) const ROTATE: Text = Text(622);
 }
 
 pub(crate) mod two_pages {
     use super::*;
     /// Never
-    pub(crate) const NEVER: Text = Text(621);
+    pub(crate) const NEVER: Text = Text(623);
     /// In Landscape
-    pub(crate) const LANDSCAPE: Text = Text(622);
+    pub(crate) const LANDSCAPE: Text = Text(624);
     /// Always
-    pub(crate) const ALWAYS: Text = Text(623);
+    pub(crate) const ALWAYS: Text = Text(625);
 }
 
 pub(crate) mod reader_backdrop {
     use super::*;
     /// Black
-    pub(crate) const BLACK: Text = Text(624);
+    pub(crate) const BLACK: Text = Text(626);
     /// Gray
-    pub(crate) const GRAY: Text = Text(625);
+    pub(crate) const GRAY: Text = Text(627);
     /// White
-    pub(crate) const WHITE: Text = Text(626);
+    pub(crate) const WHITE: Text = Text(628);
     /// Automatic
-    pub(crate) const SYSTEM: Text = Text(627);
+    pub(crate) const SYSTEM: Text = Text(629);
     /// Match the Page
-    pub(crate) const PAGE: Text = Text(628);
+    pub(crate) const PAGE: Text = Text(630);
 }
 
 pub(crate) mod reader_rotation {
     use super::*;
     /// Follow the Device
-    pub(crate) const FREE: Text = Text(629);
+    pub(crate) const FREE: Text = Text(631);
     /// Portrait
-    pub(crate) const PORTRAIT: Text = Text(630);
+    pub(crate) const PORTRAIT: Text = Text(632);
     /// Landscape
-    pub(crate) const LANDSCAPE: Text = Text(631);
+    pub(crate) const LANDSCAPE: Text = Text(633);
 }
 
 pub(crate) mod settings {
     use super::*;
     /// Green goes on, orange goes back, and the rest shows the controls.
-    pub(crate) const GREEN_GOES_ON_ORANGE_GOES_BACK: Text = Text(632);
+    pub(crate) const GREEN_GOES_ON_ORANGE_GOES_BACK: Text = Text(634);
     /// Pages
-    pub(crate) const PAGES: Text = Text(633);
+    pub(crate) const PAGES: Text = Text(635);
     /// Size
-    pub(crate) const SIZE: Text = Text(634);
+    pub(crate) const SIZE: Text = Text(636);
     /// Start At
-    pub(crate) const START_AT: Text = Text(635);
+    pub(crate) const START_AT: Text = Text(637);
     /// Wide Pages
-    pub(crate) const WIDE_PAGES: Text = Text(636);
+    pub(crate) const WIDE_PAGES: Text = Text(638);
     /// Swap the Halves
-    pub(crate) const SWAP_THE_HALVES: Text = Text(637);
+    pub(crate) const SWAP_THE_HALVES: Text = Text(639);
     /// Two Pages
-    pub(crate) const TWO_PAGES: Text = Text(638);
+    pub(crate) const TWO_PAGES: Text = Text(640);
     /// First Page Alone
-    pub(crate) const FIRST_PAGE_ALONE: Text = Text(639);
+    pub(crate) const FIRST_PAGE_ALONE: Text = Text(641);
     /// Crop Borders
-    pub(crate) const CROP_BORDERS: Text = Text(640);
+    pub(crate) const CROP_BORDERS: Text = Text(642);
     /// Swipe Down to Close
-    pub(crate) const SWIPE_DOWN_TO_CLOSE: Text = Text(641);
+    pub(crate) const SWIPE_DOWN_TO_CLOSE: Text = Text(643);
     /// Taps on Pages
-    pub(crate) const TAPS_ON_PAGES: Text = Text(642);
+    pub(crate) const TAPS_ON_PAGES: Text = Text(644);
     /// Taps
-    pub(crate) const TAPS: Text = Text(643);
+    pub(crate) const TAPS: Text = Text(645);
     /// Tap Zones
-    pub(crate) const TAP_ZONES: Text = Text(644);
+    pub(crate) const TAP_ZONES: Text = Text(646);
     /// Size of the Zones
-    pub(crate) const SIZE_OF_THE_ZONES: Text = Text(645);
+    pub(crate) const SIZE_OF_THE_ZONES: Text = Text(647);
     /// Swap Sides
-    pub(crate) const SWAP_SIDES: Text = Text(646);
+    pub(crate) const SWAP_SIDES: Text = Text(648);
     /// Strips
-    pub(crate) const STRIPS: Text = Text(647);
+    pub(crate) const STRIPS: Text = Text(649);
     /// Side Margins
-    pub(crate) const SIDE_MARGINS: Text = Text(648);
+    pub(crate) const SIDE_MARGINS: Text = Text(650);
     /// Use Them
-    pub(crate) const USE_THEM: Text = Text(649);
+    pub(crate) const USE_THEM: Text = Text(651);
     /// Gaps Between Pages
-    pub(crate) const GAPS_BETWEEN_PAGES: Text = Text(650);
+    pub(crate) const GAPS_BETWEEN_PAGES: Text = Text(652);
     /// Shorten Empty Stretches
-    pub(crate) const SHORTEN_EMPTY_STRETCHES: Text = Text(651);
+    pub(crate) const SHORTEN_EMPTY_STRETCHES: Text = Text(653);
     /// Taps on Strips
-    pub(crate) const TAPS_ON_STRIPS: Text = Text(652);
+    pub(crate) const TAPS_ON_STRIPS: Text = Text(654);
     /// Tap Scrolls
-    pub(crate) const TAP_SCROLLS: Text = Text(653);
+    pub(crate) const TAP_SCROLLS: Text = Text(655);
     /// Automatic Reading
-    pub(crate) const AUTOMATIC_READING: Text = Text(654);
+    pub(crate) const AUTOMATIC_READING: Text = Text(656);
     /// Turn Pages After
-    pub(crate) const TURN_PAGES_AFTER: Text = Text(655);
+    pub(crate) const TURN_PAGES_AFTER: Text = Text(657);
     /// Scrolling Speed
-    pub(crate) const SCROLLING_SPEED: Text = Text(656);
+    pub(crate) const SCROLLING_SPEED: Text = Text(658);
     /// Stop After
-    pub(crate) const STOP_AFTER: Text = Text(657);
+    pub(crate) const STOP_AFTER: Text = Text(659);
     /// Screen
-    pub(crate) const SCREEN: Text = Text(658);
+    pub(crate) const SCREEN: Text = Text(660);
     /// Background
-    pub(crate) const BACKGROUND: Text = Text(659);
+    pub(crate) const BACKGROUND: Text = Text(661);
     /// Orientation
-    pub(crate) const ORIENTATION: Text = Text(660);
+    pub(crate) const ORIENTATION: Text = Text(662);
     /// Page Number
-    pub(crate) const PAGE_NUMBER: Text = Text(661);
+    pub(crate) const PAGE_NUMBER: Text = Text(663);
     /// Clock and Battery
-    pub(crate) const CLOCK_AND_BATTERY: Text = Text(662);
+    pub(crate) const CLOCK_AND_BATTERY: Text = Text(664);
     /// Keep Screen On
-    pub(crate) const KEEP_SCREEN_ON: Text = Text(663);
+    pub(crate) const KEEP_SCREEN_ON: Text = Text(665);
     /// Hide Controls When Moving
-    pub(crate) const HIDE_CONTROLS_WHEN_MOVING: Text = Text(664);
+    pub(crate) const HIDE_CONTROLS_WHEN_MOVING: Text = Text(666);
     /// Double Tap to Zoom
-    pub(crate) const DOUBLE_TAP_TO_ZOOM: Text = Text(665);
+    pub(crate) const DOUBLE_TAP_TO_ZOOM: Text = Text(667);
     /// Animate Taps
-    pub(crate) const ANIMATE_TAPS: Text = Text(666);
+    pub(crate) const ANIMATE_TAPS: Text = Text(668);
     /// Volume Keys
-    pub(crate) const VOLUME_KEYS: Text = Text(667);
+    pub(crate) const VOLUME_KEYS: Text = Text(669);
     /// Colours
-    pub(crate) const COLOURS: Text = Text(668);
+    pub(crate) const COLOURS: Text = Text(670);
     /// Dim
-    pub(crate) const DIM: Text = Text(669);
+    pub(crate) const DIM: Text = Text(671);
     /// Warmth
-    pub(crate) const WARMTH: Text = Text(670);
+    pub(crate) const WARMTH: Text = Text(672);
     /// Contrast
-    pub(crate) const CONTRAST: Text = Text(671);
+    pub(crate) const CONTRAST: Text = Text(673);
     /// Black and White
-    pub(crate) const BLACK_AND_WHITE: Text = Text(672);
+    pub(crate) const BLACK_AND_WHITE: Text = Text(674);
     /// Invert
-    pub(crate) const INVERT: Text = Text(673);
+    pub(crate) const INVERT: Text = Text(675);
     /// Quality
-    pub(crate) const QUALITY: Text = Text(674);
+    pub(crate) const QUALITY: Text = Text(676);
     /// Very large pages are made smaller to save memory. Full resolution leaves them as they are.
-    pub(crate) const VERY_LARGE_PAGES_ARE_MADE_SMALLER: Text = Text(675);
+    pub(crate) const VERY_LARGE_PAGES_ARE_MADE_SMALLER: Text = Text(677);
     /// Sharpen
-    pub(crate) const SHARPEN: Text = Text(676);
+    pub(crate) const SHARPEN: Text = Text(678);
     /// Full Resolution
-    pub(crate) const FULL_RESOLUTION: Text = Text(677);
+    pub(crate) const FULL_RESOLUTION: Text = Text(679);
     /// Chapters
-    pub(crate) const CHAPTERS: Text = Text(678);
+    pub(crate) const CHAPTERS: Text = Text(680);
     /// Without breaks, chapters run into each other unless one is missing.
-    pub(crate) const WITHOUT_BREAKS_CHAPTERS_RUN_INTO_EACH: Text = Text(679);
+    pub(crate) const WITHOUT_BREAKS_CHAPTERS_RUN_INTO_EACH: Text = Text(681);
     /// Load Ahead on Mobile Data
-    pub(crate) const LOAD_AHEAD_ON_MOBILE_DATA: Text = Text(680);
+    pub(crate) const LOAD_AHEAD_ON_MOBILE_DATA: Text = Text(682);
     /// Load Next Chapter Early
-    pub(crate) const LOAD_NEXT_CHAPTER_EARLY: Text = Text(681);
+    pub(crate) const LOAD_NEXT_CHAPTER_EARLY: Text = Text(683);
     /// Always Show Chapter Breaks
-    pub(crate) const ALWAYS_SHOW_CHAPTER_BREAKS: Text = Text(682);
+    pub(crate) const ALWAYS_SHOW_CHAPTER_BREAKS: Text = Text(684);
     /// Skip Read Chapters
-    pub(crate) const SKIP_READ_CHAPTERS: Text = Text(683);
+    pub(crate) const SKIP_READ_CHAPTERS: Text = Text(685);
     /// Only for this series. What you don't change here stays as it is for all series.
-    pub(crate) const ONLY_FOR_THIS_SERIES_WHAT_YOU: Text = Text(684);
+    pub(crate) const ONLY_FOR_THIS_SERIES_WHAT_YOU: Text = Text(686);
     /// For all series, except where one has its own. Automatic goes by what the tracker says about a series.
-    pub(crate) const FOR_ALL_SERIES_EXCEPT_WHERE_ONE: Text = Text(685);
+    pub(crate) const FOR_ALL_SERIES_EXCEPT_WHERE_ONE: Text = Text(687);
     /// Reading Mode
-    pub(crate) const READING_MODE: Text = Text(686);
+    pub(crate) const READING_MODE: Text = Text(688);
     /// Reader Buttons
-    pub(crate) const READER_BUTTONS: Text = Text(687);
+    pub(crate) const READER_BUTTONS: Text = Text(689);
     /// Hidden Pages
-    pub(crate) const HIDDEN_PAGES: Text = Text(688);
+    pub(crate) const HIDDEN_PAGES: Text = Text(690);
     /// Reset Settings of This Series
-    pub(crate) const RESET_THIS_SERIES: Text = Text(689);
+    pub(crate) const RESET_THIS_SERIES: Text = Text(691);
     /// Reset Settings of All Series
-    pub(crate) const RESET_ALL_SERIES: Text = Text(690);
+    pub(crate) const RESET_ALL_SERIES: Text = Text(692);
     /// Reset settings of all series?
-    pub(crate) const RESET_ALL_SERIES_2: Text = Text(691);
+    pub(crate) const RESET_ALL_SERIES_2: Text = Text(693);
     /// Those with settings of their own then use the ones on this page.
-    pub(crate) const THOSE_WITH_SETTINGS_OF_THEIR_OWN: Text = Text(692);
+    pub(crate) const THOSE_WITH_SETTINGS_OF_THEIR_OWN: Text = Text(694);
     /// Reset
-    pub(crate) const RESET: Text = Text(693);
+    pub(crate) const RESET: Text = Text(695);
     /// Reset Reader Settings
-    pub(crate) const RESET_READER_SETTINGS: Text = Text(694);
+    pub(crate) const RESET_READER_SETTINGS: Text = Text(696);
     /// Chapters download in the background, one after another.
-    pub(crate) const CHAPTERS_DOWNLOAD_IN_THE_BACKGROUND_ONE: Text = Text(695);
+    pub(crate) const CHAPTERS_DOWNLOAD_IN_THE_BACKGROUND_ONE: Text = Text(697);
     /// Chapters download while the app is open.
-    pub(crate) const CHAPTERS_DOWNLOAD_WHILE_THE_APP_IS: Text = Text(696);
+    pub(crate) const CHAPTERS_DOWNLOAD_WHILE_THE_APP_IS: Text = Text(698);
     /// Use Mobile Data
-    pub(crate) const USE_MOBILE_DATA: Text = Text(697);
+    pub(crate) const USE_MOBILE_DATA: Text = Text(699);
     /// While Reading, Get the Next
-    pub(crate) const WHILE_READING_GET_THE_NEXT: Text = Text(698);
+    pub(crate) const WHILE_READING_GET_THE_NEXT: Text = Text(700);
     /// Off
-    pub(crate) const OFF: Text = Text(699);
+    pub(crate) const OFF: Text = Text(701);
     /// Once a Chapter Is Read
-    pub(crate) const ONCE_A_CHAPTER_IS_READ: Text = Text(700);
+    pub(crate) const ONCE_A_CHAPTER_IS_READ: Text = Text(702);
     /// Always Keep Bookmarked Ones
-    pub(crate) const ALWAYS_KEEP_BOOKMARKED_ONES: Text = Text(701);
+    pub(crate) const ALWAYS_KEEP_BOOKMARKED_ONES: Text = Text(703);
     /// For series that you're reading. The system decides when the app may look, which is usually a few times a day.
-    pub(crate) const FOR_SERIES_THAT_YOURE_READING_THE: Text = Text(702);
+    pub(crate) const FOR_SERIES_THAT_YOURE_READING_THE: Text = Text(704);
     /// New Chapters
-    pub(crate) const NEW_CHAPTERS: Text = Text(703);
+    pub(crate) const NEW_CHAPTERS: Text = Text(705);
     /// Only When I'm Caught Up
-    pub(crate) const ONLY_WHEN_IM_CAUGHT_UP: Text = Text(704);
+    pub(crate) const ONLY_WHEN_IM_CAUGHT_UP: Text = Text(706);
     /// Name the Series
-    pub(crate) const NAME_THE_SERIES: Text = Text(705);
+    pub(crate) const NAME_THE_SERIES: Text = Text(707);
     /// Automatic Backups
-    pub(crate) const AUTOMATIC_BACKUPS: Text = Text(706);
+    pub(crate) const AUTOMATIC_BACKUPS: Text = Text(708);
     /// Made when you open the app. They only help while the app is installed, unless copies also go to a folder.
-    pub(crate) const MADE_WHEN_YOU_OPEN_THE_APP: Text = Text(707);
+    pub(crate) const MADE_WHEN_YOU_OPEN_THE_APP: Text = Text(709);
     /// Make a Backup
-    pub(crate) const MAKE_A_BACKUP: Text = Text(708);
+    pub(crate) const MAKE_A_BACKUP: Text = Text(710);
     /// Keep
-    pub(crate) const KEEP: Text = Text(709);
+    pub(crate) const KEEP: Text = Text(711);
     /// Automatic
-    pub(crate) const AUTOMATIC: Text = Text(710);
+    pub(crate) const AUTOMATIC: Text = Text(712);
     /// Theme
-    pub(crate) const THEME: Text = Text(711);
+    pub(crate) const THEME: Text = Text(713);
     /// Your Themes
-    pub(crate) const YOUR_THEMES: Text = Text(712);
+    pub(crate) const YOUR_THEMES: Text = Text(714);
     /// Pure Black in Dark Themes
-    pub(crate) const PURE_BLACK_IN_DARK_THEMES: Text = Text(713);
+    pub(crate) const PURE_BLACK_IN_DARK_THEMES: Text = Text(715);
     /// Own Accent Colour
-    pub(crate) const OWN_ACCENT_COLOUR: Text = Text(714);
+    pub(crate) const OWN_ACCENT_COLOUR: Text = Text(716);
     /// Accent
-    pub(crate) const ACCENT: Text = Text(715);
+    pub(crate) const ACCENT: Text = Text(717);
     /// Genres
-    pub(crate) const GENRES: Text = Text(716);
+    pub(crate) const GENRES: Text = Text(718);
     /// Shapes
-    pub(crate) const SHAPES: Text = Text(717);
+    pub(crate) const SHAPES: Text = Text(719);
     /// How buttons, cards and headings are drawn. Automatic goes by the tracker. Single sections can have their own, see Pages.
-    pub(crate) const HOW_BUTTONS_CARDS_AND_HEADINGS_ARE: Text = Text(718);
+    pub(crate) const HOW_BUTTONS_CARDS_AND_HEADINGS_ARE: Text = Text(720);
     /// Style
-    pub(crate) const STYLE: Text = Text(719);
+    pub(crate) const STYLE: Text = Text(721);
     /// Corners
-    pub(crate) const CORNERS: Text = Text(720);
+    pub(crate) const CORNERS: Text = Text(722);
     /// Covers
-    pub(crate) const COVERS: Text = Text(721);
+    pub(crate) const COVERS: Text = Text(723);
     /// Columns are how many covers stand next to each other where a page shows a grid.
-    pub(crate) const COLUMNS_ARE_HOW_MANY_COVERS_STAND: Text = Text(722);
+    pub(crate) const COLUMNS_ARE_HOW_MANY_COVERS_STAND: Text = Text(724);
     /// Columns
-    pub(crate) const COLUMNS: Text = Text(723);
+    pub(crate) const COLUMNS: Text = Text(725);
     /// Columns Sideways
-    pub(crate) const COLUMNS_SIDEWAYS: Text = Text(724);
+    pub(crate) const COLUMNS_SIDEWAYS: Text = Text(726);
     /// Titles in Grids
-    pub(crate) const TITLES_IN_GRIDS: Text = Text(725);
+    pub(crate) const TITLES_IN_GRIDS: Text = Text(727);
     /// Mark Series in Your Library
-    pub(crate) const MARK_SERIES_IN_YOUR_LIBRARY: Text = Text(726);
+    pub(crate) const MARK_SERIES_IN_YOUR_LIBRARY: Text = Text(728);
     /// Tab Bar
-    pub(crate) const TAB_BAR: Text = Text(727);
+    pub(crate) const TAB_BAR: Text = Text(729);
     /// Release Dates
-    pub(crate) const RELEASE_DATES: Text = Text(728);
+    pub(crate) const RELEASE_DATES: Text = Text(730);
     /// App Icon
-    pub(crate) const APP_ICON: Text = Text(729);
+    pub(crate) const APP_ICON: Text = Text(731);
     /// The icon didn't change. Apps inside LiveContainer can't have another one.
-    pub(crate) const ICON_NOT_CHANGED: Text = Text(730);
+    pub(crate) const ICON_NOT_CHANGED: Text = Text(732);
     /// Right Away
-    pub(crate) const RIGHT_AWAY: Text = Text(731);
+    pub(crate) const RIGHT_AWAY: Text = Text(733);
     /// Lock After
-    pub(crate) const LOCK_AFTER: Text = Text(732);
+    pub(crate) const LOCK_AFTER: Text = Text(734);
     /// Hide in the App Switcher
-    pub(crate) const HIDE_IN_THE_APP_SWITCHER: Text = Text(733);
+    pub(crate) const HIDE_IN_THE_APP_SWITCHER: Text = Text(735);
     /// What you read then leaves no history, and your tracker isn't told.
-    pub(crate) const WHAT_YOU_READ_THEN_LEAVES_NO: Text = Text(734);
+    pub(crate) const WHAT_YOU_READ_THEN_LEAVES_NO: Text = Text(736);
     /// Private Reading
-    pub(crate) const PRIVATE_READING: Text = Text(735);
+    pub(crate) const PRIVATE_READING: Text = Text(737);
     /// Always for Mature Series
-    pub(crate) const ALWAYS_FOR_MATURE_SERIES: Text = Text(736);
+    pub(crate) const ALWAYS_FOR_MATURE_SERIES: Text = Text(738);
     /// Clear all history?
-    pub(crate) const CLEAR_ALL_HISTORY: Text = Text(737);
+    pub(crate) const CLEAR_ALL_HISTORY: Text = Text(739);
     /// Clear History
-    pub(crate) const CLEAR_HISTORY: Text = Text(738);
+    pub(crate) const CLEAR_HISTORY: Text = Text(740);
     /// Clear Reading History
-    pub(crate) const CLEAR_READING_HISTORY: Text = Text(739);
+    pub(crate) const CLEAR_READING_HISTORY: Text = Text(741);
     /// Links that open outside go to your browser, where you may be signed in already.
-    pub(crate) const LINKS_THAT_OPEN_OUTSIDE_GO_TO: Text = Text(740);
+    pub(crate) const LINKS_THAT_OPEN_OUTSIDE_GO_TO: Text = Text(742);
     /// Open On
-    pub(crate) const OPEN_ON: Text = Text(741);
+    pub(crate) const OPEN_ON: Text = Text(743);
     /// Open On
-    pub(crate) const LIBRARY_OPENS_ON: Text = Text(742);
+    pub(crate) const LIBRARY_OPENS_ON: Text = Text(744);
     /// Open Links Inside the App
-    pub(crate) const OPEN_LINKS_INSIDE_THE_APP: Text = Text(743);
+    pub(crate) const OPEN_LINKS_INSIDE_THE_APP: Text = Text(745);
     /// Vibrations
-    pub(crate) const VIBRATIONS: Text = Text(744);
+    pub(crate) const VIBRATIONS: Text = Text(746);
     /// Content
-    pub(crate) const CONTENT: Text = Text(745);
+    pub(crate) const CONTENT: Text = Text(747);
     /// Includes series that trackers rate as erotic or pornographic, or that have a genre such as Adult or Smut.
-    pub(crate) const INCLUDES_SERIES_THAT_TRACKERS_RATE_AS: Text = Text(746);
+    pub(crate) const INCLUDES_SERIES_THAT_TRACKERS_RATE_AS: Text = Text(748);
     /// Show Mature Content
-    pub(crate) const SHOW_MATURE_CONTENT: Text = Text(747);
+    pub(crate) const SHOW_MATURE_CONTENT: Text = Text(749);
+    /// Blur Mature Covers in Lists
+    pub(crate) const BLUR_MATURE_COVERS: Text = Text(750);
     /// All
-    pub(crate) const ALL: Text = Text(748);
+    pub(crate) const ALL: Text = Text(751);
     /// Library
-    pub(crate) const LIBRARY: Text = Text(749);
+    pub(crate) const LIBRARY: Text = Text(752);
     /// Categories
-    pub(crate) const CATEGORIES: Text = Text(750);
+    pub(crate) const CATEGORIES: Text = Text(753);
     /// Unread Chapters on Covers
-    pub(crate) const UNREAD_CHAPTERS_ON_COVERS: Text = Text(751);
+    pub(crate) const UNREAD_CHAPTERS_ON_COVERS: Text = Text(754);
     /// Progress on Covers
-    pub(crate) const PROGRESS_ON_COVERS: Text = Text(752);
+    pub(crate) const PROGRESS_ON_COVERS: Text = Text(755);
     /// Refresh When Opening the App
-    pub(crate) const REFRESH_WHEN_OPENING_THE_APP: Text = Text(753);
+    pub(crate) const REFRESH_WHEN_OPENING_THE_APP: Text = Text(756);
     /// After Finishing a Chapter
-    pub(crate) const AFTER_FINISHING_A_CHAPTER: Text = Text(754);
+    pub(crate) const AFTER_FINISHING_A_CHAPTER: Text = Text(757);
     /// Add Series You Read
-    pub(crate) const ADD_SERIES_YOU_READ: Text = Text(755);
+    pub(crate) const ADD_SERIES_YOU_READ: Text = Text(758);
     /// Newest First
-    pub(crate) const NEWEST_FIRST: Text = Text(756);
+    pub(crate) const NEWEST_FIRST: Text = Text(759);
     /// Oldest First
-    pub(crate) const OLDEST_FIRST: Text = Text(757);
+    pub(crate) const OLDEST_FIRST: Text = Text(760);
     /// Order
-    pub(crate) const ORDER: Text = Text(758);
+    pub(crate) const ORDER: Text = Text(761);
     /// Mark Missing Chapters
-    pub(crate) const MARK_MISSING_CHAPTERS: Text = Text(759);
+    pub(crate) const MARK_MISSING_CHAPTERS: Text = Text(762);
     /// Chapter Titles
-    pub(crate) const CHAPTER_TITLES: Text = Text(760);
+    pub(crate) const CHAPTER_TITLES: Text = Text(763);
     /// Show Groups
-    pub(crate) const SHOW_GROUPS: Text = Text(761);
+    pub(crate) const SHOW_GROUPS: Text = Text(764);
     /// Preferred and Hidden Groups
-    pub(crate) const PREFERRED_AND_HIDDEN_GROUPS: Text = Text(762);
+    pub(crate) const PREFERRED_AND_HIDDEN_GROUPS: Text = Text(765);
     /// Hidden with Hide This Series, in the menu of a cover.
-    pub(crate) const HIDDEN_WITH_HIDE_THIS_SERIES_IN: Text = Text(763);
+    pub(crate) const HIDDEN_WITH_HIDE_THIS_SERIES_IN: Text = Text(766);
     /// Hidden Series
-    pub(crate) const HIDDEN_SERIES: Text = Text(764);
+    pub(crate) const HIDDEN_SERIES: Text = Text(767);
     /// Load {count} Pages Ahead
     pub(crate) fn load_ahead(count: u64) -> String {
-        fill(765, Some(count), &[("count", &count)])
+        fill(768, Some(count), &[("count", &count)])
     }
     /// Automatic ({name})
     pub(crate) fn automatic_with(name: impl Display) -> String {
-        fill(766, None, &[("name", &name)])
+        fill(769, None, &[("name", &name)])
     }
     /// {count} Chapters
     pub(crate) fn chapters_count(count: u64) -> String {
-        fill(767, Some(count), &[("count", &count)])
+        fill(770, Some(count), &[("count", &count)])
     }
     /// {count} Minutes
     pub(crate) fn minutes(count: u64) -> String {
-        fill(768, Some(count), &[("count", &count)])
+        fill(771, Some(count), &[("count", &count)])
     }
     /// {count} Hours
     pub(crate) fn hours(count: u64) -> String {
-        fill(769, Some(count), &[("count", &count)])
+        fill(772, Some(count), &[("count", &count)])
     }
     /// Last {count}
     pub(crate) fn last_count(count: u64) -> String {
-        fill(770, Some(count), &[("count", &count)])
+        fill(773, Some(count), &[("count", &count)])
     }
     /// Lock with {lock}
     pub(crate) fn lock_with(lock: impl Display) -> String {
-        fill(771, None, &[("lock", &lock)])
+        fill(774, None, &[("lock", &lock)])
     }
     /// Also forgets which chapters you read and where you stopped. Your library on {tracker} stays as it is.
     pub(crate) fn clear_history_text(tracker: impl Display) -> String {
-        fill(772, None, &[("tracker", &tracker)])
+        fill(775, None, &[("tracker", &tracker)])
     }
     /// Saves your progress on {tracker}. Series that aren't in your library are only added when you turn that on.
     pub(crate) fn saves_progress(tracker: impl Display) -> String {
-        fill(773, None, &[("tracker", &tracker)])
+        fill(776, None, &[("tracker", &tracker)])
     }
     /// Update {tracker}
     pub(crate) fn update_tracker(tracker: impl Display) -> String {
-        fill(774, None, &[("tracker", &tracker)])
+        fill(777, None, &[("tracker", &tracker)])
     }
     /// {seconds} s
     pub(crate) fn seconds(seconds: impl Display) -> String {
-        fill(775, None, &[("seconds", &seconds)])
+        fill(778, None, &[("seconds", &seconds)])
     }
     /// Language
-    pub(crate) const LANGUAGE: Text = Text(776);
+    pub(crate) const LANGUAGE: Text = Text(779);
     /// Automatic
-    pub(crate) const LANGUAGE_AUTOMATIC: Text = Text(777);
+    pub(crate) const LANGUAGE_AUTOMATIC: Text = Text(780);
     /// {setting}, only for this series
     pub(crate) fn only_this_series(setting: impl Display) -> String {
-        fill(778, None, &[("setting", &setting)])
+        fill(781, None, &[("setting", &setting)])
     }
     /// Clear {name}
     pub(crate) fn clear_kind(name: impl Display) -> String {
-        fill(779, None, &[("name", &name)])
+        fill(782, None, &[("name", &name)])
     }
     /// Turn on the lock
-    pub(crate) const TURN_ON_THE_LOCK: Text = Text(780);
+    pub(crate) const TURN_ON_THE_LOCK: Text = Text(783);
     /// Turn off the lock
-    pub(crate) const TURN_OFF_THE_LOCK: Text = Text(781);
+    pub(crate) const TURN_OFF_THE_LOCK: Text = Text(784);
     /// Use the Setting for All Series
-    pub(crate) const USE_THE_SETTING_FOR_ALL: Text = Text(782);
+    pub(crate) const USE_THE_SETTING_FOR_ALL: Text = Text(785);
     /// Search Settings
-    pub(crate) const SEARCH_SETTINGS: Text = Text(783);
+    pub(crate) const SEARCH_SETTINGS: Text = Text(786);
     /// Settings
-    pub(crate) const SETTINGS: Text = Text(784);
+    pub(crate) const SETTINGS: Text = Text(787);
     /// Leaves no history and no progress
-    pub(crate) const LEAVES_NO_HISTORY_AND_NO: Text = Text(785);
+    pub(crate) const LEAVES_NO_HISTORY_AND_NO: Text = Text(788);
     /// Chapter Pages
-    pub(crate) const CHAPTER_PAGES: Text = Text(786);
+    pub(crate) const CHAPTER_PAGES: Text = Text(789);
     /// Lists and Series
-    pub(crate) const LISTS_AND_SERIES: Text = Text(787);
+    pub(crate) const LISTS_AND_SERIES: Text = Text(790);
     /// Kept so that things open faster. They load again when you need them, and nothing of yours is in here.
-    pub(crate) const KEPT_SO_THAT_THINGS_OPEN: Text = Text(788);
+    pub(crate) const KEPT_SO_THAT_THINGS_OPEN: Text = Text(791);
     /// Keep Pages Up To
-    pub(crate) const KEEP_PAGES_UP_TO: Text = Text(789);
+    pub(crate) const KEEP_PAGES_UP_TO: Text = Text(792);
     /// Clear Website Data
-    pub(crate) const CLEAR_WEBSITE_DATA: Text = Text(790);
+    pub(crate) const CLEAR_WEBSITE_DATA: Text = Text(793);
     /// Clear website data?
-    pub(crate) const CLEAR_WEBSITE_DATA_2: Text = Text(791);
+    pub(crate) const CLEAR_WEBSITE_DATA_2: Text = Text(794);
     /// Cookies and answered checks of reading sources. Sites may ask you to pass their check again. Your trackers stay signed in.
-    pub(crate) const COOKIES_AND_ANSWERED_CHECKS_OF: Text = Text(792);
+    pub(crate) const COOKIES_AND_ANSWERED_CHECKS_OF: Text = Text(795);
     /// Storage
-    pub(crate) const STORAGE: Text = Text(793);
+    pub(crate) const STORAGE: Text = Text(796);
     /// Looking…
-    pub(crate) const LOOKING: Text = Text(794);
+    pub(crate) const LOOKING: Text = Text(797);
     /// Update Trackers
-    pub(crate) const UPDATE_TRACKERS: Text = Text(795);
+    pub(crate) const UPDATE_TRACKERS: Text = Text(798);
     /// Licences
-    pub(crate) const LICENCES: Text = Text(796);
+    pub(crate) const LICENCES: Text = Text(799);
     /// Log
-    pub(crate) const LOG: Text = Text(797);
+    pub(crate) const LOG: Text = Text(800);
     /// What the app did since you opened it. Useful when something goes wrong.
-    pub(crate) const WHAT_THE_APP_DID_SINCE: Text = Text(798);
+    pub(crate) const WHAT_THE_APP_DID_SINCE: Text = Text(801);
     /// Reset All Settings
-    pub(crate) const RESET_ALL_SETTINGS: Text = Text(799);
+    pub(crate) const RESET_ALL_SETTINGS: Text = Text(802);
     /// Reset all settings?
-    pub(crate) const RESET_ALL_SETTINGS_2: Text = Text(800);
+    pub(crate) const RESET_ALL_SETTINGS_2: Text = Text(803);
     /// Reset the settings
-    pub(crate) const RESET_THE_SETTINGS: Text = Text(801);
+    pub(crate) const RESET_THE_SETTINGS: Text = Text(804);
     /// Your library, categories, history, linked sources and trackers stay.
-    pub(crate) const YOUR_LIBRARY_CATEGORIES_HISTORY_LINKED: Text = Text(802);
+    pub(crate) const YOUR_LIBRARY_CATEGORIES_HISTORY_LINKED: Text = Text(805);
     /// About
-    pub(crate) const ABOUT: Text = Text(803);
+    pub(crate) const ABOUT: Text = Text(806);
     /// Vendetta is built with these. Thank you.
-    pub(crate) const VENDETTA_IS_BUILT_WITH_THESE: Text = Text(804);
+    pub(crate) const VENDETTA_IS_BUILT_WITH_THESE: Text = Text(807);
     /// Nothing logged
-    pub(crate) const NOTHING_LOGGED: Text = Text(805);
+    pub(crate) const NOTHING_LOGGED: Text = Text(808);
 }
 
 pub(crate) mod search_layout {
     use super::*;
     /// Row of Covers
-    pub(crate) const COVERS: Text = Text(806);
+    pub(crate) const COVERS: Text = Text(809);
     /// Numbered Columns
-    pub(crate) const RANKED: Text = Text(807);
+    pub(crate) const RANKED: Text = Text(810);
     /// List
-    pub(crate) const LIST: Text = Text(808);
+    pub(crate) const LIST: Text = Text(811);
     /// Covers Without End
-    pub(crate) const GRID: Text = Text(809);
+    pub(crate) const GRID: Text = Text(812);
 }
 
 pub(crate) mod page_editor {
     use super::*;
     /// Series
-    pub(crate) const SERIES: Text = Text(810);
+    pub(crate) const SERIES: Text = Text(813);
     /// At least one section has to stay.
-    pub(crate) const AT_LEAST_ONE_SECTION_HAS_TO: Text = Text(811);
+    pub(crate) const AT_LEAST_ONE_SECTION_HAS_TO: Text = Text(814);
     /// This page has enough sections of your own. Delete one first.
-    pub(crate) const THIS_PAGE_HAS_ENOUGH_SECTIONS_OF: Text = Text(812);
+    pub(crate) const THIS_PAGE_HAS_ENOUGH_SECTIONS_OF: Text = Text(815);
     /// My Section
-    pub(crate) const MY_SECTION: Text = Text(813);
+    pub(crate) const MY_SECTION: Text = Text(816);
     /// New Chapters from Your Library
-    pub(crate) const NEW_CHAPTERS_FROM_YOUR_LIBRARY: Text = Text(814);
+    pub(crate) const NEW_CHAPTERS_FROM_YOUR_LIBRARY: Text = Text(817);
     /// Reading History
-    pub(crate) const READING_HISTORY: Text = Text(815);
+    pub(crate) const READING_HISTORY: Text = Text(818);
     /// Your Library
-    pub(crate) const YOUR_LIBRARY: Text = Text(816);
+    pub(crate) const YOUR_LIBRARY: Text = Text(819);
     /// Saved Searches
-    pub(crate) const SAVED_SEARCHES: Text = Text(817);
+    pub(crate) const SAVED_SEARCHES: Text = Text(820);
     /// The code describes no section
-    pub(crate) const THE_CODE_HAS_NO_SECTION: Text = Text(818);
+    pub(crate) const THE_CODE_HAS_NO_SECTION: Text = Text(821);
     /// This section is gone.
-    pub(crate) const THIS_SECTION_IS_GONE: Text = Text(819);
+    pub(crate) const THIS_SECTION_IS_GONE: Text = Text(822);
     /// This JSON has a mistake: {reason}
     pub(crate) fn json_mistake(reason: impl Display) -> String {
-        fill(820, None, &[("reason", &reason)])
+        fill(823, None, &[("reason", &reason)])
     }
     /// One of the sections has a mistake: {reason}
     pub(crate) fn section_mistake(reason: impl Display) -> String {
-        fill(821, None, &[("reason", &reason)])
+        fill(824, None, &[("reason", &reason)])
     }
     /// More from {tracker}
     pub(crate) fn more_from(tracker: impl Display) -> String {
-        fill(822, None, &[("tracker", &tracker)])
+        fill(825, None, &[("tracker", &tracker)])
     }
     /// It becomes what {tracker} made it. Sections that you added are deleted.
     pub(crate) fn becomes(tracker: impl Display) -> String {
-        fill(823, None, &[("tracker", &tracker)])
+        fill(826, None, &[("tracker", &tracker)])
     }
     /// Edit {page}
     pub(crate) fn edit_named(page: impl Display) -> String {
-        fill(824, None, &[("page", &page)])
+        fill(827, None, &[("page", &page)])
     }
     /// JavaScript, or JSON for fixed content. It reaches the tracker's websites, but never signed in as you. Only use what you understand or trust.
-    pub(crate) const CODE_EXPLAINED: Text = Text(825);
+    pub(crate) const CODE_EXPLAINED: Text = Text(828);
     /// Code
-    pub(crate) const CODE: Text = Text(826);
+    pub(crate) const CODE: Text = Text(829);
     /// Edit Section…
-    pub(crate) const EDIT_SECTION: Text = Text(827);
+    pub(crate) const EDIT_SECTION: Text = Text(830);
     /// Remove from Page
-    pub(crate) const REMOVE_FROM_PAGE: Text = Text(828);
+    pub(crate) const REMOVE_FROM_PAGE: Text = Text(831);
     /// Edit Page…
-    pub(crate) const EDIT_PAGE: Text = Text(829);
+    pub(crate) const EDIT_PAGE: Text = Text(832);
     /// Style
-    pub(crate) const STYLE: Text = Text(830);
+    pub(crate) const STYLE: Text = Text(833);
     /// Same as the Page
-    pub(crate) const SAME_AS_THE_PAGE: Text = Text(831);
+    pub(crate) const SAME_AS_THE_PAGE: Text = Text(834);
     /// Pages
-    pub(crate) const PAGES: Text = Text(832);
+    pub(crate) const PAGES: Text = Text(835);
     /// On the Page
-    pub(crate) const ON_THE_PAGE: Text = Text(833);
+    pub(crate) const ON_THE_PAGE: Text = Text(836);
     /// What goes on without end always comes last.
-    pub(crate) const WHAT_GOES_ON_WITHOUT_END: Text = Text(834);
+    pub(crate) const WHAT_GOES_ON_WITHOUT_END: Text = Text(837);
     /// Add a Section…
-    pub(crate) const ADD_A_SECTION: Text = Text(835);
+    pub(crate) const ADD_A_SECTION: Text = Text(838);
     /// A search, something from another page, or code of your own.
-    pub(crate) const A_SEARCH_SOMETHING_FROM_ANOTHER: Text = Text(836);
+    pub(crate) const A_SEARCH_SOMETHING_FROM_ANOTHER: Text = Text(839);
     /// Reset Page
-    pub(crate) const RESET_PAGE: Text = Text(837);
+    pub(crate) const RESET_PAGE: Text = Text(840);
     /// Reset this page?
-    pub(crate) const RESET_THIS_PAGE: Text = Text(838);
+    pub(crate) const RESET_THIS_PAGE: Text = Text(841);
     /// Edit Page
-    pub(crate) const EDIT_PAGE_2: Text = Text(839);
+    pub(crate) const EDIT_PAGE_2: Text = Text(842);
     /// From a Search…
-    pub(crate) const FROM_A_SEARCH: Text = Text(840);
+    pub(crate) const FROM_A_SEARCH: Text = Text(843);
     /// From Code…
-    pub(crate) const FROM_CODE: Text = Text(841);
+    pub(crate) const FROM_CODE: Text = Text(844);
     /// From Code
-    pub(crate) const FROM_CODE_2: Text = Text(842);
+    pub(crate) const FROM_CODE_2: Text = Text(845);
     /// Add as a New Section
-    pub(crate) const ADD_AS_A_NEW_SECTION: Text = Text(843);
+    pub(crate) const ADD_AS_A_NEW_SECTION: Text = Text(846);
     /// Back to the Original
-    pub(crate) const BACK_TO_THE_ORIGINAL: Text = Text(844);
+    pub(crate) const BACK_TO_THE_ORIGINAL: Text = Text(847);
     /// Add a Section
-    pub(crate) const ADD_A_SECTION_2: Text = Text(845);
+    pub(crate) const ADD_A_SECTION_2: Text = Text(848);
     /// Title
-    pub(crate) const TITLE: Text = Text(846);
+    pub(crate) const TITLE: Text = Text(849);
     /// Search For
-    pub(crate) const SEARCH_FOR: Text = Text(847);
+    pub(crate) const SEARCH_FOR: Text = Text(850);
     /// Anything
-    pub(crate) const ANYTHING: Text = Text(848);
+    pub(crate) const ANYTHING: Text = Text(851);
     /// Filters
-    pub(crate) const FILTERS: Text = Text(849);
+    pub(crate) const FILTERS: Text = Text(852);
     /// None
-    pub(crate) const NONE: Text = Text(850);
+    pub(crate) const NONE: Text = Text(853);
     /// Show As
-    pub(crate) const SHOW_AS: Text = Text(851);
+    pub(crate) const SHOW_AS: Text = Text(854);
     /// It goes on for as long as you scroll, so it always comes last.
-    pub(crate) const IT_GOES_ON_FOR_AS: Text = Text(852);
+    pub(crate) const IT_GOES_ON_FOR_AS: Text = Text(855);
     /// From a Search
-    pub(crate) const FROM_A_SEARCH_2: Text = Text(853);
+    pub(crate) const FROM_A_SEARCH_2: Text = Text(856);
     /// Start with an Example
-    pub(crate) const START_WITH_AN_EXAMPLE: Text = Text(854);
+    pub(crate) const START_WITH_AN_EXAMPLE: Text = Text(857);
 }
 
 pub(crate) mod keep_ready {
     use super::*;
     /// Off
-    pub(crate) const OFF: Text = Text(855);
+    pub(crate) const OFF: Text = Text(858);
     /// Next 3
-    pub(crate) const NEXT3: Text = Text(856);
+    pub(crate) const NEXT3: Text = Text(859);
     /// Next 5
-    pub(crate) const NEXT5: Text = Text(857);
+    pub(crate) const NEXT5: Text = Text(860);
     /// Next 10
-    pub(crate) const NEXT10: Text = Text(858);
+    pub(crate) const NEXT10: Text = Text(861);
     /// All Unread
-    pub(crate) const ALL: Text = Text(859);
+    pub(crate) const ALL: Text = Text(862);
 }
 
 pub(crate) mod statistics_period {
     use super::*;
     /// Week
-    pub(crate) const WEEK: Text = Text(860);
+    pub(crate) const WEEK: Text = Text(863);
     /// Month
-    pub(crate) const MONTH: Text = Text(861);
+    pub(crate) const MONTH: Text = Text(864);
     /// Year
-    pub(crate) const YEAR: Text = Text(862);
+    pub(crate) const YEAR: Text = Text(865);
     /// All
-    pub(crate) const ALL: Text = Text(863);
+    pub(crate) const ALL: Text = Text(866);
 }
 
 pub(crate) mod style {
     use super::*;
     /// See all
-    pub(crate) const SEE_ALL: Text = Text(864);
+    pub(crate) const SEE_ALL: Text = Text(867);
     /// Round
-    pub(crate) const ROUND: Text = Text(865);
+    pub(crate) const ROUND: Text = Text(868);
     /// Square
-    pub(crate) const SQUARE: Text = Text(866);
+    pub(crate) const SQUARE: Text = Text(869);
     /// Poster
-    pub(crate) const POSTER: Text = Text(867);
+    pub(crate) const POSTER: Text = Text(870);
     /// Soft
-    pub(crate) const SOFT: Text = Text(868);
+    pub(crate) const SOFT: Text = Text(871);
     /// Banner
-    pub(crate) const BANNER: Text = Text(869);
+    pub(crate) const BANNER: Text = Text(872);
     /// Index
-    pub(crate) const INDEX: Text = Text(870);
+    pub(crate) const INDEX: Text = Text(873);
     /// Outline
-    pub(crate) const OUTLINE: Text = Text(871);
+    pub(crate) const OUTLINE: Text = Text(874);
 }
 
 pub(crate) mod tab_bar {
     use super::*;
     /// Home
-    pub(crate) const HOME: Text = Text(872);
+    pub(crate) const HOME: Text = Text(875);
     /// Browse
-    pub(crate) const BROWSE: Text = Text(873);
+    pub(crate) const BROWSE: Text = Text(876);
     /// Releases
-    pub(crate) const RELEASES: Text = Text(874);
+    pub(crate) const RELEASES: Text = Text(877);
     /// Updates
-    pub(crate) const UPDATES: Text = Text(875);
+    pub(crate) const UPDATES: Text = Text(878);
     /// Forum
-    pub(crate) const FORUM: Text = Text(876);
+    pub(crate) const FORUM: Text = Text(879);
     /// Library
-    pub(crate) const LIBRARY: Text = Text(877);
+    pub(crate) const LIBRARY: Text = Text(880);
     /// History
-    pub(crate) const HISTORY: Text = Text(878);
+    pub(crate) const HISTORY: Text = Text(881);
     /// Downloads
-    pub(crate) const DOWNLOADS: Text = Text(879);
+    pub(crate) const DOWNLOADS: Text = Text(882);
     /// Search
-    pub(crate) const SEARCH: Text = Text(880);
+    pub(crate) const SEARCH: Text = Text(883);
     /// At least one tab has to stay.
-    pub(crate) const AT_LEAST_ONE_TAB_HAS_TO: Text = Text(881);
+    pub(crate) const AT_LEAST_ONE_TAB_HAS_TO: Text = Text(884);
     /// There is only room for {count} tabs.
     pub(crate) fn no_room(count: u64) -> String {
-        fill(882, Some(count), &[("count", &count)])
+        fill(885, Some(count), &[("count", &count)])
     }
     /// There is room for {count} tabs. Remove one to add another.
     pub(crate) fn room(count: u64) -> String {
-        fill(883, Some(count), &[("count", &count)])
+        fill(886, Some(count), &[("count", &count)])
     }
     /// In the Bar
-    pub(crate) const IN_THE_BAR: Text = Text(884);
+    pub(crate) const IN_THE_BAR: Text = Text(887);
     /// Reset Tab Bar
-    pub(crate) const RESET_TAB_BAR: Text = Text(885);
+    pub(crate) const RESET_TAB_BAR: Text = Text(888);
     /// Tab Bar
-    pub(crate) const TAB_BAR: Text = Text(886);
+    pub(crate) const TAB_BAR: Text = Text(889);
 }
 
 pub(crate) mod theme {
     use super::*;
     /// Background
-    pub(crate) const BACKGROUND: Text = Text(887);
+    pub(crate) const BACKGROUND: Text = Text(890);
     /// Cards
-    pub(crate) const CARDS: Text = Text(888);
+    pub(crate) const CARDS: Text = Text(891);
     /// Controls
-    pub(crate) const CONTROLS: Text = Text(889);
+    pub(crate) const CONTROLS: Text = Text(892);
     /// Lines
-    pub(crate) const LINES: Text = Text(890);
+    pub(crate) const LINES: Text = Text(893);
     /// Text
-    pub(crate) const TEXT: Text = Text(891);
+    pub(crate) const TEXT: Text = Text(894);
     /// Quiet Text
-    pub(crate) const QUIET_TEXT: Text = Text(892);
+    pub(crate) const QUIET_TEXT: Text = Text(895);
     /// Accent
-    pub(crate) const ACCENT: Text = Text(893);
+    pub(crate) const ACCENT: Text = Text(896);
     /// Text on Accent
-    pub(crate) const TEXT_ON_ACCENT: Text = Text(894);
+    pub(crate) const TEXT_ON_ACCENT: Text = Text(897);
     /// Links
-    pub(crate) const LINKS: Text = Text(895);
+    pub(crate) const LINKS: Text = Text(898);
     /// Stars
-    pub(crate) const STARS: Text = Text(896);
+    pub(crate) const STARS: Text = Text(899);
     /// Top of Pages
-    pub(crate) const TOP_OF_PAGES: Text = Text(897);
+    pub(crate) const TOP_OF_PAGES: Text = Text(900);
     /// Text at the Top
-    pub(crate) const TEXT_AT_THE_TOP: Text = Text(898);
+    pub(crate) const TEXT_AT_THE_TOP: Text = Text(901);
     /// That isn't a Vendetta theme.
-    pub(crate) const THAT_ISNT_A_VENDETTA_THEME: Text = Text(899);
+    pub(crate) const THAT_ISNT_A_VENDETTA_THEME: Text = Text(902);
     /// My Theme
-    pub(crate) const MY_THEME: Text = Text(900);
+    pub(crate) const MY_THEME: Text = Text(903);
     /// In Use
-    pub(crate) const IN_USE: Text = Text(901);
+    pub(crate) const IN_USE: Text = Text(904);
     /// New Theme
-    pub(crate) const NEW_THEME: Text = Text(902);
+    pub(crate) const NEW_THEME: Text = Text(905);
     /// Paste a Theme
-    pub(crate) const PASTE_A_THEME: Text = Text(903);
+    pub(crate) const PASTE_A_THEME: Text = Text(906);
     /// They can be chosen for every tracker, under Theme. Sharing one sends its colours as text, which others can paste here.
-    pub(crate) const THEY_CAN_BE_CHOSEN_FOR: Text = Text(904);
+    pub(crate) const THEY_CAN_BE_CHOSEN_FOR: Text = Text(907);
     /// Your Themes
-    pub(crate) const YOUR_THEMES: Text = Text(905);
+    pub(crate) const YOUR_THEMES: Text = Text(908);
     /// Name
-    pub(crate) const NAME: Text = Text(906);
+    pub(crate) const NAME: Text = Text(909);
     /// Dark
-    pub(crate) const DARK: Text = Text(907);
+    pub(crate) const DARK: Text = Text(910);
     /// Says whether bars, menus and the keyboard are light or dark.
-    pub(crate) const SAYS_WHETHER_BARS_MENUS_AND: Text = Text(908);
+    pub(crate) const SAYS_WHETHER_BARS_MENUS_AND: Text = Text(911);
     /// Colours
-    pub(crate) const COLOURS: Text = Text(909);
+    pub(crate) const COLOURS: Text = Text(912);
     /// Share Theme
-    pub(crate) const SHARE_THEME: Text = Text(910);
+    pub(crate) const SHARE_THEME: Text = Text(913);
     /// Edit Theme
-    pub(crate) const EDIT_THEME: Text = Text(911);
+    pub(crate) const EDIT_THEME: Text = Text(914);
     /// Text may be hard to read.
-    pub(crate) const TEXT_MAY_BE_HARD_TO: Text = Text(912);
+    pub(crate) const TEXT_MAY_BE_HARD_TO: Text = Text(915);
     /// Text on buttons may be hard to read.
-    pub(crate) const TEXT_ON_BUTTONS_MAY_BE: Text = Text(913);
+    pub(crate) const TEXT_ON_BUTTONS_MAY_BE: Text = Text(916);
     /// Templates
-    pub(crate) const TEMPLATES: Text = Text(914);
+    pub(crate) const TEMPLATES: Text = Text(917);
     /// Delete {name}?
     pub(crate) fn delete_theme(name: impl Display) -> String {
-        fill(915, None, &[("name", &name)])
+        fill(918, None, &[("name", &name)])
     }
     /// Trackers that use it go back to their own theme.
-    pub(crate) const TRACKERS_GO_BACK: Text = Text(916);
+    pub(crate) const TRACKERS_GO_BACK: Text = Text(919);
 }
 
 pub(crate) mod errors {
     use super::*;
     /// The server answered with status {status}
     pub(crate) fn server_status(status: impl Display) -> String {
-        fill(917, None, &[("status", &status)])
+        fill(920, None, &[("status", &status)])
     }
     /// Too many requests. Try again in {count} seconds
     pub(crate) fn too_many_requests(count: u64) -> String {
-        fill(918, Some(count), &[("count", &count)])
+        fill(921, Some(count), &[("count", &count)])
     }
     /// The site wants to check that you are human
-    pub(crate) const SITE_CHECK: Text = Text(919);
+    pub(crate) const SITE_CHECK: Text = Text(922);
     /// Sign in first
-    pub(crate) const SIGN_IN_FIRST: Text = Text(920);
+    pub(crate) const SIGN_IN_FIRST: Text = Text(923);
     /// Permission is missing: {names}
     pub(crate) fn missing_permission(names: impl Display) -> String {
-        fill(921, None, &[("names", &names)])
+        fill(924, None, &[("names", &names)])
     }
     /// Cancelled
-    pub(crate) const CANCELLED: Text = Text(922);
+    pub(crate) const CANCELLED: Text = Text(925);
     /// Needs Vendetta {version} or newer
     pub(crate) fn needs_version(version: impl Display) -> String {
-        fill(923, None, &[("version", &version)])
+        fill(926, None, &[("version", &version)])
     }
     /// A newer version of Vendetta was used here before. Update the app to go on
-    pub(crate) const THIS_DATA_IS_FROM_A_NEWER_VERSION: Text = Text(924);
+    pub(crate) const THIS_DATA_IS_FROM_A_NEWER_VERSION: Text = Text(927);
 }
 
 pub(crate) mod counts {
     use super::*;
     /// {count} series
     pub(crate) fn series(count: u64) -> String {
-        fill(925, Some(count), &[("count", &count)])
+        fill(928, Some(count), &[("count", &count)])
     }
     /// {count} chapters
     pub(crate) fn chapters(count: u64) -> String {
-        fill(926, Some(count), &[("count", &count)])
+        fill(929, Some(count), &[("count", &count)])
     }
     /// {count} read chapters
     pub(crate) fn read_chapters(count: u64) -> String {
-        fill(927, Some(count), &[("count", &count)])
+        fill(930, Some(count), &[("count", &count)])
     }
     /// {count} linked sources
     pub(crate) fn linked_sources(count: u64) -> String {
-        fill(928, Some(count), &[("count", &count)])
+        fill(931, Some(count), &[("count", &count)])
     }
     /// {count} categories
     pub(crate) fn categories(count: u64) -> String {
-        fill(929, Some(count), &[("count", &count)])
+        fill(932, Some(count), &[("count", &count)])
     }
     /// {count} bookmarks
     pub(crate) fn bookmarks(count: u64) -> String {
-        fill(930, Some(count), &[("count", &count)])
+        fill(933, Some(count), &[("count", &count)])
     }
     /// {count} trackers
     pub(crate) fn trackers(count: u64) -> String {
-        fill(931, Some(count), &[("count", &count)])
+        fill(934, Some(count), &[("count", &count)])
     }
     /// {count} ratings
     pub(crate) fn ratings(count: u64) -> String {
-        fill(932, Some(count), &[("count", &count)])
+        fill(935, Some(count), &[("count", &count)])
     }
     /// {count} Selected
     pub(crate) fn selected_series(count: u64) -> String {
-        fill(933, Some(count), &[("count", &count)])
+        fill(936, Some(count), &[("count", &count)])
     }
     /// {count} Selected
     pub(crate) fn selected_chapters(count: u64) -> String {
-        fill(934, Some(count), &[("count", &count)])
+        fill(937, Some(count), &[("count", &count)])
     }
     /// {count} chapters missing
     pub(crate) fn missing_chapters(count: u64) -> String {
-        fill(935, Some(count), &[("count", &count)])
+        fill(938, Some(count), &[("count", &count)])
     }
     /// Show {count} more
     pub(crate) fn more(count: u64) -> String {
-        fill(936, Some(count), &[("count", &count)])
+        fill(939, Some(count), &[("count", &count)])
     }
     /// {number} of {total}
     pub(crate) fn of(number: impl Display, total: impl Display) -> String {
-        fill(937, None, &[("number", &number), ("total", &total)])
+        fill(940, None, &[("number", &number), ("total", &total)])
     }
 }
 
@@ -20850,837 +20897,837 @@ pub(crate) mod failures {
     use super::*;
     /// The server answered with status {status}.
     pub(crate) fn server_status(status: impl Display) -> String {
-        fill(938, None, &[("status", &status)])
+        fill(941, None, &[("status", &status)])
     }
     /// Try again in {count} seconds.
     pub(crate) fn try_again_in(count: u64) -> String {
-        fill(939, Some(count), &[("count", &count)])
+        fill(942, Some(count), &[("count", &count)])
     }
     /// Sign in again and turn on {names} on the permission screen.
     pub(crate) fn permissions(names: impl Display) -> String {
-        fill(940, None, &[("names", &names)])
+        fill(943, None, &[("names", &names)])
     }
     /// This needs version {version} or newer.
     pub(crate) fn needs_version(version: impl Display) -> String {
-        fill(941, None, &[("version", &version)])
+        fill(944, None, &[("version", &version)])
     }
     /// The Keychain refused to save the login ({status}).
     pub(crate) fn keychain(status: impl Display) -> String {
-        fill(942, None, &[("status", &status)])
+        fill(945, None, &[("status", &status)])
     }
     /// Bad URL {address}
     pub(crate) fn bad_url(address: impl Display) -> String {
-        fill(943, None, &[("address", &address)])
+        fill(946, None, &[("address", &address)])
     }
     /// You're offline
-    pub(crate) const YOURE_OFFLINE: Text = Text(944);
+    pub(crate) const YOURE_OFFLINE: Text = Text(947);
     /// Couldn't connect
-    pub(crate) const COULDNT_CONNECT: Text = Text(945);
+    pub(crate) const COULDNT_CONNECT: Text = Text(948);
     /// The site is having trouble
-    pub(crate) const THE_SITE_IS_HAVING_TROUBLE: Text = Text(946);
+    pub(crate) const THE_SITE_IS_HAVING_TROUBLE: Text = Text(949);
     /// Not found
-    pub(crate) const NOT_FOUND: Text = Text(947);
+    pub(crate) const NOT_FOUND: Text = Text(950);
     /// Something went wrong
-    pub(crate) const SOMETHING_WENT_WRONG: Text = Text(948);
+    pub(crate) const SOMETHING_WENT_WRONG: Text = Text(951);
     /// Too many requests
-    pub(crate) const TOO_MANY_REQUESTS: Text = Text(949);
+    pub(crate) const TOO_MANY_REQUESTS: Text = Text(952);
     /// The site wants to check on you
-    pub(crate) const THE_SITE_WANTS_TO_CHECK: Text = Text(950);
+    pub(crate) const THE_SITE_WANTS_TO_CHECK: Text = Text(953);
     /// Sign in again
-    pub(crate) const SIGN_IN_AGAIN: Text = Text(951);
+    pub(crate) const SIGN_IN_AGAIN: Text = Text(954);
     /// A permission is off
-    pub(crate) const A_PERMISSION_IS_OFF: Text = Text(952);
+    pub(crate) const A_PERMISSION_IS_OFF: Text = Text(955);
     /// Cancelled
-    pub(crate) const CANCELLED: Text = Text(953);
+    pub(crate) const CANCELLED: Text = Text(956);
     /// Vendetta needs an update
-    pub(crate) const VENDETTA_NEEDS_AN_UPDATE: Text = Text(954);
+    pub(crate) const VENDETTA_NEEDS_AN_UPDATE: Text = Text(957);
     /// Check your connection and try again.
-    pub(crate) const CHECK_YOUR_CONNECTION_AND_TRY: Text = Text(955);
+    pub(crate) const CHECK_YOUR_CONNECTION_AND_TRY: Text = Text(958);
     /// Open the check and answer it, and this loads again.
-    pub(crate) const OPEN_THE_CHECK_AND_ANSWER: Text = Text(956);
+    pub(crate) const OPEN_THE_CHECK_AND_ANSWER: Text = Text(959);
     /// The login has ended. Your changes are kept on this device until you sign in.
-    pub(crate) const THE_LOGIN_HAS_ENDED_YOUR: Text = Text(957);
+    pub(crate) const THE_LOGIN_HAS_ENDED_YOUR: Text = Text(960);
     /// The address isn't valid
-    pub(crate) const THE_ADDRESS_ISNT_VALID: Text = Text(958);
+    pub(crate) const THE_ADDRESS_ISNT_VALID: Text = Text(961);
 }
 
 pub(crate) mod common {
     use super::*;
     /// “{name}”
     pub(crate) fn quoted(name: impl Display) -> String {
-        fill(959, None, &[("name", &name)])
+        fill(962, None, &[("name", &name)])
     }
     /// Needs Vendetta {version}
     pub(crate) fn needs_vendetta(version: impl Display) -> String {
-        fill(960, None, &[("version", &version)])
+        fill(963, None, &[("version", &version)])
     }
     /// From {name}
     pub(crate) fn from_place(name: impl Display) -> String {
-        fill(961, None, &[("name", &name)])
+        fill(964, None, &[("name", &name)])
     }
     /// Add {name}
     pub(crate) fn add_named(name: impl Display) -> String {
-        fill(962, None, &[("name", &name)])
+        fill(965, None, &[("name", &name)])
     }
     /// Remove {name}
     pub(crate) fn remove_named(name: impl Display) -> String {
-        fill(963, None, &[("name", &name)])
+        fill(966, None, &[("name", &name)])
     }
     /// Remove {name}?
     pub(crate) fn remove_question(name: impl Display) -> String {
-        fill(964, None, &[("name", &name)])
+        fill(967, None, &[("name", &name)])
     }
     /// Off
-    pub(crate) const OFF: Text = Text(965);
+    pub(crate) const OFF: Text = Text(968);
     /// On
-    pub(crate) const ON: Text = Text(966);
+    pub(crate) const ON: Text = Text(969);
     /// Delete
-    pub(crate) const DELETE: Text = Text(967);
+    pub(crate) const DELETE: Text = Text(970);
     /// Hide
-    pub(crate) const HIDE: Text = Text(968);
+    pub(crate) const HIDE: Text = Text(971);
     /// Done
-    pub(crate) const DONE: Text = Text(969);
+    pub(crate) const DONE: Text = Text(972);
     /// Close
-    pub(crate) const CLOSE: Text = Text(970);
+    pub(crate) const CLOSE: Text = Text(973);
     /// Remove
-    pub(crate) const REMOVE: Text = Text(971);
+    pub(crate) const REMOVE: Text = Text(974);
     /// More
-    pub(crate) const MORE: Text = Text(972);
+    pub(crate) const MORE: Text = Text(975);
     /// Add
-    pub(crate) const ADD: Text = Text(973);
+    pub(crate) const ADD: Text = Text(976);
     /// Try Again
-    pub(crate) const TRY_AGAIN: Text = Text(974);
+    pub(crate) const TRY_AGAIN: Text = Text(977);
     /// Cancel
-    pub(crate) const CANCEL: Text = Text(975);
+    pub(crate) const CANCEL: Text = Text(978);
     /// Save
-    pub(crate) const SAVE: Text = Text(976);
+    pub(crate) const SAVE: Text = Text(979);
     /// Reset
-    pub(crate) const RESET: Text = Text(977);
+    pub(crate) const RESET: Text = Text(980);
     /// Clear
-    pub(crate) const CLEAR: Text = Text(978);
+    pub(crate) const CLEAR: Text = Text(981);
     /// Options
-    pub(crate) const OPTIONS: Text = Text(979);
+    pub(crate) const OPTIONS: Text = Text(982);
     /// Open Check
-    pub(crate) const OPEN_CHECK: Text = Text(980);
+    pub(crate) const OPEN_CHECK: Text = Text(983);
     /// Copy
-    pub(crate) const COPY: Text = Text(981);
+    pub(crate) const COPY: Text = Text(984);
     /// OK
-    pub(crate) const OK: Text = Text(982);
+    pub(crate) const OK: Text = Text(985);
 }
 
 pub(crate) mod lists {
     use super::*;
     /// Rank {rank}
     pub(crate) fn rank(rank: impl Display) -> String {
-        fill(983, None, &[("rank", &rank)])
+        fill(986, None, &[("rank", &rank)])
     }
     /// Score {score}
     pub(crate) fn score(score: impl Display) -> String {
-        fill(984, None, &[("score", &score)])
+        fill(987, None, &[("score", &score)])
     }
     /// Up {number}
     pub(crate) fn up_by(number: impl Display) -> String {
-        fill(985, None, &[("number", &number)])
+        fill(988, None, &[("number", &number)])
     }
     /// Down {number}
     pub(crate) fn down_by(number: impl Display) -> String {
-        fill(986, None, &[("number", &number)])
+        fill(989, None, &[("number", &number)])
     }
     /// Add to Library
-    pub(crate) const ADD_TO_LIBRARY: Text = Text(987);
+    pub(crate) const ADD_TO_LIBRARY: Text = Text(990);
     /// Hide This Series
-    pub(crate) const HIDE_THIS_SERIES: Text = Text(988);
+    pub(crate) const HIDE_THIS_SERIES: Text = Text(991);
     /// Continue Reading
-    pub(crate) const CONTINUE_READING: Text = Text(989);
+    pub(crate) const CONTINUE_READING: Text = Text(992);
     /// Columns
-    pub(crate) const COLUMNS: Text = Text(990);
+    pub(crate) const COLUMNS: Text = Text(993);
     /// Automatic
-    pub(crate) const AUTOMATIC: Text = Text(991);
+    pub(crate) const AUTOMATIC: Text = Text(994);
     /// Layout
-    pub(crate) const LAYOUT: Text = Text(992);
+    pub(crate) const LAYOUT: Text = Text(995);
     /// List
-    pub(crate) const LIST: Text = Text(993);
+    pub(crate) const LIST: Text = Text(996);
     /// Covers
-    pub(crate) const COVERS: Text = Text(994);
+    pub(crate) const COVERS: Text = Text(997);
     /// Today
-    pub(crate) const TODAY: Text = Text(995);
+    pub(crate) const TODAY: Text = Text(998);
     /// Yesterday
-    pub(crate) const YESTERDAY: Text = Text(996);
+    pub(crate) const YESTERDAY: Text = Text(999);
     /// Unchanged
-    pub(crate) const UNCHANGED: Text = Text(997);
+    pub(crate) const UNCHANGED: Text = Text(1000);
 }
 
 pub(crate) mod genres {
     use super::*;
     /// Hidden
-    pub(crate) const IS_HIDDEN: Text = Text(998);
+    pub(crate) const IS_HIDDEN: Text = Text(1001);
     /// Colour of {genre}
     pub(crate) fn colour_of(genre: impl Display) -> String {
-        fill(999, None, &[("genre", &genre)])
+        fill(1002, None, &[("genre", &genre)])
     }
     /// Show Series with {genre}
     pub(crate) fn show_series(genre: impl Display) -> String {
-        fill(1000, None, &[("genre", &genre)])
+        fill(1003, None, &[("genre", &genre)])
     }
     /// Hide Series with {genre}
     pub(crate) fn hide_series(genre: impl Display) -> String {
-        fill(1001, None, &[("genre", &genre)])
+        fill(1004, None, &[("genre", &genre)])
     }
     /// Red
-    pub(crate) const RED: Text = Text(1002);
+    pub(crate) const RED: Text = Text(1005);
     /// Orange
-    pub(crate) const ORANGE: Text = Text(1003);
+    pub(crate) const ORANGE: Text = Text(1006);
     /// Amber
-    pub(crate) const AMBER: Text = Text(1004);
+    pub(crate) const AMBER: Text = Text(1007);
     /// Yellow
-    pub(crate) const YELLOW: Text = Text(1005);
+    pub(crate) const YELLOW: Text = Text(1008);
     /// Lime
-    pub(crate) const LIME: Text = Text(1006);
+    pub(crate) const LIME: Text = Text(1009);
     /// Green
-    pub(crate) const GREEN: Text = Text(1007);
+    pub(crate) const GREEN: Text = Text(1010);
     /// Teal
-    pub(crate) const TEAL: Text = Text(1008);
+    pub(crate) const TEAL: Text = Text(1011);
     /// Cyan
-    pub(crate) const CYAN: Text = Text(1009);
+    pub(crate) const CYAN: Text = Text(1012);
     /// Blue
-    pub(crate) const BLUE: Text = Text(1010);
+    pub(crate) const BLUE: Text = Text(1013);
     /// Indigo
-    pub(crate) const INDIGO: Text = Text(1011);
+    pub(crate) const INDIGO: Text = Text(1014);
     /// Purple
-    pub(crate) const PURPLE: Text = Text(1012);
+    pub(crate) const PURPLE: Text = Text(1015);
     /// Pink
-    pub(crate) const PINK: Text = Text(1013);
+    pub(crate) const PINK: Text = Text(1016);
     /// Brown
-    pub(crate) const BROWN: Text = Text(1014);
+    pub(crate) const BROWN: Text = Text(1017);
     /// Gray
-    pub(crate) const GRAY: Text = Text(1015);
+    pub(crate) const GRAY: Text = Text(1018);
     /// None
-    pub(crate) const NONE: Text = Text(1016);
+    pub(crate) const NONE: Text = Text(1019);
     /// Colours on Covers
-    pub(crate) const COLOURS_ON_COVERS: Text = Text(1017);
+    pub(crate) const COLOURS_ON_COVERS: Text = Text(1020);
     /// A genre with a colour shows as a small square on covers. Series with a hidden genre don't show in lists and search, unless they are in your library or you filter by that genre. You can also hold a genre on a series' page.
-    pub(crate) const A_GENRE_WITH_A_COLOUR: Text = Text(1018);
+    pub(crate) const A_GENRE_WITH_A_COLOUR: Text = Text(1021);
     /// Hidden
-    pub(crate) const HIDDEN: Text = Text(1019);
+    pub(crate) const HIDDEN: Text = Text(1022);
     /// With a Colour
-    pub(crate) const WITH_A_COLOUR: Text = Text(1020);
+    pub(crate) const WITH_A_COLOUR: Text = Text(1023);
     /// Genres
-    pub(crate) const GENRES: Text = Text(1021);
+    pub(crate) const GENRES: Text = Text(1024);
     /// Others
-    pub(crate) const OTHERS: Text = Text(1022);
+    pub(crate) const OTHERS: Text = Text(1025);
     /// Remove All Colours
-    pub(crate) const REMOVE_ALL_COLOURS: Text = Text(1023);
+    pub(crate) const REMOVE_ALL_COLOURS: Text = Text(1026);
     /// Search genres
-    pub(crate) const SEARCH_GENRES: Text = Text(1024);
+    pub(crate) const SEARCH_GENRES: Text = Text(1027);
     /// No colour
-    pub(crate) const NO_COLOUR: Text = Text(1025);
+    pub(crate) const NO_COLOUR: Text = Text(1028);
 }
 
 pub(crate) mod history {
     use super::*;
     /// Clear “{period}”?
     pub(crate) fn clear_period(period: impl Display) -> String {
-        fill(1026, None, &[("period", &period)])
+        fill(1029, None, &[("period", &period)])
     }
     /// {chapter}, page {page}
     pub(crate) fn at_page(chapter: impl Display, page: impl Display) -> String {
-        fill(1027, None, &[("chapter", &chapter), ("page", &page)])
+        fill(1030, None, &[("chapter", &chapter), ("page", &page)])
     }
     /// {chapter}, page {page} of {pages}
     pub(crate) fn at_page_of(chapter: impl Display, page: impl Display, pages: impl Display) -> String {
-        fill(1028, None, &[("chapter", &chapter), ("page", &page), ("pages", &pages)])
+        fill(1031, None, &[("chapter", &chapter), ("page", &page), ("pages", &pages)])
     }
     /// History
-    pub(crate) const HISTORY: Text = Text(1029);
+    pub(crate) const HISTORY: Text = Text(1032);
     /// Bookmarks
-    pub(crate) const BOOKMARKS: Text = Text(1030);
+    pub(crate) const BOOKMARKS: Text = Text(1033);
     /// Remove Bookmark
-    pub(crate) const REMOVE_BOOKMARK: Text = Text(1031);
+    pub(crate) const REMOVE_BOOKMARK: Text = Text(1034);
     /// No bookmarks
-    pub(crate) const NO_BOOKMARKS: Text = Text(1032);
+    pub(crate) const NO_BOOKMARKS: Text = Text(1035);
     /// Hold a chapter in a series' list to bookmark it.
-    pub(crate) const HOLD_A_CHAPTER_IN_A: Text = Text(1033);
+    pub(crate) const HOLD_A_CHAPTER_IN_A: Text = Text(1036);
     /// Statistics
-    pub(crate) const STATISTICS: Text = Text(1034);
+    pub(crate) const STATISTICS: Text = Text(1037);
     /// Nothing read yet
-    pub(crate) const NOTHING_READ_YET: Text = Text(1035);
+    pub(crate) const NOTHING_READ_YET: Text = Text(1038);
     /// Chapters you read here are listed by day.
-    pub(crate) const CHAPTERS_YOU_READ_HERE_ARE: Text = Text(1036);
+    pub(crate) const CHAPTERS_YOU_READ_HERE_ARE: Text = Text(1039);
     /// One Row per Series
-    pub(crate) const ONE_ROW_PER_SERIES: Text = Text(1037);
+    pub(crate) const ONE_ROW_PER_SERIES: Text = Text(1040);
     /// Clear all history?
-    pub(crate) const CLEAR_ALL_HISTORY: Text = Text(1038);
+    pub(crate) const CLEAR_ALL_HISTORY: Text = Text(1041);
     /// Clear History
-    pub(crate) const CLEAR_HISTORY: Text = Text(1039);
+    pub(crate) const CLEAR_HISTORY: Text = Text(1042);
     /// Forget
-    pub(crate) const FORGET: Text = Text(1040);
+    pub(crate) const FORGET: Text = Text(1043);
     /// Forget This Chapter
-    pub(crate) const FORGET_THIS_CHAPTER: Text = Text(1041);
+    pub(crate) const FORGET_THIS_CHAPTER: Text = Text(1044);
     /// Forget the Whole Series
-    pub(crate) const FORGET_THE_WHOLE_SERIES: Text = Text(1042);
+    pub(crate) const FORGET_THE_WHOLE_SERIES: Text = Text(1045);
 }
 
 pub(crate) mod categories {
     use super::*;
     /// Categories of {count} Series
     pub(crate) fn of_series(count: u64) -> String {
-        fill(1043, Some(count), &[("count", &count)])
+        fill(1046, Some(count), &[("count", &count)])
     }
     /// Remove {count} series from your library?
     pub(crate) fn remove_question(count: u64) -> String {
-        fill(1044, Some(count), &[("count", &count)])
+        fill(1047, Some(count), &[("count", &count)])
     }
     /// Not in it
-    pub(crate) const NOT_IN_IT: Text = Text(1045);
+    pub(crate) const NOT_IN_IT: Text = Text(1048);
     /// In it
-    pub(crate) const IN_IT: Text = Text(1046);
+    pub(crate) const IN_IT: Text = Text(1049);
     /// Some are in it
-    pub(crate) const SOME_ARE_IN_IT: Text = Text(1047);
+    pub(crate) const SOME_ARE_IN_IT: Text = Text(1050);
     /// New Category…
-    pub(crate) const NEW_CATEGORY: Text = Text(1048);
+    pub(crate) const NEW_CATEGORY: Text = Text(1051);
     /// Categories
-    pub(crate) const CATEGORIES: Text = Text(1049);
+    pub(crate) const CATEGORIES: Text = Text(1052);
     /// New Category
-    pub(crate) const NEW_CATEGORY_2: Text = Text(1050);
+    pub(crate) const NEW_CATEGORY_2: Text = Text(1053);
     /// Categories stay on this device. A series can be in several, and removing one leaves its series alone.
-    pub(crate) const CATEGORIES_STAY_ON_THIS_DEVICE: Text = Text(1051);
+    pub(crate) const CATEGORIES_STAY_ON_THIS_DEVICE: Text = Text(1054);
     /// Rename Category
-    pub(crate) const RENAME_CATEGORY: Text = Text(1052);
+    pub(crate) const RENAME_CATEGORY: Text = Text(1055);
     /// Show Again
-    pub(crate) const SHOW_AGAIN: Text = Text(1053);
+    pub(crate) const SHOW_AGAIN: Text = Text(1056);
     /// They don't come up in lists and in search.
-    pub(crate) const THEY_DONT_COME_UP_IN: Text = Text(1054);
+    pub(crate) const THEY_DONT_COME_UP_IN: Text = Text(1057);
     /// No hidden series
-    pub(crate) const NO_HIDDEN_SERIES: Text = Text(1055);
+    pub(crate) const NO_HIDDEN_SERIES: Text = Text(1058);
     /// Hidden Series
-    pub(crate) const HIDDEN_SERIES: Text = Text(1056);
+    pub(crate) const HIDDEN_SERIES: Text = Text(1059);
     /// Show Its Series
-    pub(crate) const SHOW_SERIES: Text = Text(1057);
+    pub(crate) const SHOW_SERIES: Text = Text(1060);
     /// Everywhere
-    pub(crate) const RULE_SHOWN: Text = Text(1058);
+    pub(crate) const RULE_SHOWN: Text = Text(1061);
     /// Only Here
-    pub(crate) const RULE_HIDDEN: Text = Text(1059);
+    pub(crate) const RULE_HIDDEN: Text = Text(1062);
     /// Only Here, Locked
-    pub(crate) const RULE_LOCKED: Text = Text(1060);
+    pub(crate) const RULE_LOCKED: Text = Text(1063);
     /// Series that show only here stay out of the rest of the library and the home page. Locked ones ask for your face, fingerprint or passcode first, and also stay out of the history and the names in notifications.
-    pub(crate) const RULES_TEXT: Text = Text(1061);
+    pub(crate) const RULES_TEXT: Text = Text(1064);
     /// Name
-    pub(crate) const NAME: Text = Text(1062);
+    pub(crate) const NAME: Text = Text(1065);
     /// Status
-    pub(crate) const STATUS: Text = Text(1063);
+    pub(crate) const STATUS: Text = Text(1066);
     /// No Score
-    pub(crate) const NO_SCORE: Text = Text(1064);
+    pub(crate) const NO_SCORE: Text = Text(1067);
     /// Score
-    pub(crate) const SCORE: Text = Text(1065);
+    pub(crate) const SCORE: Text = Text(1068);
     /// This also deletes your progress, scores, notes and list entries for them on the tracker.
-    pub(crate) const THIS_ALSO_DELETES_YOUR_PROGRESS: Text = Text(1066);
+    pub(crate) const THIS_ALSO_DELETES_YOUR_PROGRESS: Text = Text(1069);
 }
 
 pub(crate) mod linking {
     use super::*;
     /// Your server didn't answer. {reason}
     pub(crate) fn no_answer(reason: impl Display) -> String {
-        fill(1067, None, &[("reason", &reason)])
+        fill(1070, None, &[("reason", &reason)])
     }
     /// Reads with {names}
     pub(crate) fn reads_with(names: impl Display) -> String {
-        fill(1068, None, &[("names", &names)])
+        fill(1071, None, &[("names", &names)])
     }
     /// Link Source
-    pub(crate) const LINK_SOURCE: Text = Text(1069);
+    pub(crate) const LINK_SOURCE: Text = Text(1072);
     /// Pick the same series. Its chapters open here then.
-    pub(crate) const PICK_THE_SAME_SERIES_ITS: Text = Text(1070);
+    pub(crate) const PICK_THE_SAME_SERIES_ITS: Text = Text(1073);
     /// No sources
-    pub(crate) const NO_SOURCES: Text = Text(1071);
+    pub(crate) const NO_SOURCES: Text = Text(1074);
     /// Get some to read here.
-    pub(crate) const GET_SOME_TO_READ_HERE: Text = Text(1072);
+    pub(crate) const GET_SOME_TO_READ_HERE: Text = Text(1075);
     /// Get Sources
-    pub(crate) const GET_SOURCES: Text = Text(1073);
+    pub(crate) const GET_SOURCES: Text = Text(1076);
     /// Reading Sources
-    pub(crate) const READING_SOURCES: Text = Text(1074);
+    pub(crate) const READING_SOURCES: Text = Text(1077);
     /// Nothing found
-    pub(crate) const NOTHING_FOUND: Text = Text(1075);
+    pub(crate) const NOTHING_FOUND: Text = Text(1078);
     /// Read with
-    pub(crate) const READ_WITH: Text = Text(1076);
+    pub(crate) const READ_WITH: Text = Text(1079);
     /// Link Another Source
-    pub(crate) const LINK_ANOTHER_SOURCE: Text = Text(1077);
+    pub(crate) const LINK_ANOTHER_SOURCE: Text = Text(1080);
     /// Unlink
-    pub(crate) const UNLINK: Text = Text(1078);
+    pub(crate) const UNLINK: Text = Text(1081);
 }
 
 pub(crate) mod matching {
     use super::*;
     /// {count} stay out.
     pub(crate) fn stay_out(count: u64) -> String {
-        fill(1079, Some(count), &[("count", &count)])
+        fill(1082, Some(count), &[("count", &count)])
     }
     /// Looked up {number} of {total} on {name}
     pub(crate) fn progress(name: impl Display, number: impl Display, total: impl Display) -> String {
-        fill(1080, None, &[("name", &name), ("number", &number), ("total", &total)])
+        fill(1083, None, &[("name", &name), ("number", &number), ("total", &total)])
     }
     /// In {name}
     pub(crate) fn in_place(name: impl Display) -> String {
-        fill(1081, None, &[("name", &name)])
+        fill(1084, None, &[("name", &name)])
     }
     /// On {name}
     pub(crate) fn on_place(name: impl Display) -> String {
-        fill(1082, None, &[("name", &name)])
+        fill(1085, None, &[("name", &name)])
     }
     /// Search {name}
     pub(crate) fn search(name: impl Display) -> String {
-        fill(1083, None, &[("name", &name)])
+        fill(1086, None, &[("name", &name)])
     }
     /// Check These
-    pub(crate) const CHECK_THESE: Text = Text(1084);
+    pub(crate) const CHECK_THESE: Text = Text(1087);
     /// Not Found
-    pub(crate) const NOT_FOUND: Text = Text(1085);
+    pub(crate) const NOT_FOUND: Text = Text(1088);
     /// Found
-    pub(crate) const FOUND: Text = Text(1086);
+    pub(crate) const FOUND: Text = Text(1089);
     /// Leave This One Out
-    pub(crate) const LEAVE_THIS_ONE_OUT: Text = Text(1087);
+    pub(crate) const LEAVE_THIS_ONE_OUT: Text = Text(1090);
     /// Nothing found. Search for another title.
-    pub(crate) const NOTHING_FOUND_SEARCH_FOR_ANOTHER: Text = Text(1088);
+    pub(crate) const NOTHING_FOUND_SEARCH_FOR_ANOTHER: Text = Text(1091);
     /// Chosen
-    pub(crate) const CHOSEN: Text = Text(1089);
+    pub(crate) const CHOSEN: Text = Text(1092);
     /// Which One Is It?
-    pub(crate) const WHICH_ONE_IS_IT: Text = Text(1090);
+    pub(crate) const WHICH_ONE_IS_IT: Text = Text(1093);
 }
 
 pub(crate) mod moving {
     use super::*;
     /// {source} isn't installed.
     pub(crate) fn not_installed(source: impl Display) -> String {
-        fill(1091, None, &[("source", &source)])
+        fill(1094, None, &[("source", &source)])
     }
     /// Look for {count} Series
     pub(crate) fn look_for(count: u64) -> String {
-        fill(1092, Some(count), &[("count", &count)])
+        fill(1095, Some(count), &[("count", &count)])
     }
     /// Move to {source}
     pub(crate) fn to_source(source: impl Display) -> String {
-        fill(1093, None, &[("source", &source)])
+        fill(1096, None, &[("source", &source)])
     }
     /// Move {count} series?
     pub(crate) fn question(count: u64) -> String {
-        fill(1094, Some(count), &[("count", &count)])
+        fill(1097, Some(count), &[("count", &count)])
     }
     /// Read up to chapter {number}
     pub(crate) fn read_up_to(number: impl Display) -> String {
-        fill(1095, None, &[("number", &number)])
+        fill(1098, None, &[("number", &number)])
     }
     /// Has up to chapter {number}
     pub(crate) fn has_up_to(number: impl Display) -> String {
-        fill(1096, None, &[("number", &number)])
+        fill(1099, None, &[("number", &number)])
     }
     /// {old} stays linked for chapters that {new} lacks.
     pub(crate) fn stays_linked(new: impl Display, old: impl Display) -> String {
-        fill(1097, None, &[("new", &new), ("old", &old)])
+        fill(1100, None, &[("new", &new), ("old", &old)])
     }
     /// {old} is unlinked from them.
     pub(crate) fn is_unlinked(old: impl Display) -> String {
-        fill(1098, None, &[("old", &old)])
+        fill(1101, None, &[("old", &old)])
     }
     /// Move
-    pub(crate) const MOVE: Text = Text(1099);
+    pub(crate) const MOVE: Text = Text(1102);
     /// From
-    pub(crate) const FROM: Text = Text(1100);
+    pub(crate) const FROM: Text = Text(1103);
     /// Choose
-    pub(crate) const CHOOSE: Text = Text(1101);
+    pub(crate) const CHOOSE: Text = Text(1104);
     /// To
-    pub(crate) const TO: Text = Text(1102);
+    pub(crate) const TO: Text = Text(1105);
     /// Keep the Old Source Too
-    pub(crate) const KEEP_THE_OLD_SOURCE_TOO: Text = Text(1103);
+    pub(crate) const KEEP_THE_OLD_SOURCE_TOO: Text = Text(1106);
     /// The new one is used first. The old one fills in chapters that it lacks.
-    pub(crate) const THE_NEW_ONE_IS_USED: Text = Text(1104);
+    pub(crate) const THE_NEW_ONE_IS_USED: Text = Text(1107);
     /// Look for Series
-    pub(crate) const LOOK_FOR_SERIES: Text = Text(1105);
+    pub(crate) const LOOK_FOR_SERIES: Text = Text(1108);
     /// Move Series
-    pub(crate) const MOVE_SERIES: Text = Text(1106);
+    pub(crate) const MOVE_SERIES: Text = Text(1109);
     /// Not started
-    pub(crate) const NOT_STARTED: Text = Text(1107);
+    pub(crate) const NOT_STARTED: Text = Text(1110);
 }
 
 pub(crate) mod trackers {
     use super::*;
     /// Trackers
-    pub(crate) const TRACKERS: Text = Text(1108);
+    pub(crate) const TRACKERS: Text = Text(1111);
     /// Your status, chapter and score on {tracker} are kept the same on these, and the other way round. Whichever is further ahead now stays.
     pub(crate) fn kept_the_same(tracker: impl Display) -> String {
-        fill(1109, None, &[("tracker", &tracker)])
+        fill(1112, None, &[("tracker", &tracker)])
     }
     /// Use {tracker}
     pub(crate) fn r#use(tracker: impl Display) -> String {
-        fill(1110, None, &[("tracker", &tracker)])
+        fill(1113, None, &[("tracker", &tracker)])
     }
     /// Browsing, library and search then come from {tracker}.
     pub(crate) fn come_from(tracker: impl Display) -> String {
-        fill(1111, None, &[("tracker", &tracker)])
+        fill(1114, None, &[("tracker", &tracker)])
     }
     /// This also signs you out. Your library stays on {tracker}.
     pub(crate) fn signs_out_too(tracker: impl Display) -> String {
-        fill(1112, None, &[("tracker", &tracker)])
+        fill(1115, None, &[("tracker", &tracker)])
     }
     /// {repository} is now signed by someone else, or not at all. Continue only if its publisher announced this.
     pub(crate) fn new_signer(repository: impl Display) -> String {
-        fill(1113, None, &[("repository", &repository)])
+        fill(1116, None, &[("repository", &repository)])
     }
     /// + Add a Tracker
-    pub(crate) const ADD_A_TRACKER_PLUS: Text = Text(1114);
+    pub(crate) const ADD_A_TRACKER_PLUS: Text = Text(1117);
     /// Other Trackers
-    pub(crate) const OTHER_TRACKERS: Text = Text(1115);
+    pub(crate) const OTHER_TRACKERS: Text = Text(1118);
     /// Not tracked together
-    pub(crate) const NOT_TRACKED_TOGETHER: Text = Text(1116);
+    pub(crate) const NOT_TRACKED_TOGETHER: Text = Text(1119);
     /// Stop Tracking Together
-    pub(crate) const STOP_TRACKING_TOGETHER: Text = Text(1117);
+    pub(crate) const STOP_TRACKING_TOGETHER: Text = Text(1120);
     /// Tracker
-    pub(crate) const TRACKER: Text = Text(1118);
+    pub(crate) const TRACKER: Text = Text(1121);
     /// Add a Tracker
-    pub(crate) const ADD_A_TRACKER: Text = Text(1119);
+    pub(crate) const ADD_A_TRACKER: Text = Text(1122);
     /// Settings
-    pub(crate) const SETTINGS: Text = Text(1120);
+    pub(crate) const SETTINGS: Text = Text(1123);
     /// Source updates available
-    pub(crate) const SOURCE_UPDATES_AVAILABLE: Text = Text(1121);
+    pub(crate) const SOURCE_UPDATES_AVAILABLE: Text = Text(1124);
     /// Private Reading is on
-    pub(crate) const PRIVATE_READING_IS_ON: Text = Text(1122);
+    pub(crate) const PRIVATE_READING_IS_ON: Text = Text(1125);
     /// Not signed in
-    pub(crate) const NOT_SIGNED_IN: Text = Text(1123);
+    pub(crate) const NOT_SIGNED_IN: Text = Text(1126);
     /// In Use
-    pub(crate) const IN_USE: Text = Text(1124);
+    pub(crate) const IN_USE: Text = Text(1127);
     /// Version
-    pub(crate) const VERSION: Text = Text(1125);
+    pub(crate) const VERSION: Text = Text(1128);
     /// You can add it again later.
-    pub(crate) const YOU_CAN_ADD_IT_AGAIN: Text = Text(1126);
+    pub(crate) const YOU_CAN_ADD_IT_AGAIN: Text = Text(1129);
     /// Repositories
-    pub(crate) const REPOSITORIES: Text = Text(1127);
+    pub(crate) const REPOSITORIES: Text = Text(1130);
     /// Add Repository…
-    pub(crate) const ADD_REPOSITORY: Text = Text(1128);
+    pub(crate) const ADD_REPOSITORY: Text = Text(1131);
     /// Trackers from a repository can see what you do in them. Only add repositories you trust. Removing one keeps its trackers, but they stop updating.
-    pub(crate) const TRACKERS_FROM_A_REPOSITORY_CAN: Text = Text(1129);
+    pub(crate) const TRACKERS_FROM_A_REPOSITORY_CAN: Text = Text(1132);
     /// Add Repository
-    pub(crate) const ADD_REPOSITORY_2: Text = Text(1130);
+    pub(crate) const ADD_REPOSITORY_2: Text = Text(1133);
     /// Enter the repository's web address.
-    pub(crate) const ENTER_THE_REPOSITORYS_WEB_ADDRESS: Text = Text(1131);
+    pub(crate) const ENTER_THE_REPOSITORYS_WEB_ADDRESS: Text = Text(1134);
     /// Trust the new key?
-    pub(crate) const TRUST_THE_NEW_KEY: Text = Text(1132);
+    pub(crate) const TRUST_THE_NEW_KEY: Text = Text(1135);
     /// Trust New Key
-    pub(crate) const TRUST_NEW_KEY: Text = Text(1133);
+    pub(crate) const TRUST_NEW_KEY: Text = Text(1136);
     /// Signing key changed
-    pub(crate) const SIGNING_KEY_CHANGED: Text = Text(1134);
+    pub(crate) const SIGNING_KEY_CHANGED: Text = Text(1137);
     /// Signed
-    pub(crate) const SIGNED: Text = Text(1135);
+    pub(crate) const SIGNED: Text = Text(1138);
     /// Not signed
-    pub(crate) const NOT_SIGNED: Text = Text(1136);
+    pub(crate) const NOT_SIGNED: Text = Text(1139);
     /// Link to a Tracker
-    pub(crate) const LINK_TO_A_TRACKER: Text = Text(1137);
+    pub(crate) const LINK_TO_A_TRACKER: Text = Text(1140);
     /// Link to {name}
     pub(crate) fn link_to(name: impl Display) -> String {
-        fill(1138, None, &[("name", &name)])
+        fill(1141, None, &[("name", &name)])
     }
     /// Link
-    pub(crate) const LINK: Text = Text(1139);
+    pub(crate) const LINK: Text = Text(1142);
     /// Link {count} series?
     pub(crate) fn link_question(count: u64) -> String {
-        fill(1140, Some(count), &[("count", &count)])
+        fill(1143, Some(count), &[("count", &count)])
     }
     /// It can then be read there with the same sources. Where you're signed in, your status, chapter and score stay the same in both places.
-    pub(crate) const LINKED_TAKES_IT_ALONG: Text = Text(1141);
+    pub(crate) const LINKED_TAKES_IT_ALONG: Text = Text(1144);
 }
 
 pub(crate) mod reader {
     use super::*;
     /// {source} has no pages for this chapter.
     pub(crate) fn no_pages(source: impl Display) -> String {
-        fill(1142, None, &[("source", &source)])
+        fill(1145, None, &[("source", &source)])
     }
     /// {source} has no chapters of this series.
     pub(crate) fn no_chapters(source: impl Display) -> String {
-        fill(1143, None, &[("source", &source)])
+        fill(1146, None, &[("source", &source)])
     }
     /// The source has no chapters of this series.
-    pub(crate) const THE_SOURCE_HAS_NO_CHAPTERS: Text = Text(1144);
+    pub(crate) const THE_SOURCE_HAS_NO_CHAPTERS: Text = Text(1147);
     /// Page {number}
     pub(crate) fn page(number: impl Display) -> String {
-        fill(1145, None, &[("number", &number)])
+        fill(1148, None, &[("number", &number)])
     }
     /// Load Page {number} Again
     pub(crate) fn load_page_again(number: impl Display) -> String {
-        fill(1146, None, &[("number", &number)])
+        fill(1149, None, &[("number", &number)])
     }
     /// Back to Page {number}
     pub(crate) fn back_to_page(number: impl Display) -> String {
-        fill(1147, None, &[("number", &number)])
+        fill(1150, None, &[("number", &number)])
     }
     /// Back to {chapter}
     pub(crate) fn back_to(chapter: impl Display) -> String {
-        fill(1148, None, &[("chapter", &chapter)])
+        fill(1151, None, &[("chapter", &chapter)])
     }
     /// {count} chapters missing here
     pub(crate) fn missing_here(count: u64) -> String {
-        fill(1149, Some(count), &[("count", &count)])
+        fill(1152, Some(count), &[("count", &count)])
     }
     /// Find It on {source}
     pub(crate) fn find_on(source: impl Display) -> String {
-        fill(1150, None, &[("source", &source)])
+        fill(1153, None, &[("source", &source)])
     }
     /// Find It on the Source
-    pub(crate) const FIND_ON_SOURCE: Text = Text(1151);
+    pub(crate) const FIND_ON_SOURCE: Text = Text(1154);
     /// {source} has nothing that is clearly {chapter}.
     pub(crate) fn nothing_clear(chapter: impl Display, source: impl Display) -> String {
-        fill(1152, None, &[("chapter", &chapter), ("source", &source)])
+        fill(1155, None, &[("chapter", &chapter), ("source", &source)])
     }
     /// The source has nothing that is clearly {chapter}.
     pub(crate) fn nothing_clear_on_source(chapter: impl Display) -> String {
-        fill(1153, None, &[("chapter", &chapter)])
+        fill(1156, None, &[("chapter", &chapter)])
     }
     /// These are the chapters on {source}. Your choice is remembered.
     pub(crate) fn chapters_on(source: impl Display) -> String {
-        fill(1154, None, &[("source", &source)])
+        fill(1157, None, &[("source", &source)])
     }
     /// These are the chapters on the source. Your choice is remembered.
-    pub(crate) const CHAPTERS_ON_SOURCE: Text = Text(1155);
+    pub(crate) const CHAPTERS_ON_SOURCE: Text = Text(1158);
     /// Which One Is {chapter}?
     pub(crate) fn which_one_is(chapter: impl Display) -> String {
-        fill(1156, None, &[("chapter", &chapter)])
+        fill(1159, None, &[("chapter", &chapter)])
     }
     /// Read
-    pub(crate) const IS_READ: Text = Text(1157);
+    pub(crate) const IS_READ: Text = Text(1160);
     /// Hidden page
-    pub(crate) const HIDDEN_PAGE: Text = Text(1158);
+    pub(crate) const HIDDEN_PAGE: Text = Text(1161);
     /// Show Again
-    pub(crate) const SHOW_AGAIN: Text = Text(1159);
+    pub(crate) const SHOW_AGAIN: Text = Text(1162);
     /// Pages that look like one of these are left out of every chapter.
-    pub(crate) const PAGES_THAT_LOOK_LIKE_ONE: Text = Text(1160);
+    pub(crate) const PAGES_THAT_LOOK_LIKE_ONE: Text = Text(1163);
     /// No hidden pages
-    pub(crate) const NO_HIDDEN_PAGES: Text = Text(1161);
+    pub(crate) const NO_HIDDEN_PAGES: Text = Text(1164);
     /// Hidden Pages
-    pub(crate) const HIDDEN_PAGES: Text = Text(1162);
+    pub(crate) const HIDDEN_PAGES: Text = Text(1165);
     /// Looking for text…
-    pub(crate) const LOOKING_FOR_TEXT: Text = Text(1163);
+    pub(crate) const LOOKING_FOR_TEXT: Text = Text(1166);
     /// No text was found on this page
-    pub(crate) const NO_TEXT_WAS_FOUND_ON: Text = Text(1164);
+    pub(crate) const NO_TEXT_WAS_FOUND_ON: Text = Text(1167);
     /// Select Text
-    pub(crate) const SELECT_TEXT: Text = Text(1165);
+    pub(crate) const SELECT_TEXT: Text = Text(1168);
     /// Close pages
-    pub(crate) const CLOSE_PAGES: Text = Text(1166);
+    pub(crate) const CLOSE_PAGES: Text = Text(1169);
     /// Right
-    pub(crate) const RIGHT: Text = Text(1167);
+    pub(crate) const RIGHT: Text = Text(1170);
     /// Left
-    pub(crate) const LEFT: Text = Text(1168);
+    pub(crate) const LEFT: Text = Text(1171);
     /// Down
-    pub(crate) const DOWN: Text = Text(1169);
+    pub(crate) const DOWN: Text = Text(1172);
     /// Up
-    pub(crate) const UP: Text = Text(1170);
+    pub(crate) const UP: Text = Text(1173);
     /// Next Page
-    pub(crate) const ON: Text = Text(1171);
+    pub(crate) const ON: Text = Text(1174);
     /// Shows all chapters
-    pub(crate) const SHOWS_ALL_CHAPTERS: Text = Text(1172);
+    pub(crate) const SHOWS_ALL_CHAPTERS: Text = Text(1175);
     /// Shift Pairs by One
-    pub(crate) const SHIFT_PAIRS_BY_ONE: Text = Text(1173);
+    pub(crate) const SHIFT_PAIRS_BY_ONE: Text = Text(1176);
     /// Wrong Chapter?
-    pub(crate) const WRONG_CHAPTER: Text = Text(1174);
+    pub(crate) const WRONG_CHAPTER: Text = Text(1177);
     /// Open Website
-    pub(crate) const OPEN_WEBSITE: Text = Text(1175);
+    pub(crate) const OPEN_WEBSITE: Text = Text(1178);
     /// Private Reading
-    pub(crate) const PRIVATE_READING: Text = Text(1176);
+    pub(crate) const PRIVATE_READING: Text = Text(1179);
     /// Previous chapter
-    pub(crate) const PREVIOUS_CHAPTER: Text = Text(1177);
+    pub(crate) const PREVIOUS_CHAPTER: Text = Text(1180);
     /// Page
-    pub(crate) const PAGE_2: Text = Text(1178);
+    pub(crate) const PAGE_2: Text = Text(1181);
     /// Next chapter
-    pub(crate) const NEXT_CHAPTER: Text = Text(1179);
+    pub(crate) const NEXT_CHAPTER: Text = Text(1182);
     /// Slower
-    pub(crate) const SLOWER: Text = Text(1180);
+    pub(crate) const SLOWER: Text = Text(1183);
     /// Faster
-    pub(crate) const FASTER: Text = Text(1181);
+    pub(crate) const FASTER: Text = Text(1184);
     /// Go On
-    pub(crate) const GO_ON: Text = Text(1182);
+    pub(crate) const GO_ON: Text = Text(1185);
     /// Pause
-    pub(crate) const PAUSE: Text = Text(1183);
+    pub(crate) const PAUSE: Text = Text(1186);
     /// Stop
-    pub(crate) const STOP: Text = Text(1184);
+    pub(crate) const STOP: Text = Text(1187);
     /// Previous
-    pub(crate) const PREVIOUS: Text = Text(1185);
+    pub(crate) const PREVIOUS: Text = Text(1188);
     /// Finished
-    pub(crate) const FINISHED: Text = Text(1186);
+    pub(crate) const FINISHED: Text = Text(1189);
     /// Comments
-    pub(crate) const COMMENTS: Text = Text(1187);
+    pub(crate) const COMMENTS: Text = Text(1190);
     /// Next
-    pub(crate) const NEXT: Text = Text(1188);
+    pub(crate) const NEXT: Text = Text(1191);
     /// That was the newest chapter.
-    pub(crate) const THAT_WAS_THE_NEWEST_CHAPTER: Text = Text(1189);
+    pub(crate) const THAT_WAS_THE_NEWEST_CHAPTER: Text = Text(1192);
     /// Back to Series
-    pub(crate) const BACK_TO_SERIES: Text = Text(1190);
+    pub(crate) const BACK_TO_SERIES: Text = Text(1193);
     /// Score
-    pub(crate) const SCORE: Text = Text(1191);
+    pub(crate) const SCORE: Text = Text(1194);
     /// No score
-    pub(crate) const NO_SCORE: Text = Text(1192);
+    pub(crate) const NO_SCORE: Text = Text(1195);
     /// Status
-    pub(crate) const STATUS: Text = Text(1193);
+    pub(crate) const STATUS: Text = Text(1196);
     /// Try Another Source
-    pub(crate) const TRY_ANOTHER_SOURCE: Text = Text(1194);
+    pub(crate) const TRY_ANOTHER_SOURCE: Text = Text(1197);
     /// Which chapter is it?
-    pub(crate) const WHICH_CHAPTER_IS_IT: Text = Text(1195);
+    pub(crate) const WHICH_CHAPTER_IS_IT: Text = Text(1198);
     /// Choose Chapter
-    pub(crate) const CHOOSE_CHAPTER: Text = Text(1196);
+    pub(crate) const CHOOSE_CHAPTER: Text = Text(1199);
     /// Open now
-    pub(crate) const OPEN_NOW: Text = Text(1197);
+    pub(crate) const OPEN_NOW: Text = Text(1200);
     /// Chapters
-    pub(crate) const CHAPTERS: Text = Text(1198);
+    pub(crate) const CHAPTERS: Text = Text(1201);
     /// Pages
-    pub(crate) const PAGES: Text = Text(1199);
+    pub(crate) const PAGES: Text = Text(1202);
     /// Share or Save…
-    pub(crate) const SHARE_OR_SAVE: Text = Text(1200);
+    pub(crate) const SHARE_OR_SAVE: Text = Text(1203);
     /// Select Text…
-    pub(crate) const SELECT_TEXT_2: Text = Text(1201);
+    pub(crate) const SELECT_TEXT_2: Text = Text(1204);
     /// Use as Cover
-    pub(crate) const USE_AS_COVER: Text = Text(1202);
+    pub(crate) const USE_AS_COVER: Text = Text(1205);
     /// Hide Everywhere…
-    pub(crate) const HIDE_EVERYWHERE: Text = Text(1203);
+    pub(crate) const HIDE_EVERYWHERE: Text = Text(1206);
     /// Load Again
-    pub(crate) const LOAD_AGAIN: Text = Text(1204);
+    pub(crate) const LOAD_AGAIN: Text = Text(1207);
     /// Hide this page everywhere?
-    pub(crate) const HIDE_THIS_PAGE_EVERYWHERE: Text = Text(1205);
+    pub(crate) const HIDE_THIS_PAGE_EVERYWHERE: Text = Text(1208);
     /// Pages that look like it are left out of every chapter, such as the same advertisement each time. You find them again in Settings, under Reader.
-    pub(crate) const PAGES_THAT_LOOK_LIKE_IT: Text = Text(1206);
+    pub(crate) const PAGES_THAT_LOOK_LIKE_IT: Text = Text(1209);
     /// This page can't be hidden
-    pub(crate) const THIS_PAGE_CANT_BE_HIDDEN: Text = Text(1207);
+    pub(crate) const THIS_PAGE_CANT_BE_HIDDEN: Text = Text(1210);
     /// There is too little on it to tell it from other pages.
-    pub(crate) const THERE_IS_TOO_LITTLE_ON: Text = Text(1208);
+    pub(crate) const THERE_IS_TOO_LITTLE_ON: Text = Text(1211);
     /// Reader
-    pub(crate) const READER: Text = Text(1209);
+    pub(crate) const READER: Text = Text(1212);
     /// Settings for
-    pub(crate) const SETTINGS_FOR: Text = Text(1210);
+    pub(crate) const SETTINGS_FOR: Text = Text(1213);
     /// All Series
-    pub(crate) const ALL_SERIES: Text = Text(1211);
+    pub(crate) const ALL_SERIES: Text = Text(1214);
     /// This Series
-    pub(crate) const THIS_SERIES: Text = Text(1212);
+    pub(crate) const THIS_SERIES: Text = Text(1215);
 }
 
 pub(crate) mod statistics {
     use super::*;
     /// No chapter finished
-    pub(crate) const NO_CHAPTER: Text = Text(1213);
+    pub(crate) const NO_CHAPTER: Text = Text(1216);
     /// {number} h
     pub(crate) fn hours_short(number: impl Display) -> String {
-        fill(1214, None, &[("number", &number)])
+        fill(1217, None, &[("number", &number)])
     }
     /// {number} min
     pub(crate) fn minutes_short(number: impl Display) -> String {
-        fill(1215, None, &[("number", &number)])
+        fill(1218, None, &[("number", &number)])
     }
     /// Period
-    pub(crate) const PERIOD: Text = Text(1216);
+    pub(crate) const PERIOD: Text = Text(1219);
     /// Series
-    pub(crate) const SERIES: Text = Text(1217);
+    pub(crate) const SERIES: Text = Text(1220);
     /// Days with reading
-    pub(crate) const DAYS_WITH_READING: Text = Text(1218);
+    pub(crate) const DAYS_WITH_READING: Text = Text(1221);
     /// Days in a row
-    pub(crate) const DAYS_IN_A_ROW: Text = Text(1219);
+    pub(crate) const DAYS_IN_A_ROW: Text = Text(1222);
     /// Most Read
-    pub(crate) const MOST_READ: Text = Text(1220);
+    pub(crate) const MOST_READ: Text = Text(1223);
     /// Statistics
-    pub(crate) const STATISTICS: Text = Text(1221);
+    pub(crate) const STATISTICS: Text = Text(1224);
 }
 
 pub(crate) mod search {
     use super::*;
     /// Search {tracker}
     pub(crate) fn on_tracker(tracker: impl Display) -> String {
-        fill(1222, None, &[("tracker", &tracker)])
+        fill(1225, None, &[("tracker", &tracker)])
     }
     /// Search
-    pub(crate) const SEARCH: Text = Text(1223);
+    pub(crate) const SEARCH: Text = Text(1226);
     /// Recent
-    pub(crate) const RECENT: Text = Text(1224);
+    pub(crate) const RECENT: Text = Text(1227);
     /// Browse
-    pub(crate) const BROWSE: Text = Text(1225);
+    pub(crate) const BROWSE: Text = Text(1228);
     /// No results
-    pub(crate) const NO_RESULTS: Text = Text(1226);
+    pub(crate) const NO_RESULTS: Text = Text(1229);
     /// Check the spelling or try another title.
-    pub(crate) const CHECK_THE_SPELLING_OR_TRY: Text = Text(1227);
+    pub(crate) const CHECK_THE_SPELLING_OR_TRY: Text = Text(1230);
     /// Try removing some filters.
-    pub(crate) const TRY_REMOVING_SOME_FILTERS: Text = Text(1228);
+    pub(crate) const TRY_REMOVING_SOME_FILTERS: Text = Text(1231);
     /// Hide Series in Your Library
-    pub(crate) const HIDE_SERIES_IN_YOUR_LIBRARY: Text = Text(1229);
+    pub(crate) const HIDE_SERIES_IN_YOUR_LIBRARY: Text = Text(1232);
 }
 
 pub(crate) mod series_page {
     use super::*;
     /// About
-    pub(crate) const ABOUT: Text = Text(1230);
+    pub(crate) const ABOUT: Text = Text(1233);
     /// Chapters
-    pub(crate) const CHAPTERS: Text = Text(1231);
+    pub(crate) const CHAPTERS: Text = Text(1234);
     /// Comments
-    pub(crate) const COMMENTS: Text = Text(1232);
+    pub(crate) const COMMENTS: Text = Text(1235);
     /// Reviews
-    pub(crate) const REVIEWS: Text = Text(1233);
+    pub(crate) const REVIEWS: Text = Text(1236);
     /// Links
-    pub(crate) const LINKS: Text = Text(1234);
+    pub(crate) const LINKS: Text = Text(1237);
     /// Authors
-    pub(crate) const AUTHORS: Text = Text(1235);
+    pub(crate) const AUTHORS: Text = Text(1238);
     /// Information
-    pub(crate) const INFORMATION: Text = Text(1236);
+    pub(crate) const INFORMATION: Text = Text(1239);
     /// Preview Pages
-    pub(crate) const SAMPLES: Text = Text(1237);
+    pub(crate) const SAMPLES: Text = Text(1240);
     /// Tags
-    pub(crate) const TAGS: Text = Text(1238);
+    pub(crate) const TAGS: Text = Text(1241);
     /// Share
-    pub(crate) const SHARE: Text = Text(1239);
+    pub(crate) const SHARE: Text = Text(1242);
     /// Releases
-    pub(crate) const RELEASES: Text = Text(1240);
+    pub(crate) const RELEASES: Text = Text(1243);
     /// Covers
-    pub(crate) const COVERS: Text = Text(1241);
+    pub(crate) const COVERS: Text = Text(1244);
     /// Genres
-    pub(crate) const GENRES: Text = Text(1242);
+    pub(crate) const GENRES: Text = Text(1245);
     /// Licensed
-    pub(crate) const LICENSED: Text = Text(1243);
+    pub(crate) const LICENSED: Text = Text(1246);
     /// Ch. {chapter}
     pub(crate) fn ch(chapter: impl Display) -> String {
-        fill(1244, None, &[("chapter", &chapter)])
+        fill(1247, None, &[("chapter", &chapter)])
     }
     /// Characters
-    pub(crate) const CHARACTERS: Text = Text(1245);
+    pub(crate) const CHARACTERS: Text = Text(1248);
     /// Artists
-    pub(crate) const ARTISTS: Text = Text(1246);
+    pub(crate) const ARTISTS: Text = Text(1249);
     /// Demographic
-    pub(crate) const AUDIENCE: Text = Text(1247);
+    pub(crate) const AUDIENCE: Text = Text(1250);
     /// Similar
-    pub(crate) const SIMILAR: Text = Text(1248);
+    pub(crate) const SIMILAR: Text = Text(1251);
     /// Rating
-    pub(crate) const RATING: Text = Text(1249);
+    pub(crate) const RATING: Text = Text(1252);
     /// On Lists
-    pub(crate) const ON_LISTS: Text = Text(1250);
+    pub(crate) const ON_LISTS: Text = Text(1253);
     /// Related
-    pub(crate) const RELATED: Text = Text(1251);
+    pub(crate) const RELATED: Text = Text(1254);
     /// Recommended by Readers
-    pub(crate) const RECOMMENDED: Text = Text(1252);
+    pub(crate) const RECOMMENDED: Text = Text(1255);
     /// Similar Series
-    pub(crate) const ALIKE: Text = Text(1253);
+    pub(crate) const ALIKE: Text = Text(1256);
     /// Published
-    pub(crate) const PUBLISHED: Text = Text(1254);
+    pub(crate) const PUBLISHED: Text = Text(1257);
     /// Final chapter
-    pub(crate) const FINAL_CHAPTER: Text = Text(1255);
+    pub(crate) const FINAL_CHAPTER: Text = Text(1258);
     /// Rank
-    pub(crate) const RANK: Text = Text(1256);
+    pub(crate) const RANK: Text = Text(1259);
     /// Vol. {volume}, Ch. {chapter}
     pub(crate) fn vol_ch(chapter: impl Display, volume: impl Display) -> String {
-        fill(1257, None, &[("chapter", &chapter), ("volume", &volume)])
+        fill(1260, None, &[("chapter", &chapter), ("volume", &volume)])
     }
     /// {amount} Ratings
     pub(crate) fn ratings(count: u64, amount: impl Display) -> String {
-        fill(1258, Some(count), &[("amount", &amount)])
+        fill(1261, Some(count), &[("amount", &amount)])
     }
     /// Readers
     pub(crate) fn readers(count: u64) -> String {
-        fill(1259, Some(count), &[])
+        fill(1262, Some(count), &[])
     }
     /// From {amount} readers
     pub(crate) fn from_readers(count: u64, amount: impl Display) -> String {
-        fill(1260, Some(count), &[("amount", &amount)])
+        fill(1263, Some(count), &[("amount", &amount)])
     }
     /// Chapters
     pub(crate) fn chapter_count(count: u64) -> String {
-        fill(1261, Some(count), &[])
+        fill(1264, Some(count), &[])
     }
 }
 
@@ -21688,55 +21735,55 @@ pub(crate) mod series {
     use super::*;
     /// Shows all {count} names
     pub(crate) fn all_names(count: u64) -> String {
-        fill(1262, Some(count), &[("count", &count)])
+        fill(1265, Some(count), &[("count", &count)])
     }
     /// Average {score}
     pub(crate) fn average(score: impl Display) -> String {
-        fill(1263, None, &[("score", &score)])
+        fill(1266, None, &[("score", &score)])
     }
     /// Covers
-    pub(crate) const COVERS: Text = Text(1264);
+    pub(crate) const COVERS: Text = Text(1267);
     /// Copy Title
-    pub(crate) const COPY_TITLE: Text = Text(1265);
+    pub(crate) const COPY_TITLE: Text = Text(1268);
     /// Names
-    pub(crate) const NAMES: Text = Text(1266);
+    pub(crate) const NAMES: Text = Text(1269);
     /// Shows how it was rated
-    pub(crate) const SHOWS_HOW_IT_WAS_RATED: Text = Text(1267);
+    pub(crate) const SHOWS_HOW_IT_WAS_RATED: Text = Text(1270);
     /// [spoiler]
-    pub(crate) const SPOILER: Text = Text(1268);
+    pub(crate) const SPOILER: Text = Text(1271);
     /// Show less
-    pub(crate) const SHOW_LESS: Text = Text(1269);
+    pub(crate) const SHOW_LESS: Text = Text(1272);
     /// Show more
-    pub(crate) const SHOW_MORE: Text = Text(1270);
+    pub(crate) const SHOW_MORE: Text = Text(1273);
     /// Shows the spoiler
-    pub(crate) const SHOWS_THE_SPOILER: Text = Text(1271);
+    pub(crate) const SHOWS_THE_SPOILER: Text = Text(1274);
     /// Open
-    pub(crate) const OPEN: Text = Text(1272);
+    pub(crate) const OPEN: Text = Text(1275);
     /// Select None
-    pub(crate) const SELECT_NONE: Text = Text(1273);
+    pub(crate) const SELECT_NONE: Text = Text(1276);
     /// Select All
-    pub(crate) const SELECT_ALL: Text = Text(1274);
+    pub(crate) const SELECT_ALL: Text = Text(1277);
     /// Categories…
-    pub(crate) const CATEGORIES: Text = Text(1275);
+    pub(crate) const CATEGORIES: Text = Text(1278);
     /// Add a Note…
-    pub(crate) const ADD_A_NOTE: Text = Text(1276);
+    pub(crate) const ADD_A_NOTE: Text = Text(1279);
     /// Edit Note…
-    pub(crate) const EDIT_NOTE: Text = Text(1277);
+    pub(crate) const EDIT_NOTE: Text = Text(1280);
     /// Other Trackers…
-    pub(crate) const OTHER_TRACKERS: Text = Text(1278);
+    pub(crate) const OTHER_TRACKERS: Text = Text(1281);
     /// Read Privately
-    pub(crate) const READ_PRIVATELY: Text = Text(1279);
+    pub(crate) const READ_PRIVATELY: Text = Text(1282);
     /// No Notifications
-    pub(crate) const NO_NOTIFICATIONS: Text = Text(1280);
+    pub(crate) const NO_NOTIFICATIONS: Text = Text(1283);
     /// Link to a Tracker…
-    pub(crate) const LINK_TO_A_TRACKER: Text = Text(1281);
+    pub(crate) const LINK_TO_A_TRACKER: Text = Text(1284);
     /// Your Own Title…
-    pub(crate) const OWN_TITLE: Text = Text(1282);
+    pub(crate) const OWN_TITLE: Text = Text(1285);
     /// Shown everywhere in Vendetta instead of the tracker's name. You can still search for either.
-    pub(crate) const OWN_TITLE_TEXT: Text = Text(1283);
+    pub(crate) const OWN_TITLE_TEXT: Text = Text(1286);
     /// Use “{title}”
     pub(crate) fn use_title(title: impl Display) -> String {
-        fill(1284, None, &[("title", &title)])
+        fill(1287, None, &[("title", &title)])
     }
 }
 
@@ -21744,354 +21791,354 @@ pub(crate) mod site_check {
     use super::*;
     /// {site} wants to know that you're a person. This closes by itself once you've answered.
     pub(crate) fn explained(site: impl Display) -> String {
-        fill(1285, None, &[("site", &site)])
+        fill(1288, None, &[("site", &site)])
     }
     /// Site Check
-    pub(crate) const SITE_CHECK: Text = Text(1286);
+    pub(crate) const SITE_CHECK: Text = Text(1289);
     /// Reload
-    pub(crate) const RELOAD: Text = Text(1287);
+    pub(crate) const RELOAD: Text = Text(1290);
 }
 
 pub(crate) mod lock {
     use super::*;
     /// Passcode
-    pub(crate) const PASSCODE: Text = Text(1288);
+    pub(crate) const PASSCODE: Text = Text(1291);
     /// Face ID
-    pub(crate) const FACE_ID: Text = Text(1289);
+    pub(crate) const FACE_ID: Text = Text(1292);
     /// Touch ID
-    pub(crate) const TOUCH_ID: Text = Text(1290);
+    pub(crate) const TOUCH_ID: Text = Text(1293);
     /// Unlock Vendetta
-    pub(crate) const UNLOCK_VENDETTA: Text = Text(1291);
+    pub(crate) const UNLOCK_VENDETTA: Text = Text(1294);
     /// Unlock
-    pub(crate) const UNLOCK: Text = Text(1292);
+    pub(crate) const UNLOCK: Text = Text(1295);
     /// Open “{name}”
     pub(crate) fn open_category(name: impl Display) -> String {
-        fill(1293, None, &[("name", &name)])
+        fill(1296, None, &[("name", &name)])
     }
     /// Change “{name}”
     pub(crate) fn change_category(name: impl Display) -> String {
-        fill(1294, None, &[("name", &name)])
+        fill(1297, None, &[("name", &name)])
     }
 }
 
 pub(crate) mod chapter_options {
     use super::*;
     /// Go to Chapter
-    pub(crate) const GO_TO_CHAPTER: Text = Text(1295);
+    pub(crate) const GO_TO_CHAPTER: Text = Text(1298);
     /// Go to chapter, by number or title
-    pub(crate) const GO_TO_CHAPTER_BY_NUMBER: Text = Text(1296);
+    pub(crate) const GO_TO_CHAPTER_BY_NUMBER: Text = Text(1299);
     /// Go
-    pub(crate) const GO: Text = Text(1297);
+    pub(crate) const GO: Text = Text(1300);
     /// Go to Where You Are
-    pub(crate) const GO_TO_WHERE_YOU_ARE: Text = Text(1298);
+    pub(crate) const GO_TO_WHERE_YOU_ARE: Text = Text(1301);
     /// Show
-    pub(crate) const SHOW: Text = Text(1299);
+    pub(crate) const SHOW: Text = Text(1302);
     /// Mark Missing Chapters
-    pub(crate) const MARK_MISSING_CHAPTERS: Text = Text(1300);
+    pub(crate) const MARK_MISSING_CHAPTERS: Text = Text(1303);
     /// Show Groups
-    pub(crate) const SHOW_GROUPS: Text = Text(1301);
+    pub(crate) const SHOW_GROUPS: Text = Text(1304);
     /// This Series
-    pub(crate) const THIS_SERIES: Text = Text(1302);
+    pub(crate) const THIS_SERIES: Text = Text(1305);
     /// Prefer
-    pub(crate) const PREFER: Text = Text(1303);
+    pub(crate) const PREFER: Text = Text(1306);
     /// All Series
-    pub(crate) const ALL_SERIES: Text = Text(1304);
+    pub(crate) const ALL_SERIES: Text = Text(1307);
     /// Prefer Everywhere
-    pub(crate) const PREFER_EVERYWHERE: Text = Text(1305);
+    pub(crate) const PREFER_EVERYWHERE: Text = Text(1308);
     /// Hide Everywhere
-    pub(crate) const HIDE_EVERYWHERE: Text = Text(1306);
+    pub(crate) const HIDE_EVERYWHERE: Text = Text(1309);
     /// Groups
-    pub(crate) const GROUPS: Text = Text(1307);
+    pub(crate) const GROUPS: Text = Text(1310);
     /// Chapters that only hidden groups made leave the list. When your source has a chapter more than once, the release of a preferred group opens.
-    pub(crate) const CHAPTERS_THAT_ONLY_HIDDEN_GROUPS: Text = Text(1308);
+    pub(crate) const CHAPTERS_THAT_ONLY_HIDDEN_GROUPS: Text = Text(1311);
     /// Chapters
-    pub(crate) const CHAPTERS: Text = Text(1309);
+    pub(crate) const CHAPTERS: Text = Text(1312);
     /// Preferred
-    pub(crate) const PREFERRED: Text = Text(1310);
+    pub(crate) const PREFERRED: Text = Text(1313);
     /// Hidden
-    pub(crate) const HIDDEN: Text = Text(1311);
+    pub(crate) const HIDDEN: Text = Text(1314);
     /// Add Group…
-    pub(crate) const ADD_GROUP: Text = Text(1312);
+    pub(crate) const ADD_GROUP: Text = Text(1315);
     /// Counts for every series. A series can have its own rules, under the options of its chapter list.
-    pub(crate) const COUNTS_FOR_EVERY_SERIES_A: Text = Text(1313);
+    pub(crate) const COUNTS_FOR_EVERY_SERIES_A: Text = Text(1316);
     /// Add Group
-    pub(crate) const ADD_GROUP_2: Text = Text(1314);
+    pub(crate) const ADD_GROUP_2: Text = Text(1317);
 }
 
 pub(crate) mod device {
     use super::*;
     /// Without https, only servers on your own network or Tailscale can be used.
-    pub(crate) const WITHOUT_HTTPS_ONLY_SERVERS_ON: Text = Text(1315);
+    pub(crate) const WITHOUT_HTTPS_ONLY_SERVERS_ON: Text = Text(1318);
     /// Bad sign-in address
-    pub(crate) const BAD_SIGN_IN_ADDRESS: Text = Text(1316);
+    pub(crate) const BAD_SIGN_IN_ADDRESS: Text = Text(1319);
     /// Signing in failed
-    pub(crate) const SIGNING_IN_FAILED: Text = Text(1317);
+    pub(crate) const SIGNING_IN_FAILED: Text = Text(1320);
 }
 
 pub(crate) mod notes {
     use super::*;
     /// Edits the note
-    pub(crate) const EDITS_THE_NOTE: Text = Text(1318);
+    pub(crate) const EDITS_THE_NOTE: Text = Text(1321);
     /// Note
-    pub(crate) const NOTE: Text = Text(1319);
+    pub(crate) const NOTE: Text = Text(1322);
     /// Only for you. It stays on this device and in your backups.
-    pub(crate) const ONLY_FOR_YOU_IT_STAYS: Text = Text(1320);
+    pub(crate) const ONLY_FOR_YOU_IT_STAYS: Text = Text(1323);
     /// Delete Note
-    pub(crate) const DELETE_NOTE: Text = Text(1321);
+    pub(crate) const DELETE_NOTE: Text = Text(1324);
 }
 
 pub(crate) mod notifications {
     use super::*;
     /// The system doesn't let this app send notifications. In LiveContainer, turn on Fix Local Notifications in its settings for Vendetta.
-    pub(crate) const THE_SYSTEM_DOESNT_LET_THIS: Text = Text(1322);
+    pub(crate) const THE_SYSTEM_DOESNT_LET_THIS: Text = Text(1325);
     /// Notifications are turned off for this app. You can allow them in the Settings app.
-    pub(crate) const NOTIFICATIONS_ARE_TURNED_OFF_FOR: Text = Text(1323);
+    pub(crate) const NOTIFICATIONS_ARE_TURNED_OFF_FOR: Text = Text(1326);
 }
 
 pub(crate) mod ios_asks {
     use super::*;
     /// Vendetta connects to your reading server when it is on your network.
-    pub(crate) const LOCAL_NETWORK: Text = Text(1324);
+    pub(crate) const LOCAL_NETWORK: Text = Text(1327);
     /// Vendetta saves pages you choose to your photos.
-    pub(crate) const PHOTOS: Text = Text(1325);
+    pub(crate) const PHOTOS: Text = Text(1328);
     /// Vendetta unlocks with your face when you turn on its lock.
-    pub(crate) const FACE_ID: Text = Text(1326);
+    pub(crate) const FACE_ID: Text = Text(1329);
 }
 
 pub(crate) mod android {
     use super::*;
     /// Selected
-    pub(crate) const SELECTED: Text = Text(1327);
+    pub(crate) const SELECTED: Text = Text(1330);
     /// Not selected
-    pub(crate) const NOT_SELECTED: Text = Text(1328);
+    pub(crate) const NOT_SELECTED: Text = Text(1331);
     /// Back
-    pub(crate) const BACK: Text = Text(1329);
+    pub(crate) const BACK: Text = Text(1332);
     /// Share…
-    pub(crate) const SHARE: Text = Text(1330);
+    pub(crate) const SHARE: Text = Text(1333);
     /// Save…
-    pub(crate) const SAVE: Text = Text(1331);
+    pub(crate) const SAVE: Text = Text(1334);
     /// Rename…
-    pub(crate) const RENAME: Text = Text(1332);
+    pub(crate) const RENAME: Text = Text(1335);
     /// Move Up
-    pub(crate) const MOVE_UP: Text = Text(1333);
+    pub(crate) const MOVE_UP: Text = Text(1336);
     /// Move Down
-    pub(crate) const MOVE_DOWN: Text = Text(1334);
+    pub(crate) const MOVE_DOWN: Text = Text(1337);
     /// Move {name}
     pub(crate) fn move_named(name: impl Display) -> String {
-        fill(1335, None, &[("name", &name)])
+        fill(1338, None, &[("name", &name)])
     }
     /// Delete {name}
     pub(crate) fn delete_named(name: impl Display) -> String {
-        fill(1336, None, &[("name", &name)])
+        fill(1339, None, &[("name", &name)])
     }
     /// Dark themes get light bars that fit.
-    pub(crate) const DARK_THEMES_GET_LIGHT_BARS: Text = Text(1337);
+    pub(crate) const DARK_THEMES_GET_LIGHT_BARS: Text = Text(1340);
     /// No Results for “{query}”
     pub(crate) fn no_results_for(query: impl Display) -> String {
-        fill(1338, None, &[("query", &query)])
+        fill(1341, None, &[("query", &query)])
     }
     /// Check the spelling or try a new search.
-    pub(crate) const CHECK_THE_SPELLING: Text = Text(1339);
+    pub(crate) const CHECK_THE_SPELLING: Text = Text(1342);
     /// Screen Lock
-    pub(crate) const SCREEN_LOCK: Text = Text(1340);
+    pub(crate) const SCREEN_LOCK: Text = Text(1343);
     /// One that goes to the cloud, for example. Then they are still there when the app or the phone is gone.
-    pub(crate) const COPIES_HELP: Text = Text(1341);
+    pub(crate) const COPIES_HELP: Text = Text(1344);
     /// Chosen Folder
-    pub(crate) const CHOSEN_FOLDER: Text = Text(1342);
+    pub(crate) const CHOSEN_FOLDER: Text = Text(1345);
     /// The file can't be read.
-    pub(crate) const THE_FILE_CANT_BE_READ: Text = Text(1343);
+    pub(crate) const THE_FILE_CANT_BE_READ: Text = Text(1346);
     /// The file can't be written.
-    pub(crate) const THE_FILE_CANT_BE_WRITTEN: Text = Text(1344);
+    pub(crate) const THE_FILE_CANT_BE_WRITTEN: Text = Text(1347);
     /// The folder can't be written to.
-    pub(crate) const THE_FOLDER_CANT_BE_WRITTEN_TO: Text = Text(1345);
+    pub(crate) const THE_FOLDER_CANT_BE_WRITTEN_TO: Text = Text(1348);
     /// Too many redirects
-    pub(crate) const TOO_MANY_REDIRECTS: Text = Text(1346);
+    pub(crate) const TOO_MANY_REDIRECTS: Text = Text(1349);
     /// This sign-in doesn't lead back to Vendetta.
-    pub(crate) const THIS_SIGN_IN_DOESNT_LEAD_BACK: Text = Text(1347);
+    pub(crate) const THIS_SIGN_IN_DOESNT_LEAD_BACK: Text = Text(1350);
     /// The device's key store refused to save the login ({reason}).
     pub(crate) fn key_store_refused(reason: impl Display) -> String {
-        fill(1348, None, &[("reason", &reason)])
+        fill(1351, None, &[("reason", &reason)])
     }
     /// The login couldn't be saved.
-    pub(crate) const THE_LOGIN_COULDNT_BE_SAVED: Text = Text(1349);
+    pub(crate) const THE_LOGIN_COULDNT_BE_SAVED: Text = Text(1352);
     /// Signing in needs a browser.
-    pub(crate) const SIGNING_IN_NEEDS_A_BROWSER: Text = Text(1350);
+    pub(crate) const SIGNING_IN_NEEDS_A_BROWSER: Text = Text(1353);
     /// Signing in…
-    pub(crate) const SIGNING_IN: Text = Text(1351);
+    pub(crate) const SIGNING_IN: Text = Text(1354);
     /// Trust New Key…
-    pub(crate) const TRUST_NEW_KEY: Text = Text(1352);
+    pub(crate) const TRUST_NEW_KEY: Text = Text(1355);
     /// Downloading chapters
-    pub(crate) const DOWNLOADING_CHAPTERS: Text = Text(1353);
+    pub(crate) const DOWNLOADING_CHAPTERS: Text = Text(1356);
     /// They show on series, chapters and in the reader, whichever tracker you use. Hold one to remove it.
-    pub(crate) const HOLD_ONE_TO_REMOVE_IT: Text = Text(1354);
+    pub(crate) const HOLD_ONE_TO_REMOVE_IT: Text = Text(1357);
     /// {count} dislikes
     pub(crate) fn dislikes(count: u64) -> String {
-        fill(1355, Some(count), &[("count", &count)])
+        fill(1358, Some(count), &[("count", &count)])
     }
     /// Paste
-    pub(crate) const PASTE: Text = Text(1356);
+    pub(crate) const PASTE: Text = Text(1359);
     /// This isn't a source.
-    pub(crate) const THIS_ISNT_A_SOURCE: Text = Text(1357);
+    pub(crate) const THIS_ISNT_A_SOURCE: Text = Text(1360);
     /// This source isn't signed by its repository.
-    pub(crate) const NOT_SIGNED_BY_ITS_REPOSITORY: Text = Text(1358);
+    pub(crate) const NOT_SIGNED_BY_ITS_REPOSITORY: Text = Text(1361);
     /// This isn't a manga source.
-    pub(crate) const THIS_ISNT_A_MANGA_SOURCE: Text = Text(1359);
+    pub(crate) const THIS_ISNT_A_MANGA_SOURCE: Text = Text(1362);
     /// Notifications are turned off for this app. You can allow them in Android's settings.
-    pub(crate) const NOTIFICATIONS_ARE_TURNED_OFF: Text = Text(1360);
+    pub(crate) const NOTIFICATIONS_ARE_TURNED_OFF: Text = Text(1363);
     /// The download is gone.
-    pub(crate) const THE_DOWNLOAD_IS_GONE: Text = Text(1361);
+    pub(crate) const THE_DOWNLOAD_IS_GONE: Text = Text(1364);
     /// The page can't be saved.
-    pub(crate) const THE_PAGE_CANT_BE_SAVED: Text = Text(1362);
+    pub(crate) const THE_PAGE_CANT_BE_SAVED: Text = Text(1365);
     /// There isn't enough memory for this page.
-    pub(crate) const THERE_ISNT_ENOUGH_MEMORY: Text = Text(1363);
+    pub(crate) const THERE_ISNT_ENOUGH_MEMORY: Text = Text(1366);
     /// This is the cover now
-    pub(crate) const THIS_IS_THE_COVER_NOW: Text = Text(1364);
+    pub(crate) const THIS_IS_THE_COVER_NOW: Text = Text(1367);
     /// More about {name}
     pub(crate) fn more_about(name: impl Display) -> String {
-        fill(1365, None, &[("name", &name)])
+        fill(1368, None, &[("name", &name)])
     }
     /// Decrease
-    pub(crate) const DECREASE: Text = Text(1366);
+    pub(crate) const DECREASE: Text = Text(1369);
     /// Increase
-    pub(crate) const INCREASE: Text = Text(1367);
+    pub(crate) const INCREASE: Text = Text(1370);
     /// Hue
-    pub(crate) const HUE: Text = Text(1368);
+    pub(crate) const HUE: Text = Text(1371);
     /// Saturation
-    pub(crate) const SATURATION: Text = Text(1369);
+    pub(crate) const SATURATION: Text = Text(1372);
     /// Brightness
-    pub(crate) const BRIGHTNESS: Text = Text(1370);
+    pub(crate) const BRIGHTNESS: Text = Text(1373);
     /// show all
-    pub(crate) const SHOW_ALL: Text = Text(1371);
+    pub(crate) const SHOW_ALL: Text = Text(1374);
     /// show all chapters
-    pub(crate) const SHOW_ALL_CHAPTERS: Text = Text(1372);
+    pub(crate) const SHOW_ALL_CHAPTERS: Text = Text(1375);
     /// show all {count} names
     pub(crate) fn show_names(count: u64) -> String {
-        fill(1373, Some(count), &[("count", &count)])
+        fill(1376, Some(count), &[("count", &count)])
     }
     /// show how it was rated
-    pub(crate) const SHOW_RATINGS: Text = Text(1374);
+    pub(crate) const SHOW_RATINGS: Text = Text(1377);
     /// show the spoiler
-    pub(crate) const SHOW_THE_SPOILER: Text = Text(1375);
+    pub(crate) const SHOW_THE_SPOILER: Text = Text(1378);
     /// edit the note
-    pub(crate) const EDIT_THE_NOTE: Text = Text(1376);
+    pub(crate) const EDIT_THE_NOTE: Text = Text(1379);
 }
 
 pub(crate) mod undo {
     use super::*;
     /// Undo
-    pub(crate) const UNDO: Text = Text(1377);
+    pub(crate) const UNDO: Text = Text(1380);
     /// Removed from your library
-    pub(crate) const REMOVED: Text = Text(1378);
+    pub(crate) const REMOVED: Text = Text(1381);
     /// Removed {count} series
     pub(crate) fn removed_series(count: u64) -> String {
-        fill(1379, Some(count), &[("count", &count)])
+        fill(1382, Some(count), &[("count", &count)])
     }
     /// Changed {count} series
     pub(crate) fn changed_series(count: u64) -> String {
-        fill(1380, Some(count), &[("count", &count)])
+        fill(1383, Some(count), &[("count", &count)])
     }
     /// Added to your library
-    pub(crate) const ADDED: Text = Text(1381);
+    pub(crate) const ADDED: Text = Text(1384);
     /// Status changed
-    pub(crate) const STATUS_CHANGED: Text = Text(1382);
+    pub(crate) const STATUS_CHANGED: Text = Text(1385);
     /// Score changed
-    pub(crate) const SCORE_CHANGED: Text = Text(1383);
+    pub(crate) const SCORE_CHANGED: Text = Text(1386);
     /// Progress changed
-    pub(crate) const PROGRESS_CHANGED: Text = Text(1384);
+    pub(crate) const PROGRESS_CHANGED: Text = Text(1387);
     /// Category removed
-    pub(crate) const CATEGORY_REMOVED: Text = Text(1385);
+    pub(crate) const CATEGORY_REMOVED: Text = Text(1388);
     /// Bookmark removed
-    pub(crate) const BOOKMARK_REMOVED: Text = Text(1386);
+    pub(crate) const BOOKMARK_REMOVED: Text = Text(1389);
     /// Series hidden
-    pub(crate) const SERIES_HIDDEN: Text = Text(1387);
+    pub(crate) const SERIES_HIDDEN: Text = Text(1390);
     /// Series shown again
-    pub(crate) const SERIES_SHOWN: Text = Text(1388);
+    pub(crate) const SERIES_SHOWN: Text = Text(1391);
     /// Removed from your history
-    pub(crate) const HISTORY_REMOVED: Text = Text(1389);
+    pub(crate) const HISTORY_REMOVED: Text = Text(1392);
 }
 
 pub(crate) mod files {
     use super::*;
     /// Files
-    pub(crate) const FILES: Text = Text(1390);
+    pub(crate) const FILES: Text = Text(1393);
     /// Your Own
-    pub(crate) const YOUR_OWN: Text = Text(1391);
+    pub(crate) const YOUR_OWN: Text = Text(1394);
     /// Read comics that you have as files or on a server of your own.
-    pub(crate) const YOUR_OWN_TEXT: Text = Text(1392);
+    pub(crate) const YOUR_OWN_TEXT: Text = Text(1395);
     /// Add Files…
-    pub(crate) const ADD_FILES: Text = Text(1393);
+    pub(crate) const ADD_FILES: Text = Text(1396);
     /// Add a Folder…
-    pub(crate) const ADD_FOLDER: Text = Text(1394);
+    pub(crate) const ADD_FOLDER: Text = Text(1397);
     /// Adding {number} of {total}
     pub(crate) fn adding(number: impl Display, total: impl Display) -> String {
-        fill(1395, None, &[("number", &number), ("total", &total)])
+        fill(1398, None, &[("number", &number), ("total", &total)])
     }
     /// Looking for files…
-    pub(crate) const LOOKING: Text = Text(1396);
+    pub(crate) const LOOKING: Text = Text(1399);
     /// Vendetta copies CBZ and ZIP files with pictures. Names such as “Paper Boats v02 c010” tell it the series, volume and chapter.
-    pub(crate) const HELP: Text = Text(1397);
+    pub(crate) const HELP: Text = Text(1400);
     /// Added {count} chapters
     pub(crate) fn added(count: u64) -> String {
-        fill(1398, Some(count), &[("count", &count)])
+        fill(1401, Some(count), &[("count", &count)])
     }
     /// Everything was here already
-    pub(crate) const NOTHING_NEW: Text = Text(1399);
+    pub(crate) const NOTHING_NEW: Text = Text(1402);
     /// {count} files couldn't be added
     pub(crate) fn not_added(count: u64) -> String {
-        fill(1400, Some(count), &[("count", &count)])
+        fill(1403, Some(count), &[("count", &count)])
     }
     /// Rename
-    pub(crate) const RENAME: Text = Text(1401);
+    pub(crate) const RENAME: Text = Text(1404);
     /// Files with the same series name belong together. With the name of another series, the two become one.
-    pub(crate) const RENAME_TEXT: Text = Text(1402);
+    pub(crate) const RENAME_TEXT: Text = Text(1405);
     /// Delete Series
-    pub(crate) const DELETE_SERIES: Text = Text(1403);
+    pub(crate) const DELETE_SERIES: Text = Text(1406);
     /// Delete {name}?
     pub(crate) fn delete_question(name: impl Display) -> String {
-        fill(1404, None, &[("name", &name)])
+        fill(1407, None, &[("name", &name)])
     }
     /// This deletes the copies in Vendetta. The original files stay where they are.
-    pub(crate) const DELETE_TEXT: Text = Text(1405);
+    pub(crate) const DELETE_TEXT: Text = Text(1408);
     /// There are no CBZ or ZIP files in this folder
-    pub(crate) const NOTHING_FOUND: Text = Text(1406);
+    pub(crate) const NOTHING_FOUND: Text = Text(1409);
     /// Only CBZ and ZIP files with pictures can be added
-    pub(crate) const ONLY_CBZ_AND_ZIP: Text = Text(1407);
+    pub(crate) const ONLY_CBZ_AND_ZIP: Text = Text(1410);
     /// There are no pictures in this file
-    pub(crate) const NO_PICTURES: Text = Text(1408);
+    pub(crate) const NO_PICTURES: Text = Text(1411);
     /// This file is locked with a password
-    pub(crate) const LOCKED: Text = Text(1409);
+    pub(crate) const LOCKED: Text = Text(1412);
     /// This file is damaged: {reason}
     pub(crate) fn damaged(reason: impl Display) -> String {
-        fill(1410, None, &[("reason", &reason)])
+        fill(1413, None, &[("reason", &reason)])
     }
     /// This file isn't in Vendetta anymore
-    pub(crate) const GONE: Text = Text(1411);
+    pub(crate) const GONE: Text = Text(1414);
     /// This is read from your files, so it is on this device already
-    pub(crate) const ALREADY_HERE: Text = Text(1412);
+    pub(crate) const ALREADY_HERE: Text = Text(1415);
 }
 
 pub(crate) mod servers {
     use super::*;
     /// Komga
-    pub(crate) const KOMGA: Text = Text(1413);
+    pub(crate) const KOMGA: Text = Text(1416);
     /// Komga is a free server for your own comics. Vendetta reads what is on it.
-    pub(crate) const KOMGA_TEXT: Text = Text(1414);
+    pub(crate) const KOMGA_TEXT: Text = Text(1417);
     /// Get Komga
-    pub(crate) const GET_KOMGA: Text = Text(1415);
+    pub(crate) const GET_KOMGA: Text = Text(1418);
     /// Email
-    pub(crate) const EMAIL: Text = Text(1416);
+    pub(crate) const EMAIL: Text = Text(1419);
     /// Connect Komga first
-    pub(crate) const CONNECT_KOMGA_FIRST: Text = Text(1417);
+    pub(crate) const CONNECT_KOMGA_FIRST: Text = Text(1420);
     /// There is no Komga server at this address, or it is older than version 1.19
-    pub(crate) const NO_KOMGA: Text = Text(1418);
+    pub(crate) const NO_KOMGA: Text = Text(1421);
     /// The server sent an answer that Vendetta doesn't understand: {reason}
     pub(crate) fn odd_answer(reason: impl Display) -> String {
-        fill(1419, None, &[("reason", &reason)])
+        fill(1422, None, &[("reason", &reason)])
     }
     /// Library
-    pub(crate) const LIBRARY: Text = Text(1420);
+    pub(crate) const LIBRARY: Text = Text(1423);
     /// On this device
-    pub(crate) const ON_THIS_DEVICE: Text = Text(1421);
+    pub(crate) const ON_THIS_DEVICE: Text = Text(1424);
     /// On your server
-    pub(crate) const ON_YOUR_SERVER: Text = Text(1422);
+    pub(crate) const ON_YOUR_SERVER: Text = Text(1425);
 }

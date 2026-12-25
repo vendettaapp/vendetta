@@ -14,7 +14,7 @@ struct HiddenSeriesScreen: View {
                     HStack(spacing: Sizes.gap) {
                         Button { app.show(item.id, of: tracker.id) } label: {
                             HStack(spacing: Sizes.gap) {
-                                Cover(url: item.cover, width: Sizes.cover)
+                                Cover(url: item.cover, width: Sizes.cover, isMature: item.mature)
                                 Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
                                 Spacer(minLength: 0)
                             }

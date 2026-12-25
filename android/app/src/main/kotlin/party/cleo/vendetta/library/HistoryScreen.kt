@@ -220,7 +220,7 @@ private fun ChapterLine(index: Int, item: SeriesItem, text: String, time: String
     val perform = LocalPerform.current
     Column(Modifier.striped(index, palette).pressable(onHold = onHold) { perform.series(item) }) {
         Row(Modifier.fillMaxWidth().padding(horizontal = Sizes.margin, vertical = Sizes.row), Arrangement.spacedBy(Sizes.gap), Alignment.CenterVertically) {
-            Cover(item.cover, Sizes.cover)
+            Cover(item.cover, Sizes.cover, isMature = item.mature)
             Column(Modifier.weight(1f), Arrangement.spacedBy(Sizes.lines)) {
                 Text(item.title, style = Fonts.subheadline.semibold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(text, style = Fonts.footnote, color = palette.muted)

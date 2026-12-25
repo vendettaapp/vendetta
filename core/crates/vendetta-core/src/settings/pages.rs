@@ -211,6 +211,7 @@ impl Vendetta {
         let start = if shown(o.start) { o.start } else { StartTab::First };
         let first = bar.as_ref().and_then(|b| b.iter().find(|b| b.is_shown)).map_or(StartTab::First.label(), |t| t.title.clone());
         let tabs = StartTab::ALL.iter().filter(|t| shown(**t)).map(|t| (stored(t), if *t == StartTab::First { first.clone() } else { t.label() }));
+        let shows_mature = self.mature_content()?;
         let language = o.language.clone().filter(|l| texts::is_known(l)).unwrap_or_default();
         let languages = [(String::new(), t::settings::LANGUAGE_AUTOMATIC.into())].into_iter().chain(texts::languages().into_iter().map(|(id, name)| (id.to_owned(), name.to_owned())));
         Ok(vec![
@@ -221,7 +222,9 @@ impl Vendetta {
                 switch("vibrates", t::settings::VIBRATIONS.get(), o.vibrates),
             ]),
             section(t::settings::CONTENT.get(), t::settings::INCLUDES_SERIES_THAT_TRACKERS_RATE_AS.get(), vec![
-                switch("matureContent", t::settings::SHOW_MATURE_CONTENT.get(), self.mature_content()?),
+                switch("matureContent", t::settings::SHOW_MATURE_CONTENT.get(), shows_mature),
+                // Their own pages always show them.
+                switch("blursMature", t::settings::BLUR_MATURE_COVERS.get(), o.blurs_mature).filter(|_| shows_mature),
             ]),
         ])
     }

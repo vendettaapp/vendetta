@@ -221,6 +221,7 @@ impl Vendetta {
             title: link.title,
             cover: link.cover,
             subtitle: names_source.then(|| title(source)),
+            mature: source.mature,
             ..Default::default()
         }).collect())
     }

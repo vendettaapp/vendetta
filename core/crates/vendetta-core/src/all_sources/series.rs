@@ -7,7 +7,7 @@ use crate::error::Result;
 use crate::library::searching::number;
 use crate::model::*;
 use crate::reader::leaves::direction_of;
-use crate::series::chapters::{Upload, Uploads};
+use crate::series::chapters::{ReleaseGroup, Upload, Uploads};
 use crate::series::form::SeriesForm;
 use crate::sources::catalogue::shown;
 use crate::sources::matching::SourceChapter;
@@ -85,7 +85,7 @@ pub(crate) fn uploads(chapters: &[SourceChapter]) -> Uploads {
         number: c.number.clone(),
         volume: c.volume.clone(),
         title: chapter_title(&c.name, c.number.as_deref().or(c.volume.as_deref())),
-        groups: c.group.iter().cloned().collect(),
+        groups: c.group.iter().map(|name| ReleaseGroup { name: name.clone(), page: None }).collect(),
         official: false,
         released_at: c.released_at.map(iso),
         url: None,

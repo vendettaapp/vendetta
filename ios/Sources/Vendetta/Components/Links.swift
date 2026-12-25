@@ -73,7 +73,7 @@ private struct ArticleList: View {
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         if item.image != nil {
-                            RemoteImage(item.image, size: 100).frame(width: 68, height: 68).clipShape(.rect(cornerRadius: palette.cornerRadius, style: .continuous))
+                            RemoteImage(item.image, size: 100, isMature: item.mature).frame(width: 68, height: 68).clipShape(.rect(cornerRadius: palette.cornerRadius, style: .continuous))
                         }
                     }
                     .padding(palette.inset(12))

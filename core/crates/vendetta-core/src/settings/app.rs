@@ -109,6 +109,9 @@ pub struct AppOptions {
     /// Codes of the languages to show sources in. Empty for English and the device's.
     pub source_languages: Vec<String>,
 
+    /// Covers of mature series, except on their own pages.
+    pub blurs_mature: bool,
+
     // Privacy
     pub locks: bool,
     /// Seconds away from the app before it locks.
@@ -188,6 +191,7 @@ impl Default for AppOptions {
             pinned_sources: vec![],
             hidden_sources: vec![],
             source_languages: vec![],
+            blurs_mature: false,
             locks: false,
             lock_delay: 0,
             covers_switcher: false,

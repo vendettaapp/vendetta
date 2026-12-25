@@ -2,7 +2,7 @@
 
 Made by `scripts/parity.ts` with every build, from `features.json` and from the settings in the core. Don't edit it.
 
-185 features and 138 settings. A feature is on both phones unless it says otherwise.
+187 features and 139 settings. A feature is on both phones unless it says otherwise.
 
 **Features:** App · Tracker pages · Search · Series · Chapters · Library · History · Reader · Reading sources · Trackers · Comments · Settings · Downloads, notifications and moving
 
@@ -181,6 +181,9 @@ Made by `scripts/parity.ts` with every build, from `features.json` and from the 
   - Settings for this series and for all
 - **Prefer or hide groups, for one series or all**
   - Prefer or hide; own groups can be typed in
+- **Everything else from a chapter's group, by holding the chapter**
+  - For trackers whose plugin has a page for groups
+  - Also in the details of a chapter
 - **A row where chapters are missing**
   - Says how many
 - **Bookmarks**
@@ -376,6 +379,7 @@ Made by `scripts/parity.ts` with every build, from `features.json` and from the 
 - **Search in all settings, also by other names; opens the page at the row**
 - **The language of the app: the device's, or one of its own; changes everywhere at once, with dates and numbers**
 - **Start, links, vibrations, mature content**
+- **Blur the covers of mature series in lists; their own page shows them**
 - **Theme, pure black, accent, genres, columns, corners, titles in grids, library marks, dates**
 - **Three icons for the app to choose from**
 - **Categories, first shelf, unread counts, refresh, updating the tracker, chapter list**
@@ -452,7 +456,8 @@ Made by `scripts/parity.ts` with every build, from `features.json` and from the 
 
 ### Content
 
-- **Show Mature Content** *(usually off)*
+- **Show Mature Content** *(usually on)*
+- **Blur Mature Covers in Lists** *(usually off)*
 
 > Includes series that trackers rate as erotic or pornographic, or that have a genre such as Adult or Smut.
 

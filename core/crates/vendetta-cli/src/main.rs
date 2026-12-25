@@ -285,7 +285,7 @@ async fn run(core: &Vendetta, tracker: &str, command: &str, rest: &[&str]) -> Re
         ("covers", [series]) => show(&core.covers(id(), series.to_string()).await?),
         ("chapters", [series, language]) => {
             for c in core.chapters(id(), series.to_string(), language.to_string()).await? {
-                let groups: Vec<_> = c.uploads.iter().map(|u| u.groups.join(" & ")).collect();
+                let groups: Vec<_> = c.uploads.iter().map(|u| u.groups.iter().map(|g| g.name.as_str()).collect::<Vec<_>>().join(" & ")).collect();
                 println!("{:?} {:?} {:?} {:?} {groups:?} {:?}", c.volume, c.number, c.title, c.released_at, c.uploads[0].url);
             }
         }

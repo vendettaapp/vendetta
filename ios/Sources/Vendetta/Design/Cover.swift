@@ -10,11 +10,13 @@ struct Cover: View {
     var isBare = false
     /// The same one from where the reader came from.
     var meanwhile: String?
+    /// Only for lists: on its own page, a series shows its cover as it is.
+    var isMature = false
     @Environment(\.palette) private var palette
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: isBare ? 0 : palette.cornerRadius, style: .continuous)
-        RemoteImage(url, size: (width ?? 160) / palette.coverAspect, meanwhile: meanwhile)
+        RemoteImage(url, size: (width ?? 160) / palette.coverAspect, meanwhile: meanwhile, isMature: isMature)
             .aspectRatio(palette.coverAspect, contentMode: .fit)
             .frame(width: width)
             .clipShape(shape)

@@ -5,9 +5,41 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::all_sources::{BUILT_IN, empty, newest, uploads};
-use crate::model::{ChapterSet, Choice, Component, Page, Section, SeriesPage, Stat, TextLayout, TextSet};
+use crate::all_sources::relist::{Relist, relisted};
+use crate::model::{ChapterSet, Choice, Component, Page, PageRef, Section, SeriesPage, Stat, TextLayout, TextSet};
 use crate::t;
 use crate::{CoreError, Result, Vendetta};
+
+/// Whoever made a release. Trackers that don't know more about them than the name write only that.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, uniffi::Record)]
+pub struct ReleaseGroup {
+    pub name: String,
+    /// What else is from them.
+    pub page: Option<PageRef>,
+}
+impl<'de> Deserialize<'de> for ReleaseGroup {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Written {
+            Name(String),
+            Whole {
+                name: String,
+                #[serde(default)]
+                page: Option<PageRef>,
+            },
+        }
+        Ok(match Written::deserialize(d)? {
+            Written::Name(name) => Self { name, page: None },
+            Written::Whole { name, page } => Self { name, page },
+        })
+    }
+}
+impl Relist for Chapter {
+    fn relist(&mut self, tracker: &str) {
+        self.uploads.iter_mut().flat_map(|u| &mut u.groups).for_each(|g| g.page.relist(tracker));
+    }
+}
 
 /// One release of a chapter by one or more groups.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
@@ -22,7 +54,7 @@ pub struct Upload {
     #[serde(default)]
     pub title: Option<String>,
     #[serde(default)]
-    pub groups: Vec<String>,
+    pub groups: Vec<ReleaseGroup>,
     /// From the publisher rather than from fans.
     #[serde(default)]
     pub official: bool,
@@ -76,19 +108,22 @@ pub struct CachedChapters {
 impl Vendetta {
     /// Newest first. `language` is one that the series' `chapterList` component names.
     pub async fn chapters(&self, tracker: String, series: String, language: String) -> Result<Vec<Chapter>> {
+        let asked = tracker.clone();
+        let owner = self.real(tracker.clone(), series.clone()).0;
         match self.listed_chapters(tracker.clone(), series.clone(), language.clone()).await {
             Err(e @ CoreError::Network { offline: true, .. }) if self.cached_chapters(tracker.clone(), series.clone(), language.clone()).is_none() => {
                 let (tracker, series) = self.real(tracker, series);
                 let here = self.downloaded_chapters(&tracker, &series)?;
-                if here.is_empty() { Err(e) } else { Ok(here) }
+                if here.is_empty() { Err(e) } else { Ok(relisted(&asked, &owner, here)) }
             }
-            answer => Ok(in_language(answer?, &language)),
+            answer => Ok(relisted(&asked, &owner, in_language(answer?, &language))),
         }
     }
     pub fn cached_chapters(&self, tracker: String, series: String, language: String) -> Option<CachedChapters> {
+        let asked = tracker.clone();
         let (tracker, series) = self.real(tracker, series);
         let (value, age_seconds) = self.cached::<Uploads>(&tracker, "chapters", (series, &language))?;
-        Some(CachedChapters { value: in_language(group(value), &language), age_seconds })
+        Some(CachedChapters { value: relisted(&asked, &tracker, in_language(group(value), &language)), age_seconds })
     }
 }
 
@@ -254,6 +289,20 @@ mod tests {
         let seven = group(serde_json::from_value(list).unwrap()).remove(1);
         assert_eq!((seven.id.as_str(), seven.title.as_deref()), ("c7", Some("Rain")));
         assert_eq!(seven.released_at.as_deref(), Some("2025-03-01T00:00:00Z"));
+    }
+
+    #[test]
+    fn groups_can_lead_to_a_page_of_theirs() {
+        let page = json!({ "id": "group", "title": "X", "params": { "slug": "x" } });
+        let mut chapters = group(serde_json::from_value(json!({ "uploads": [
+            { "id": "a", "number": "1", "groups": ["Plain", { "name": "X", "page": page }] },
+            { "id": "b", "number": "1", "groups": [{ "name": "X", "page": page }, { "name": "Y" }] },
+        ] })).unwrap());
+        let names = |c: &Chapter| c.uploads.iter().flat_map(|u| &u.groups).map(|g| g.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&chapters[0]), ["Plain", "X", "X", "Y"]);
+        chapters = relisted(BUILT_IN, "test", chapters);
+        let found = chapters[0].groups_with_page();
+        assert_eq!((found.len(), found[0].name.as_str(), found[0].page.as_ref().unwrap().id.as_str()), (1, "X", "@test/group"));
     }
 
     #[test]

@@ -133,7 +133,10 @@ struct ChapterList: View {
             ChapterSheet(chapter: opened.chapter, series: series, link: links.isEmpty && info != nil ? {
                 self.opened = nil
                 linkSource()
-            } : nil)
+            } : nil) { page in
+                self.opened = nil
+                perform.open(.page(page))
+            }
         }
         .onChange(of: StartKey(place: view?.resume, links: links, item: item, reading: info?.reading, isMature: info?.mature, changes: changes), initial: true) {
             guard let view, let chapters else { return }
@@ -200,6 +203,7 @@ struct ChapterList: View {
         Button(T.chapters.details, systemImage: "info.circle") { opened = chapter }
         // parity: chapters.comments
         CommentMenu(title: T.chapters.comments) { commented = OpenedComments($0, chapter, of: series) }
+        GroupMenu(chapter: chapter) { perform.open(.page($0)) }
         Button(row.isBookmarked ? T.chapters.removeBookmark : T.chapters.bookmark, systemImage: row.isBookmarked ? "bookmark.slash" : "bookmark") { bookmark([chapter], !row.isBookmarked) }
         if !row.isRead { Button(T.chapters.markAsRead, systemImage: "checkmark") { mark([chapter]) } }
         let older = view.readable.drop { $0 != chapter.id }.dropFirst().filter(Set(view.unread).contains)

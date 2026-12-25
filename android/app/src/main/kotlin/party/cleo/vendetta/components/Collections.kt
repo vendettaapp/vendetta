@@ -84,7 +84,7 @@ private fun CollectionRow(item: Collection) = Opens(item.action, Modifier.fillMa
             Text(item.title, style = Fonts.headline, maxLines = 2, overflow = TextOverflow.Ellipsis)
             (item.text ?: item.subtitle)?.let { Text(remember(it) { hidden(it) }, style = Fonts.subheadline, color = palette.muted, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
-        if (item.covers.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { item.covers.take(5).forEach { Cover(it, 52.dp) } }
+        if (item.covers.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { item.covers.take(5).forEach { Cover(it, 52.dp, isMature = item.mature) } }
         if (item.note != null || item.stats.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             item.note?.let { Text(it, style = Fonts.caption, color = palette.muted, maxLines = 1) }
             StatLine(item.stats)
@@ -107,7 +107,7 @@ private fun CollectionCard(item: Collection, width: Dp? = null) = Opens(item.act
                     scaleX = if (index == 0) 1.06f else 0.94f
                     scaleY = scaleX
                     transformOrigin = TransformOrigin(0.5f, 1f)
-                }.shadow(4.dp, RoundedCornerShape(palette.cornerRadius))) { Cover(url, 78.dp) }
+                }.shadow(4.dp, RoundedCornerShape(palette.cornerRadius))) { Cover(url, 78.dp, isMature = item.mature) }
             }
             item.note?.let { Note(it, Modifier.align(Alignment.TopEnd)) }
         }
@@ -128,7 +128,7 @@ private fun BoxedTile(item: Collection) = Opens(item.action, Modifier.fillMaxWid
             item.note?.let { Text(it, style = Fonts.caption.digits, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy((-22).dp)) {
-            item.covers.take(4).forEachIndexed { index, url -> Box(Modifier.zIndex(-index.toFloat()).shadow(3.dp, RoundedCornerShape(palette.cornerRadius))) { Cover(url, 56.dp) } }
+            item.covers.take(4).forEachIndexed { index, url -> Box(Modifier.zIndex(-index.toFloat()).shadow(3.dp, RoundedCornerShape(palette.cornerRadius))) { Cover(url, 56.dp, isMature = item.mature) } }
         }
         Symbol(R.drawable.ic_chevron_right, size = 20.dp, tint = palette.muted)
     }
@@ -142,7 +142,7 @@ private fun SlantedTile(item: Collection) = Opens(item.action, Modifier.fillMaxW
         Modifier.fillMaxWidth().height(112.dp).clip(palette.panel).background(palette.fill).then(if (palette.style.isOutlined) Modifier.border(1.dp, palette.border, palette.panel) else Modifier),
         Alignment.CenterStart,
     ) {
-        Layout({ item.covers.forEach { RemoteImage(it, Modifier.clip(Slanted(slant))) } }, Modifier.fillMaxSize()) { strips, room ->
+        Layout({ item.covers.forEach { RemoteImage(it, Modifier.clip(Slanted(slant)), isMature = item.mature) } }, Modifier.fillMaxSize()) { strips, room ->
             val lean = slant.roundToPx()
             val width = (room.maxWidth + lean) / max(strips.size, 1)
             val placed = strips.map { it.measure(Constraints.fixed(width + lean - 2.dp.roundToPx(), room.maxHeight)) }

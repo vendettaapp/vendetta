@@ -253,4 +253,11 @@ pub(super) const MIGRATIONS: &[&str] = &[r"
         series TEXT NOT NULL,
         data TEXT NOT NULL
     ) WITHOUT ROWID;
+", r"
+    -- Series that a tracker calls mature somewhere, because its library may not say it.
+    CREATE TABLE mature (
+        tracker TEXT NOT NULL,
+        series TEXT NOT NULL,
+        PRIMARY KEY (tracker, series)
+    ) WITHOUT ROWID;
 "];

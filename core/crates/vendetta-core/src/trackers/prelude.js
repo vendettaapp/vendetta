@@ -34,6 +34,7 @@
         headers: options.headers ?? {},
         body: options.body ?? null,
         cacheSeconds: options.cacheSeconds ?? 0,
+        canWait: options.canWait === true,
       }));
       const { error, ...response } = JSON.parse(meta);
       if (error) throw new HostError(error);

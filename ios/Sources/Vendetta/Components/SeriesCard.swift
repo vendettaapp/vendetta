@@ -80,7 +80,7 @@ struct SeriesCard<Marks: View>: View {
     }
 
     private func cover(isBare: Bool) -> some View {
-        Cover(url: item.cover, width: width, isBare: isBare)
+        Cover(url: item.cover, width: width, isBare: isBare, isMature: item.mature)
             .overlay(alignment: .bottomLeading) { if palette.style.showsFacts { FactStrip(item: item).hiddenWhileLoading().padding(6) } }
             .overlay(alignment: .bottomTrailing) {
                 if palette.style.showsScore, let score = item.score {

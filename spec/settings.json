@@ -203,6 +203,15 @@
             "kind": "switch",
             "label": "Show Mature Content",
             "only": null,
+            "usual": "On",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "blursMature",
+            "kind": "switch",
+            "label": "Blur Mature Covers in Lists",
+            "only": null,
             "usual": "Off",
             "when": null
           }

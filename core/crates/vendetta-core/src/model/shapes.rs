@@ -66,6 +66,7 @@ impl Component {
                     title: words(i),
                     subtitle: some("What is in it"),
                     note: None,
+                    mature: false,
                     covers: vec![String::new(); if c.layout == CollectionLayout::Tiles { 5 } else { 3 }],
                     author: some("Its author").filter(|_| is_list),
                     avatar: None,
@@ -87,6 +88,7 @@ impl Component {
                     text: Some(lines.clone()).filter(|_| is_article),
                     source: some("Who wrote it").filter(|_| is_article),
                     created_at: None,
+                    mature: false,
                     action: action(),
                 }).collect();
                 l.groups = vec![LinkGroup { title: None, links }];

@@ -37,16 +37,16 @@ fun BannerRail(items: List<LinkRow>) {
     val perform = LocalPerform.current
     Rail {
         itemsIndexed(items) { _, item ->
-            Picture(item.image, item.title, item.subtitle, Modifier.pressable { perform(item.action) }.size(210.dp, 120.dp), palette.cornerRadius, isLarge = false)
+            Picture(item.image, item.title, item.subtitle, Modifier.pressable { perform(item.action) }.size(210.dp, 120.dp), palette.cornerRadius, isLarge = false, isMature = item.mature)
         }
     }
 }
 
 /** A picture with its words on top. */
 @Composable
-fun Picture(image: String?, title: String, subtitle: String?, modifier: Modifier, corner: Dp, isLarge: Boolean) {
+fun Picture(image: String?, title: String, subtitle: String?, modifier: Modifier, corner: Dp, isLarge: Boolean, isMature: Boolean = false) {
     Box(modifier.clip(RoundedCornerShape(corner)), Alignment.BottomStart) {
-        RemoteImage(image, Modifier.fillMaxSize())
+        RemoteImage(image, Modifier.fillMaxSize(), isMature = isMature)
         Box(Modifier.fillMaxSize().hiddenWhileLoading().background(Brush.verticalGradient((if (isLarge) 0.5f else 0f) to Color.Black.copy(alpha = if (isLarge) 0f else 0.1f), 1f to Color.Black.copy(alpha = 0.85f))))
         Column(Modifier.padding(if (isLarge) 16.dp else 12.dp), Arrangement.spacedBy(if (isLarge) 4.dp else 2.dp)) {
             Text(title, style = (if (isLarge) Fonts.title2 else Fonts.subheadline).bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -64,7 +64,7 @@ fun SlimBanners(items: List<LinkRow>) = Rail {
                     Text(item.title, style = Fonts.subheadline.bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     item.subtitle?.let { Text(it, style = Fonts.caption, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
-                RemoteImage(item.image, Modifier.size(104.dp, 68.dp).clip(Slanted(14.dp)))
+                RemoteImage(item.image, Modifier.size(104.dp, 68.dp).clip(Slanted(14.dp)), isMature = item.mature)
             }
         }
     }

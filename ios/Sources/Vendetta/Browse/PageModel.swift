@@ -86,13 +86,13 @@ final class SectionModel {
 
 extension Component {
     func appending(_ more: Component) -> Component {
-        func joined(_ a: [SeriesItem], _ b: [SeriesItem]) -> [SeriesItem] {
-            let known = Set(a.map(\.id))
-            return a + b.filter { !known.contains($0.id) }
+        func joined(_ a: [SeriesItem], _ b: [SeriesItem], by name: KeyPath<SeriesItem, String> = \.id) -> [SeriesItem] {
+            let known = Set(a.map { $0[keyPath: name] })
+            return a + b.filter { !known.contains($0[keyPath: name]) }
         }
         switch (self, more) {
         case (.series(var a), .series(var b)):
-            a.items = joined(a.items, b.items)
+            a.items = joined(a.items, b.items, by: a.layout == .updates ? \.release : \.id)
             // A day can go on in the next batch.
             if let last = a.groups.indices.last, let first = b.groups.first, a.groups[last].title == first.title {
                 a.groups[last].items = joined(a.groups[last].items, first.items)

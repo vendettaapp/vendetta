@@ -44,7 +44,7 @@ private struct CollectionRow: View {
                     Text(item.title).font(.headline).foregroundStyle(palette.text).lineLimit(2)
                     if let text = item.text ?? item.subtitle { Text(Spoilers.hidden(text)).font(.subheadline).foregroundStyle(palette.muted).lineLimit(2) }
                 }
-                if !item.covers.isEmpty { HStack(spacing: 8) { ForEach(Array(item.covers.prefix(Self.covers).enumerated()), id: \.offset) { _, url in Cover(url: url, width: 52) } } }
+                if !item.covers.isEmpty { HStack(spacing: 8) { ForEach(Array(item.covers.prefix(Self.covers).enumerated()), id: \.offset) { _, url in Cover(url: url, width: 52, isMature: item.mature) } } }
                 HStack(spacing: 12) {
                     if let note = item.note { Text(note).font(.caption).foregroundStyle(palette.muted) }
                     StatLine(stats: item.stats)
@@ -97,7 +97,7 @@ private struct CollectionCard: View {
             // The first is in front, in the middle.
             ForEach(Array(covers.enumerated()).reversed(), id: \.offset) { index, url in
                 let side: CGFloat = index == 0 ? 0 : index == 1 ? -1 : 1
-                Cover(url: url, width: 78)
+                Cover(url: url, width: 78, isMature: item.mature)
                     .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
                     .scaleEffect(index == 0 ? 1.06 : 0.94)
                     .rotationEffect(.degrees(side * 11), anchor: .bottom)
@@ -135,7 +135,7 @@ private struct CollectionTiles: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: -22) {
                 ForEach(Array(item.covers.prefix(4).enumerated()), id: \.offset) { index, url in
-                    Cover(url: url, width: 56).shadow(color: .black.opacity(0.3), radius: 3, x: -1).zIndex(Double(-index))
+                    Cover(url: url, width: 56, isMature: item.mature).shadow(color: .black.opacity(0.3), radius: 3, x: -1).zIndex(Double(-index))
                 }
             }
             .accessibilityHidden(true)
@@ -148,7 +148,7 @@ private struct CollectionTiles: View {
     }
 
     private func slanted(_ item: VendettaCore.Collection) -> some View {
-        GeometryReader { space in strips(item.covers, in: space.size) }
+        GeometryReader { space in strips(item, in: space.size) }
             .frame(height: 112)
             .overlay { LinearGradient(colors: [.black.opacity(0.9), .black.opacity(0.55), .black.opacity(0.1)], startPoint: .leading, endPoint: .trailing).hiddenWhileLoading() }
             .overlay(alignment: .leading) {
@@ -172,13 +172,14 @@ private struct CollectionTiles: View {
             .overlay { if palette.style.isOutlined { palette.panel.strokeBorder(palette.border, lineWidth: 1) } }
     }
 
-    private func strips(_ covers: [String], in size: CGSize) -> some View {
+    private func strips(_ item: VendettaCore.Collection, in size: CGSize) -> some View {
+        let covers = item.covers
         let slant: CGFloat = 22
         let width = (size.width + slant) / CGFloat(max(covers.count, 1))
         return ZStack(alignment: .topLeading) {
             palette.fill
             ForEach(Array(covers.enumerated()), id: \.offset) { index, url in
-                RemoteImage(url, size: 160)
+                RemoteImage(url, size: 160, isMature: item.mature)
                     .frame(width: width + slant - 2, height: size.height)
                     .clipShape(Slanted(slant: slant))
                     .offset(x: CGFloat(index) * width - slant)

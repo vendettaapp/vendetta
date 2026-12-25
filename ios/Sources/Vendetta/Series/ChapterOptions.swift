@@ -21,7 +21,7 @@ struct ChapterOptionsSheet: View {
 
     var body: some View {
         @Bindable var settings = settings
-        let groups = Dictionary(grouping: chapters.flatMap { Set($0.uploads.flatMap(\.groups)) }, by: \.self).mapValues(\.count)
+        let groups = Dictionary(grouping: chapters.flatMap { Set($0.uploads.flatMap(\.groups).map(\.name)) }, by: \.self).mapValues(\.count)
         NavigationStack {
             ThemedList {
                 SwiftUI.Section {

@@ -80,6 +80,6 @@ private fun ArticleRow(article: LinkRow) = Opens(article.action, Modifier.fillMa
             val origin = listOfNotNull(article.source, article.createdAt?.let(Dates::age)).joinToString(" · ")
             if (origin.isNotEmpty()) Text(origin, style = Fonts.caption, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        article.image?.let { RemoteImage(it, Modifier.size(68.dp).clip(RoundedCornerShape(palette.cornerRadius))) }
+        article.image?.let { RemoteImage(it, Modifier.size(68.dp).clip(RoundedCornerShape(palette.cornerRadius)), isMature = article.mature) }
     }
 }

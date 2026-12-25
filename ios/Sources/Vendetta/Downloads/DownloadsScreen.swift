@@ -127,7 +127,7 @@ private struct DownloadRows: View {
     private func row(_ series: Series) -> some View {
         Button { app.show(series.item.id, of: series.tracker) } label: {
             HStack(spacing: Sizes.gap) {
-                Cover(url: series.item.cover, width: Sizes.cover)
+                Cover(url: series.item.cover, width: Sizes.cover, isMature: series.item.mature)
                 VStack(alignment: .leading, spacing: Sizes.lines) {
                     Text(series.item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
                     Text("\(T.counts.chapters(series.chapters.count)) · \(Int64(series.size).formatted(.byteCount(style: .file).locale(Texts.locale)))").font(.footnote).foregroundStyle(muted)

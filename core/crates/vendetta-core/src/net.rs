@@ -111,7 +111,8 @@ impl Net {
     }
 
     /// `cache_seconds` above zero keeps a successful GET, and lets identical requests share one download.
-    pub async fn send(&self, mut request: HttpRequest, cache_seconds: u32) -> Result<HttpResponse> {
+    /// One that `can_wait` leaves room for others in the site's limit.
+    pub async fn send(&self, mut request: HttpRequest, cache_seconds: u32, can_wait: bool) -> Result<HttpResponse> {
         let url = Url::parse(&request.url).map_err(|e| CoreError::plugin(format!("Bad URL {}: {e}", request.url)))?;
         let host = url.host_str().unwrap_or_default().to_owned();
         if url.scheme() != "https" || !self.manifest.allows(&host) {
@@ -121,12 +122,12 @@ impl Net {
         let own = self.session.as_ref().map(|s| s.header("").0);
         request.headers.retain(|name, _| !name.eq_ignore_ascii_case("authorization") && !own.as_ref().is_some_and(|own| name.eq_ignore_ascii_case(own)));
         if let Some(session) = self.session.as_ref().filter(|s| s.covers(&request.url)) {
-            return self.send_signed(request, session).await;
+            return self.send_signed(request, session, can_wait).await;
         }
         request.allowed_hosts = self.hosts.clone();
 
         if cache_seconds == 0 || request.method != "GET" {
-            return self.fetch(request).await;
+            return self.fetch(request, can_wait).await;
         }
         let key = request.url.clone();
         let gate = Gate { all: &self.in_flight, key: &key, own: self.in_flight.lock().unwrap().entry(key.clone()).or_default().clone() };
@@ -134,7 +135,7 @@ impl Net {
         if let Some(body) = self.store.http_cached(&self.tracker, &key)? {
             return Ok(HttpResponse { status: 200, headers: HashMap::new(), body });
         }
-        let response = self.fetch(request).await?;
+        let response = self.fetch(request, can_wait).await?;
         self.store.cache_http(&self.tracker, &key, &response.body, cache_seconds)?;
         Ok(response)
     }
@@ -149,13 +150,13 @@ impl Net {
     }
 
     /// Never cached, and never redirected: the login must not travel anywhere else.
-    async fn send_signed(&self, mut request: HttpRequest, session: &Arc<Session>) -> Result<HttpResponse> {
+    async fn send_signed(&self, mut request: HttpRequest, session: &Arc<Session>, can_wait: bool) -> Result<HttpResponse> {
         request.allowed_hosts = vec![];
         request.cookies = false;
         let mut token = session.token(None).await?;
         for last in [false, true] {
             request.headers.extend([session.header(&token)]);
-            match self.answer(request.clone()).await? {
+            match self.answer(request.clone(), can_wait).await? {
                 r if !Self::refuses_login(&r) => return r.check(&request.url),
                 _ if last => return Err(CoreError::LoginRequired),
                 _ => token = session.token(Some(&token)).await?,
@@ -164,14 +165,14 @@ impl Net {
         unreachable!("the second attempt always returns")
     }
 
-    async fn fetch(&self, request: HttpRequest) -> Result<HttpResponse> {
+    async fn fetch(&self, request: HttpRequest, can_wait: bool) -> Result<HttpResponse> {
         let url = request.url.clone();
-        self.answer(request).await?.check(&url)
+        self.answer(request, can_wait).await?.check(&url)
     }
 
-    async fn answer(&self, request: HttpRequest) -> Result<HttpResponse> {
+    async fn answer(&self, request: HttpRequest, can_wait: bool) -> Result<HttpResponse> {
         for limit in self.manifest.rate_limits.iter().filter(|l| is_limited(&request.url, &l.host)) {
-            while let Some(wait) = self.reserve(limit) {
+            while let Some(wait) = self.reserve(limit, can_wait) {
                 futures_timer::Delay::new(wait).await;
             }
         }
@@ -179,7 +180,7 @@ impl Net {
     }
 
     /// Takes a slot in the sliding window, or says how long to wait for one.
-    fn reserve(&self, limit: &RateLimit) -> Option<Duration> {
+    fn reserve(&self, limit: &RateLimit, can_wait: bool) -> Option<Duration> {
         let period = Duration::from_secs(limit.per_seconds.into());
         let mut windows = self.windows.lock().unwrap();
         let window = windows.entry(limit.host.clone()).or_default();
@@ -187,17 +188,30 @@ impl Net {
         while window.front().is_some_and(|t| now.duration_since(*t) >= period) {
             window.pop_front();
         }
-        if window.len() < limit.requests.max(1) as usize {
+        let slots = places(limit.requests, can_wait);
+        if window.len() < slots {
             window.push_back(now);
             return None;
         }
-        window.front().map(|t| period - now.duration_since(*t))
+        // With this one gone, there is room.
+        Some(period - now.duration_since(window[window.len() - slots]))
     }
+}
+
+/// A third of a limit stays free for whatever someone opens while many others are still on their way.
+fn places(requests: u32, can_wait: bool) -> usize {
+    (if can_wait { requests - requests / 3 } else { requests }).max(1) as usize
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn some_requests_leave_room_for_others() {
+        assert_eq!((places(150, true), places(150, false)), (100, 150));
+        assert_eq!((places(1, true), places(0, true)), (1, 1));
+    }
 
     #[test]
     fn limits_are_for_whole_hosts() {

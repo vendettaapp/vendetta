@@ -17,11 +17,13 @@ struct SeriesList: View {
 
     var body: some View {
         if showsCovers {
-            CoverGrid(items: items.map(short), section: section)
+            CoverGrid(items: Self.once(items).map(short), section: section)
         } else {
             let days = hasDays ? items.map { $0.updatedAt.flatMap(Dates.date).map(Dates.day) } : []
             LazyVStack(spacing: 0) {
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                ForEach(Array(items.enumerated()), id: \.element.release) { index, item in
+                    // The same series can be there with several releases.
+                    let section = layout == .updates ? "\(section) \(index)" : section
                     if hasDays, let day = days[index], index == 0 || days[index - 1] != day {
                         DayHeading(day: day).padding(.top, index == 0 ? 0 : 16).padding(.bottom, 4)
                     }
@@ -36,6 +38,11 @@ struct SeriesList: View {
         }
     }
 
+    /// Covers are of series, not of releases.
+    private static func once(_ items: [SeriesItem]) -> [SeriesItem] {
+        var known: Set<String> = []
+        return items.filter { known.insert($0.id).inserted }
+    }
     /// Below a cover there is room for one line, so it says what the list is about.
     private func short(_ item: SeriesItem) -> SeriesItem {
         guard layout == .updates else { return item }
@@ -43,6 +50,11 @@ struct SeriesList: View {
         item.subtitle = [item.chapter, item.updatedAt.flatMap(Dates.age)].compactMap(\.self).joined(separator: " · ")
         return item
     }
+}
+
+extension SeriesItem {
+    /// What makes it another row in a list of updates.
+    var release: String { [id, chapter ?? "", updatedAt ?? ""].joined(separator: " ") }
 }
 
 struct SeriesRow: View {
@@ -68,7 +80,7 @@ struct SeriesRow: View {
                 }
                 .frame(minWidth: 26)
             }
-            Cover(url: item.cover, width: width)
+            Cover(url: item.cover, width: width, isMature: item.mature)
                 .overlay(alignment: .bottomTrailing) { GenreSquares(genres: item.genres, limit: isRich ? 6 : 4) }
                 .modifier(ZoomSource(id: "\(section)/\(item.id)"))
             if layout == .columns {

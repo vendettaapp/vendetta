@@ -16,8 +16,8 @@ import party.cleo.vendetta.design.semibold
 
 /** A series in a form. */
 @Composable
-fun SeriesLine(cover: String?, title: String, detail: String, modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(Sizes.gap), Alignment.CenterVertically) {
-    Cover(cover, Sizes.cover)
+fun SeriesLine(cover: String?, title: String, detail: String, modifier: Modifier = Modifier, isMature: Boolean = false) = Row(modifier, Arrangement.spacedBy(Sizes.gap), Alignment.CenterVertically) {
+    Cover(cover, Sizes.cover, isMature = isMature)
     Column(verticalArrangement = Arrangement.spacedBy(Sizes.lines)) {
         Text(title, style = Fonts.subheadline.semibold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (detail.isNotEmpty()) Text(detail, style = Fonts.footnote, color = palette.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)

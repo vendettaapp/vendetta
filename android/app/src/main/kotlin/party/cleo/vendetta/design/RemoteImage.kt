@@ -24,24 +24,28 @@ import coil3.request.ImageRequest
 import coil3.request.transformations
 import coil3.transform.Transformation
 import party.cleo.vendetta.R
+import party.cleo.vendetta.settings.AppSettings
 
 /** Fills its frame with a picture from the network. */
 @Composable
 fun RemoteImage(
     url: String?, modifier: Modifier = Modifier, /** The longest side, when that isn't what is shown. */ pixels: Int? = null, isBlurred: Boolean = false, /** Stands in for a picture that isn't there. */ @DrawableRes icon: Int = R.drawable.ic_book,
     alignment: Alignment = Alignment.Center, /** One that is here already, until this one is. */ meanwhile: String? = null, /** Over something else, which shows until then. */ isClear: Boolean = false,
+    /** Of a series for adults only, which the reader may want to have blurred. */ isMature: Boolean = false,
 ) {
     val back = if (isClear) modifier else modifier.background(palette.fill)
     if (LocalIsLoading.current) return Box(back)
     val context = LocalContext.current
+    // parity: settings.blur
+    val isHidden = isMature && AppSettings.options.blursMature
     fun request(url: String?) = ImageRequest.Builder(context).data(url).apply {
-        if (pixels != null) size(pixels)
-        if (isBlurred) transformations(Blur)
+        if (isHidden) size(40) else if (pixels != null) size(pixels)
+        if (isBlurred || isHidden) transformations(Blur)
     }.build()
-    val model = remember(url, pixels, isBlurred) { request(url) }
+    val model = remember(url, pixels, isBlurred, isHidden) { request(url) }
     var failed by remember(url) { mutableStateOf(url == null) }
     Box(back, Alignment.Center) {
-        if (meanwhile != null && meanwhile != url) AsyncImage(remember(meanwhile, pixels, isBlurred) { request(meanwhile) }, null, Modifier.fillMaxSize(), alignment = alignment, contentScale = ContentScale.Crop)
+        if (meanwhile != null && meanwhile != url) AsyncImage(remember(meanwhile, pixels, isBlurred, isHidden) { request(meanwhile) }, null, Modifier.fillMaxSize(), alignment = alignment, contentScale = ContentScale.Crop)
         else if (failed && !isClear) Symbol(icon, tint = palette.muted)
         if (!failed) AsyncImage(model, null, Modifier.fillMaxSize(), onState = { if (it is AsyncImagePainter.State.Error) failed = true }, alignment = alignment, contentScale = ContentScale.Crop)
     }

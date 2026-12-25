@@ -37,7 +37,7 @@ fun HiddenSeriesScreen(tracker: Tracker) {
                 items.forEach { item ->
                     row {
                         FormLine(onClick = { perform.series(item) }) {
-                            SeriesLine(item.cover, item.title, "", Modifier.weight(1f))
+                            SeriesLine(item.cover, item.title, "", Modifier.weight(1f), item.mature)
                             BarButton(T.categories.showAgain) { app.showAgain(item) }
                         }
                     }

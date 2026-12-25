@@ -86,6 +86,7 @@ struct FetchOptions {
     headers: std::collections::HashMap<String, String>,
     body: Option<String>,
     cache_seconds: u32,
+    can_wait: bool,
 }
 
 #[derive(Deserialize)]
@@ -244,7 +245,7 @@ async fn fetch(net: &Net, options: &str) -> Result<(u16, std::collections::HashM
         cookies: true,
         timeout_seconds: 0,
     };
-    let response = net.send(request, o.cache_seconds).await?;
+    let response = net.send(request, o.cache_seconds, o.can_wait).await?;
     let body = String::from_utf8(response.body).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
     Ok((response.status, response.headers, body))
 }

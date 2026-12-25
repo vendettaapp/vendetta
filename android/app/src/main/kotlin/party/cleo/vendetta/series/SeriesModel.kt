@@ -88,7 +88,7 @@ class SeriesModel(private val tracker: Tracker, private val id: String, val prev
     /** The series as the library would store it. */
     fun item(info: SeriesInfo) = SeriesItem(
         info.id, info.title, null, info.altTitles, info.cover, preview?.subtitle, null, emptyList(), emptyList(), emptyList(), info.genres, info.latestChapter, emptyList(), null,
-        preview?.kind, preview?.status, preview?.score, null, null, null, null, preview?.facets.orEmpty(),
+        preview?.kind, preview?.status, preview?.score, null, null, null, null, info.mature, preview?.facets.orEmpty(),
     )
 
     /** The tracker's own, such as its website and sharing. */

@@ -12,7 +12,7 @@ struct HeroCarousel: View {
                 ForEach(items, id: \.id) { item in
                     SeriesButton(item: item, section: section) {
                         ZStack(alignment: .bottomLeading) {
-                            RemoteImage(item.cover, size: 420)
+                            RemoteImage(item.cover, size: 420, isMature: item.mature)
                             LinearGradient(colors: [.clear, .black.opacity(0.85)], startPoint: .center, endPoint: .bottom).hiddenWhileLoading()
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(item.title).font(.title2.bold()).foregroundStyle(.white).lineLimit(2)
@@ -47,7 +47,7 @@ struct FullHero: View {
             LazyHStack(spacing: 0) {
                 ForEach(items, id: \.id) { item in
                     SeriesButton(item: item, section: section) {
-                        RemoteImage(item.cover, size: 520)
+                        RemoteImage(item.cover, size: 520, isMature: item.mature)
                             .frame(height: 380)
                             .overlay {
                                 LinearGradient(stops: [.init(color: .clear, location: 0.45), .init(color: palette.background.opacity(0.85), location: 0.8), .init(color: palette.background, location: 1)],
@@ -97,7 +97,7 @@ struct FocusHero: View {
                 LazyHStack(spacing: 4) {
                     ForEach(items, id: \.id) { item in
                         SeriesButton(item: item, section: section) {
-                            Cover(url: item.cover, width: Self.cover)
+                            Cover(url: item.cover, width: Self.cover, isMature: item.mature)
                                 .overlay(alignment: .bottomLeading) { if palette.style.showsFacts { FactStrip(item: item).padding(8) } }
                                 .modifier(ZoomSource(id: "\(section)/\(item.id)"))
                         }

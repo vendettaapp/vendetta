@@ -163,6 +163,23 @@ impl Store {
         Ok(())
     }
     /// Those that were left out last come first.
+    /// Series that are known to be for adults only.
+    pub fn mature(&self, tracker: &str) -> Result<Vec<String>> {
+        let db = self.db();
+        let mut q = db.prepare_cached("SELECT series FROM mature WHERE tracker = ?1")?;
+        Ok(q.query_map([tracker], |r| r.get(0))?.collect::<Result<_, _>>()?)
+    }
+    pub fn add_mature(&self, tracker: &str, series: &[&str]) -> Result<()> {
+        self.change(|tx| {
+            let mut insert = tx.prepare("INSERT OR IGNORE INTO mature VALUES (?1, ?2)")?;
+            series.iter().try_for_each(|s| insert.execute([tracker, s]).map(drop))?;
+            Ok(())
+        })
+    }
+    pub fn remove_mature(&self, tracker: &str, series: &str) -> Result<()> {
+        self.db().execute("DELETE FROM mature WHERE tracker = ?1 AND series = ?2", [tracker, series])?;
+        Ok(())
+    }
     pub fn unwanted(&self, tracker: &str) -> Result<Vec<SeriesItem>> {
         let db = self.db();
         let mut q = db.prepare("SELECT item FROM unwanted WHERE tracker = ?1 ORDER BY added_at DESC, series")?;

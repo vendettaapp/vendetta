@@ -41,6 +41,7 @@ type Own = HashMap<String, OwnCover>;
 pub(crate) struct Look {
     cover: Option<String>,
     title: Option<String>,
+    mature: bool,
 }
 /// By series.
 type Looks = HashMap<String, Look>;
@@ -151,11 +152,19 @@ impl Vendetta {
     }
 
     fn looks(&self, tracker: &str) -> Result<Looks> {
-        let mut all: Looks = self.own(tracker)?.into_iter().map(|(series, own)| (series, Look { cover: Some(own.cover), title: None })).collect();
+        let mut all: Looks = self.own(tracker)?.into_iter().map(|(series, own)| (series, Look { cover: Some(own.cover), ..Default::default() })).collect();
         for (series, options) in self.store.series_options(tracker)?.into_iter().filter(|(_, o)| !o.title.is_empty()) {
             all.entry(series).or_default().title = Some(options.title);
         }
+        for series in self.store.mature(tracker)? {
+            all.entry(series).or_default().mature = true;
+        }
         Ok(all)
+    }
+    /// Not every list says which series are for adults only, such as a tracker's library. So one that does is remembered.
+    pub(crate) fn learn_mature<'a>(&self, tracker: &str, items: impl IntoIterator<Item = &'a SeriesItem>) -> Result<()> {
+        let mature: Vec<_> = items.into_iter().filter(|i| i.mature).map(|i| i.id.as_str()).collect();
+        if mature.is_empty() { Ok(()) } else { self.store.add_mature(tracker, &mature) }
     }
     /// With the reader's covers and titles in place of the tracker's.
     pub(crate) fn dressed<T: Dress>(&self, tracker: &str, mut value: T) -> Result<T> {
@@ -197,6 +206,7 @@ impl Dress for SeriesItem {
         if let Some(own) = own.get(&self.id) {
             self.cover = own.cover.clone().or(self.cover.take());
             rename(&mut self.title, &mut self.other_titles, own.title.as_ref());
+            self.mature |= own.mature;
         }
     }
 }
@@ -280,6 +290,23 @@ mod tests {
         assert_eq!(core.library(t()).unwrap()[0].item.cover.as_deref(), Some("mine"));
         core.set_own_cover(t(), "a".into(), None).unwrap();
         assert_eq!(core.library(t()).unwrap()[0].item.cover.as_deref(), Some("theirs"));
+    }
+
+    #[test]
+    fn what_a_list_calls_mature_is_mature_everywhere() {
+        let (fixture, t) = (Fixture::new(), || "test".to_owned());
+        let core = fixture.open();
+        let item = |id: &str, mature: bool| SeriesItem { id: id.into(), title: id.into(), mature, ..Default::default() };
+        for id in ["a", "b"] {
+            core.set_tracking(t(), item(id, false), Some(serde_json::from_value(json!({ "status": "reading" })).unwrap())).unwrap();
+        }
+        let mature = || core.library(t()).unwrap().into_iter().filter(|e| e.item.mature).map(|e| e.item.id).collect::<String>();
+        assert_eq!(mature(), "");
+        core.learn_mature("test", &[item("a", true), item("b", false), item("c", true)]).unwrap();
+        core.learn_mature("other", &[item("b", true)]).unwrap();
+        assert_eq!(mature(), "a");
+        core.store.remove_mature("test", "a").unwrap();
+        assert_eq!(mature(), "");
     }
 
     #[test]

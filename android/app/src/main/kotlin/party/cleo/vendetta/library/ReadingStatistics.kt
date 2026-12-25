@@ -106,7 +106,7 @@ fun ReadingStatisticsScreen(tracker: Tracker) {
 private fun MostRead(read: ReadSeries) {
     val perform = LocalPerform.current
     HoldMenu(menu = { SeriesMenu(read.item) }) { hold -> FormLine(onHold = hold, onClick = { perform.series(read.item) }) {
-        Cover(read.item.cover, Sizes.cover)
+        Cover(read.item.cover, Sizes.cover, isMature = read.item.mature)
         Column(Modifier.weight(1f), Arrangement.spacedBy(Sizes.lines)) {
             Text(read.item.title, style = Fonts.subheadline.semibold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(chapters(read.chapters), style = Fonts.footnote.digits, color = palette.muted)

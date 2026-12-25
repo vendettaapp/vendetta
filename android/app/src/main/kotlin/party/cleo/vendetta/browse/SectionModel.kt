@@ -78,14 +78,16 @@ class SectionModel(val section: Section, private val page: PageRef, private val 
     }
 }
 
-fun List<SeriesItem>.joined(more: List<SeriesItem>): List<SeriesItem> {
-    val known = mapTo(HashSet()) { it.id }
-    return this + more.filter { it.id !in known }
+fun List<SeriesItem>.joined(more: List<SeriesItem>, name: (SeriesItem) -> Any = { it.id }): List<SeriesItem> {
+    val known = mapTo(HashSet(), name)
+    return this + more.filter { name(it) !in known }
 }
+/** What makes it another row in a list of updates. */
+private val SeriesItem.release get() = Triple(id, chapter, updatedAt)
 
 /** With the next batch of the same. */
 private fun Component.appending(more: Component): Component = when (this) {
-    is Component.Series -> if (more !is Component.Series) this else copy(v1.copy(items = v1.items.joined(more.v1.items), groups = v1.groups.going(more.v1.groups, { it.title }) { a, b -> a.copy(items = a.items.joined(b.items)) }))
+    is Component.Series -> if (more !is Component.Series) this else copy(v1.copy(items = v1.items.joined(more.v1.items) { if (v1.layout == SeriesLayout.UPDATES) it.release else it.id }, groups = v1.groups.going(more.v1.groups, { it.title }) { a, b -> a.copy(items = a.items.joined(b.items)) }))
     is Component.Links -> if (more !is Component.Links) this else copy(v1.copy(groups = v1.groups.going(more.v1.groups, { it.title }) { a, b -> a.copy(links = a.links + b.links) }))
     is Component.Collections -> if (more !is Component.Collections) this else copy(v1.copy(items = v1.items + more.v1.items))
     is Component.People -> if (more !is Component.People) this else copy(v1.copy(items = v1.items + more.v1.items))

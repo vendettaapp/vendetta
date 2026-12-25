@@ -47,7 +47,7 @@ pub struct SeriesOptions {
 impl SeriesInfo {
     /// For lists.
     pub(crate) fn item(self) -> SeriesItem {
-        SeriesItem { id: self.id, title: self.title, other_titles: self.alt_titles, cover: self.cover, genres: self.genres, chapter: self.latest_chapter, ..Default::default() }
+        SeriesItem { id: self.id, title: self.title, other_titles: self.alt_titles, cover: self.cover, genres: self.genres, chapter: self.latest_chapter, mature: self.mature, ..Default::default() }
     }
 }
 

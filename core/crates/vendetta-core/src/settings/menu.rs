@@ -116,6 +116,7 @@ const WORDS: &[(&str, &str)] = &[
     ("start", "launch home screen tab"),
     ("vibrates", "haptic feedback"),
     ("matureContent", "nsfw adult 18+ erotica"),
+    ("blursMature", "nsfw adult 18+ censor hide covers"),
     ("theme", "dark light mode"),
     ("themes", "custom make create own colors colours"),
     ("tabs", "bottom bar navigation reorder move remove add history"),
@@ -294,6 +295,7 @@ mod tests {
         crate::tests::publish(&fixture.repository(), "1.0.0", &crate::tests::package_with("1.0.0", "export default {};", tracking));
         let core = fixture.open();
         futures::executor::block_on(core.install_tracker("test".into(), None)).unwrap();
+        core.set_mature_content(true).unwrap();
         core.set_unwanted("test".into(), serde_json::from_value(json!({ "id": "s", "title": "A" })).unwrap(), true).unwrap();
 
         let screens: Vec<_> = std::iter::once(SettingsScreen::Tracker).chain(core.settings_menu().into_iter().flat_map(|g| g.screens)).map(|screen| {

@@ -51,6 +51,9 @@ pub struct Collection {
     /// The first few are drawn.
     #[serde(default)]
     pub covers: Vec<String>,
+    /// Whether one of them is of a series for adults only.
+    #[serde(default)]
+    pub mature: bool,
     /// Who made it. This and the next four are for lists.
     #[serde(default)]
     pub author: Option<String>,
@@ -90,6 +93,9 @@ pub struct LinkRow {
     /// ISO 8601
     #[serde(default)]
     pub created_at: Option<String>,
+    /// The image is of something for adults only.
+    #[serde(default)]
+    pub mature: bool,
     pub action: Action,
 }
 

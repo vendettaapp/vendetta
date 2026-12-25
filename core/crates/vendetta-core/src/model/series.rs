@@ -203,6 +203,9 @@ pub struct SeriesItem {
     /// What it is to the series whose page it is on, such as "Sequel".
     #[serde(default)]
     pub relation: Option<String>,
+    /// For adults only. Its cover can be blurred in lists.
+    #[serde(default)]
+    pub mature: bool,
     /// Facts to filter the library by, such as "Type": "Manhwa".
     #[serde(default, serialize_with = "sorted")]
     pub facets: HashMap<String, String>,

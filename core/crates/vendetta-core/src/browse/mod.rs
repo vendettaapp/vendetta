@@ -92,7 +92,11 @@ impl Vendetta {
             Err(e @ CoreError::Network { offline: true, .. }) if self.cached::<SeriesAnswer>(&tracker, "series", (&id,)).is_none() => {
                 self.downloaded_series(&tracker, &id)?.ok_or(e)?
             }
-            answer => SeriesAnswer::page(answer?, &self.site_name(&tracker)),
+            answer => {
+                let page = SeriesAnswer::page(answer?, &self.site_name(&tracker));
+                if page.info.mature { self.store.add_mature(&tracker, &[&page.info.id]) } else { self.store.remove_mature(&tracker, &page.info.id) }?;
+                page
+            }
         };
         Ok(self.with_comments(&tracker, relisted(&asked, &tracker, self.shown(&tracker, self.with_chapters((&asked, &listed), &tracker, page)?)?)))
     }
@@ -129,6 +133,7 @@ impl Vendetta {
         // Looks a little further when everything on a page is hidden, so that it doesn't seem like there is nothing.
         for _ in 0..4 {
             let mut found: SearchResults = self.call(&tracker, "search.query", (&query, &filters, &cursor)).await?;
+            self.learn_mature(&tracker, &found.items)?;
             if let Some(hidden) = &hidden {
                 found.items.screen(hidden);
             }
@@ -156,7 +161,8 @@ impl Vendetta {
         // On the page of a series, the sections say it.
         let (tracker, section) = self.real(tracker, section);
         let args = (page, section, sorted(selected), &cursor);
-        let answer = if cursor.is_some() { self.call(&tracker, "section", args).await? } else { self.fetch(&tracker, "section", args).await? };
+        let mut answer: SectionContent = if cursor.is_some() { self.call(&tracker, "section", args).await? } else { self.fetch(&tracker, "section", args).await? };
+        self.learn_mature(&tracker, answer.component.lists_mut().into_iter().flat_map(|items| &*items))?;
         Ok(relisted(&asked, &tracker, self.shown(&tracker, answer)?))
     }
     pub(crate) fn cached_tracker_section(&self, tracker: String, page: PageRef, section: String, selected: HashMap<String, String>) -> Option<CachedSection> {

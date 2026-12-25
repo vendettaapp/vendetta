@@ -606,6 +606,16 @@
      ]
     },
     {
+     "id": "chapters.group-page",
+     "what": "Everything else from a chapter's group, by holding the chapter",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "For trackers whose plugin has a page for groups",
+      "Also in the details of a chapter"
+     ]
+    },
+    {
      "id": "chapters.missing",
      "what": "A row where chapters are missing",
      "ios": "done",
@@ -1378,6 +1388,12 @@
     {
      "id": "settings.general",
      "what": "Start, links, vibrations, mature content",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "settings.blur",
+     "what": "Blur the covers of mature series in lists; their own page shows them",
      "ios": "done",
      "android": "done"
     },

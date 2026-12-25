@@ -68,7 +68,7 @@ private fun LazyListScope.list(set: SeriesSet, items: List<SeriesItem>, id: Stri
 }
 
 private fun LazyListScope.rows(items: List<SeriesItem>, wanted: SeriesLayout, days: Boolean, id: String, look: ListLook) {
-    if (look.showsCovers) return grid(if (wanted == SeriesLayout.UPDATES) items.map { it.short() } else items, id, look)
+    if (look.showsCovers) return grid(if (wanted == SeriesLayout.UPDATES) items.distinctBy { it.id }.map { it.short() } else items, id, look)
     // Tall rows are for those that have something to say in them.
     val layout = if (wanted == SeriesLayout.ROWS && items.none { it.description != null || it.tags.isNotEmpty() }) SeriesLayout.COMPACT else wanted
     val hasDays = days && layout == SeriesLayout.UPDATES
