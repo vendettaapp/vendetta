@@ -65,6 +65,7 @@ dependencies {
     implementation(libs.coil)
     implementation(libs.coil.okhttp)
     implementation(libs.okhttp)
+    implementation(libs.conscrypt)
     implementation(libs.coroutines)
     implementation(libs.bundles.text)
     implementation(libs.bundles.extensions)

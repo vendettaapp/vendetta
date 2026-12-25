@@ -2,6 +2,7 @@ package party.cleo.vendetta.app
 
 import android.app.Application
 import android.content.Context
+import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,8 +13,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.conscrypt.Conscrypt
 import party.cleo.vendetta.design.imageLoader
 import party.cleo.vendetta.settings.AppLock
+import java.security.Security
 
 class VendettaApp : Application(), SingletonImageLoader.Factory {
     /** Null while it opens. */
@@ -52,6 +55,8 @@ class VendettaApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         context = this
+        // Android itself has no TLS 1.3 before 10, and some websites take nothing older.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) Security.insertProviderAt(Conscrypt.newProvider(), 1)
     }
 
     override fun newImageLoader(context: Context) = imageLoader(context)

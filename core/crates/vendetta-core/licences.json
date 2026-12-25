@@ -857,6 +857,7 @@
    "names": [
     "AndroidX",
     "Coil",
+    "Conscrypt",
     "Java Native Access",
     "Jetpack Compose",
     "Kotlin",

@@ -17,7 +17,7 @@ const byHand: [names: string[], licence: string, platforms: string[], file: stri
   [["OpenJDK Mobile"], "GPL-2.0 with Classpath Exception", ["ios"], "GPL-2.0-with-classpath-exception"],
   [["M-Extension-Server"], "MPL-2.0", both, "MPL-2.0"],
   [["Kotlin", "kotlinx.coroutines", "kotlinx.serialization", "OkHttp", "Okio", "RxJava", "Mihon (parts)", "QuickJS for Java"], "Apache-2.0", both, "Apache-2.0"],
-  [["AndroidX", "Jetpack Compose", "Coil", "Java Native Access"], "Apache-2.0", ["android"], "Apache-2.0"],
+  [["AndroidX", "Jetpack Compose", "Coil", "Conscrypt", "Java Native Access"], "Apache-2.0", ["android"], "Apache-2.0"],
   [["Chicory", "Typesafe Config", "Config4k", "kotlin-logging", "Multiplatform Settings"], "Apache-2.0", ["ios"], "Apache-2.0"],
   [["Injekt"], "MIT", both, "injekt"],
   [["jsoup"], "MIT", both, "jsoup"],
