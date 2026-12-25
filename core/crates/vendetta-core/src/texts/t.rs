@@ -5,7 +5,7 @@ use std::fmt::Display;
 
 use crate::texts::{Text, fill};
 
-pub(crate) const COUNT: usize = 1426;
+pub(crate) const COUNT: usize = 1432;
 pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
     ("en", [
         "English",
@@ -1434,6 +1434,12 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Library",
         "On this device",
         "On your server",
+        "Demo",
+        "Show the Demo",
+        "Leave the Demo",
+        "A made-up library and account, to look around or to show the app to others. Yours stay as they are, and nothing is sent to trackers.",
+        "This library and account are made up. Yours are as you left them.",
+        "Sample Chapters",
     ]),
     ("de", [
         "Deutsch",
@@ -2862,6 +2868,12 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Bibliothek",
         "Auf diesem Gerät",
         "Auf deinem Server",
+        "Demo",
+        "Demo zeigen",
+        "Demo verlassen",
+        "Eine erfundene Bibliothek und ein erfundener Account, um dich umzusehen oder die App anderen zu zeigen. Deine bleiben, wie sie sind, und an Tracker wird nichts gesendet.",
+        "Diese Bibliothek und dieser Account sind erfunden. Deine sind so, wie du sie verlassen hast.",
+        "Beispielkapitel",
     ]),
     ("es", [
         "Español",
@@ -4290,6 +4302,12 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Biblioteca",
         "En este dispositivo",
         "En tu servidor",
+        "Demostración",
+        "Mostrar la demostración",
+        "Salir de la demostración",
+        "Una biblioteca y una cuenta inventadas, para echar un vistazo o enseñar la app a otras personas. Las tuyas se quedan como están y no se envía nada a los trackers.",
+        "Esta biblioteca y esta cuenta son inventadas. Las tuyas están como las dejaste.",
+        "Capítulos de muestra",
     ]),
     ("fr", [
         "Français",
@@ -5718,6 +5736,12 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Bibliothèque",
         "Sur cet appareil",
         "Sur votre serveur",
+        "Démonstration",
+        "Afficher la démonstration",
+        "Quitter la démonstration",
+        "Une bibliothèque et un compte fictifs, pour découvrir l’app ou la montrer à d’autres. Les vôtres restent tels quels, et rien n’est envoyé aux trackers.",
+        "Cette bibliothèque et ce compte sont fictifs. Les vôtres sont tels que vous les avez laissés.",
+        "Chapitres d’exemple",
     ]),
     ("it", [
         "Italiano",
@@ -7146,6 +7170,12 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Libreria",
         "Su questo dispositivo",
         "Sul tuo server",
+        "Demo",
+        "Mostra la demo",
+        "Esci dalla demo",
+        "Una libreria e un account inventati, per dare un’occhiata o mostrare l’app ad altri. I tuoi restano come sono e ai tracker non viene inviato nulla.",
+        "Questa libreria e questo account sono inventati. I tuoi sono come li hai lasciati.",
+        "Capitoli di esempio",
     ]),
     ("ja", [
         "日本語",
@@ -8574,6 +8604,12 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "ライブラリ",
         "このデバイス",
         "自分のサーバー",
+        "デモ",
+        "デモを表示",
+        "デモを終了",
+        "架空のライブラリとアカウントで、アプリを試したり人に見せたりできます。自分のデータはそのままで、トラッカーには何も送信されません。",
+        "このライブラリとアカウントは架空のものです。自分のデータは元のまま残っています。",
+        "サンプル",
     ]),
     ("ko", [
         "한국어",
@@ -10002,6 +10038,12 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "라이브러리",
         "이 기기에 있음",
         "내 서버에 있음",
+        "데모",
+        "데모 보기",
+        "데모 나가기",
+        "앱을 둘러보거나 다른 사람에게 보여 줄 수 있는 가상의 서재와 계정입니다. 내 데이터는 그대로 유지되며 트래커에는 아무것도 전송되지 않습니다.",
+        "이 서재와 계정은 가상입니다. 내 데이터는 그대로 있습니다.",
+        "샘플 회차",
     ]),
     ("pl", [
         "Polski",
@@ -11430,6 +11472,12 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Biblioteka",
         "Na tym urządzeniu",
         "Na twoim serwerze",
+        "Demo",
+        "Pokaż demo",
+        "Zamknij demo",
+        "Zmyślona biblioteka i konto, żeby się rozejrzeć albo pokazać aplikację innym. Twoje zostają bez zmian, a do trackerów nic nie jest wysyłane.",
+        "Ta biblioteka i to konto są zmyślone. Twoje są takie, jak przedtem.",
+        "Przykładowe rozdziały",
     ]),
     ("pt-BR", [
         "Português (Brasil)",
@@ -12858,6 +12906,12 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Biblioteca",
         "Neste dispositivo",
         "No seu servidor",
+        "Demonstração",
+        "Mostrar a demonstração",
+        "Sair da demonstração",
+        "Uma biblioteca e uma conta inventadas, para dar uma olhada ou mostrar o app a outras pessoas. As suas ficam como estão, e nada é enviado aos rastreadores.",
+        "Esta biblioteca e esta conta são inventadas. As suas estão como você as deixou.",
+        "Capítulos de exemplo",
     ]),
     ("ru", [
         "Русский",
@@ -14286,6 +14340,12 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Библиотека",
         "На этом устройстве",
         "На вашем сервере",
+        "Демо",
+        "Показать демо",
+        "Выйти из демо",
+        "Вымышленные библиотека и аккаунт, чтобы осмотреться или показать приложение другим. Ваши остаются как есть, и на трекеры ничего не отправляется.",
+        "Эти библиотека и аккаунт вымышленные. Ваши остались такими, какими были.",
+        "Пробные главы",
     ]),
     ("uk", [
         "Українська",
@@ -15714,6 +15774,12 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Бібліотека",
         "На цьому пристрої",
         "На вашому сервері",
+        "Демо",
+        "Показати демо",
+        "Вийти з демо",
+        "Вигадані бібліотека й обліковий запис, щоб роздивитися або показати застосунок іншим. Ваші лишаються як є, і на трекери нічого не надсилається.",
+        "Ці бібліотека й обліковий запис вигадані. Ваші лишилися такими, як були.",
+        "Пробні розділи",
     ]),
     ("zh-Hans", [
         "简体中文",
@@ -17142,6 +17208,12 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "资料库",
         "在此设备上",
         "在你的服务器上",
+        "演示",
+        "显示演示",
+        "退出演示",
+        "虚构的书架和账户，可用来随意看看，或向他人展示这款应用。你自己的数据保持不变，也不会向追踪平台发送任何内容。",
+        "这里的书架和账户是虚构的。你自己的数据保持原样。",
+        "示例章节",
     ]),
     ("zh-Hant", [
         "繁體中文",
@@ -18570,6 +18642,12 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "資料庫",
         "在此裝置上",
         "在你的伺服器上",
+        "示範",
+        "顯示示範",
+        "離開示範",
+        "虛構的書櫃和帳號，可用來隨意看看，或向他人展示這款 App。你自己的資料保持不變，也不會向追蹤平台傳送任何內容。",
+        "這裡的書櫃和帳號是虛構的。你自己的資料保持原樣。",
+        "範例章節",
     ]),
 ];
 
@@ -22141,4 +22219,20 @@ pub(crate) mod servers {
     pub(crate) const ON_THIS_DEVICE: Text = Text(1424);
     /// On your server
     pub(crate) const ON_YOUR_SERVER: Text = Text(1425);
+}
+
+pub(crate) mod demo {
+    use super::*;
+    /// Demo
+    pub(crate) const DEMO: Text = Text(1426);
+    /// Show the Demo
+    pub(crate) const START: Text = Text(1427);
+    /// Leave the Demo
+    pub(crate) const LEAVE: Text = Text(1428);
+    /// A made-up library and account, to look around or to show the app to others. Yours stay as they are, and nothing is sent to trackers.
+    pub(crate) const START_TEXT: Text = Text(1429);
+    /// This library and account are made up. Yours are as you left them.
+    pub(crate) const LEAVE_TEXT: Text = Text(1430);
+    /// Sample Chapters
+    pub(crate) const SAMPLE_CHAPTERS: Text = Text(1431);
 }

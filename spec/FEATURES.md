@@ -2,7 +2,7 @@
 
 Made by `scripts/parity.ts` with every build, from `features.json` and from the settings in the core. Don't edit it.
 
-187 features and 139 settings. A feature is on both phones unless it says otherwise.
+188 features and 140 settings. A feature is on both phones unless it says otherwise.
 
 **Features:** App · Tracker pages · Search · Series · Chapters · Library · History · Reader · Reading sources · Trackers · Comments · Settings · Downloads, notifications and moving
 
@@ -392,6 +392,7 @@ Made by `scripts/parity.ts` with every build, from `features.json` and from the 
 - **Versions, log to share, reset**
   - Update trackers by hand
 - **The licences of everything built in**
+- **A demo: a made-up library and account to look around or to show the app, with sample chapters and without names of groups. The reader's own stay untouched, and nothing is sent**
 
 ## Downloads, notifications and moving
 
@@ -461,6 +462,12 @@ Made by `scripts/parity.ts` with every build, from `features.json` and from the 
 - **Blur Mature Covers in Lists** *(usually off)*
 
 > Includes series that trackers rate as erotic or pornographic, or that have a genre such as Adult or Smut.
+
+### Demo
+
+- **Show the Demo**: button
+
+> A made-up library and account, to look around or to show the app to others. Yours stay as they are, and nothing is sent to trackers.
 
 ### 语言 · Language (Bangumi)
 

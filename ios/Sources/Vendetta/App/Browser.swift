@@ -5,6 +5,10 @@ import SwiftUI
 // parity: app.links
 enum Browser {
     static func open(_ url: URL) -> OpenURLAction.Result {
+        if Demo.isOn, ["http", "https"].contains(url.scheme?.lowercased()), let top = UIApplication.shared.topScreen {
+            top.present(PrivateBrowser.screen(url), animated: true)
+            return .handled
+        }
         guard AppSettings.shared.opensLinksInside, ["http", "https"].contains(url.scheme?.lowercased()), let top = UIApplication.shared.topScreen else { return .systemAction }
         top.present(SFSafariViewController(url: url), animated: true)
         return .handled

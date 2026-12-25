@@ -3017,4 +3017,18 @@ object T {
         /** On your server */
         val onYourServer: String get() = Texts.get(1425)
     }
+    object demo {
+        /** Demo */
+        val demo: String get() = Texts.get(1426)
+        /** Show the Demo */
+        val start: String get() = Texts.get(1427)
+        /** Leave the Demo */
+        val leave: String get() = Texts.get(1428)
+        /** A made-up library and account, to look around or to show the app to others. Yours stay as they are, and nothing is sent to trackers. */
+        val startText: String get() = Texts.get(1429)
+        /** This library and account are made up. Yours are as you left them. */
+        val leaveText: String get() = Texts.get(1430)
+        /** Sample Chapters */
+        val sampleChapters: String get() = Texts.get(1431)
+    }
 }

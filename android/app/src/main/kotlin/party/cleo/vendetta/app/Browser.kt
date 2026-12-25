@@ -13,6 +13,10 @@ object Browser {
     fun open(context: Context, url: String) {
         val address = Uri.parse(url)
         if (address.scheme?.lowercase() !in listOf("http", "https")) return
+        if (Demo.isOn) {
+            Demo.website = url
+            return
+        }
         try {
             if (AppSettings.options.opensLinksInside) CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, address)
             else context.startActivity(Intent(Intent.ACTION_VIEW, address))

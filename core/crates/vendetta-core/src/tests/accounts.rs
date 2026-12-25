@@ -233,7 +233,7 @@ fn start_with(changes: Value) -> (tempfile::TempDir, Arc<Site>, Arc<Vendetta>) {
     }
     publish(&dir.path().join("repo"), "1.0.0", &package_with("1.0.0", PLUGIN, extra));
     let path = |p: &str| dir.path().join(p).to_string_lossy().into_owned();
-    let config = Config { data_dir: path("data"), bundled_repository: Some(path("repo")), locale: "en".into() };
+    let config = Config { data_dir: path("data"), bundled_repository: Some(path("repo")), locale: "en".into(), demo: false };
     let core = Vendetta::new(site.clone(), config, None).unwrap();
     block_on(core.install_tracker("test".into(), None)).unwrap();
     (dir, site, core)
@@ -597,7 +597,7 @@ fn review_revert_during_sync_is_lost() {
     });
     publish(&dir.path().join("repo"), "1.0.0", &package_with("1.0.0", PLUGIN, extra));
     let path = |p: &str| dir.path().join(p).to_string_lossy().into_owned();
-    let config = Config { data_dir: path("data"), bundled_repository: Some(path("repo")), locale: "en".into() };
+    let config = Config { data_dir: path("data"), bundled_repository: Some(path("repo")), locale: "en".into(), demo: false };
     let core = Vendetta::new(hook.clone(), config, None).unwrap();
     block_on(async {
         core.install_tracker(id(), None).await.unwrap();
@@ -654,7 +654,7 @@ fn review_concurrent_field_edit_during_sync_clobbers_remote_progress() {
     });
     publish(&dir.path().join("repo"), "1.0.0", &package_with("1.0.0", PLUGIN, extra));
     let path = |p: &str| dir.path().join(p).to_string_lossy().into_owned();
-    let config = Config { data_dir: path("data"), bundled_repository: Some(path("repo")), locale: "en".into() };
+    let config = Config { data_dir: path("data"), bundled_repository: Some(path("repo")), locale: "en".into(), demo: false };
     let core = Vendetta::new(hook.clone(), config, None).unwrap();
     block_on(async {
         core.install_tracker(id(), None).await.unwrap();
@@ -709,7 +709,7 @@ fn review_logout_during_sync_restores_signed_out_library() {
     });
     publish(&dir.path().join("repo"), "1.0.0", &package_with("1.0.0", PLUGIN, extra));
     let path = |p: &str| dir.path().join(p).to_string_lossy().into_owned();
-    let config = Config { data_dir: path("data"), bundled_repository: Some(path("repo")), locale: "en".into() };
+    let config = Config { data_dir: path("data"), bundled_repository: Some(path("repo")), locale: "en".into(), demo: false };
     let core = Vendetta::new(Arc::new(SlowList(site.clone())), config, None).unwrap();
     block_on(async {
         core.install_tracker(id(), None).await.unwrap();
@@ -782,7 +782,7 @@ fn review2_login_during_sync_sends_edits_to_new_account() {
     });
     publish(&dir.path().join("repo"), "1.0.0", &package_with("1.0.0", PLUGIN, extra));
     let path = |p: &str| dir.path().join(p).to_string_lossy().into_owned();
-    let config = Config { data_dir: path("data"), bundled_repository: Some(path("repo")), locale: "en".into() };
+    let config = Config { data_dir: path("data"), bundled_repository: Some(path("repo")), locale: "en".into(), demo: false };
     let core = Vendetta::new(hook.clone(), config, None).unwrap();
     block_on(async {
         core.install_tracker(id(), None).await.unwrap();

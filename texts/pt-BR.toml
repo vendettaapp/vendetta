@@ -1609,3 +1609,11 @@ odd_answer = "O servidor enviou uma resposta que o Vendetta não entende: {reaso
 library = "Biblioteca"
 on_this_device = "Neste dispositivo"
 on_your_server = "No seu servidor"
+
+[demo]
+demo = "Demonstração"
+start = "Mostrar a demonstração"
+leave = "Sair da demonstração"
+start_text = "Uma biblioteca e uma conta inventadas, para dar uma olhada ou mostrar o app a outras pessoas. As suas ficam como estão, e nada é enviado aos rastreadores."
+leave_text = "Esta biblioteca e esta conta são inventadas. As suas estão como você as deixou."
+sample_chapters = "Capítulos de exemplo"

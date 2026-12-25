@@ -13,6 +13,7 @@ final class Downloads {
     private(set) var pause: String?
     private let core: Vendetta
     @ObservationIgnored private var again = false
+    @ObservationIgnored private var hasEnded = false
 
     init(core: Vendetta) {
         self.core = core
@@ -70,6 +71,9 @@ final class Downloads {
         changes += 1
     }
 
+    /// Another library opens. The chapter at hand still finishes.
+    func stop() { hasEnded = true }
+
     func run() {
         // Whoever calls this may have added some.
         changes += 1
@@ -92,7 +96,7 @@ final class Downloads {
     private func work() async {
         pause = nil
         do {
-            while true {
+            while !hasEnded {
                 if Connection.shared.isExpensive, !AppSettings.shared.downloadsOnMobile { return pause = T.downloads.waitingForWiFi }
                 guard try await core.continueDownloads() else { return }
                 changes += 1

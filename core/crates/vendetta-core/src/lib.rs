@@ -5,6 +5,7 @@ mod backup;
 mod browse;
 mod comments;
 mod dates;
+mod demo;
 mod downloads;
 mod error;
 mod library;
@@ -91,6 +92,9 @@ pub struct Config {
     pub bundled_repository: Option<String>,
     /// BCP 47, such as `en-US`.
     pub locale: String,
+    /// Everything is made up then, and nothing is ever sent. It needs a `data_dir` of its own.
+    #[uniffi(default = false)]
+    pub demo: bool,
 }
 
 #[derive(uniffi::Object)]
@@ -107,6 +111,7 @@ pub struct Vendetta {
     runtime: Option<Arc<dyn ExtensionRuntime>>,
     bundled: Option<PathBuf>,
     locale: String,
+    demo: bool,
     running: trackers::Running,
     /// One for each tracker's login.
     turns: std::sync::Mutex<HashMap<String, Turn>>,
@@ -126,7 +131,7 @@ impl Vendetta {
         let trackers_dir = data.join("trackers");
         fs::create_dir_all(&trackers_dir)?;
         let core = Self {
-            platform,
+            platform: if config.demo { Arc::new(demo::DemoPlatform::new(platform)) } else { platform },
             store: Arc::new(Store::open(&data.join("vendetta.db"))?),
             trackers_dir,
             extensions_dir: data.join("extensions"),
@@ -135,9 +140,10 @@ impl Vendetta {
             downloads_dir: data.join("downloads"),
             covers_dir: data.join("covers"),
             downloader: Default::default(),
-            runtime,
+            runtime: runtime.filter(|_| !config.demo),
             bundled: config.bundled_repository.map(PathBuf::from).filter(|p| p.join("index.json").exists()),
             locale: config.locale,
+            demo: config.demo,
             running: Default::default(),
             turns: Default::default(),
             syncing: async_lock::Mutex::default(),
@@ -147,6 +153,9 @@ impl Vendetta {
         core.speak(&core.app_options()?);
         if let Err(e) = core.update_bundled() {
             core.platform.log(format!("couldn't update bundled trackers: {e}"));
+        }
+        if core.demo {
+            core.fill_demo()?;
         }
         let core = Arc::new(core);
         let _ = core.me.set(Arc::downgrade(&core));

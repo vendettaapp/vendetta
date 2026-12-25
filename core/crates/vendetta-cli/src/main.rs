@@ -171,6 +171,7 @@ fn open(repository: Option<&str>, data: &std::path::Path, host: Option<Arc<dyn E
         data_dir: data.to_string_lossy().into(),
         bundled_repository: repository.map(Into::into),
         locale: "en-US".into(),
+        demo: std::env::var_os("DEMO").is_some(),
     };
     Vendetta::new(Arc::new(Desktop), config, host)
 }

@@ -30,13 +30,12 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
 @main
 struct VendettaApp: App {
     @UIApplicationDelegateAdaptor private var delegate: AppDelegate
-    @State private var model: Result<AppModel, Error>?
 
     var body: some Scene {
         WindowGroup {
-            switch model {
+            switch Opened.shared.model {
             case .success(let model)?:
-                RootView().environment(model).environment(AppSettings.shared)
+                RootView().id(ObjectIdentifier(model)).environment(model).environment(AppSettings.shared)
                     .environment(\.locale, Texts.locale)
                     .onChange(of: Texts.locale, initial: true) { AppModel.Shortcut.offer() }
                     .environment(\.openURL, OpenURLAction { Browser.open($0) })
@@ -52,7 +51,7 @@ struct VendettaApp: App {
                 ContentUnavailableView(T.app.vendettaCantOpenItsLibrary, systemImage: "externaldrive.badge.exclamationmark",
                                        description: Text(error.localizedDescription))
             // Looks like the launch screen, which it follows.
-            case nil: Color(.systemBackground).ignoresSafeArea().task { model = await AppModel.start() }
+            case nil: Color(.systemBackground).ignoresSafeArea().task { _ = await Opened.shared.start() }
             }
         }
     }

@@ -1758,3 +1758,13 @@ library = "Library"
 # Below the name of a source.
 on_this_device = "On this device"
 on_your_server = "On your server"
+
+# A mode of the app where the library is made up, to show it to others.
+[demo]
+demo = "Demo"
+start = "Show the Demo"
+leave = "Leave the Demo"
+start_text = "A made-up library and account, to look around or to show the app to others. Yours stay as they are, and nothing is sent to trackers."
+leave_text = "This library and account are made up. Yours are as you left them."
+# What stands where a source would be named.
+sample_chapters = "Sample Chapters"

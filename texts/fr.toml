@@ -1598,3 +1598,11 @@ odd_answer = "Le serveur a envoyé une réponse que Vendetta ne comprend pas : {
 library = "Bibliothèque"
 on_this_device = "Sur cet appareil"
 on_your_server = "Sur votre serveur"
+
+[demo]
+demo = "Démonstration"
+start = "Afficher la démonstration"
+leave = "Quitter la démonstration"
+start_text = "Une bibliothèque et un compte fictifs, pour découvrir l’app ou la montrer à d’autres. Les vôtres restent tels quels, et rien n’est envoyé aux trackers."
+leave_text = "Cette bibliothèque et ce compte sont fictifs. Les vôtres sont tels que vous les avez laissés."
+sample_chapters = "Chapitres d’exemple"

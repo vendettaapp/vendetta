@@ -35,6 +35,15 @@ impl Store {
         )?;
         Ok(())
     }
+    /// They are listed in the order in which they came.
+    pub fn order_trackers(&self, ids: &[String]) -> Result<()> {
+        self.change(|tx| {
+            for (place, id) in ids.iter().enumerate() {
+                tx.execute("UPDATE trackers SET installed_at = ?2 WHERE id = ?1", params![id, place as i64])?;
+            }
+            Ok(())
+        })
+    }
     /// What the reader did themselves stays for when it comes back: the history, links to sources, bookmarks, categories and
     /// covers. `settings` are those that only it has.
     pub fn remove_tracker(&self, id: &str, settings: &[String]) -> Result<()> {

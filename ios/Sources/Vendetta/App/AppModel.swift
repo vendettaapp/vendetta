@@ -18,7 +18,7 @@ final class AppModel {
     private(set) var servers: [SourcePlace: SourceServer] = [:]
     /// Comics that the reader has as files.
     let files: FilesModel
-    private var currentID: String? = UserDefaults.standard.string(forKey: "tracker")
+    private var currentID: String? = UserDefaults.standard.string(forKey: Demo.key("tracker"))
     /// Goes up when a setting changes what trackers return, so that screens load again.
     private(set) var generation = 0
     /// Goes up when something was read, so that screens show it.
@@ -30,14 +30,10 @@ final class AppModel {
     /// For what iOS starts without a screen.
     private(set) static var shared: AppModel?
 
-    /// Whoever needs the app first starts it: its window, or iOS for something in the background. The others get the same one.
-    private static let starting = Task { await open() }
-    static func start() async -> Result<AppModel, Error> { await starting.value }
-
-    private static func open() async -> Result<AppModel, Error> {
-        let folder = URL.applicationSupportDirectory.appending(path: "Vendetta")
+    static func open() async -> Result<AppModel, Error> {
+        let folder = Demo.folder
         let config = Config(dataDir: folder.path, bundledRepository: Bundle.module.url(forResource: "Trackers", withExtension: nil)?.path,
-                            locale: Locale.preferredLanguages.first ?? "en")
+                            locale: Locale.preferredLanguages.first ?? "en", demo: Demo.isOn)
         let (device, runtime) = (Device(), ExtensionHost.shared)
         do {
             // Opening the library reads files, and after an update it may rewrite them.
@@ -253,7 +249,7 @@ final class AppModel {
 
     func select(_ tracker: Tracker) {
         currentID = tracker.id
-        UserDefaults.standard.set(tracker.id, forKey: "tracker")
+        UserDefaults.standard.set(tracker.id, forKey: Demo.key("tracker"))
         // Changes on one tracker can reach the others.
         libraries[tracker.id]?.reload()
     }
@@ -352,6 +348,7 @@ final class AppModel {
         if [.trackers, .everything].contains(effect) { try reload() }
         if [.pages, .everything].contains(effect) { generation += 1 }
         if effect == .history { historyChanged() }
+        if effect == .demo { Opened.shared.switchDemo() }
     }
 
     @ObservationIgnored private let mature = Remembered<Int, Bool>()

@@ -156,14 +156,17 @@ impl Vendetta {
         }
         Ok(all)
     }
+    fn linked_sources(&self, tracker: &str) -> Result<HashMap<String, HashSet<String>>> {
+        if self.demo { self.demo_links(tracker) } else { self.store.linked_sources(tracker) }
+    }
     /// The names of the sources by series, as the ids are in that tracker's library.
     pub(crate) fn linked(&self, tracker: &str) -> Result<HashMap<String, HashSet<String>>> {
         if tracker != BUILT_IN {
-            return self.store.linked_sources(tracker);
+            return self.linked_sources(tracker);
         }
         let mut all: HashMap<String, HashSet<String>> = HashMap::new();
         for owner in self.all_trackers()? {
-            all.extend(self.store.linked_sources(&owner)?.into_iter().map(|(series, names)| (listed_id(&owner, &series), names)));
+            all.extend(self.linked_sources(&owner)?.into_iter().map(|(series, names)| (listed_id(&owner, &series), names)));
         }
         // One that is saved in several places can be read when any of them has a source.
         for entry in self.everything()? {

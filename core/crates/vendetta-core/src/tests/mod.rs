@@ -12,6 +12,7 @@ use crate::trackers::plugin::Plugin;
 use super::*;
 
 mod accounts;
+mod demo;
 mod extensions;
 mod repositories;
 
@@ -117,7 +118,7 @@ impl Fixture {
     }
     pub fn open(&self) -> Arc<Vendetta> {
         let path = |p: &str| self.dir.path().join(p).to_string_lossy().into_owned();
-        let config = Config { data_dir: path("data"), bundled_repository: Some(path("repo")), locale: "en".into() };
+        let config = Config { data_dir: path("data"), bundled_repository: Some(path("repo")), locale: "en".into(), demo: false };
         Vendetta::new(self.echo.clone(), config, None).unwrap()
     }
 }

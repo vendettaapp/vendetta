@@ -98,7 +98,7 @@ fn index(key: &str, code: u64) -> Vec<u8> {
 
 fn open(world: &Arc<World>) -> (Arc<Vendetta>, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
-    let config = Config { data_dir: dir.path().to_string_lossy().into(), bundled_repository: None, locale: "en".into() };
+    let config = Config { data_dir: dir.path().to_string_lossy().into(), bundled_repository: None, locale: "en".into(), demo: false };
     (Vendetta::new(world.clone(), config, Some(world.clone())).unwrap(), dir)
 }
 
@@ -438,7 +438,7 @@ fn review_requeued_download_loops_forever() {
     let (key, world) = ("a".repeat(64), Arc::new(World::default()));
     publish(&world, &key, 1);
     let dir = tempfile::tempdir().unwrap();
-    let config = Config { data_dir: dir.path().to_string_lossy().into(), bundled_repository: None, locale: "en".into() };
+    let config = Config { data_dir: dir.path().to_string_lossy().into(), bundled_repository: None, locale: "en".into(), demo: false };
     let core = Vendetta::new(world.clone(), config, Some(Arc::new(FourPageRuntime))).unwrap();
     let place = SourcePlace::Device;
     let item: SeriesItem = serde_json::from_value(json!({ "id": "s", "title": "A" })).unwrap();
@@ -561,7 +561,7 @@ export default {
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path().join("repo");
     crate::tests::publish(&repo, "1.0.0", &crate::tests::package_with("1.0.0", NO_LIST, json!({})));
-    let config = Config { data_dir: dir.path().join("data").to_string_lossy().into(), bundled_repository: Some(repo.to_string_lossy().into()), locale: "en".into() };
+    let config = Config { data_dir: dir.path().join("data").to_string_lossy().into(), bundled_repository: Some(repo.to_string_lossy().into()), locale: "en".into(), demo: false };
     let core = Vendetta::new(world.clone(), config, Some(world.clone())).unwrap();
     let key = "a".repeat(64);
     publish(&world, &key, 1);
@@ -635,7 +635,7 @@ fn review2_offline_search_over_many_sources_swallows_error() {
     let (key, world) = ("a".repeat(64), Arc::new(World::default()));
     publish(&world, &key, 1);
     let dir = tempfile::tempdir().unwrap();
-    let config = Config { data_dir: dir.path().to_string_lossy().into(), bundled_repository: None, locale: "en".into() };
+    let config = Config { data_dir: dir.path().to_string_lossy().into(), bundled_repository: None, locale: "en".into(), demo: false };
     let core = Vendetta::new(world.clone(), config, Some(Arc::new(ManyOffline))).unwrap();
     block_on(async {
         core.add_extension_repository(SourcePlace::Device, URL.into()).await.unwrap();
@@ -669,7 +669,7 @@ fn a_slow_source_is_asked_again_after_the_others() {
     let (key, world) = ("a".repeat(64), Arc::new(World::default()));
     publish(&world, &key, 1);
     let dir = tempfile::tempdir().unwrap();
-    let config = Config { data_dir: dir.path().to_string_lossy().into(), bundled_repository: None, locale: "en".into() };
+    let config = Config { data_dir: dir.path().to_string_lossy().into(), bundled_repository: None, locale: "en".into(), demo: false };
     let core = Vendetta::new(world.clone(), config, Some(Arc::new(OneSlow))).unwrap();
     block_on(async {
         core.add_extension_repository(SourcePlace::Device, URL.into()).await.unwrap();

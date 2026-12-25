@@ -53,7 +53,7 @@ class AppModel private constructor(context: Context, val core: Vendetta) {
     var trackers by mutableStateOf(emptyList<Tracker>())
         private set
     private var libraries = emptyMap<String, LibraryModel>()
-    private var currentId by mutableStateOf(preferences.getString("tracker", null))
+    private var currentId by mutableStateOf(preferences.getString(Demo.key("tracker"), null))
     /** Goes up when a setting changes what trackers return, so that screens load again. */
     var generation by mutableIntStateOf(0)
         private set
@@ -228,7 +228,7 @@ class AppModel private constructor(context: Context, val core: Vendetta) {
 
     fun select(tracker: Tracker) {
         currentId = tracker.id
-        preferences.edit { putString("tracker", tracker.id) }
+        preferences.edit { putString(Demo.key("tracker"), tracker.id) }
         // Changes on one tracker can reach the others.
         libraries[tracker.id]?.reload()
     }
@@ -348,13 +348,14 @@ class AppModel private constructor(context: Context, val core: Vendetta) {
             generation += 1
         }
         SettingEffect.HISTORY -> historyChanged()
+        SettingEffect.DEMO -> VendettaApp.context.switchDemo()
     }
 
     companion object {
         suspend fun open(context: Context): AppModel {
             // Opening the library reads files, and after an update it may rewrite them.
             val core = withContext(Dispatchers.IO) {
-                val config = Config(File(context.filesDir, "data").apply { mkdirs() }.path, unpackTrackers(context).path, Locale.getDefault().toLanguageTag())
+                val config = Config(Demo.folder.apply { mkdirs() }.path, unpackTrackers(context).path, Locale.getDefault().toLanguageTag(), Demo.isOn)
                 Vendetta(Device(context), config, ExtensionHost)
             }
             return withContext(Dispatchers.Main) { AppModel(context, core) }

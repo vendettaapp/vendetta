@@ -22,6 +22,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.launch
 import party.cleo.vendetta.R
 import party.cleo.vendetta.app.AppModel
+import party.cleo.vendetta.app.Demo
 import party.cleo.vendetta.app.Logbook
 import party.cleo.vendetta.app.MainActivity
 import party.cleo.vendetta.app.T
@@ -44,6 +45,8 @@ object Notifications {
 
     /** Android picks the moments. */
     fun schedule() {
+        // What is planned is for the reader's own library.
+        if (Demo.isOn) return
         val work = WorkManager.getInstance(context)
         if (!AppSettings.options.notifiesChapters) {
             work.cancelUniqueWork(NAME)
@@ -89,12 +92,14 @@ object Notifications {
 
     /** One was tapped. */
     fun opened(intent: Intent, app: AppModel) {
+        if (Demo.isOn) return
         app.show(intent.getStringExtra(SERIES) ?: return, intent.getStringExtra(TRACKER) ?: return)
     }
 }
 
 class ChapterCheck(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result {
+        if (Demo.isOn) return Result.success()
         val app = VendettaApp.context.start().getOrNull() ?: return Result.failure()
         for (tracker in app.trackers.filter { it.account != null }) {
             if (isStopped || !AppSettings.options.notifiesChapters) break

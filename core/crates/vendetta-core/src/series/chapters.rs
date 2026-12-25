@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::all_sources::{BUILT_IN, empty, newest, uploads};
+use crate::demo::nameless;
 use crate::all_sources::relist::{Relist, relisted};
 use crate::model::{ChapterSet, Choice, Component, Page, PageRef, Section, SeriesPage, Stat, TextLayout, TextSet};
 use crate::t;
@@ -135,6 +136,7 @@ impl Vendetta {
             return self.fetch::<Uploads>(&tracker, "chapters", (series, language)).await.map(group);
         }
         let list = match self.call::<Option<Uploads>>(&tracker, "chapters?", (&series, &language)).await? {
+            Some(list) if self.demo => nameless(list),
             Some(list) => list,
             // Some trackers have no lists of their own.
             None => match self.source_links(asked.clone(), listed)?.into_iter().next() {

@@ -1449,6 +1449,12 @@
      "what": "The licences of everything built in",
      "ios": "done",
      "android": "done"
+    },
+    {
+     "id": "app.demo",
+     "what": "A demo: a made-up library and account to look around or to show the app, with sample chapters and without names of groups. The reader's own stay untouched, and nothing is sent",
+     "ios": "done",
+     "android": "done"
     }
    ]
   },

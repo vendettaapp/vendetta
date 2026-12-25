@@ -153,7 +153,7 @@ impl Vendetta {
         self.running.get(id, async {
             let manifest = self.manifest(id)?;
             let source = fs::read_to_string(self.trackers_dir.join(id).join("plugin.js"))?;
-            let auth = manifest.auth.clone().filter(|_| manifest.can_login());
+            let auth = manifest.auth.clone().filter(|_| manifest.can_login() && !self.demo);
             let turn = self.turns.lock().unwrap().entry(id.to_owned()).or_default().clone();
             let session = auth.map(|auth| Arc::new(Session::new(self.platform.clone(), id, auth, turn)));
             let net = Net::new(self.platform.clone(), self.store.clone(), manifest, session);
@@ -181,7 +181,7 @@ impl Vendetta {
         Ok(Environment {
             app_version: app_version().to_string(),
             locale: texts::spoken_language(),
-            settings: PluginSettings { mature_content: self.mature_content()?, own: if tracker == BUILT_IN { BTreeMap::new() } else { self.own_settings(&self.manifest(tracker)?)? } },
+            settings: PluginSettings { mature_content: self.mature_content()?, hides_groups: self.demo, own: if tracker == BUILT_IN { BTreeMap::new() } else { self.own_settings(&self.manifest(tracker)?)? } },
         })
     }
 

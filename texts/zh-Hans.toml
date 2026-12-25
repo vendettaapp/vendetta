@@ -1595,3 +1595,11 @@ odd_answer = "服务器发来了 Vendetta 无法理解的回应：{reason}"
 library = "资料库"
 on_this_device = "在此设备上"
 on_your_server = "在你的服务器上"
+
+[demo]
+demo = "演示"
+start = "显示演示"
+leave = "退出演示"
+start_text = "虚构的书架和账户，可用来随意看看，或向他人展示这款应用。你自己的数据保持不变，也不会向追踪平台发送任何内容。"
+leave_text = "这里的书架和账户是虚构的。你自己的数据保持原样。"
+sample_chapters = "示例章节"

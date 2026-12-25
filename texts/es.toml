@@ -1611,3 +1611,11 @@ odd_answer = "El servidor envió una respuesta que Vendetta no entiende: {reason
 library = "Biblioteca"
 on_this_device = "En este dispositivo"
 on_your_server = "En tu servidor"
+
+[demo]
+demo = "Demostración"
+start = "Mostrar la demostración"
+leave = "Salir de la demostración"
+start_text = "Una biblioteca y una cuenta inventadas, para echar un vistazo o enseñar la app a otras personas. Las tuyas se quedan como están y no se envía nada a los trackers."
+leave_text = "Esta biblioteca y esta cuenta son inventadas. Las tuyas están como las dejaste."
+sample_chapters = "Capítulos de muestra"

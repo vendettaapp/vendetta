@@ -20,6 +20,8 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
 
     /// Asks iOS for a moment later on. It alone decides when that is.
     func schedule() {
+        // What is planned is for the reader's own library.
+        guard !Demo.isOn else { return }
         guard AppSettings.shared.notifiesChapters else { return BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.task) }
         let request = BGAppRefreshTaskRequest(identifier: Self.task)
         request.earliestBeginDate = .now.addingTimeInterval(3600)
@@ -44,7 +46,8 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     private func check() async {
-        guard case .success(let app) = await AppModel.start() else { return }
+        guard case .success(let app) = await Opened.shared.start() else { return }
+        guard !Demo.isOn else { return }
         // The settings are only known now.
         schedule()
         guard AppSettings.shared.notifiesChapters else { return }
@@ -69,8 +72,9 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let info = response.notification.request.content.userInfo
         guard let tracker = info["tracker"] as? String, let series = info["series"] as? String else { return }
+        guard !Demo.isOn else { return }
         // The tap may be what started the app.
-        if case .success(let app) = await AppModel.start() { app.show(series, of: tracker) }
+        if case .success(let app) = await Opened.shared.start() { app.show(series, of: tracker) }
     }
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions { [.banner, .list] }
 }

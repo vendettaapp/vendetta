@@ -5,7 +5,7 @@ import VendettaCore
 /// A folder outside of the app that gets a copy of each backup, such as one in iCloud Drive.
 // parity: backup.automatic
 nonisolated enum BackupFolder {
-    private static let key = "backup.folder"
+    private static var key: String { Demo.key("backup.folder") }
     private static let prefix = "Vendetta "
 
     static func name(_ date: Date) -> String {

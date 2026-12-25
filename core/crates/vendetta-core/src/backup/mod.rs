@@ -39,22 +39,22 @@ const VERSION: u32 = 1;
 const LIMIT: u64 = 256 << 20;
 
 #[derive(Debug, Serialize, Deserialize)]
-struct Backup {
+pub(crate) struct Backup {
     format: String,
     version: u32,
-    made_at: i64,
-    trackers: Vec<TrackerRow>,
+    pub made_at: i64,
+    pub trackers: Vec<TrackerRow>,
     repositories: Vec<RepositoryRow>,
     extension_repositories: Vec<RepositoryRow>,
     /// By package.
     extensions: Vec<String>,
     settings: Vec<(String, String)>,
     #[serde(flatten)]
-    tables: Tables,
+    pub tables: Tables,
 }
 #[derive(Debug, Serialize, Deserialize)]
-struct TrackerRow {
-    id: String,
+pub(crate) struct TrackerRow {
+    pub id: String,
     /// Empty for those that ship with the app.
     repository: String,
 }
@@ -184,7 +184,7 @@ pub struct BackupSummary {
 }
 
 /// Later versions may add fields, which are skipped, but a higher number means that something else changed.
-fn read(data: &[u8]) -> Result<Backup> {
+pub(crate) fn read(data: &[u8]) -> Result<Backup> {
     let not_one = || CoreError::plugin(t::backup::THIS_ISNT_A_VENDETTA_BACKUP.get());
     let mut text = String::new();
     let size = GzDecoder::new(data).take(LIMIT + 1).read_to_string(&mut text).map_err(|_| not_one())?;

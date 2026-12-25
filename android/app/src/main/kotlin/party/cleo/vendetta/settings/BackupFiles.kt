@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import party.cleo.vendetta.app.AppModel
+import party.cleo.vendetta.app.Demo
 import party.cleo.vendetta.app.Logbook
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.VendettaApp
@@ -28,11 +29,11 @@ import party.cleo.vendetta.app.failure
 // parity: backup.automatic
 object BackupFolder {
     const val TYPE = "application/gzip"
-    private const val KEY = "backup folder"
+    private val key get() = Demo.key("backup folder")
     private val own = Regex("""Vendetta \d{4}-\d\d-\d\d \d\d\.\d\d\.gz""")
     private val preferences = VendettaApp.context.getSharedPreferences("app", Context.MODE_PRIVATE)
     private val files = VendettaApp.context.contentResolver
-    private val folder get() = preferences.getString(KEY, null)?.toUri()
+    private val folder get() = preferences.getString(key, null)?.toUri()
 
     fun name(seconds: Long): String = "Vendetta ${DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm", Locale.ROOT).format(Instant.ofEpochSecond(seconds).atZone(ZoneId.systemDefault()))}.gz"
 
@@ -42,11 +43,11 @@ object BackupFolder {
     fun choose(address: Uri) {
         forget()
         files.takePersistableUriPermission(address, ACCESS)
-        preferences.edit { putString(KEY, address.toString()) }
+        preferences.edit { putString(key, address.toString()) }
     }
     fun forget() {
         val old = folder ?: return
-        preferences.edit { remove(KEY) }
+        preferences.edit { remove(key) }
         // It may have been deleted, and the permission with it.
         try { files.releasePersistableUriPermission(old, ACCESS) } catch (_: SecurityException) {}
     }

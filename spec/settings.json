@@ -217,6 +217,21 @@
           }
         ],
         "title": "Content"
+      },
+      {
+        "footer": "A made-up library and account, to look around or to show the app to others. Yours stay as they are, and nothing is sent to trackers.",
+        "rows": [
+          {
+            "choices": [],
+            "id": "demo",
+            "kind": "button",
+            "label": "Show the Demo",
+            "only": null,
+            "usual": "",
+            "when": null
+          }
+        ],
+        "title": "Demo"
       }
     ]
   },

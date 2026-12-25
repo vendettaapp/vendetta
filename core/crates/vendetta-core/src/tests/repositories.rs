@@ -77,7 +77,7 @@ impl Web {
 fn start() -> (tempfile::TempDir, Arc<Web>, Arc<Vendetta>) {
     let dir = tempfile::tempdir().unwrap();
     let web = Arc::new(Web::default());
-    let config = Config { data_dir: dir.path().to_string_lossy().into(), bundled_repository: None, locale: "en".into() };
+    let config = Config { data_dir: dir.path().to_string_lossy().into(), bundled_repository: None, locale: "en".into(), demo: false };
     let core = Vendetta::new(web.clone(), config, None).unwrap();
     (dir, web, core)
 }

@@ -130,11 +130,12 @@ bun scripts/texts.ts       # every text, in every language
 - [Making a tracker](https://github.com/vendettaapp/vendetta-plugins/blob/main/docs/GUIDE.md)
 
 `bun plugins/build.ts && cd core && cargo run -p vendetta-cli -- ../plugins/dist org.mangabaka demo FILE` writes a backup with a made-up library. Either app can restore it, to try things
-without an account.
+without an account. Settings › General › Show the Demo does the same without touching what is yours; `scripts/demo.ts` makes its library.
 
 ## Licence
 
 [Mozilla Public License 2.0](LICENSE). Parts by others keep their own licences, which the app lists under Settings › About.
+The demo's sample chapters are [Pepper&Carrot](https://www.peppercarrot.com) by David Revoy, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), loaded from its website.
 
 Vendetta isn't affiliated with, or approved by, any of the trackers, apps or companies named here. Names, logos and covers belong to
 their owners; the covers in the pictures above are shown by the trackers.

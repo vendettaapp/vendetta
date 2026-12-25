@@ -6,8 +6,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import coil3.SingletonImageLoader
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import party.cleo.vendetta.design.imageLoader
 import party.cleo.vendetta.settings.AppLock
@@ -17,9 +20,11 @@ class VendettaApp : Application(), SingletonImageLoader.Factory {
     var model by mutableStateOf<Result<AppModel>?>(null)
         private set
     /** Whoever needs the app first starts it: its window, or Android for something in the background. The others get the same one. */
-    suspend fun start(): Result<AppModel> = starting.await()
-    private val starting by lazy {
-        MainScope().async {
+    suspend fun start(): Result<AppModel> = (starting ?: open().also { starting = it }).await()
+    private var starting: Deferred<Result<AppModel>>? = null
+    private val scope = MainScope()
+    private fun open(): Deferred<Result<AppModel>> =
+        scope.async {
             val opened = runCatching { AppModel.open(this@VendettaApp) }
             opened.onSuccess { app ->
                 AppLock.start()
@@ -29,6 +34,18 @@ class VendettaApp : Application(), SingletonImageLoader.Factory {
                 }
             }
             opened.also { model = it }
+        }
+
+    fun switchDemo() {
+        val old = model?.getOrNull() ?: return
+        old.closeSheet()
+        scope.launch {
+            // The settings fade away first.
+            delay(400)
+            old.scope.cancel()
+            Demo.set(!Demo.isOn)
+            starting = open()
+            starting?.await()
         }
     }
 

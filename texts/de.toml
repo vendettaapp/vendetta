@@ -1603,3 +1603,11 @@ odd_answer = "Der Server hat eine Antwort geschickt, die Vendetta nicht versteht
 library = "Bibliothek"
 on_this_device = "Auf diesem Gerät"
 on_your_server = "Auf deinem Server"
+
+[demo]
+demo = "Demo"
+start = "Demo zeigen"
+leave = "Demo verlassen"
+start_text = "Eine erfundene Bibliothek und ein erfundener Account, um dich umzusehen oder die App anderen zu zeigen. Deine bleiben, wie sie sind, und an Tracker wird nichts gesendet."
+leave_text = "Diese Bibliothek und dieser Account sind erfunden. Deine sind so, wie du sie verlassen hast."
+sample_chapters = "Beispielkapitel"

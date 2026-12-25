@@ -1601,3 +1601,11 @@ odd_answer = "Il server ha inviato una risposta che Vendetta non capisce: {reaso
 library = "Libreria"
 on_this_device = "Su questo dispositivo"
 on_your_server = "Sul tuo server"
+
+[demo]
+demo = "Demo"
+start = "Mostra la demo"
+leave = "Esci dalla demo"
+start_text = "Una libreria e un account inventati, per dare un’occhiata o mostrare l’app ad altri. I tuoi restano come sono e ai tracker non viene inviato nulla."
+leave_text = "Questa libreria e questo account sono inventati. I tuoi sono come li hai lasciati."
+sample_chapters = "Capitoli di esempio"

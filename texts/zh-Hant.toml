@@ -1609,3 +1609,11 @@ odd_answer = "伺服器傳來 Vendetta 無法理解的回應：{reason}"
 library = "資料庫"
 on_this_device = "在此裝置上"
 on_your_server = "在你的伺服器上"
+
+[demo]
+demo = "示範"
+start = "顯示示範"
+leave = "離開示範"
+start_text = "虛構的書櫃和帳號，可用來隨意看看，或向他人展示這款 App。你自己的資料保持不變，也不會向追蹤平台傳送任何內容。"
+leave_text = "這裡的書櫃和帳號是虛構的。你自己的資料保持原樣。"
+sample_chapters = "範例章節"

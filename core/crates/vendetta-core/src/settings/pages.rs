@@ -38,6 +38,8 @@ pub enum SettingEffect {
     Everything,
     /// What was read.
     History,
+    /// The app has to open the core again, as a demo or no longer as one.
+    Demo,
 }
 
 #[uniffi::export]
@@ -77,6 +79,8 @@ impl Vendetta {
             // The built-in tracker is named in it, and some trackers answer in it.
             "language" => SettingEffect::Everything,
             "clearHistory" => SettingEffect::History,
+            // Nothing here changes.
+            "demo" => return Ok(SettingEffect::Demo),
             // One of the tracker's own changes what its pages have.
             own if own.starts_with(OWN) => SettingEffect::Pages,
             _ => SettingEffect::Nothing,
@@ -225,6 +229,9 @@ impl Vendetta {
                 switch("matureContent", t::settings::SHOW_MATURE_CONTENT.get(), shows_mature),
                 // Their own pages always show them.
                 switch("blursMature", t::settings::BLUR_MATURE_COVERS.get(), o.blurs_mature).filter(|_| shows_mature),
+            ]),
+            section(t::demo::DEMO.get(), if self.demo { t::demo::LEAVE_TEXT.get() } else { t::demo::START_TEXT.get() }, vec![
+                row("demo", if self.demo { t::demo::LEAVE.get() } else { t::demo::START.get() }, FormControl::Action { destructive: false, question: None }),
             ]),
         ])
     }

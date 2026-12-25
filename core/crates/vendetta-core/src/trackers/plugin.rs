@@ -74,6 +74,8 @@ pub struct Environment {
 #[serde(rename_all = "camelCase")]
 pub struct PluginSettings {
     pub mature_content: bool,
+    /// Whoever released a chapter stays out of everything.
+    pub hides_groups: bool,
     /// Those from the tracker's manifest, by id.
     pub own: std::collections::BTreeMap<String, serde_json::Value>,
 }

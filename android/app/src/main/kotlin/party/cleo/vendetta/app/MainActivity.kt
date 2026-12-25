@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -72,7 +73,7 @@ class MainActivity : ComponentActivity() {
         // Until it is there, the window looks as it did when it opened.
         setContent {
             VendettaApp.context.model?.fold(
-                { CompositionLocalProvider(LocalApp provides it) { RootView() } },
+                { key(it) { CompositionLocalProvider(LocalApp provides it) { RootView() } } },
                 { FailedView((it as? CoreException)?.detail ?: it.toString()) },
             )
         }
@@ -200,6 +201,7 @@ private fun RootView() {
         ErrorDialog(app.startError) { app.startError = null }
         ErrorDialog(Problems.open) { Problems.open = null }
         SiteCheck.open?.let { CheckScreen(it) }
+        Demo.website?.let { WebsiteScreen(it) }
         val isCovered = AppSettings.options.coversSwitcher
         LaunchedEffect(isCovered) { MainActivity.current?.let { AppLock.cover(it, isCovered) } }
         if (AppLock.isLocked) LockView()

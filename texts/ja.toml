@@ -1601,3 +1601,11 @@ odd_answer = "サーバーの応答をVendettaが理解できません：{reason
 library = "ライブラリ"
 on_this_device = "このデバイス"
 on_your_server = "自分のサーバー"
+
+[demo]
+demo = "デモ"
+start = "デモを表示"
+leave = "デモを終了"
+start_text = "架空のライブラリとアカウントで、アプリを試したり人に見せたりできます。自分のデータはそのままで、トラッカーには何も送信されません。"
+leave_text = "このライブラリとアカウントは架空のものです。自分のデータは元のまま残っています。"
+sample_chapters = "サンプル"

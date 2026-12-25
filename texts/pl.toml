@@ -1599,3 +1599,11 @@ odd_answer = "Serwer przysłał odpowiedź, której Vendetta nie rozumie: {reaso
 library = "Biblioteka"
 on_this_device = "Na tym urządzeniu"
 on_your_server = "Na twoim serwerze"
+
+[demo]
+demo = "Demo"
+start = "Pokaż demo"
+leave = "Zamknij demo"
+start_text = "Zmyślona biblioteka i konto, żeby się rozejrzeć albo pokazać aplikację innym. Twoje zostają bez zmian, a do trackerów nic nie jest wysyłane."
+leave_text = "Ta biblioteka i to konto są zmyślone. Twoje są takie, jak przedtem."
+sample_chapters = "Przykładowe rozdziały"

@@ -28,7 +28,7 @@ use crate::sources::matching::{ChapterChoice, ChapterMatch, SourceChapter, match
 use crate::sources::suwayomi::Suwayomi;
 use crate::store::now;
 use crate::t;
-use crate::{Vendetta, matching::words};
+use crate::{Vendetta, demo, matching::words};
 
 /// Whatever runs the extensions, or has series itself.
 #[async_trait::async_trait]
@@ -369,6 +369,9 @@ impl Vendetta {
     /// The preferred one comes first.
     pub fn source_links(&self, tracker: String, series: String) -> Result<Vec<SourceLink>> {
         let (owner, own) = self.real(tracker.clone(), series.clone());
+        if self.demo {
+            return Ok(vec![self.demo_link(&owner, &own)?]);
+        }
         let mut links = self.store.links(&owner, &own)?;
         if links.is_empty() && owner == BUILT_IN {
             links.push(self.own_link(&own)?);
@@ -466,6 +469,9 @@ impl Vendetta {
     }
     /// Finds the source's version of a tracker's chapter.
     pub(crate) async fn find_source_chapter(&self, tracker: String, series: String, link: SourceLink, chapter: Chapter) -> Result<ChapterLookup> {
+        if self.demo {
+            return Ok(demo::lookup(chapter));
+        }
         let (tracker, series) = self.real(tracker, series);
         if let Some(id) = self.store.chosen(&tracker, &series, &link, &chapter.id)? {
             let chapters = self.source_chapters(link.clone(), false).await?;
@@ -493,6 +499,9 @@ impl Vendetta {
         Ok(Arc::new(problems::Watched { provider: self.bare_provider(place)?, place, store: self.store.clone() }))
     }
     fn bare_provider(&self, place: SourcePlace) -> Result<Arc<dyn SourceProvider>> {
+        if self.demo && place == SourcePlace::default() {
+            return Ok(Arc::new(demo::SampleSource));
+        }
         let missing = match place {
             SourcePlace::Device => return Ok(Arc::new(self.device_sources()?)),
             SourcePlace::Files => return Ok(Arc::new(self.files())),

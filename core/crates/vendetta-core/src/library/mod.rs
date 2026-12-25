@@ -169,6 +169,9 @@ impl Vendetta {
 impl Vendetta {
     /// Opens the tracker's sign-in page and waits for the reader to finish.
     pub async fn login(&self, tracker: String) -> Result<Account> {
+        if self.demo {
+            return self.demo_login(&tracker).await;
+        }
         let plugin = self.plugin(&tracker).await?;
         let session = plugin.session.clone().ok_or_else(|| CoreError::plugin(t::library::THIS_TRACKER_HAS_NO_LOGIN.get()))?;
         // One that is still running is about whoever was signed in before.
@@ -179,6 +182,9 @@ impl Vendetta {
     /// For trackers that ask for it in the app. `name` is empty for those that only want a token. Neither is kept, except
     /// for the token.
     pub async fn login_with(&self, tracker: String, name: String, secret: String) -> Result<Account> {
+        if self.demo {
+            return self.demo_login(&tracker).await;
+        }
         let plugin = self.plugin(&tracker).await?;
         let session = plugin.session.clone().ok_or_else(|| CoreError::plugin(t::library::THIS_TRACKER_HAS_NO_LOGIN.get()))?;
         let turn = session.login_with(name.trim(), &secret, &self.syncing).await?;
@@ -249,6 +255,9 @@ impl Vendetta {
     }
 
     async fn synchronize(&self, tracker: &str, fetch: bool) -> Result<()> {
+        if self.demo {
+            return self.settle_demo(tracker);
+        }
         // One refused edit must not hold up the others.
         let (mut refused, mut waiting) = (None, None);
         for edit in self.store.edits(tracker)? {
