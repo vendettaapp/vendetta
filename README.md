@@ -5,6 +5,8 @@
 A native manga tracker and reader for iPhone (iOS 17 and up) and Android (8 and up). Built around **trackers**:
 your home page, search and library come from the one you use, each in its own style.
 
+[![Join the Discord](https://img.shields.io/badge/Discord-Join-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/kZCwnaUakW)
+
 <p align="center">
   <img src="assets/screenshots/trackers.webp" alt="The home page, a series and the search of eight trackers in turn, each in its own theme">
 </p>
