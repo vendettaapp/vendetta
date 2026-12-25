@@ -4,6 +4,8 @@
 2. `bun scripts/parity.ts --release` and `bun scripts/texts.ts --release` have to pass.
 3. Push a tag with that version: `git tag v0.1.0 && git push origin v0.1.0`. With a dash, such as `v0.2.0-beta.1`, it counts as a test version.
 4. GitHub builds both apps and drafts a release. Try the files on a phone, write what is new, and publish it.
+   The apps show that text to everyone with an older version, up to the heading that has "Install" in it. Versions marked as
+   pre-release are only offered to people who have a test version.
 
 ## The Android key
 

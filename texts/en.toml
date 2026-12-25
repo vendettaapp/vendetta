@@ -1768,3 +1768,24 @@ start_text = "A made-up library and account, to look around or to show the app t
 leave_text = "This library and account are made up. Yours are as you left them."
 # What stands where a source would be named.
 sample_chapters = "Sample Chapters"
+
+# New versions of the app itself.
+[releases]
+# A button in the settings: whether there is a newer version of the app.
+check = "Check for Updates"
+# A switch below it.
+check_at_start = "Check When the App Starts"
+up_to_date = "Vendetta is up to date"
+is_available = "Vendetta {version} is available"
+# Opens the page with the files.
+update = "Update"
+# Closes what is new; this version isn't offered again.
+dismiss = "Dismiss"
+
+# Where people talk about the app.
+[community]
+join_the_discord = "Join the Discord"
+join_question = "Join the Discord?"
+join_text = "Get help, hear about new versions first, and say what you'd like to see."
+join = "Join"
+not_now = "Not Now"

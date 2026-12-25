@@ -1619,3 +1619,18 @@ leave = "Salir de la demostración"
 start_text = "Una biblioteca y una cuenta inventadas, para echar un vistazo o enseñar la app a otras personas. Las tuyas se quedan como están y no se envía nada a los trackers."
 leave_text = "Esta biblioteca y esta cuenta son inventadas. Las tuyas están como las dejaste."
 sample_chapters = "Capítulos de muestra"
+
+[releases]
+check = "Buscar actualizaciones"
+check_at_start = "Buscar al abrir la app"
+up_to_date = "Vendetta está al día"
+is_available = "Vendetta {version} está disponible"
+update = "Actualizar"
+dismiss = "Cerrar"
+
+[community]
+join_the_discord = "Unirse al Discord"
+join_question = "¿Unirse al Discord?"
+join_text = "Para recibir ayuda, enterarse antes de las nuevas versiones y proponer ideas."
+join = "Unirse"
+not_now = "Ahora no"

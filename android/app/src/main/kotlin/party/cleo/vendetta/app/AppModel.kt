@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import party.cleo.vendetta.core.AppRelease
 import party.cleo.vendetta.core.AvailableTracker
 import party.cleo.vendetta.core.CommentsProvider
 import party.cleo.vendetta.core.Config
@@ -87,6 +88,18 @@ class AppModel private constructor(context: Context, val core: Vendetta) {
         sheet = null
         // It lists what is in the settings.
         if (tracker.isBuiltIn) hidingChanged()
+    }
+
+    /** A newer version of the app, while it is offered. */
+    var release by mutableStateOf<AppRelease?>(null)
+    var offersDiscord by mutableStateOf(false)
+    suspend fun greet() {
+        if (core.quietly { isFirstStart() } == true) {
+            offersDiscord = true
+            return
+        }
+        val found = ask { findReleaseAtStart() } ?: return
+        if (sheet == null && fullScreen == null) release = found
     }
 
     /** What fills the window, tabs too: the reader and the covers. */

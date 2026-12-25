@@ -1611,3 +1611,18 @@ leave = "Demo verlassen"
 start_text = "Eine erfundene Bibliothek und ein erfundener Account, um dich umzusehen oder die App anderen zu zeigen. Deine bleiben, wie sie sind, und an Tracker wird nichts gesendet."
 leave_text = "Diese Bibliothek und dieser Account sind erfunden. Deine sind so, wie du sie verlassen hast."
 sample_chapters = "Beispielkapitel"
+
+[releases]
+check = "Nach Updates suchen"
+check_at_start = "Beim Öffnen der App suchen"
+up_to_date = "Vendetta ist auf dem neuesten Stand"
+is_available = "Vendetta {version} ist verfügbar"
+update = "Aktualisieren"
+dismiss = "Schließen"
+
+[community]
+join_the_discord = "Dem Discord beitreten"
+join_question = "Dem Discord beitreten?"
+join_text = "Hier gibt es Hilfe, Neuigkeiten zu Versionen und Platz für eigene Ideen."
+join = "Beitreten"
+not_now = "Nicht jetzt"

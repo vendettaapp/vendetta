@@ -57,6 +57,7 @@ import party.cleo.vendetta.downloads.DownloadService
 import party.cleo.vendetta.settings.AppLock
 import party.cleo.vendetta.settings.AppSettings
 import party.cleo.vendetta.settings.BackupFolder
+import party.cleo.vendetta.settings.Greetings
 import party.cleo.vendetta.settings.LockView
 import party.cleo.vendetta.settings.Notifications
 import party.cleo.vendetta.sources.CheckScreen
@@ -204,6 +205,7 @@ private fun RootView() {
         Demo.website?.let { WebsiteScreen(it) }
         val isCovered = AppSettings.options.coversSwitcher
         LaunchedEffect(isCovered) { MainActivity.current?.let { AppLock.cover(it, isCovered) } }
-        if (AppLock.isLocked) LockView()
+        // Dialogs would be above the lock.
+        if (AppLock.isLocked) LockView() else Greetings(app)
     }
 }

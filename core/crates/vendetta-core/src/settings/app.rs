@@ -49,6 +49,8 @@ pub struct AppOptions {
     pub start: StartTab,
     pub opens_links_inside: bool,
     pub vibrates: bool,
+    /// Looks for a newer version of the app when it starts.
+    pub checks_releases: bool,
 
     // Appearance
     /// `#rrggbb`. Nothing keeps the tracker's own.
@@ -157,6 +159,7 @@ impl Default for AppOptions {
             start: StartTab::First,
             opens_links_inside: true,
             vibrates: true,
+            checks_releases: true,
             accent: None,
             black_background: false,
             columns: 0,

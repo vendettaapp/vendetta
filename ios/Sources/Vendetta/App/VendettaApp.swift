@@ -43,6 +43,7 @@ struct VendettaApp: App {
                         AppLock.shared.start()
                         ExtensionHost.check()
                     }
+                    .task { await model.greet() }
                     .task {
                         try? await model.updateTrackers(force: false)
                         await model.checkExtensions()
@@ -75,6 +76,7 @@ struct RootView: View {
                 // Not in the tracker's own view, so that they can slide away from the next one. They may have changed what there is to show.
                 .sheet(isPresented: $app.showsSettings, onDismiss: { if app.tracker?.isBuiltIn == true { app.hidingChanged() } }) { SettingsSheet() }
                 .sheet(item: $app.sheet, onDismiss: app.hidingChanged) { StartSheet(sheet: $0) }
+                .greetings(app)
                 .environment(\.palette, palette)
                 .tint(palette.link)
                 .environment(\.locale, Texts.locale)

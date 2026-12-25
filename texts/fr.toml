@@ -1606,3 +1606,18 @@ leave = "Quitter la démonstration"
 start_text = "Une bibliothèque et un compte fictifs, pour découvrir l’app ou la montrer à d’autres. Les vôtres restent tels quels, et rien n’est envoyé aux trackers."
 leave_text = "Cette bibliothèque et ce compte sont fictifs. Les vôtres sont tels que vous les avez laissés."
 sample_chapters = "Chapitres d’exemple"
+
+[releases]
+check = "Rechercher des mises à jour"
+check_at_start = "Rechercher à l’ouverture de l’app"
+up_to_date = "Vendetta est à jour"
+is_available = "Vendetta {version} est disponible"
+update = "Mettre à jour"
+dismiss = "Fermer"
+
+[community]
+join_the_discord = "Rejoindre le Discord"
+join_question = "Rejoindre le Discord ?"
+join_text = "Pour obtenir de l’aide, suivre les nouvelles versions et proposer des idées."
+join = "Rejoindre"
+not_now = "Plus tard"

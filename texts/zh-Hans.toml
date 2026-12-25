@@ -1603,3 +1603,18 @@ leave = "退出演示"
 start_text = "虚构的书架和账户，可用来随意看看，或向他人展示这款应用。你自己的数据保持不变，也不会向追踪平台发送任何内容。"
 leave_text = "这里的书架和账户是虚构的。你自己的数据保持原样。"
 sample_chapters = "示例章节"
+
+[releases]
+check = "检查更新"
+check_at_start = "打开 App 时检查"
+up_to_date = "Vendetta 已是最新版本"
+is_available = "Vendetta {version} 可供下载"
+update = "更新"
+dismiss = "关闭"
+
+[community]
+join_the_discord = "加入 Discord"
+join_question = "加入 Discord？"
+join_text = "在这里可以获得帮助、了解新版本，并提出想法。"
+join = "加入"
+not_now = "以后再说"

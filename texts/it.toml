@@ -1609,3 +1609,18 @@ leave = "Esci dalla demo"
 start_text = "Una libreria e un account inventati, per dare un’occhiata o mostrare l’app ad altri. I tuoi restano come sono e ai tracker non viene inviato nulla."
 leave_text = "Questa libreria e questo account sono inventati. I tuoi sono come li hai lasciati."
 sample_chapters = "Capitoli di esempio"
+
+[releases]
+check = "Cerca aggiornamenti"
+check_at_start = "Cerca all'apertura dell'app"
+up_to_date = "Vendetta è aggiornata"
+is_available = "Vendetta {version} è disponibile"
+update = "Aggiorna"
+dismiss = "Chiudi"
+
+[community]
+join_the_discord = "Entra nel Discord"
+join_question = "Entrare nel Discord?"
+join_text = "Per ricevere aiuto, sapere subito delle nuove versioni e proporre idee."
+join = "Entra"
+not_now = "Non ora"

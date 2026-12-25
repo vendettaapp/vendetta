@@ -1609,3 +1609,18 @@ leave = "デモを終了"
 start_text = "架空のライブラリとアカウントで、アプリを試したり人に見せたりできます。自分のデータはそのままで、トラッカーには何も送信されません。"
 leave_text = "このライブラリとアカウントは架空のものです。自分のデータは元のまま残っています。"
 sample_chapters = "サンプル"
+
+[releases]
+check = "アップデートを確認"
+check_at_start = "起動時に確認"
+up_to_date = "Vendettaは最新です"
+is_available = "Vendetta {version}を利用できます"
+update = "アップデート"
+dismiss = "閉じる"
+
+[community]
+join_the_discord = "Discordに参加"
+join_question = "Discordに参加しますか？"
+join_text = "質問や要望を送ったり、新しいバージョンの情報を受け取ったりできます。"
+join = "参加"
+not_now = "今はしない"

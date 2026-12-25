@@ -71,6 +71,9 @@ fun ExpandableText(text: String, limit: Int = 5, modifier: Modifier = Modifier.p
     }
 }
 
+/** All of it, with its links. */
+fun linked(text: String, link: Color) = markdown(text, link)
+
 /** With what would give something away as a word that says so, for where there is no room to show it. */
 private fun withoutSpoilers(text: String) = if ("||" in text) textParts(text).joinToString("") { if (it.isSpoiler) T.series.spoiler else it.text } else text
 

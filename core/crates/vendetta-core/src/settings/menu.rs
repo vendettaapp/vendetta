@@ -88,7 +88,7 @@ impl SettingsScreen {
                 (t::settings_menu::KEEP_PAGES_UP_TO, "cache size limit"),
                 (t::settings_menu::CLEAR_WEBSITE_DATA, "cookies cloudflare checks"),
             ],
-            Self::About => &[(t::settings_menu::VERSION, ""), (t::settings_menu::LICENCES, "open source code used libraries"), (t::settings_menu::UPDATE_TRACKERS, "plugins"), (t::settings_menu::LOG, "debug errors"), (t::settings_menu::RESET_ALL_SETTINGS, "defaults")],
+            Self::About => &[(t::settings_menu::VERSION, ""), (t::releases::CHECK, "new version upgrade download"), (t::releases::CHECK_AT_START, "new version upgrade automatic"), (t::community::JOIN_THE_DISCORD, "chat help support community feedback"), (t::settings_menu::LICENCES, "open source code used libraries"), (t::settings_menu::UPDATE_TRACKERS, "plugins"), (t::settings_menu::LOG, "debug errors"), (t::settings_menu::RESET_ALL_SETTINGS, "defaults")],
             _ => &[],
         }
     }

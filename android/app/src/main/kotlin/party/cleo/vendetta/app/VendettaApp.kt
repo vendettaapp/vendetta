@@ -31,6 +31,7 @@ class VendettaApp : Application(), SingletonImageLoader.Factory {
             val opened = runCatching { AppModel.open(this@VendettaApp) }
             opened.onSuccess { app ->
                 AppLock.start()
+                app.scope.launch { failure { app.greet() } }
                 app.scope.launch {
                     failure { app.updateTrackers(false) }
                     failure { app.checkExtensions() }?.let { Logbook.add("no look for source updates: ${it.detail}") }

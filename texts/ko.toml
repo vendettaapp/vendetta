@@ -1608,3 +1608,18 @@ leave = "데모 나가기"
 start_text = "앱을 둘러보거나 다른 사람에게 보여 줄 수 있는 가상의 서재와 계정입니다. 내 데이터는 그대로 유지되며 트래커에는 아무것도 전송되지 않습니다."
 leave_text = "이 서재와 계정은 가상입니다. 내 데이터는 그대로 있습니다."
 sample_chapters = "샘플 회차"
+
+[releases]
+check = "업데이트 확인"
+check_at_start = "앱을 열 때 확인"
+up_to_date = "최신 버전입니다"
+is_available = "Vendetta {version} 사용 가능"
+update = "업데이트"
+dismiss = "닫기"
+
+[community]
+join_the_discord = "Discord 참여"
+join_question = "Discord에 참여하시겠습니까?"
+join_text = "도움을 받고, 새 버전 소식을 듣고, 의견을 남길 수 있습니다."
+join = "참여"
+not_now = "나중에"

@@ -1,5 +1,6 @@
 import SafariServices
 import SwiftUI
+import VendettaCore
 
 /// Shows websites on top of the app, when the user likes it that way, and hands addresses to other apps.
 // parity: app.links
@@ -12,6 +13,14 @@ enum Browser {
         guard AppSettings.shared.opensLinksInside, ["http", "https"].contains(url.scheme?.lowercased()), let top = UIApplication.shared.topScreen else { return .systemAction }
         top.present(SFSafariViewController(url: url), animated: true)
         return .handled
+    }
+
+    /// To the browser itself, which can download, or to the app that an address belongs to.
+    static func leave(for url: URL) {
+        if Demo.isOn { _ = open(url) } else { UIApplication.shared.open(url) }
+    }
+    static func openDiscord() {
+        if let url = URL(string: discordAddress()) { leave(for: url) }
     }
 
     static func share(_ url: URL) {

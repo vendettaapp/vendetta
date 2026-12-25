@@ -1607,3 +1607,18 @@ leave = "Zamknij demo"
 start_text = "Zmyślona biblioteka i konto, żeby się rozejrzeć albo pokazać aplikację innym. Twoje zostają bez zmian, a do trackerów nic nie jest wysyłane."
 leave_text = "Ta biblioteka i to konto są zmyślone. Twoje są takie, jak przedtem."
 sample_chapters = "Przykładowe rozdziały"
+
+[releases]
+check = "Szukaj uaktualnień"
+check_at_start = "Szukaj przy otwieraniu aplikacji"
+up_to_date = "Vendetta jest aktualna"
+is_available = "Dostępna jest Vendetta {version}"
+update = "Uaktualnij"
+dismiss = "Zamknij"
+
+[community]
+join_the_discord = "Dołącz do Discorda"
+join_question = "Dołączyć do Discorda?"
+join_text = "Można tam uzyskać pomoc, dowiedzieć się o nowych wersjach i podzielić się pomysłami."
+join = "Dołącz"
+not_now = "Nie teraz"

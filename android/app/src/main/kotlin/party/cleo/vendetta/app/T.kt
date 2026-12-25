@@ -3031,4 +3031,30 @@ object T {
         /** Sample Chapters */
         val sampleChapters: String get() = Texts.get(1431)
     }
+    object releases {
+        /** Check for Updates */
+        val check: String get() = Texts.get(1432)
+        /** Check When the App Starts */
+        val checkAtStart: String get() = Texts.get(1433)
+        /** Vendetta is up to date */
+        val upToDate: String get() = Texts.get(1434)
+        /** Vendetta {version} is available */
+        fun isAvailable(version: Any): String = Texts.get(1435, null, "version" to version.toString())
+        /** Update */
+        val update: String get() = Texts.get(1436)
+        /** Dismiss */
+        val dismiss: String get() = Texts.get(1437)
+    }
+    object community {
+        /** Join the Discord */
+        val joinTheDiscord: String get() = Texts.get(1438)
+        /** Join the Discord? */
+        val joinQuestion: String get() = Texts.get(1439)
+        /** Get help, hear about new versions first, and say what you'd like to see. */
+        val joinText: String get() = Texts.get(1440)
+        /** Join */
+        val join: String get() = Texts.get(1441)
+        /** Not Now */
+        val notNow: String get() = Texts.get(1442)
+    }
 }

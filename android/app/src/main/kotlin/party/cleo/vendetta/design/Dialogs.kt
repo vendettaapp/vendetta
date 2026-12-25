@@ -29,13 +29,13 @@ fun Notice(text: String, onClosed: () -> Unit) = Dialog(onClosed, { TextButton(o
 
 /** Asks before something that can't be undone. */
 @Composable
-fun Confirm(title: String, message: String? = null, button: String, destructive: Boolean = true, onClosed: () -> Unit, onConfirm: () -> Unit) {
+fun Confirm(title: String, message: String? = null, button: String, destructive: Boolean = true, onClosed: () -> Unit, cancel: String = T.common.cancel, onConfirm: () -> Unit) {
     Dialog(onClosed, {
         TextButton({
             onClosed()
             onConfirm()
         }) { Text(button, color = if (destructive) palette.destructive else palette.link) }
-    }, { TextButton(onClosed) { Text(T.common.cancel) } }, title, message)
+    }, { TextButton(onClosed) { Text(cancel) } }, title, message)
 }
 
 /** Asks for a short text. */

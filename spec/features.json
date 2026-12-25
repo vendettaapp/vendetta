@@ -138,6 +138,27 @@
      "details": [
       "Continue Reading, Library, Search"
      ]
+    },
+    {
+     "id": "app.updates",
+     "what": "Looks for a newer version of the app when it starts, and shows what is new with Update and Dismiss",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Update opens the page with the downloads",
+      "A dismissed version isn't offered again",
+      "Check for Updates in Settings › About, and a switch for the check at the start",
+      "Not in versions from a store"
+     ]
+    },
+    {
+     "id": "app.discord",
+     "what": "Offers to join the Discord at the first start",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Also in Settings › About"
+     ]
     }
    ]
   },

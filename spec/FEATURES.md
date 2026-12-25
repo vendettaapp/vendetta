@@ -2,7 +2,7 @@
 
 Made by `scripts/parity.ts` with every build, from `features.json` and from the settings in the core. Don't edit it.
 
-188 features and 140 settings. A feature is on both phones unless it says otherwise.
+190 features and 143 settings. A feature is on both phones unless it says otherwise.
 
 **Features:** App · Tracker pages · Search · Series · Chapters · Library · History · Reader · Reading sources · Trackers · Comments · Settings · Downloads, notifications and moving
 
@@ -46,6 +46,13 @@ Made by `scripts/parity.ts` with every build, from `features.json` and from the 
   - Sheets, lists and settings have the colours of the theme
 - **Continue reading, library and search from the app's icon**
   - Continue Reading, Library, Search
+- **Looks for a newer version of the app when it starts, and shows what is new with Update and Dismiss**
+  - Update opens the page with the downloads
+  - A dismissed version isn't offered again
+  - Check for Updates in Settings › About, and a switch for the check at the start
+  - Not in versions from a store
+- **Offers to join the Discord at the first start**
+  - Also in Settings › About
 
 ## Tracker pages
 
@@ -714,6 +721,9 @@ Made by `scripts/parity.ts` with every build, from `features.json` and from the 
 ## About
 
 - **Version**
+- **Check for Updates**
+- **Check When the App Starts**
+- **Join the Discord**
 - **Licences**
 - **Update Trackers**
 - **Log**

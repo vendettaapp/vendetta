@@ -1,18 +1,43 @@
 import SwiftUI
 import VendettaCore
 
-// parity: settings.about, trackers.updates
+// parity: settings.about, trackers.updates, app.updates, app.discord
 struct AboutScreen: View {
     @Environment(AppModel.self) private var app
     @Environment(AppSettings.self) private var settings
     @State private var isResetting = false
     @State private var isUpdating = false
+    @State private var isLooking = false
+    @State private var isNewest = false
+    @State private var found: AppRelease?
     @State private var error: CoreError?
 
     var body: some View {
+        @Bindable var settings = settings
         ThemedForm {
             SwiftUI.Section {
                 LabeledContent(String("Vendetta"), value: app.core.appVersion())
+                if app.core.findsReleases() {
+                    Button {
+                        isLooking = true
+                        Task {
+                            do {
+                                found = try await app.core.findRelease()
+                                isNewest = found == nil
+                            } catch { self.error = error.core }
+                            isLooking = false
+                        }
+                    } label: {
+                        HStack {
+                            Text(isLooking ? T.settings.looking : T.releases.check)
+                            if isLooking { Spacer(); ProgressView() }
+                        }
+                    }
+                    .disabled(isLooking)
+                    Toggle(T.releases.checkAtStart, isOn: $settings.options.checksReleases)
+                }
+            }
+            SwiftUI.Section {
                 ForEach(app.trackers, id: \.id) { LabeledContent($0.name, value: $0.version) }
                 Button {
                     isUpdating = true
@@ -28,7 +53,10 @@ struct AboutScreen: View {
                 }
                 .disabled(isUpdating)
             }
-            SwiftUI.Section { NavigationLink(T.settings.licences) { LicencesScreen() } }
+            SwiftUI.Section {
+                Button(T.community.joinTheDiscord) { Browser.openDiscord() }
+                NavigationLink(T.settings.licences) { LicencesScreen() }
+            }
             SwiftUI.Section {
                 NavigationLink(T.settings.log) { LogScreen() }
             } footer: {
@@ -52,6 +80,8 @@ struct AboutScreen: View {
         }
         .navigationTitle(T.settings.about)
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $found) { ReleaseSheet(release: $0) }
+        .alert(T.releases.upToDate, isPresented: $isNewest) {}
         .alert(for: $error)
     }
 }

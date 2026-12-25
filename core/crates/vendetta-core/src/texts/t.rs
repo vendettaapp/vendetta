@@ -5,7 +5,7 @@ use std::fmt::Display;
 
 use crate::texts::{Text, fill};
 
-pub(crate) const COUNT: usize = 1432;
+pub(crate) const COUNT: usize = 1443;
 pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
     ("en", [
         "English",
@@ -1440,6 +1440,17 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "A made-up library and account, to look around or to show the app to others. Yours stay as they are, and nothing is sent to trackers.",
         "This library and account are made up. Yours are as you left them.",
         "Sample Chapters",
+        "Check for Updates",
+        "Check When the App Starts",
+        "Vendetta is up to date",
+        "Vendetta {version} is available",
+        "Update",
+        "Dismiss",
+        "Join the Discord",
+        "Join the Discord?",
+        "Get help, hear about new versions first, and say what you'd like to see.",
+        "Join",
+        "Not Now",
     ]),
     ("de", [
         "Deutsch",
@@ -2874,6 +2885,17 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Eine erfundene Bibliothek und ein erfundener Account, um dich umzusehen oder die App anderen zu zeigen. Deine bleiben, wie sie sind, und an Tracker wird nichts gesendet.",
         "Diese Bibliothek und dieser Account sind erfunden. Deine sind so, wie du sie verlassen hast.",
         "Beispielkapitel",
+        "Nach Updates suchen",
+        "Beim Öffnen der App suchen",
+        "Vendetta ist auf dem neuesten Stand",
+        "Vendetta {version} ist verfügbar",
+        "Aktualisieren",
+        "Schließen",
+        "Dem Discord beitreten",
+        "Dem Discord beitreten?",
+        "Hier gibt es Hilfe, Neuigkeiten zu Versionen und Platz für eigene Ideen.",
+        "Beitreten",
+        "Nicht jetzt",
     ]),
     ("es", [
         "Español",
@@ -4308,6 +4330,17 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Una biblioteca y una cuenta inventadas, para echar un vistazo o enseñar la app a otras personas. Las tuyas se quedan como están y no se envía nada a los trackers.",
         "Esta biblioteca y esta cuenta son inventadas. Las tuyas están como las dejaste.",
         "Capítulos de muestra",
+        "Buscar actualizaciones",
+        "Buscar al abrir la app",
+        "Vendetta está al día",
+        "Vendetta {version} está disponible",
+        "Actualizar",
+        "Cerrar",
+        "Unirse al Discord",
+        "¿Unirse al Discord?",
+        "Para recibir ayuda, enterarse antes de las nuevas versiones y proponer ideas.",
+        "Unirse",
+        "Ahora no",
     ]),
     ("fr", [
         "Français",
@@ -5742,6 +5775,17 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Une bibliothèque et un compte fictifs, pour découvrir l’app ou la montrer à d’autres. Les vôtres restent tels quels, et rien n’est envoyé aux trackers.",
         "Cette bibliothèque et ce compte sont fictifs. Les vôtres sont tels que vous les avez laissés.",
         "Chapitres d’exemple",
+        "Rechercher des mises à jour",
+        "Rechercher à l’ouverture de l’app",
+        "Vendetta est à jour",
+        "Vendetta {version} est disponible",
+        "Mettre à jour",
+        "Fermer",
+        "Rejoindre le Discord",
+        "Rejoindre le Discord ?",
+        "Pour obtenir de l’aide, suivre les nouvelles versions et proposer des idées.",
+        "Rejoindre",
+        "Plus tard",
     ]),
     ("it", [
         "Italiano",
@@ -7176,6 +7220,17 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Una libreria e un account inventati, per dare un’occhiata o mostrare l’app ad altri. I tuoi restano come sono e ai tracker non viene inviato nulla.",
         "Questa libreria e questo account sono inventati. I tuoi sono come li hai lasciati.",
         "Capitoli di esempio",
+        "Cerca aggiornamenti",
+        "Cerca all'apertura dell'app",
+        "Vendetta è aggiornata",
+        "Vendetta {version} è disponibile",
+        "Aggiorna",
+        "Chiudi",
+        "Entra nel Discord",
+        "Entrare nel Discord?",
+        "Per ricevere aiuto, sapere subito delle nuove versioni e proporre idee.",
+        "Entra",
+        "Non ora",
     ]),
     ("ja", [
         "日本語",
@@ -8610,6 +8665,17 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "架空のライブラリとアカウントで、アプリを試したり人に見せたりできます。自分のデータはそのままで、トラッカーには何も送信されません。",
         "このライブラリとアカウントは架空のものです。自分のデータは元のまま残っています。",
         "サンプル",
+        "アップデートを確認",
+        "起動時に確認",
+        "Vendettaは最新です",
+        "Vendetta {version}を利用できます",
+        "アップデート",
+        "閉じる",
+        "Discordに参加",
+        "Discordに参加しますか？",
+        "質問や要望を送ったり、新しいバージョンの情報を受け取ったりできます。",
+        "参加",
+        "今はしない",
     ]),
     ("ko", [
         "한국어",
@@ -10044,6 +10110,17 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "앱을 둘러보거나 다른 사람에게 보여 줄 수 있는 가상의 서재와 계정입니다. 내 데이터는 그대로 유지되며 트래커에는 아무것도 전송되지 않습니다.",
         "이 서재와 계정은 가상입니다. 내 데이터는 그대로 있습니다.",
         "샘플 회차",
+        "업데이트 확인",
+        "앱을 열 때 확인",
+        "최신 버전입니다",
+        "Vendetta {version} 사용 가능",
+        "업데이트",
+        "닫기",
+        "Discord 참여",
+        "Discord에 참여하시겠습니까?",
+        "도움을 받고, 새 버전 소식을 듣고, 의견을 남길 수 있습니다.",
+        "참여",
+        "나중에",
     ]),
     ("pl", [
         "Polski",
@@ -11478,6 +11555,17 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Zmyślona biblioteka i konto, żeby się rozejrzeć albo pokazać aplikację innym. Twoje zostają bez zmian, a do trackerów nic nie jest wysyłane.",
         "Ta biblioteka i to konto są zmyślone. Twoje są takie, jak przedtem.",
         "Przykładowe rozdziały",
+        "Szukaj uaktualnień",
+        "Szukaj przy otwieraniu aplikacji",
+        "Vendetta jest aktualna",
+        "Dostępna jest Vendetta {version}",
+        "Uaktualnij",
+        "Zamknij",
+        "Dołącz do Discorda",
+        "Dołączyć do Discorda?",
+        "Można tam uzyskać pomoc, dowiedzieć się o nowych wersjach i podzielić się pomysłami.",
+        "Dołącz",
+        "Nie teraz",
     ]),
     ("pt-BR", [
         "Português (Brasil)",
@@ -12912,6 +13000,17 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Uma biblioteca e uma conta inventadas, para dar uma olhada ou mostrar o app a outras pessoas. As suas ficam como estão, e nada é enviado aos rastreadores.",
         "Esta biblioteca e esta conta são inventadas. As suas estão como você as deixou.",
         "Capítulos de exemplo",
+        "Buscar atualizações",
+        "Buscar ao abrir o app",
+        "O Vendetta está atualizado",
+        "O Vendetta {version} está disponível",
+        "Atualizar",
+        "Fechar",
+        "Entrar no Discord",
+        "Entrar no Discord?",
+        "Para receber ajuda, saber das novas versões e sugerir ideias.",
+        "Entrar",
+        "Agora não",
     ]),
     ("ru", [
         "Русский",
@@ -14346,6 +14445,17 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Вымышленные библиотека и аккаунт, чтобы осмотреться или показать приложение другим. Ваши остаются как есть, и на трекеры ничего не отправляется.",
         "Эти библиотека и аккаунт вымышленные. Ваши остались такими, какими были.",
         "Пробные главы",
+        "Проверить обновления",
+        "Проверять при открытии",
+        "Установлена последняя версия",
+        "Доступна Vendetta {version}",
+        "Обновить",
+        "Закрыть",
+        "Присоединиться к Discord",
+        "Присоединиться к Discord?",
+        "Там можно получить помощь, узнать о новых версиях и предложить идеи.",
+        "Присоединиться",
+        "Не сейчас",
     ]),
     ("uk", [
         "Українська",
@@ -15780,6 +15890,17 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "Вигадані бібліотека й обліковий запис, щоб роздивитися або показати застосунок іншим. Ваші лишаються як є, і на трекери нічого не надсилається.",
         "Ці бібліотека й обліковий запис вигадані. Ваші лишилися такими, як були.",
         "Пробні розділи",
+        "Перевірити оновлення",
+        "Перевіряти під час відкриття",
+        "Установлено останню версію",
+        "Доступна Vendetta {version}",
+        "Оновити",
+        "Закрити",
+        "Приєднатися до Discord",
+        "Приєднатися до Discord?",
+        "Там можна отримати допомогу, дізнатися про нові версії та запропонувати ідеї.",
+        "Приєднатися",
+        "Не зараз",
     ]),
     ("zh-Hans", [
         "简体中文",
@@ -17214,6 +17335,17 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "虚构的书架和账户，可用来随意看看，或向他人展示这款应用。你自己的数据保持不变，也不会向追踪平台发送任何内容。",
         "这里的书架和账户是虚构的。你自己的数据保持原样。",
         "示例章节",
+        "检查更新",
+        "打开 App 时检查",
+        "Vendetta 已是最新版本",
+        "Vendetta {version} 可供下载",
+        "更新",
+        "关闭",
+        "加入 Discord",
+        "加入 Discord？",
+        "在这里可以获得帮助、了解新版本，并提出想法。",
+        "加入",
+        "以后再说",
     ]),
     ("zh-Hant", [
         "繁體中文",
@@ -18648,6 +18780,17 @@ pub(crate) static TABLES: &[(&str, [&str; COUNT])] = &[
         "虛構的書櫃和帳號，可用來隨意看看，或向他人展示這款 App。你自己的資料保持不變，也不會向追蹤平台傳送任何內容。",
         "這裡的書櫃和帳號是虛構的。你自己的資料保持原樣。",
         "範例章節",
+        "檢查更新",
+        "打開 App 時檢查",
+        "Vendetta 已是最新版本",
+        "Vendetta {version} 可供下載",
+        "更新",
+        "關閉",
+        "加入 Discord",
+        "加入 Discord？",
+        "在這裡可以獲得協助、得知新版本，並提出想法。",
+        "加入",
+        "稍後再說",
     ]),
 ];
 
@@ -22235,4 +22378,36 @@ pub(crate) mod demo {
     pub(crate) const LEAVE_TEXT: Text = Text(1430);
     /// Sample Chapters
     pub(crate) const SAMPLE_CHAPTERS: Text = Text(1431);
+}
+
+pub(crate) mod releases {
+    use super::*;
+    /// Check for Updates
+    pub(crate) const CHECK: Text = Text(1432);
+    /// Check When the App Starts
+    pub(crate) const CHECK_AT_START: Text = Text(1433);
+    /// Vendetta is up to date
+    pub(crate) const UP_TO_DATE: Text = Text(1434);
+    /// Vendetta {version} is available
+    pub(crate) fn is_available(version: impl Display) -> String {
+        fill(1435, None, &[("version", &version)])
+    }
+    /// Update
+    pub(crate) const UPDATE: Text = Text(1436);
+    /// Dismiss
+    pub(crate) const DISMISS: Text = Text(1437);
+}
+
+pub(crate) mod community {
+    use super::*;
+    /// Join the Discord
+    pub(crate) const JOIN_THE_DISCORD: Text = Text(1438);
+    /// Join the Discord?
+    pub(crate) const JOIN_QUESTION: Text = Text(1439);
+    /// Get help, hear about new versions first, and say what you'd like to see.
+    pub(crate) const JOIN_TEXT: Text = Text(1440);
+    /// Join
+    pub(crate) const JOIN: Text = Text(1441);
+    /// Not Now
+    pub(crate) const NOT_NOW: Text = Text(1442);
 }

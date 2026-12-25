@@ -1364,6 +1364,9 @@
     "name": "About",
     "others": [
       "Version",
+      "Check for Updates",
+      "Check When the App Starts",
+      "Join the Discord",
       "Licences",
       "Update Trackers",
       "Log",

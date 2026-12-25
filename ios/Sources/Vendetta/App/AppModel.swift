@@ -110,6 +110,9 @@ final class AppModel {
     /// Settings that a page opened, over the whole app.
     var sheet: AppSheet?
     var showsSettings = false
+    /// A newer version of the app, while it is offered.
+    var release: AppRelease?
+    var offersDiscord = false
 
     /// Extensions that have a newer version.
     private(set) var extensionUpdates = 0

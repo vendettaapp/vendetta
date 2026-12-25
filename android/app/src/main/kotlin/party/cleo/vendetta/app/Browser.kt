@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
+import party.cleo.vendetta.core.discordAddress
 import party.cleo.vendetta.settings.AppSettings
 
 /** Shows websites on top of the app, when the user likes it that way. */
@@ -24,6 +25,13 @@ object Browser {
             Logbook.add("no browser for $url")
         }
     }
+
+    /** To the browser itself, which can download, or to the app that an address belongs to. */
+    fun leave(context: Context, url: String) {
+        if (Demo.isOn) return open(context, url)
+        try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: ActivityNotFoundException) { Logbook.add("no browser for $url") }
+    }
+    fun openDiscord(context: Context) = leave(context, discordAddress())
 
     fun share(context: Context, url: String) {
         context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), null))

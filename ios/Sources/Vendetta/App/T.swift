@@ -3029,4 +3029,30 @@ nonisolated enum T {
         /// Sample Chapters
         static var sampleChapters: String { Texts.get(1431) }
     }
+    enum releases {
+        /// Check for Updates
+        static var check: String { Texts.get(1432) }
+        /// Check When the App Starts
+        static var checkAtStart: String { Texts.get(1433) }
+        /// Vendetta is up to date
+        static var upToDate: String { Texts.get(1434) }
+        /// Vendetta {version} is available
+        static func isAvailable(version: some CustomStringConvertible) -> String { Texts.get(1435, nil as Int?, ["version": version.description]) }
+        /// Update
+        static var update: String { Texts.get(1436) }
+        /// Dismiss
+        static var dismiss: String { Texts.get(1437) }
+    }
+    enum community {
+        /// Join the Discord
+        static var joinTheDiscord: String { Texts.get(1438) }
+        /// Join the Discord?
+        static var joinQuestion: String { Texts.get(1439) }
+        /// Get help, hear about new versions first, and say what you'd like to see.
+        static var joinText: String { Texts.get(1440) }
+        /// Join
+        static var join: String { Texts.get(1441) }
+        /// Not Now
+        static var notNow: String { Texts.get(1442) }
+    }
 }

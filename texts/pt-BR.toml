@@ -1617,3 +1617,18 @@ leave = "Sair da demonstração"
 start_text = "Uma biblioteca e uma conta inventadas, para dar uma olhada ou mostrar o app a outras pessoas. As suas ficam como estão, e nada é enviado aos rastreadores."
 leave_text = "Esta biblioteca e esta conta são inventadas. As suas estão como você as deixou."
 sample_chapters = "Capítulos de exemplo"
+
+[releases]
+check = "Buscar atualizações"
+check_at_start = "Buscar ao abrir o app"
+up_to_date = "O Vendetta está atualizado"
+is_available = "O Vendetta {version} está disponível"
+update = "Atualizar"
+dismiss = "Fechar"
+
+[community]
+join_the_discord = "Entrar no Discord"
+join_question = "Entrar no Discord?"
+join_text = "Para receber ajuda, saber das novas versões e sugerir ideias."
+join = "Entrar"
+not_now = "Agora não"

@@ -1617,3 +1617,18 @@ leave = "離開示範"
 start_text = "虛構的書櫃和帳號，可用來隨意看看，或向他人展示這款 App。你自己的資料保持不變，也不會向追蹤平台傳送任何內容。"
 leave_text = "這裡的書櫃和帳號是虛構的。你自己的資料保持原樣。"
 sample_chapters = "範例章節"
+
+[releases]
+check = "檢查更新"
+check_at_start = "打開 App 時檢查"
+up_to_date = "Vendetta 已是最新版本"
+is_available = "Vendetta {version} 可供下載"
+update = "更新"
+dismiss = "關閉"
+
+[community]
+join_the_discord = "加入 Discord"
+join_question = "加入 Discord？"
+join_text = "在這裡可以獲得協助、得知新版本，並提出想法。"
+join = "加入"
+not_now = "稍後再說"
