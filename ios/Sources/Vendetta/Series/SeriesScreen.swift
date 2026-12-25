@@ -183,7 +183,7 @@ struct SeriesScreen: View {
 
     private func item(_ info: SeriesInfo) -> SeriesItem {
         SeriesItem(id: info.id, title: info.title, originalTitle: nil, otherTitles: info.altTitles, cover: info.cover, subtitle: preview?.subtitle, description: nil, badges: [],
-                   stats: [], tags: [], genres: info.genres, chapter: info.latestChapter, by: [], updatedAt: nil, kind: preview?.kind, status: preview?.status, score: preview?.score, note: nil, change: nil, rank: nil, relation: nil, mature: info.mature, facets: preview?.facets ?? [:])
+                   stats: [], tags: [], genres: info.genres, chapter: info.latestChapter, by: [], updatedAt: nil, kind: preview?.kind, status: preview?.status, score: preview?.score, note: nil, change: nil, rank: nil, relation: nil, mature: info.mature, progress: nil, facets: preview?.facets ?? [:])
     }
 
     /// The cover again, large and blurred, behind the header.

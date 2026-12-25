@@ -45,8 +45,12 @@ struct SeriesList: View {
     }
     /// Below a cover there is room for one line, so it says what the list is about.
     private func short(_ item: SeriesItem) -> SeriesItem {
-        guard layout == .updates else { return item }
         var item = item
+        if let progress = item.progress {
+            item.subtitle = [progress.status.map { Texts.said($0.label()) }, progress.place].compactMap(\.self).joined(separator: " · ")
+            return item
+        }
+        guard layout == .updates else { return item }
         item.subtitle = [item.chapter, item.updatedAt.flatMap(Dates.age)].compactMap(\.self).joined(separator: " · ")
         return item
     }
@@ -55,6 +59,43 @@ struct SeriesList: View {
 extension SeriesItem {
     /// What makes it another row in a list of updates.
     var release: String { [id, chapter ?? "", updatedAt ?? ""].joined(separator: " ") }
+}
+
+extension VendettaCore.Progress {
+    /// "91 / 92", or only the latest chapter.
+    var place: String? { chapter.map { chapter in total.map { "\(chapter) / \($0)" } ?? chapter } ?? total }
+}
+
+/// Where someone else is with a series: "Reading 6 days ago".
+private struct ProgressLine: View {
+    let progress: VendettaCore.Progress
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let status = progress.status { Text(Texts.said(status.label())).fontWeight(.semibold).foregroundStyle(status.color(palette)) }
+            if let age = progress.updatedAt.flatMap(Dates.age) { Text(age).foregroundStyle(palette.muted) }
+        }
+        .font(.footnote)
+        .lineLimit(1)
+    }
+}
+
+private struct ProgressNumbers: View {
+    let progress: VendettaCore.Progress
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: Sizes.lines) {
+            if let place = progress.place { Text(place).font(.footnote.weight(.semibold)).foregroundStyle(progress.chapter == nil ? palette.muted : palette.text) }
+            if let score = progress.score {
+                Label(score, systemImage: "star.fill").labelStyle(TightLabel()).font(.caption).foregroundStyle(palette.star).accessibilityLabel(T.lists.score(score: score))
+            }
+        }
+        .monospacedDigit()
+        .lineLimit(1)
+        .fixedSize()
+    }
 }
 
 struct SeriesRow: View {
@@ -105,7 +146,10 @@ struct SeriesRow: View {
                 if let original = item.originalTitle, layout != .updates, layout != .columns {
                     Text(original).font(.caption).foregroundStyle(palette.muted).lineLimit(1)
                 }
-                if layout == .updates {
+                if let progress = item.progress {
+                    ProgressLine(progress: progress)
+                    if let subtitle = item.subtitle { Text(subtitle).font(.caption).foregroundStyle(palette.muted).lineLimit(1) }
+                } else if layout == .updates {
                     update
                 } else if layout == .columns {
                     // The facts under it already say what it is.
@@ -129,6 +173,7 @@ struct SeriesRow: View {
             }
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, maxHeight: isRich && !typeSize.isAccessibilitySize ? height : nil, alignment: isRich ? .topLeading : .leading)
+            if let progress = item.progress { ProgressNumbers(progress: progress) }
             // Unless a star says it already.
             if layout == .ranking, let score = item.score, !item.stats.contains(where: { $0.icon == "star" }) {
                 Text(score).font(.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(palette.text)

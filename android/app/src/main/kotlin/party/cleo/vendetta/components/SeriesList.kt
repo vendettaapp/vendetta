@@ -24,7 +24,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import party.cleo.vendetta.app.Dates
 import party.cleo.vendetta.app.LocalPerform
+import party.cleo.vendetta.R
 import party.cleo.vendetta.app.T
+import party.cleo.vendetta.app.Texts
+import party.cleo.vendetta.core.Progress
+import party.cleo.vendetta.library.Labelled
+import party.cleo.vendetta.library.color
 import party.cleo.vendetta.core.SeriesItem
 import party.cleo.vendetta.core.SeriesLayout
 import party.cleo.vendetta.design.Cover
@@ -69,7 +74,11 @@ fun SeriesRow(item: SeriesItem, layout: SeriesLayout, rank: Int, modifier: Modif
                 if (isRich) item.rank?.let { Text("#$it", Modifier.alignByBaseline(), style = Fonts.caption.semibold.digits, color = palette.link, softWrap = false) }
             }
             if (layout != SeriesLayout.UPDATES && layout != SeriesLayout.COLUMNS) item.originalTitle?.let { Text(it, style = Fonts.caption, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            if (layout == SeriesLayout.UPDATES) {
+            val progress = item.progress
+            if (progress != null) {
+                ProgressLine(progress)
+                item.subtitle?.let { Text(it, style = Fonts.caption, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            } else if (layout == SeriesLayout.UPDATES) {
                 Update(item, hidesAge)
             } else {
                 // In columns, the facts under it already say what it is.
@@ -88,6 +97,7 @@ fun SeriesRow(item: SeriesItem, layout: SeriesLayout, rank: Int, modifier: Modif
                 }
             }
         }
+        item.progress?.let { ProgressNumbers(it) }
         // Unless a star says it already.
         val score = item.score
         if (layout == SeriesLayout.RANKING && score != null && item.stats.none { it.icon == "star" }) Text(
@@ -95,6 +105,26 @@ fun SeriesRow(item: SeriesItem, layout: SeriesLayout, rank: Int, modifier: Modif
             style = Fonts.footnote.semibold.digits, softWrap = false,
         )
     }
+}
+
+/** "91 / 92", or only the latest chapter. */
+val Progress.place: String?
+    get() {
+        val read = chapter ?: return total
+        return total?.let { "$read / $it" } ?: read
+    }
+
+/** Where someone else is with a series: "Reading 6 days ago". */
+@Composable
+private fun ProgressLine(progress: Progress) = Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    progress.status?.let { Text(Texts.said(it.label()), style = Fonts.footnote.semibold, color = it.color(), maxLines = 1) }
+    progress.updatedAt?.let(Dates::age)?.let { Text(it, style = Fonts.footnote, color = palette.muted, maxLines = 1) }
+}
+
+@Composable
+private fun ProgressNumbers(progress: Progress) = Column(verticalArrangement = Arrangement.spacedBy(Sizes.lines), horizontalAlignment = Alignment.End) {
+    progress.place?.let { Text(it, style = Fonts.footnote.semibold.digits, color = if (progress.chapter == null) palette.muted else palette.text, softWrap = false) }
+    progress.score?.let { Labelled(R.drawable.ic_star_fill, it, palette.star, Fonts.caption) }
 }
 
 @Composable

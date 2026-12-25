@@ -92,6 +92,7 @@ Made by `scripts/parity.ts` with every build, from `features.json` and from the 
   - Picture gallery
   - News that opens in the app
   - Ratings as bars
+  - A list someone made: picture, author, description and buttons, and how far they are with each series
 - **Sections of a page can be moved, removed and added, and it can be reset**
   - Hold a section: edit it, remove it, or edit the whole page
   - A pencil next to each section opens its style and its code

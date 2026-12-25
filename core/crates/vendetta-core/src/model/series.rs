@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::library::TrackingStatus;
 use crate::t;
 use super::*;
 
@@ -19,6 +20,24 @@ pub struct PageRef {
 /// Map order must not change cache keys.
 pub(super) fn sorted<S: serde::Serializer>(map: &HashMap<String, String>, s: S) -> Result<S::Ok, S::Error> {
     s.collect_map(map.iter().collect::<std::collections::BTreeMap<_, _>>())
+}
+
+/// How far someone is with a series in their list, which is not the reader's own.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, uniffi::Record)]
+#[serde(rename_all = "camelCase")]
+pub struct Progress {
+    #[serde(default, deserialize_with = "known")]
+    pub status: Option<TrackingStatus>,
+    #[serde(default)]
+    pub chapter: Option<String>,
+    /// The latest chapter there is.
+    #[serde(default)]
+    pub total: Option<String>,
+    #[serde(default)]
+    pub score: Option<String>,
+    /// ISO 8601
+    #[serde(default)]
+    pub updated_at: Option<String>,
 }
 
 /// `accent` names a theme colour.
@@ -206,6 +225,9 @@ pub struct SeriesItem {
     /// For adults only. Its cover can be blurred in lists.
     #[serde(default)]
     pub mature: bool,
+    /// In a list that someone made: how far they are.
+    #[serde(default)]
+    pub progress: Option<Progress>,
     /// Facts to filter the library by, such as "Type": "Manhwa".
     #[serde(default, serialize_with = "sorted")]
     pub facets: HashMap<String, String>,

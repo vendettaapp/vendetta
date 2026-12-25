@@ -103,7 +103,13 @@ impl Component {
                 n.items = (0..count).map(|i| Stat { value: "123".into(), label: some("Some"), amount: Some([4.0, 7.0, 9.0, 6.0][i % 4]), accent: some("fill"), ..Default::default() }).collect();
             }
             Self::Facts(f) if f.rows.is_empty() => f.rows = (0..5).map(|_| MetadataRow { label: "What".into(), value: some("What it is"), chips: vec![] }).collect(),
-            Self::Text(text) if text.text.is_empty() => text.text = lines,
+            Self::Text(text) if text.text.is_empty() => {
+                if text.layout == TextLayout::Intro {
+                    (text.title, text.image, text.note) = (Some(words(0)), Some(String::new()), some("What is in it"));
+                    text.by = vec![Chip { text: "Its author".into(), ..Default::default() }];
+                }
+                text.text = lines;
+            }
             Self::Comments(c) if c.items.is_empty() => {
                 let about = |i: usize| series(4).into_iter().nth(i).filter(|_| matches!(c.layout, CommentLayout::Cards | CommentLayout::Reviews));
                 c.items = (0..4).map(|i| Comment { author: "Somebody".into(), text: lines.clone(), series: about(i), ..Default::default() }).collect();

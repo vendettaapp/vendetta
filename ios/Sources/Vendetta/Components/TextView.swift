@@ -13,6 +13,7 @@ struct TextView: View {
                 if let button = set.button { ActionRow(buttons: [button]).padding(.top, 6) }
             }
         case .box: NoticeView(title: set.title, text: set.text, icon: set.icon, tone: set.tone, button: set.button)
+        case .intro: IntroView(set: set)
         case .page:
             ContentUnavailableView {
                 Label(set.title ?? "", systemImage: symbol(set.icon) ?? "tray")
@@ -22,6 +23,40 @@ struct TextView: View {
                 if let button = set.button { ActionRow(buttons: [button]) }
             }
         }
+    }
+}
+
+/// What a page is about.
+private struct IntroView: View {
+    let set: TextSet
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top, spacing: 14) {
+                if set.image != nil {
+                    RemoteImage(set.image, size: 200, isMature: set.mature).frame(width: 96, height: 96).clipShape(.rect(cornerRadius: palette.cornerRadius, style: .continuous))
+                }
+                VStack(alignment: .leading, spacing: 5) {
+                    if let title = set.title { Text(title).font(.title3.bold()).foregroundStyle(palette.text).lineLimit(3).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader) }
+                    ForEach(Array(set.by.enumerated()), id: \.offset) { _, person in
+                        Opens(action: person.action) {
+                            Label(person.text, systemImage: "person.fill").labelStyle(TightLabel()).font(.subheadline.weight(.semibold))
+                                .foregroundStyle(person.action == nil ? palette.muted : palette.link).lineLimit(1).contentShape(.rect)
+                        }
+                    }
+                    let facts = [set.note, set.updatedAt.flatMap(Dates.age)].compactMap(\.self)
+                    if !facts.isEmpty { Text(facts.joined(separator: " · ")).font(.footnote).foregroundStyle(palette.muted) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.horizontal, Sizes.margin)
+            if !set.text.isEmpty { ExpandableText(text: set.text) }
+            if !set.buttons.isEmpty { ActionRow(buttons: set.buttons) }
+        }
+        .padding(.vertical, Sizes.margin)
+        .panel(palette)
+        .padding(.horizontal, Sizes.margin)
     }
 }
 

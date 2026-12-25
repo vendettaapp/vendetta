@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import party.cleo.vendetta.app.AppModel
 import party.cleo.vendetta.app.Dates
+import party.cleo.vendetta.app.Texts
 import party.cleo.vendetta.app.app
 import party.cleo.vendetta.core.CardLook
 import party.cleo.vendetta.core.CoverSize
@@ -68,7 +69,7 @@ private fun LazyListScope.list(set: SeriesSet, items: List<SeriesItem>, id: Stri
 }
 
 private fun LazyListScope.rows(items: List<SeriesItem>, wanted: SeriesLayout, days: Boolean, id: String, look: ListLook) {
-    if (look.showsCovers) return grid(if (wanted == SeriesLayout.UPDATES) items.distinctBy { it.id }.map { it.short() } else items, id, look)
+    if (look.showsCovers) return grid(if (wanted == SeriesLayout.UPDATES) items.distinctBy { it.id }.map { it.short() } else items.map { if (it.progress == null) it else it.short() }, id, look)
     // Tall rows are for those that have something to say in them.
     val layout = if (wanted == SeriesLayout.ROWS && items.none { it.description != null || it.tags.isNotEmpty() }) SeriesLayout.COMPACT else wanted
     val hasDays = days && layout == SeriesLayout.UPDATES
@@ -123,6 +124,9 @@ fun Rail(modifier: Modifier = Modifier, content: LazyListScope.() -> Unit) {
 }
 
 /** Below a cover there is room for one line, so it says what the list is about. */
-private fun SeriesItem.short() = copy(subtitle = listOfNotNull(chapter, updatedAt?.let(Dates::age)).joinToString(" · "))
+private fun SeriesItem.short(): SeriesItem {
+    val theirs = progress?.let { listOfNotNull(it.status?.let { status -> Texts.said(status.label()) }, it.place) }
+    return copy(subtitle = (theirs ?: listOfNotNull(chapter, updatedAt?.let(Dates::age))).joinToString(" · "))
+}
 
 val SeriesItem.day get() = updatedAt?.let(Dates::date)?.let { Dates.day(it.epochSecond) }

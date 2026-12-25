@@ -80,7 +80,10 @@ impl Relist for Component {
             Self::People(p) => p.items.iter_mut().for_each(|i| i.action.relist(tracker)),
             Self::Numbers(n) => n.items.iter_mut().for_each(|i| i.action.relist(tracker)),
             Self::Facts(f) => f.rows.relist(tracker),
-            Self::Text(TextSet { button: Some(button), .. }) => button.action.relist(tracker),
+            Self::Text(t) => {
+                t.by.relist(tracker);
+                t.button.iter_mut().chain(&mut t.buttons).for_each(|b| b.action.relist(tracker));
+            }
             Self::Comments(c) => {
                 c.items.relist(tracker);
                 c.buttons.iter_mut().for_each(|b| b.action.relist(tracker));

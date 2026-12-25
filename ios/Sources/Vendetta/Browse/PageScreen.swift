@@ -21,9 +21,10 @@ struct PageScreen: View {
         _showsCovers = AppStorage(wrappedValue: false, "covers \(tracker.id) \(ref.id)")
     }
 
-    /// Pages that are one list, not ones that also have one.
+    /// Pages that are one list, maybe below what it is about, not ones that also have one.
     private var isList: Bool {
-        guard model.sections.count == 1, let section = model.sections.first else { return false }
+        let sections = model.sections.filter { $0.section.placeholder?.isIntro != true }
+        guard sections.count == 1, let section = sections.first else { return false }
         return (section.content ?? section.section.placeholder)?.isSeriesList == true
     }
 

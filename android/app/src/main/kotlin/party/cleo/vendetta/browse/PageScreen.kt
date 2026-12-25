@@ -46,8 +46,8 @@ fun PageScreen(tracker: Tracker, ref: PageRef, isRoot: Boolean = false, /** Inst
     LaunchedEffect(app.pageChanges) { model.rearrange() }
     val perform = LocalPerform.current
     val editing = remember(perform) { if (isRoot) EditPage(tracker, ref, { perform.open(Place.Own { EditPageScreen(tracker, ref) }) }) { part -> perform.open(Place.Own { SectionScreen(tracker, ref, part) }) } else null }
-    // Pages that are one list, not ones that also have one.
-    val only = model.sections.singleOrNull()
+    // Pages that are one list, maybe below what it is about, not ones that also have one.
+    val only = model.sections.filterNot { it.section.placeholder?.isIntro == true }.singleOrNull()
     val isList = only != null && (only.content ?: only.section.placeholder)?.isSeriesList == true
     var showsCovers by rememberChoice("covers ${tracker.id} ${ref.id}")
     val look = rememberLook(isList && showsCovers)

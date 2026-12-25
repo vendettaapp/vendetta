@@ -130,6 +130,8 @@ pub enum TextLayout {
     Box,
     /// In the middle of what would be empty otherwise.
     Page,
+    /// At the top of a page: what it is about, with a picture, who made it and buttons.
+    Intro,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, uniffi::Enum)]

@@ -123,6 +123,7 @@ pub struct FactSet {
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, uniffi::Record)]
+#[serde(rename_all = "camelCase")]
 pub struct TextSet {
     #[serde(default)]
     pub title: Option<String>,
@@ -134,6 +135,22 @@ pub struct TextSet {
     pub tone: NoticeTone,
     #[serde(default)]
     pub button: Option<ActionButton>,
+    /// From here on, only `intro` shows them.
+    #[serde(default)]
+    pub image: Option<String>,
+    #[serde(default)]
+    pub mature: bool,
+    /// Who made it.
+    #[serde(default)]
+    pub by: Vec<Chip>,
+    /// Such as "16 series · 4 followers".
+    #[serde(default)]
+    pub note: Option<String>,
+    /// ISO 8601
+    #[serde(default)]
+    pub updated_at: Option<String>,
+    #[serde(default)]
+    pub buttons: Vec<ActionButton>,
     #[serde(default, deserialize_with = "known")]
     pub layout: TextLayout,
 }

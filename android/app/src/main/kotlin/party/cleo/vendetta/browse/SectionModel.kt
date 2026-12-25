@@ -13,6 +13,7 @@ import party.cleo.vendetta.core.PageRef
 import party.cleo.vendetta.core.Section
 import party.cleo.vendetta.core.SeriesItem
 import party.cleo.vendetta.core.SeriesLayout
+import party.cleo.vendetta.core.TextLayout
 
 /** Loads one section, and its next batches while the reader scrolls. */
 class SectionModel(val section: Section, private val page: PageRef, private val tracker: String, private val app: AppModel) {
@@ -110,6 +111,8 @@ val Component.isSeriesList
         SeriesLayout.COMPACT, SeriesLayout.ROWS, SeriesLayout.RANKING, SeriesLayout.UPDATES -> true
         SeriesLayout.RAIL, SeriesLayout.GRID, SeriesLayout.LARGE, SeriesLayout.FULL, SeriesLayout.FOCUS, SeriesLayout.COLUMNS -> false
     }
+
+val Component.isIntro get() = this is Component.Text && v1.layout == TextLayout.INTRO
 
 /** Parts of the library hide while there is nothing in them. */
 fun AppModel.shows(model: SectionModel): Boolean {

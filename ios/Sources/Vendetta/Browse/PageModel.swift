@@ -115,6 +115,7 @@ extension Component {
         default: return self
         }
     }
+    var isIntro: Bool { if case .text(let set) = self { set.layout == .intro } else { false } }
     /// Rows down the page, which can be covers instead.
     var isSeriesList: Bool {
         guard case .series(let set) = self else { return false }
