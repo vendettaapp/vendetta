@@ -102,6 +102,7 @@ struct ReaderScreen: View {
         .sheet(item: Binding(get: { model.openComments }, set: { model.openComments = $0 })) { CommentsSheet(page: $0.page) }
         .sheet(item: Binding(get: { model.chapterToMatch }, set: { model.chapterToMatch = $0 })) { ChapterPicker(model: model, chapter: $0) }
         .modifier(PageMenu(model: model))
+        .modifier(SheetColors())
     }
 
     private func layers(_ options: ReaderOptions) -> some View {
@@ -415,5 +416,21 @@ private struct ScreenBrightness: ViewModifier {
     private func restore() {
         if let originalBrightness { UIScreen.main.brightness = originalBrightness }
         originalBrightness = nil
+    }
+}
+
+/// Gives the sheets the tracker's colors for the reader's own appearance. The reader can be dark while the app is light.
+private struct SheetColors: ViewModifier {
+    @Environment(AppModel.self) private var app
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        content.environment(\.palette, palette).tint(palette.link)
+    }
+    private var palette: Palette {
+        guard let tracker = app.tracker else { return Palette() }
+        let palette = Palette(tracker: tracker, scheme: scheme)
+        // A variant the user picked is the same in light and dark.
+        return palette.forcedScheme == nil || palette.forcedScheme == scheme ? palette : Palette()
     }
 }
