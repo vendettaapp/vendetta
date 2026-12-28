@@ -21,8 +21,7 @@ let package = Package(
         .target(
             name: "VendettaCore",
             dependencies: ["vendetta_coreFFI"],
-            swiftSettings: [.swiftLanguageMode(.v5)],
-            linkerSettings: [.linkedLibrary("sqlite3")]
+            swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .target(
             name: "Vendetta",

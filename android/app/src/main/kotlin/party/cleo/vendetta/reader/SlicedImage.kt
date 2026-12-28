@@ -1,5 +1,6 @@
 package party.cleo.vendetta.reader
 
+import android.annotation.SuppressLint
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -66,6 +67,8 @@ fun Canvas.drawEvenly(image: Bitmap, target: RectF, zoom: Float = 1f) {
     }
 }
 
+/** Only Android 9 and later decode animated pages, so there is no animation to pass on older versions. */
+@SuppressLint("NewApi")
 @Composable
 fun AnimatedImage(animation: AnimatedImageDrawable) = AndroidView(
     { ImageView(it).apply { scaleType = ImageView.ScaleType.FIT_XY } }, Modifier.fillMaxSize(),

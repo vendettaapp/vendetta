@@ -41,6 +41,11 @@ android {
         release { signingConfig = signingConfigs.findByName("publishing") ?: signingConfigs.getByName("debug") }
     }
     buildFeatures { buildConfig = true }
+    // Release builds fail if the code uses something that the oldest supported Android doesn't have.
+    lint {
+        checkOnly += "NewApi"
+        fatal += "NewApi"
+    }
     // The tests run against the build type that is being built, so that nothing is compiled twice.
     testBuildType = findProperty("tested") as String? ?: "debug"
     testOptions.unitTests {

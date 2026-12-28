@@ -125,9 +125,11 @@ impl Vendetta {
         for pick in picks {
             let Some(s) = file.0.series.get(pick.index as usize) else { continue };
             let item = self.with_original_details(&tracker, pick.item)?;
-            let updated = merge_tracking(library.get(&item.id), tracking_from_import(s));
+            let imported = self.convert_tracking(&tracker, tracking_from_import(s))?;
+            let updated = merge_tracking(library.get(&item.id), imported);
             if library.get(&item.id) != Some(&updated) {
-                self.set_tracking(tracker.clone(), item.clone(), Some(updated.clone()))?;
+                // Only the tracker that the user selected changes, not the ones that are linked to it.
+                self.save_tracking(tracker.clone(), item.clone(), Some(updated.clone()), |_| false)?;
                 library.insert(item.id.clone(), updated);
             }
             if let Some(mode) = s.reader_mode {
@@ -294,7 +296,7 @@ fn normalized_url(url: &str) -> Option<String> {
     (!path.is_empty()).then(|| format!("{host}/{}?{query}", path.join("/")).to_lowercase())
 }
 
-/// The progress, status and score of an imported series.
+/// The progress, status and score of an imported series. The score is on a scale from 0 to 10.
 fn tracking_from_import(s: &ImportedSeries) -> Tracking {
     let read = s.chapters.iter().filter(|c| c.is_read && c.number >= 0.0).map(|c| c.number);
     let last = read.chain(s.tracker_chapter).filter(|n| *n < PROGRESS_LIMIT).reduce(f64::max);
@@ -406,6 +408,27 @@ export default {
         assert!(history.iter().any(|r| r.chapter == "c3" && !r.is_finished && r.page == 6));
         assert_eq!(core.categories(t()).unwrap().iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Favourites", "Later"]);
         assert_eq!(core.bookmarks(t(), Some("b".into())).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn importing_converts_scores_and_leaves_linked_trackers_alone() {
+        let fixture = Fixture::new();
+        let core = fixture.open();
+        for (id, max) in [("one", 100), ("two", 10)] {
+            crate::trackers::differences::tests::install_tracker_with(&core, id, json!({ "statuses": ["reading", "completed"], "score": { "min": 1, "max": max, "step": 1 } }));
+            core.store.save_tracker(id, "1.0.0", "", "", "").unwrap();
+            core.store.save_account(id, &crate::Account { id: "me".into(), name: "Me".into(), avatar: None }).unwrap();
+        }
+        let here = || "one".to_owned();
+        let read = |chapter: &str| Some(Tracking { status: TrackingStatus::Reading, chapter: Some(chapter.into()), ..Default::default() });
+        core.set_tracking("two".into(), item("b", "One"), read("1")).unwrap();
+        core.set_tracking(here(), item("a", "One"), read("1")).unwrap();
+        core.link_tracker_series(here(), item("a", "One"), "two".into(), item("b", "One")).unwrap();
+        let file = core.open_import(b"title,chapter,score of 10\nOne,5,8".to_vec()).unwrap();
+        core.finish_import(here(), file, vec![ImportPick { index: 0, item: item("a", "One") }]).unwrap();
+        let tracking = |tracker: &str, id: &str| core.tracking_of(tracker, id).unwrap().unwrap();
+        assert_eq!((tracking("one", "a").chapter.as_deref(), tracking("one", "a").score), (Some("5"), Some(80.0)));
+        assert_eq!((tracking("two", "b").chapter.as_deref(), tracking("two", "b").score), (Some("1"), None));
     }
 
     #[test]

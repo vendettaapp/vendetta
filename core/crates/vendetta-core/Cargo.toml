@@ -29,7 +29,8 @@ getrandom = "0.4"
 quick-xml = { version = "0.42", features = ["serialize"] }
 prost = { version = "0.13", default-features = false, features = ["std", "derive"] }
 rquickjs = { version = "0.15", features = ["bindgen", "futures", "parallel"] }
-rusqlite = { version = "0.44", features = ["functions", "hooks", "trace"] }
+# SQLite is included, so that every phone has the same version. The one of older iOS versions lacks functions, and Android's can't be used.
+rusqlite = { version = "0.44", features = ["bundled", "functions", "hooks", "trace"] }
 semver = { version = "1", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -46,10 +47,6 @@ tar = { version = "0.4", default-features = false }
 percent-encoding = "2"
 plist = { version = "1.11.0", default-features = false, features = ["serde"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
-
-# Android doesn't let apps link against the system's SQLite.
-[target.'cfg(target_os = "android")'.dependencies]
-rusqlite = { version = "0.44", features = ["bundled", "functions", "hooks", "trace"] }
 
 [dev-dependencies]
 futures = "0.3"
