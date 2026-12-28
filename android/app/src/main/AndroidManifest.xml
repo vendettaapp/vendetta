@@ -13,6 +13,12 @@
         <intent>
             <action android:name="android.intent.action.TRANSLATE" />
         </intent>
+        <!-- The default browser, and whether Chrome is there: see BrowserSignIn. -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
     </queries>
 
     <application
