@@ -13,29 +13,30 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import party.cleo.vendetta.R
 import party.cleo.vendetta.app.AppModel
 import party.cleo.vendetta.app.LocalBack
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.app
 import party.cleo.vendetta.app.failure
+import party.cleo.vendetta.app.logErrors
 import party.cleo.vendetta.core.CoreException
 import party.cleo.vendetta.core.SettingsPage
 import party.cleo.vendetta.core.Tracker
 import party.cleo.vendetta.design.ButtonRow
-import party.cleo.vendetta.design.Confirm
+import party.cleo.vendetta.design.ConfirmDialog
 import party.cleo.vendetta.design.ErrorDialog
 import party.cleo.vendetta.design.Fonts
-import party.cleo.vendetta.design.FormLine
+import party.cleo.vendetta.design.FormRowLayout
 import party.cleo.vendetta.design.RemoteImage
 import party.cleo.vendetta.design.Text
 import party.cleo.vendetta.design.ValueRow
 import party.cleo.vendetta.design.group
 import party.cleo.vendetta.library.rememberSignIn
 
-/** One tracker: who is signed in, everything that is only for it, and leaving it. `row` is a setting to show right away. */
+/** One tracker: the signed-in account, its own settings, and signing out. `row` is a setting to show right away. */
 // parity: trackers.page
 @Composable
 fun TrackerScreen(id: String, row: String?, done: () -> Unit) {
@@ -78,16 +79,16 @@ private fun LazyListScope.account(tracker: Tracker, app: AppModel, failed: (Core
         return@group
     }
     row {
-        FormLine {
+        FormRowLayout {
             RemoteImage(account.avatar, Modifier.size(40.dp).clip(CircleShape), icon = R.drawable.ic_person_fill)
             Text(account.name, style = Fonts.headline)
         }
     }
     row {
         var asks by remember { mutableStateOf(false) }
-        val waiting = app.library(tracker)?.waiting ?: 0
+        val waiting = remember(asks) { app.core.logErrors { pendingChangeCount(tracker.id) }?.toInt() ?: 0 }
         ButtonRow(T.library.signOut, destructive = true) { asks = true }
-        if (asks) Confirm(T.signIn.outQuestion(tracker.name), if (waiting == 0) T.signIn.libraryStays(tracker.name) else T.signIn.changesLost(count = waiting, tracker = tracker.name), T.library.signOut, onClosed = { asks = false }) {
+        if (asks) ConfirmDialog(T.signIn.outQuestion(tracker.name), if (waiting == 0) T.signIn.libraryStays(tracker.name) else T.signIn.changesLost(count = waiting, tracker = tracker.name), T.library.signOut, onClosed = { asks = false }) {
             app.scope.launch { failure { app.signOut(tracker) }?.let(failed) }
         }
     }

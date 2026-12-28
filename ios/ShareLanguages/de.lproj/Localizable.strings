@@ -1,0 +1,4 @@
+/* Made by scripts/texts.ts from texts/*.toml. Don't edit it. */
+open_yourself = "Vendetta ließ sich von hier aus nicht öffnen. Kopiere den Inhalt, öffne Vendetta und füge ihn in die Suche ein.";
+copy = "Kopieren";
+close = "Schließen";

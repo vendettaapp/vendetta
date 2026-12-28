@@ -11,12 +11,12 @@ import kotlinx.serialization.json.put
 import okhttp3.Cookie
 import okhttp3.HttpUrl
 
-/** Cookies on their way between `Cookies` and WebKit. Either side tells the other what it deleted as one that has expired. */
+/** Syncs cookies between `Cookies` and WebKit, as JSON. Deleted cookies are sent as expired ones, in both directions. */
 internal object PageCookies {
-    fun of(address: HttpUrl?): JsonArray =
+    fun toJson(url: HttpUrl?): JsonArray =
         buildJsonArray {
-            if (address == null) return@buildJsonArray
-            for (cookie in Cookies.takeDeleted(address) + Cookies.loadForRequest(address)) add(buildJsonObject {
+            if (url == null) return@buildJsonArray
+            for (cookie in Cookies.takeDeleted(url) + Cookies.loadForRequest(url)) add(buildJsonObject {
                 put("name", cookie.name)
                 put("value", cookie.value)
                 put("domain", if (cookie.hostOnly) cookie.domain else ".${cookie.domain}")
@@ -26,7 +26,7 @@ internal object PageCookies {
             })
         }
 
-    fun keep(cookies: JsonArray) {
+    fun save(cookies: JsonArray) {
         for (cookie in cookies.map { it.jsonObject }) {
             val domain = cookie.text("domain")
             val host = domain.removePrefix(".")
@@ -40,7 +40,7 @@ internal object PageCookies {
                     isFromPage = true,
                 )
             } catch (_: IllegalArgumentException) {
-                // A cookie that browsers take and OkHttp doesn't.
+                // Browsers accept some cookies that OkHttp rejects. Those are skipped.
             }
         }
     }

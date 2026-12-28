@@ -8,13 +8,13 @@ struct CollectionsView: View {
     var body: some View {
         switch layout {
         case .rail, .grid: cards
-        case .list: LazyVStack(spacing: Sizes.gap) { ForEach(items.named(\.name)) { CollectionRow(item: $0.value) } }.padding(.horizontal, Sizes.margin)
+        case .list: LazyVStack(spacing: Sizes.gap) { ForEach(items.withStableKeys(\.name)) { CollectionRow(item: $0.value) } }.padding(.horizontal, Sizes.margin)
         case .tiles: CollectionTiles(items: items)
         }
     }
 
     @ViewBuilder private var cards: some View {
-        let cards = ForEach(items.named(\.name)) { CollectionCard(item: $0.value, width: layout == .rail ? 236 : nil) }
+        let cards = ForEach(items.withStableKeys(\.name)) { CollectionCard(item: $0.value, width: layout == .rail ? 236 : nil) }
         if layout == .rail {
             Sideways { LazyHStack(alignment: .top, spacing: 12) { cards }.scrollTargetLayout() }.scrollTargetBehavior(.viewAligned)
         } else {
@@ -23,14 +23,14 @@ struct CollectionsView: View {
     }
 }
 
-/// With who made it, and what they say.
+/// With its creator and description.
 private struct CollectionRow: View {
     let item: VendettaCore.Collection
     private static let covers = 5
     @Environment(\.palette) private var palette
 
     var body: some View {
-        Opens(action: item.action) {
+        ActionLink(action: item.action) {
             VStack(alignment: .leading, spacing: 10) {
                 if let author = item.author {
                     HStack(spacing: 8) {
@@ -42,7 +42,7 @@ private struct CollectionRow: View {
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(item.title).font(.headline).foregroundStyle(palette.text).lineLimit(2)
-                    if let text = item.text ?? item.subtitle { Text(Spoilers.hidden(text)).font(.subheadline).foregroundStyle(palette.muted).lineLimit(2) }
+                    if let text = item.text ?? item.subtitle { Text(Spoilers.withHiddenSpoilers(text)).font(.subheadline).foregroundStyle(palette.muted).lineLimit(2) }
                 }
                 if !item.covers.isEmpty { HStack(spacing: 8) { ForEach(Array(item.covers.prefix(Self.covers).enumerated()), id: \.offset) { _, url in Cover(url: url, width: 52, isMature: item.mature) } } }
                 HStack(spacing: 12) {
@@ -66,7 +66,7 @@ private struct CollectionCard: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        Opens(action: item.action) {
+        ActionLink(action: item.action) {
             VStack(alignment: .leading, spacing: 8) {
                 fan.frame(maxWidth: .infinity).frame(height: 148)
                     .overlay(alignment: .topTrailing) {
@@ -114,9 +114,9 @@ private struct CollectionTiles: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            ForEach(items.named(\.name)) { row in
+            ForEach(items.withStableKeys(\.name)) { row in
                 let item = row.value
-                Opens(action: item.action) { if palette.style.tiles == .slanted { slanted(item) } else { boxed(item) } }
+                ActionLink(action: item.action) { if palette.style.tiles == .slanted { slanted(item) } else { boxed(item) } }
                     .accessibilityElement(children: .combine)
             }
         }

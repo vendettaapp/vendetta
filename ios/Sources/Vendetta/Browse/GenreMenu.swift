@@ -15,10 +15,10 @@ struct GenreColorPicker: View {
             ForEach(genrePalette(), id: \.hex) { color in
                 Label { Text(color.name) } icon: { swatch(color.hex) }.tag(color.hex)
             }
-        } label: { Label(T.genres.colourOf(genre: genre), systemImage: "paintpalette") }
+        } label: { Label(T.genres.colorOf(genre: genre), systemImage: "paintpalette") }
     }
 
-    /// Menus only keep colours in pictures.
+    /// Menus only keep colors in pictures.
     private static var swatches: [String: Image] = [:]
     private func swatch(_ hex: String) -> Image {
         if let known = Self.swatches[hex] { return known }

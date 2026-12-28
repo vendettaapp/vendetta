@@ -2,3 +2,4 @@
 NSLocalNetworkUsageDescription = "Vendetta під’єднується до вашого сервера для читання, коли він у вашій мережі.";
 NSPhotoLibraryAddUsageDescription = "Vendetta зберігає вибрані вами сторінки у «Фото».";
 NSFaceIDUsageDescription = "Потрібно, щоб розблоковувати Vendetta обличчям, коли ввімкнено блокування.";
+NSCameraUsageDescription = "Vendetta сканує код на іншому пристрої, щоб пов’язати їх.";

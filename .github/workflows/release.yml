@@ -1,6 +1,6 @@
 name: Release
 
-# A tag such as v0.1.0 builds both apps and prepares a release. It stays a draft until someone publishes it.
+# Pushing a tag such as v0.1.0 builds both apps and creates a draft release, which has to be published by hand.
 on:
   push:
     tags: ["v*"]
@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   version:
-    name: Tag and version agree
+    name: Tag matches version
     if: github.repository == 'vendettaapp/vendetta'
     runs-on: ubuntu-26.04
     steps:
@@ -19,17 +19,23 @@ jobs:
           persist-credentials: false
       - run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' core/Cargo.toml | head -1)
-          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "::error::The tag is $GITHUB_REF_NAME, but core/Cargo.toml says $version"; exit 1; }
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "::error::The tag is $GITHUB_REF_NAME, but the version in core/Cargo.toml is $version"; exit 1; }
+
+  check:
+    needs: version
+    uses: ./.github/workflows/check.yml
+    with:
+      release: true
 
   apps:
-    needs: version
+    needs: check
     uses: ./.github/workflows/apps.yml
     with:
       publish: true
     secrets: inherit
 
   draft:
-    name: Draft the release
+    name: Create draft release
     needs: apps
     runs-on: ubuntu-26.04
     permissions:
@@ -41,7 +47,8 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           merge-multiple: true
-      - name: Draft
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - name: Create draft
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -51,8 +58,9 @@ jobs:
           sha256sum Vendetta-* | tee SHA256SUMS.txt
           generate=
           if [ -f "docs/releases/$GITHUB_REF_NAME.md" ]; then cp "docs/releases/$GITHUB_REF_NAME.md" notes.md; else generate=--generate-notes; {
-            echo "- **Android 8 and up:** \`Vendetta-$GITHUB_REF_NAME.apk\`"
-            echo "- **iPhone, iOS 17 and up:** \`Vendetta-$GITHUB_REF_NAME.ipa\`. It isn't signed: [how to install it](https://github.com/$GH_REPO#install)"
+            echo "- **Android 8 or later:** \`Vendetta-$GITHUB_REF_NAME.apk\`"
+            echo "- **iPhone, iOS 17 or later:** \`Vendetta-$GITHUB_REF_NAME.ipa\`. It isn't signed, see [how to install it](https://github.com/$GH_REPO#install)"
           } > notes.md; fi
           case $GITHUB_REF_NAME in *-*) kind=--prerelease ;; *) kind= ;; esac
-          gh release create "$GITHUB_REF_NAME" --draft $kind --verify-tag --title "Vendetta $GITHUB_REF_NAME" --notes-file notes.md $generate Vendetta-* SHA256SUMS.txt
+          bun scripts/altstore.ts "$GITHUB_REF_NAME" "Vendetta-$GITHUB_REF_NAME.ipa" notes.md > altstore.json
+          gh release create "$GITHUB_REF_NAME" --draft $kind --verify-tag --title "Vendetta $GITHUB_REF_NAME" --notes-file notes.md $generate Vendetta-* SHA256SUMS.txt altstore.json

@@ -1,0 +1,4 @@
+/* Made by scripts/texts.ts from texts/*.toml. Don't edit it. */
+open_yourself = "여기에서 Vendetta를 열 수 없습니다. 복사한 다음 Vendetta를 열고 검색에 붙여넣으세요.";
+copy = "복사";
+close = "닫기";

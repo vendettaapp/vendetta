@@ -1,0 +1,13 @@
+<!-- The picture in the widget picker before Android 12, which can't show previewLayout. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="250dp" android:height="110dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/start" />
+            <corners android:radius="20dp" />
+        </shape>
+    </item>
+    <item android:width="47dp" android:height="70dp" android:gravity="start|center_vertical" android:start="16dp" android:drawable="@drawable/widget_preview_cover" />
+    <item android:width="47dp" android:height="70dp" android:gravity="start|center_vertical" android:start="73dp" android:drawable="@drawable/widget_preview_cover" />
+    <item android:width="47dp" android:height="70dp" android:gravity="start|center_vertical" android:start="130dp" android:drawable="@drawable/widget_preview_cover" />
+    <item android:width="47dp" android:height="70dp" android:gravity="start|center_vertical" android:start="187dp" android:drawable="@drawable/widget_preview_cover" />
+</layer-list>

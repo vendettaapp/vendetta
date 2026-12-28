@@ -25,7 +25,7 @@ import party.cleo.vendetta.core.LinkLayout
 import party.cleo.vendetta.core.LinkRow
 import party.cleo.vendetta.core.LinkSet
 import party.cleo.vendetta.design.Fonts
-import party.cleo.vendetta.design.Line
+import party.cleo.vendetta.design.HorizontalLine
 import party.cleo.vendetta.design.RemoteImage
 import party.cleo.vendetta.design.Sizes
 import party.cleo.vendetta.design.Symbol
@@ -38,12 +38,12 @@ import party.cleo.vendetta.design.symbol
 import party.cleo.vendetta.library.symbol
 
 /** Places to go to. */
-fun LazyListScope.links(set: LinkSet, id: String, look: ListLook) {
+fun LazyListScope.links(set: LinkSet, id: String, look: ListStyle) {
     val links = set.groups.flatMap { it.links }
     when (set.layout) {
         LinkLayout.LIST -> each(set.groups, id, "links", look, 18.dp) { _, group -> LinkGroupView(group) }
-        LinkLayout.CARDS -> item(id, "banners") { Drawn(look) { BannerRail(links) } }
-        LinkLayout.SLIM -> item(id, "slim banners") { Drawn(look) { SlimBanners(links) } }
+        LinkLayout.CARDS -> item(id, "banners") { ComponentContent(look) { BannerRail(links) } }
+        LinkLayout.SLIM -> item(id, "slim banners") { ComponentContent(look) { SlimBanners(links) } }
         LinkLayout.ARTICLES -> each(links, id, "article", look, Sizes.gap) { _, article -> ArticleRow(article) }
     }
 }
@@ -54,8 +54,8 @@ private fun LinkGroupView(group: LinkGroup) = Column(Modifier.fillMaxWidth().pad
     val inset = palette.inset(14.dp).calculateStartPadding(LayoutDirection.Ltr)
     Column(Modifier.panel(palette)) {
         group.links.forEachIndexed { index, link ->
-            if (index > 0) Line(Modifier.padding(start = inset + if (link.icon == null) 0.dp else 36.dp))
-            Opens(link.action) { LinkLine(link, inset) }
+            if (index > 0) HorizontalLine(Modifier.padding(start = inset + if (link.icon == null) 0.dp else 36.dp))
+            ActionLink(link.action) { LinkLine(link, inset) }
         }
     }
 }
@@ -72,7 +72,7 @@ private fun LinkLine(link: LinkRow, inset: Dp) = Row(Modifier.fillMaxWidth().hei
 }
 
 @Composable
-private fun ArticleRow(article: LinkRow) = Opens(article.action, Modifier.fillMaxWidth().padding(horizontal = Sizes.margin)) {
+private fun ArticleRow(article: LinkRow) = ActionLink(article.action, Modifier.fillMaxWidth().padding(horizontal = Sizes.margin)) {
     Row(Modifier.fillMaxWidth().panel(palette).padding(palette.inset(12.dp)), Arrangement.spacedBy(Sizes.gap)) {
         Column(Modifier.weight(1f), Arrangement.spacedBy(Sizes.lines)) {
             Text(article.title, style = Fonts.subheadline.semibold, maxLines = 3, overflow = TextOverflow.Ellipsis)

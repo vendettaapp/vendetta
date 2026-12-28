@@ -10,28 +10,28 @@ import kotlinx.serialization.json.put
 import java.lang.reflect.Method
 import java.util.concurrent.ConcurrentHashMap
 
-/** What an extension gives a page's scripts to call. */
+/** The objects that an extension exposes to a page's scripts, see `WebView.addJavascriptInterface`. */
 internal class ScriptObjects {
     private val objects = ConcurrentHashMap<String, Any>()
 
     fun add(name: String, target: Any) { objects[name] = target }
     fun remove(name: String) { objects.remove(name) }
 
-    /** The names of the functions, and whether a script waits for what each gives back. */
+    /** Lists the methods of each object, and for each method whether it returns a value that the script waits for. */
     fun describe() = buildJsonObject {
-        for ((name, target) in objects) put(name, buildJsonObject { exposed(target).forEach { put(it.name, it.returnType != Void.TYPE) } })
+        for ((name, target) in objects) put(name, buildJsonObject { exposedMethods(target).forEach { put(it.name, it.returnType != Void.TYPE) } })
     }
 
-    /** Only what is marked for it, as on Android: these are calls that any script of the site can make. */
-    private fun exposed(target: Any): List<Method> =
+    /** Only methods with the annotation, as on Android, because any script on the site can call them. */
+    private fun exposedMethods(target: Any): List<Method> =
         target.javaClass.methods.filter { it.isAnnotationPresent(JavascriptInterface::class.java) }
 
-    fun call(name: String, function: String, values: JsonArray): JsonElement {
+    fun call(name: String, function: String, arguments: JsonArray): JsonElement {
         val target = objects[name] ?: return JsonNull
-        val method = exposed(target).firstOrNull { it.name == function && it.parameterCount == values.size } ?: return JsonNull
+        val method = exposedMethods(target).firstOrNull { it.name == function && it.parameterCount == arguments.size } ?: return JsonNull
         method.isAccessible = true
-        val given = method.parameterTypes.zip(values) { type, value -> value(type, value) }
-        return when (val result = method.invoke(target, *given.toTypedArray())) {
+        val converted = method.parameterTypes.zip(arguments) { type, argument -> convert(argument, type) }
+        return when (val result = method.invoke(target, *converted.toTypedArray())) {
             is Boolean -> JsonPrimitive(result)
             is Number -> JsonPrimitive(result)
             null, Unit -> JsonNull
@@ -39,15 +39,15 @@ internal class ScriptObjects {
         }
     }
 
-    private fun value(type: Class<*>, value: JsonElement): Any? {
-        val plain = (value as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
+    private fun convert(value: JsonElement, type: Class<*>): Any? {
+        val content = (value as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
         return when (type) {
-            java.lang.Boolean.TYPE -> plain == "true"
-            Integer.TYPE -> plain?.toDoubleOrNull()?.toInt() ?: 0
-            java.lang.Long.TYPE -> plain?.toDoubleOrNull()?.toLong() ?: 0L
-            java.lang.Float.TYPE -> plain?.toFloatOrNull() ?: 0f
-            java.lang.Double.TYPE -> plain?.toDoubleOrNull() ?: 0.0
-            String::class.java -> plain ?: value.takeIf { it !is JsonNull }?.toString()
+            java.lang.Boolean.TYPE -> content == "true"
+            Integer.TYPE -> content?.toDoubleOrNull()?.toInt() ?: 0
+            java.lang.Long.TYPE -> content?.toDoubleOrNull()?.toLong() ?: 0L
+            java.lang.Float.TYPE -> content?.toFloatOrNull() ?: 0f
+            java.lang.Double.TYPE -> content?.toDoubleOrNull() ?: 0.0
+            String::class.java -> content ?: value.takeIf { it !is JsonNull }?.toString()
             else -> null
         }
     }

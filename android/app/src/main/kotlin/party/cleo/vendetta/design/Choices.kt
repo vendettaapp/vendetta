@@ -4,8 +4,10 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,19 +70,21 @@ import party.cleo.vendetta.core.SelectorLook
 /** Parts of a screen, one of which is shown. */
 @Composable
 fun <T> Segments(options: List<Pair<T, String>>, selected: T, modifier: Modifier = Modifier, pick: (T) -> Unit) {
-    Row(modifier.fillMaxWidth().clip(palette.control).background(palette.fill.copy(alpha = 0.6f)).padding(3.dp)) {
+    BoxWithConstraints(modifier.fillMaxWidth().clip(palette.control).background(palette.fill.faded(0.6f)).edged(palette.control)) {
         // Long names get more room than short ones, so that five tabs of a series fit.
         val measurer = rememberTextMeasurer()
         val space = with(LocalDensity.current) { 20.dp.toPx() }
-        options.forEach { (value, name) ->
+        val widths = options.map { (_, name) -> measurer.measure(name, Fonts.footnote.semibold, maxLines = 1).size.width + space }
+        // Too much to be made smaller, as with large text.
+        val scrolls = widths.sumOf { (it * 0.8f).toDouble() } > constraints.maxWidth
+        Row(if (scrolls) Modifier.horizontalScroll(rememberScrollState()).padding(3.dp) else Modifier.padding(3.dp)) { options.forEachIndexed { index, (value, name) ->
             val on = value == selected
-            val width = measurer.measure(name, Fonts.footnote.semibold, maxLines = 1).size.width + space
             Box(
-                Modifier.weight(width).clip(palette.control).background(if (on) palette.background else Color.Transparent).selectable(on, role = Role.Tab) { pick(value) }
-                    .heightIn(min = 38.dp).padding(horizontal = 4.dp),
+                (if (scrolls) Modifier.width(with(LocalDensity.current) { widths[index].toDp() }) else Modifier.weight(widths[index])).clip(palette.control).background(if (!on) Color.Transparent else if (isEink) palette.primary else palette.background).selectable(on, role = Role.Tab) { pick(value) }
+                    .heightIn(min = 42.dp).padding(horizontal = 4.dp),
                 Alignment.Center,
-            ) { Text(name, autoSize = TextAutoSize.StepBased(10.sp, Fonts.footnote.fontSize), style = Fonts.footnote.semibold, color = if (on) palette.text else palette.muted, maxLines = 1) }
-        }
+            ) { Text(name, autoSize = TextAutoSize.StepBased(10.sp, Fonts.footnote.fontSize), style = Fonts.footnote.semibold, color = if (on && isEink) palette.onPrimary else if (on) palette.text else palette.muted, maxLines = 1) }
+        } }
     }
     SelectionFeedback(selected)
 }
@@ -98,7 +103,7 @@ fun Field(
     val asked = remember { FocusRequester() }
     if (isAsked) LaunchedEffect(Unit) { asked.requestFocus() }
     Row(
-        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(palette.fill.copy(alpha = 0.6f))
+        modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(palette.fill.faded(0.6f)).edged(RoundedCornerShape(12.dp))
             .heightIn(min = height).padding(horizontal = 12.dp),
         Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
     ) {
@@ -120,7 +125,7 @@ fun Field(
             )
         }
         if (clears && text.isNotEmpty()) {
-            Box(Modifier.clip(CircleShape).clickable(onClickLabel = T.common.clear) { onChange("") }.padding(4.dp)) {
+            Box(Modifier.clip(CircleShape).clickable(role = Role.Button) { onChange("") }.padding(4.dp)) {
                 Symbol(R.drawable.ic_close, T.common.clear, size = 18.dp, tint = palette.muted)
             }
         }
@@ -138,7 +143,7 @@ fun SearchField(text: String, onChange: (String) -> Unit, placeholder: String, m
 fun ChoiceBar(choices: List<Choice>, selected: String?, look: SelectorLook, modifier: Modifier = Modifier, isLarge: Boolean = false, /** All share the whole width. */ isFull: Boolean = false, /** Told where the chosen one is, to scroll there. */ onPlaced: ((Rect) -> Unit)? = null, pick: (String) -> Unit) {
     val palette = palette
     val bar = when (look) {
-        SelectorLook.SLIDER -> modifier.clip(palette.control).background(palette.fill.copy(alpha = 0.6f)).padding(2.dp)
+        SelectorLook.SLIDER -> modifier.clip(palette.control).background(palette.fill.faded(0.6f)).edged(palette.control).padding(2.dp)
         SelectorLook.JOINED -> modifier.clip(palette.control).background(palette.card).border(1.dp, palette.border, palette.control)
         SelectorLook.UNDERLINE -> if (isLarge) modifier.drawBehind { drawRect(palette.border, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) } else modifier
         SelectorLook.FOLDER -> modifier.background(palette.card)
@@ -149,17 +154,17 @@ fun ChoiceBar(choices: List<Choice>, selected: String?, look: SelectorLook, modi
         choices.forEachIndexed { index, option ->
             val on = option.id == selected
             val (color, space) = when (look) {
-                SelectorLook.SLIDER -> (if (on) palette.onChosen else palette.muted) to if (isLarge) 14.dp else 11.dp
-                SelectorLook.JOINED -> (if (on) palette.text else palette.muted) to 12.dp
+                SelectorLook.SLIDER -> (if (on) palette.onSelected else palette.muted) to if (isLarge) 14.dp else 11.dp
+                SelectorLook.JOINED -> (if (on && isEink) palette.onPrimary else if (on) palette.text else palette.muted) to 12.dp
                 SelectorLook.UNDERLINE -> (if (on) palette.text else palette.muted) to if (isLarge) 14.dp else 9.dp
                 SelectorLook.FOLDER -> (if (on) palette.text else palette.muted) to if (isLarge) 16.dp else 12.dp
             }
             val cell = when (look) {
-                SelectorLook.SLIDER -> Modifier.clip(palette.control).background(if (on) palette.chosen else Color.Transparent)
-                    .then(if (on && palette.style.isTinted) Modifier.border(1.dp, palette.primary.copy(alpha = 0.4f), palette.control) else Modifier)
+                SelectorLook.SLIDER -> Modifier.clip(palette.control).background(if (on) palette.selected else Color.Transparent)
+                    .then(if (on && palette.style.isTinted) Modifier.border(1.dp, palette.primary.faded(0.4f), palette.control) else Modifier)
                 SelectorLook.FOLDER -> Modifier.background(if (on) palette.background else Color.Transparent)
-                SelectorLook.JOINED -> Modifier.background(if (on) palette.primary.copy(alpha = 0.3f) else Color.Transparent).drawBehind { if (index > 0) drawRect(palette.border, size = Size(1.dp.toPx(), size.height)) }
-                SelectorLook.UNDERLINE -> Modifier.background(if (on && isLarge) palette.primary.copy(alpha = 0.14f) else Color.Transparent)
+                SelectorLook.JOINED -> Modifier.background(if (!on) Color.Transparent else if (isEink) palette.primary else palette.primary.copy(alpha = 0.3f)).drawBehind { if (index > 0) drawRect(palette.border, size = Size(1.dp.toPx(), size.height)) }
+                SelectorLook.UNDERLINE -> Modifier.background(if (on && isLarge) palette.primary.faded(0.14f) else Color.Transparent)
                     .drawBehind { if (on) drawRect(palette.primary, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx())) }
             }
             val told = if (on && onPlaced != null) Modifier.onPlaced { onPlaced(it.boundsInParent()) } else Modifier

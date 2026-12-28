@@ -1,6 +1,19 @@
 import SwiftUI
 import VendettaCore
 
+extension DownloadState {
+    var isLoading: Bool { if case .downloading = self { true } else { false } }
+    var isWaiting: Bool { if case .queued = self { true } else { false } }
+    /// What went wrong, or what is in the way.
+    var problem: ErrorDetails? {
+        switch self {
+        case .queued(let why): why
+        case .failed(let why): why
+        case .completed, .downloading: nil
+        }
+    }
+}
+
 /// What a download is doing, next to its chapter.
 struct DownloadMark: View {
     let state: DownloadState
@@ -9,9 +22,9 @@ struct DownloadMark: View {
 
     var body: some View {
         switch state {
-        case .done: mark("arrow.down.circle.fill", T.downloads.downloaded, palette.muted)
-        case .waiting: mark("arrow.down.circle.dotted", T.downloads.waitingToDownload, palette.muted)
-        case .loading(let done, let pages): ring(Double(done) / Double(max(pages, 1))).accessibilityLabel(T.downloads.downloadingPages(pages, done: done))
+        case .completed: mark("arrow.down.circle.fill", T.downloads.downloaded, palette.muted)
+        case .queued: mark("arrow.down.circle.dotted", T.downloads.waitingToDownload, palette.muted)
+        case .downloading(let done, let pages): ring(Double(done) / Double(max(pages, 1))).accessibilityLabel(T.downloads.downloadingPages(pages, done: done))
         case .failed: mark("exclamationmark.circle", T.downloads.couldntBeDownloaded, .red)
         }
     }
@@ -33,25 +46,14 @@ struct DownloadMark: View {
 /// Several chapters of a series at once, and what should always be here.
 // parity: series.download, series.keep-ready
 struct DownloadMenu: View {
-    let tracker: String
-    let series: String
-    let start: ReadingStart
-    @Binding var ready: KeepReady
-    @State private var batches = Remembered<Key, [DownloadBatch]>()
-    @Environment(AppModel.self) private var app
-
-    private struct Key: Equatable {
-        let chapters: [String]
-        let readings, downloads: Int
-    }
+    let model: ChapterListModel
+    @Binding var autoDownload: AutoDownload
 
     var body: some View {
-        let key = Key(chapters: start.chapters.map(\.id), readings: app.readings, downloads: app.downloads.states(tracker, series).count)
-        let found = batches.value(for: key) { start.chapters.isEmpty ? [] : (try? app.core.downloadBatches(tracker: tracker, series: series, chapters: start.chapters)) ?? [] }
         Menu(T.chapters.downloadIt, systemImage: "arrow.down.circle") {
-            ForEach(found, id: \.label) { batch in Button(batch.label) { start.download(batch.chapters) } }
+            ForEach(model.batches, id: \.label) { batch in Button(batch.label) { model.download((model.chapters ?? []).filter { batch.chapters.contains($0.id) }) } }
             Divider()
-            Picker(T.chapters.alwaysKeepReady, systemImage: "tray.and.arrow.down", selection: $ready) { ForEach(KeepReady.allCases, id: \.self) { Text(Texts.said($0.label())) } }.pickerStyle(.menu)
+            Picker(T.chapters.alwaysKeepReady, systemImage: "tray.and.arrow.down", selection: $autoDownload) { ForEach(AutoDownload.allCases, id: \.self) { Text(Texts.observed($0.label())) } }.pickerStyle(.menu)
         }
     }
 }

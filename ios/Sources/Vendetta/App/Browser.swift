@@ -10,17 +10,24 @@ enum Browser {
             top.present(PrivateBrowser.screen(url), animated: true)
             return .handled
         }
-        guard AppSettings.shared.opensLinksInside, ["http", "https"].contains(url.scheme?.lowercased()), let top = UIApplication.shared.topScreen else { return .systemAction }
+        guard AppSettings.shared.opensLinksInApp, ["http", "https"].contains(url.scheme?.lowercased()), let top = UIApplication.shared.topScreen else { return .systemAction }
         top.present(SFSafariViewController(url: url), animated: true)
         return .handled
     }
 
     /// To the browser itself, which can download, or to the app that an address belongs to.
-    static func leave(for url: URL) {
+    static func openExternally(for url: URL) {
         if Demo.isOn { _ = open(url) } else { UIApplication.shared.open(url) }
     }
+    /// What iOS lets the app do.
+    static func openSystemSettings() {
+        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+    }
+    static func openReport(hasLog: Bool) {
+        if let url = URL(string: issueUrl(hasLog: hasLog)) { openExternally(for: url) }
+    }
     static func openDiscord() {
-        if let url = URL(string: discordAddress()) { leave(for: url) }
+        if let url = URL(string: discordUrl()) { openExternally(for: url) }
     }
 
     static func share(_ url: URL) {

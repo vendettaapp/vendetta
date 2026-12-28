@@ -26,11 +26,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import party.cleo.vendetta.R
-import party.cleo.vendetta.app.LocalPerform
+import party.cleo.vendetta.app.LocalActionHandler
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.core.HeadingLook
 import party.cleo.vendetta.core.MoreLook
@@ -39,15 +40,17 @@ import party.cleo.vendetta.core.SelectorLook
 import party.cleo.vendetta.core.SelectorStyle
 import party.cleo.vendetta.design.ChipBox
 import party.cleo.vendetta.design.ChoiceBar
-import party.cleo.vendetta.design.Fitting
+import party.cleo.vendetta.design.FirstFittingWidth
 import party.cleo.vendetta.design.Fonts
-import party.cleo.vendetta.design.HoldMenu
+import party.cleo.vendetta.design.LongPressMenu
 import party.cleo.vendetta.design.Menu
 import party.cleo.vendetta.design.SearchField
 import party.cleo.vendetta.design.SelectionFeedback
 import party.cleo.vendetta.design.Sizes
 import party.cleo.vendetta.design.Symbol
 import party.cleo.vendetta.design.Text
+import party.cleo.vendetta.design.faded
+import party.cleo.vendetta.design.isEink
 import party.cleo.vendetta.design.palette
 import party.cleo.vendetta.design.semibold
 
@@ -86,14 +89,14 @@ fun SectionHeader(model: SectionModel) {
             val title = @Composable { isShort: Boolean -> SectionTitle(model, heading, hasChoices = !isStrip && small.isNotEmpty(), isShort) }
             val aside = Modifier.padding(horizontal = Sizes.margin)
             if (isStrip) {
-                val accent = palette.color(section.accent)
+                val accent = palette.colorNamed(section.accent)
                 Box(
-                    Modifier.fillMaxWidth().background(palette.card).then(if (accent == null) Modifier else Modifier.background(accent.copy(alpha = 0.12f)).drawBehind { drawRect(accent, size = Size(5.dp.toPx(), size.height)) })
+                    Modifier.fillMaxWidth().background(palette.card).then(if (accent == null) Modifier else Modifier.background(accent.faded(0.12f)).drawBehind { drawRect(accent, size = Size(5.dp.toPx(), size.height)) })
                         .heightIn(min = 34.dp).padding(horizontal = Sizes.margin, vertical = 6.dp), Alignment.CenterStart,
                 ) { title(false) }
             } else if (hasTitle && (small.isEmpty() || tabs.isNotEmpty())) Box(aside) { title(false) }
             // They go below a title that leaves them no room.
-            else if (hasTitle) Fitting({
+            else if (hasTitle) FirstFittingWidth({
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f).padding(start = Sizes.margin)) { title(true) }
                     choices(Modifier)
@@ -104,7 +107,7 @@ fun SectionHeader(model: SectionModel) {
                     choices(Modifier.horizontalScroll(rememberScrollState()))
                 }
             })
-            tabs.forEach { WideChoices(it, model) }
+            tabs.forEach { WideSelector(it, model) }
         }
         if (small.isNotEmpty() && (isStrip || !hasTitle || tabs.isNotEmpty())) choices(Modifier.horizontalScroll(rememberScrollState()))
         section.selectors.filter { it.style == SelectorStyle.CHIPS }.forEach { selector -> SelectorChips(selector, model) }
@@ -114,11 +117,11 @@ fun SectionHeader(model: SectionModel) {
 
 /** From side to side, or scrolling where they don't fit. */
 @Composable
-private fun WideChoices(selector: Selector, model: SectionModel) {
+private fun WideSelector(selector: Selector, model: SectionModel) {
     val look = palette.style.selector
     val margin = if (look == SelectorLook.FOLDER) 0.dp else Sizes.margin
     val pick = { id: String -> model.selected += selector.id to id }
-    Fitting({
+    FirstFittingWidth({
         ChoiceBar(selector.options, model.selected[selector.id], look, Modifier.padding(horizontal = margin).fillMaxWidth(), isFull = true, pick = pick)
     }, {
         Box(Modifier.fillMaxWidth().then(if (look == SelectorLook.FOLDER) Modifier.background(palette.card) else Modifier).horizontalScroll(rememberScrollState()).padding(horizontal = margin)) {
@@ -131,12 +134,12 @@ private fun WideChoices(selector: Selector, model: SectionModel) {
 @Composable
 private fun SectionTitle(model: SectionModel, heading: Selector?, /** Stand in the same row. */ hasChoices: Boolean, isShort: Boolean) {
     val section = model.section
-    val perform = LocalPerform.current
-    val editing = LocalEditPage.current
+    val perform = LocalActionHandler.current
+    val editing = LocalPageEditing.current
     val style = palette.heading
     val seeAll = section.seeAll
     val hasLink = seeAll != null && palette.style.more == MoreLook.LINK && !hasChoices
-    HoldMenu(editing != null, menu = { if (editing != null) SectionMenu(section, editing) }) { hold ->
+    LongPressMenu(editing != null, menu = { if (editing != null) SectionMenu(section, editing) }) { hold ->
         Column(Modifier.semantics { heading() }, Arrangement.spacedBy(2.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 // The link is at the end of the row.
@@ -147,7 +150,7 @@ private fun SectionTitle(model: SectionModel, heading: Selector?, /** Stand in t
                         val on = option.id == model.selected[heading.id]
                         Text(
                             option.title, Modifier.semantics { selected = on }.combinedClickable(null, null, onLongClick = hold) { model.selected += heading.id to option.id },
-                            style = style, color = if (on) palette.text else palette.muted.copy(alpha = 0.7f), maxLines = 1,
+                            style = if (on && isEink) style.copy(textDecoration = TextDecoration.Underline) else style, color = if (on) palette.text else palette.muted.faded(0.7f), maxLines = 1,
                         )
                     }
                 } else Row(
@@ -182,7 +185,7 @@ private fun SelectorChips(selector: Selector, model: SectionModel) =
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Sizes.margin), Arrangement.spacedBy(Sizes.chipGap)) {
         selector.options.drop(1).forEach { option ->
             val on = option.id == model.selected[selector.id]
-            ChipBox(on, onClick = { model.selected += selector.id to if (on) selector.options.first().id else option.id }) { Text(option.title, Modifier.semantics { selected = on }, maxLines = 1) }
+            ChipBox(on, onClick = { model.selected += selector.id to if (on) selector.options.first().id else option.id }) { Text(option.title, maxLines = 1) }
         }
     }
 

@@ -1,28 +1,28 @@
 package vendetta;
 
 /**
- * Turns pictures into pixels and back. The app does it with what the phone brings; this Java has nothing for it.
- * Pixels are ARGB with their colours already multiplied by alpha.
+ * Decodes and encodes images. The app implements the native methods with the system's image APIs, because the bundled Java has none,
+ * and registers them by the names of this class and its methods. Pixels are ARGB, premultiplied by alpha.
  */
 public final class Pictures {
     private Pictures() {}
 
-    /** In a class of its own, because the app adds its functions only once this one is there. */
-    private static final class Place {
+    /** A separate class, so that this is checked on first use: the app can only register the native methods after this class was loaded. */
+    private static final class Environment {
         static final boolean isInApp = isInApp();
     }
 
-    /** Width in the upper half, height in the lower one, or 0 when this isn't a picture. */
-    public static long size(byte[] data) { return Place.isInApp ? nativeSize(data) : Desktop.size(data); }
-    /** What {@link #decode} answers. */
-    public static final int FAILED = 0, SEE_THROUGH = 1, OPAQUE = 2;
+    /** The width in the upper 32 bits and the height in the lower ones, or 0 if the data isn't an image. */
+    public static long size(byte[] data) { return Environment.isInApp ? nativeSize(data) : Desktop.size(data); }
+    /** The results of {@link #decode}. */
+    public static final int FAILED = 0, TRANSLUCENT = 1, OPAQUE = 2;
 
-    /** Scaled to the size asked for. {@code pixels} has room for all of it. */
+    /** Decodes an image into {@code pixels}, scaled to the given size. */
     public static int decode(byte[] data, int[] pixels, int width, int height) {
-        return Place.isInApp ? nativeDecode(data, pixels, width, height) : Desktop.decode(data, pixels, width, height);
+        return Environment.isInApp ? nativeDecode(data, pixels, width, height) : Desktop.decode(data, pixels, width, height);
     }
     public static byte[] encode(int[] pixels, int width, int height, boolean png, int quality) {
-        return Place.isInApp ? nativeEncode(pixels, width, height, png, quality) : Desktop.encode(pixels, width, height, png);
+        return Environment.isInApp ? nativeEncode(pixels, width, height, png, quality) : Desktop.encode(pixels, width, height, png);
     }
 
     private static native long nativeSize(byte[] data);
@@ -38,7 +38,7 @@ public final class Pictures {
         }
     }
 
-    /** For trying it on a computer, whose Java can do it by itself. Never loaded in the app. */
+    /** Implementation with AWT for running the host on a computer. Never loaded in the app. */
     private static final class Desktop {
         private static java.awt.image.BufferedImage read(byte[] data) {
             try {
@@ -59,7 +59,7 @@ public final class Pictures {
             graphics.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR);
             graphics.drawImage(image, 0, 0, width, height, null);
             copy.getRaster().getDataElements(0, 0, width, height, pixels);
-            return image.getColorModel().hasAlpha() ? SEE_THROUGH : OPAQUE;
+            return image.getColorModel().hasAlpha() ? TRANSLUCENT : OPAQUE;
         }
         static byte[] encode(int[] pixels, int width, int height, boolean png) {
             var type = png ? java.awt.image.BufferedImage.TYPE_INT_ARGB_PRE : java.awt.image.BufferedImage.TYPE_INT_RGB;

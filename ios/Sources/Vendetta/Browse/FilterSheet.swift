@@ -6,40 +6,54 @@ import VendettaCore
 struct FilterSheet: View {
     let available: [Filter]
     @Binding var filters: [String: FilterValue]
-    /// Decides which others there are.
+    /// The filter that decides which other filters there are.
     private let leading: String?
     private let load: ([String: FilterValue]) async -> Void
-    /// Makes a shelf of them, in the library.
-    private let keep: (([String: FilterValue], String) -> Void)?
+    /// Saves the filters as a shelf of the library.
+    private let saveFilter: (([String: FilterValue], String) -> Void)?
+    /// How many series match the filters, if that is known without a request.
+    private let count: (([String: FilterValue]) async -> Int?)?
+    @State private var matchingCount: Int?
     @State private var isNaming = false
+    /// The filter whose number is being written.
+    @State private var asked: String?
     @State private var name = ""
     @State private var draft: [String: FilterValue]
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var palette
 
-    init(available: [Filter], filters: Binding<[String: FilterValue]>, leading: String? = nil, keep: (([String: FilterValue], String) -> Void)? = nil,
+    init(available: [Filter], filters: Binding<[String: FilterValue]>, leading: String? = nil, saveFilter: (([String: FilterValue], String) -> Void)? = nil, count: (([String: FilterValue]) async -> Int?)? = nil,
          load: @escaping ([String: FilterValue]) async -> Void = { _ in }) {
-        (self.available, self.leading, self.keep, self.load) = (available, leading, keep, load)
+        (self.available, self.leading, self.saveFilter, self.count, self.load) = (available, leading, saveFilter, count, load)
         _filters = filters
         _draft = State(initialValue: filters.wrappedValue)
     }
 
     var body: some View {
         NavigationStack {
-            ThemedForm {
-                ForEach(available, id: \.id) { filter in
-                    row(filter)
+            ScrollViewReader { place in
+                ThemedForm {
+                    ForEach(available, id: \.id) { filter in
+                        row(filter) { isWriting in asked = isWriting ? filter.id : nil }
+                    }
+                    if let saveFilter {
+                        SwiftUI.Section {
+                            Button(T.filters.saveAsShelf, systemImage: "plus") { isNaming = true }.disabled(draft.isEmpty)
+                        } footer: {
+                            Text(T.filters.itStandsNextToYour)
+                        }
+                        .namePrompt(T.filters.newShelf, isPresented: $isNaming, name: $name) { name in
+                            saveFilter(draft, name)
+                            dismiss()
+                        }
+                    }
                 }
-                if let keep {
-                    SwiftUI.Section {
-                        Button(T.filters.saveAsShelf, systemImage: "plus") { isNaming = true }.disabled(draft.isEmpty)
-                    } footer: {
-                        Text(T.filters.itStandsNextToYour)
-                    }
-                    .naming(T.filters.newShelf, isPresented: $isNaming, name: $name) { name in
-                        keep(draft, name)
-                        dismiss()
-                    }
+                .scrollDismissesKeyboard(.interactively)
+                .task(id: asked) {
+                    guard let asked else { return }
+                    // The keyboard covers half of the fields. It has to be there first.
+                    try? await Task.sleep(for: .seconds(0.4))
+                    if !Task.isCancelled { withAnimation(.snappy) { place.scrollTo(asked, anchor: .center) } }
                 }
             }
             .navigationTitle(T.filters.filters)
@@ -47,7 +61,7 @@ struct FilterSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(T.common.reset) { draft = [:] }.disabled(draft.isEmpty) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(T.filters.apply) {
+                    Button(matchingCount.map { T.filters.showCount($0) } ?? T.filters.apply) {
                         filters = draft
                         dismiss()
                     }
@@ -55,15 +69,28 @@ struct FilterSheet: View {
                 }
             }
         }
+        .task(id: draft) {
+            let now = await count?(draft)
+            if !Task.isCancelled { matchingCount = now }
+        }
         .onChange(of: leading.flatMap { draft[$0] }) {
             draft = draft.filter { $0.key == leading }
             let wanted = draft
             Task { await load(wanted) }
         }
+        // parity: sources.late-filters
+        .task(id: leading.flatMap { draft[$0] }) {
+            // Some sources only know all of their filters once their site has answered.
+            guard let leading, draft[leading] != nil else { return }
+            for seconds in [2, 4] {
+                guard (try? await Task.sleep(for: .seconds(seconds))) != nil else { return }
+                await load(draft)
+            }
+        }
         .presentationDragIndicator(.visible)
     }
 
-    @ViewBuilder private func row(_ filter: Filter) -> some View {
+    @ViewBuilder private func row(_ filter: Filter, writes: @escaping (Bool) -> Void) -> some View {
         switch filter {
         case .note(let text): Text(text).font(.footnote).foregroundStyle(palette.muted)
         case .text(let id, let title):
@@ -79,7 +106,7 @@ struct FilterSheet: View {
                 ForEach(options, id: \.id) { Text($0.title).tag($0.id) }
             }
         case .range(let id, let title, let low, let high, _):
-            RangeRow(title: title, low: low, high: high, value: $draft[id])
+            RangeRow(title: title, minimum: low, maximum: high, value: $draft[id], writes: writes)
         case .multiSelect(let id, let title, let options, let canExclude):
             if options.count > 12 {
                 NavigationLink {
@@ -89,13 +116,7 @@ struct FilterSheet: View {
                     LabeledContent(title, value: filterSummary(value: draft[id]))
                 }
             } else {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(title)
-                    FlowLayout(spacing: 8) {
-                        ForEach(options, id: \.id) { OptionChip(option: $0, canExclude: canExclude, value: $draft[id]) }
-                    }
-                }
-                .padding(.vertical, 4)
+                OptionChips(title: title, options: options, canExclude: canExclude, value: $draft[id])
             }
         }
     }
@@ -103,18 +124,22 @@ struct FilterSheet: View {
 
 private struct RangeRow: View {
     let title: String
-    let low: Double
-    let high: Double
+    let minimum: Double
+    let maximum: Double
     @Binding var value: FilterValue?
+    /// Called when somebody begins or stops to write in one of the fields.
+    let writes: (Bool) -> Void
+    @FocusState private var isWriting: Bool
 
     var body: some View {
         LabeledContent(title) {
             HStack(spacing: 8) {
-                field(T.filters.from(name: title), low, bound(\.0) { ($0, bounds.1) })
+                field(T.filters.from(name: title), minimum, bound(\.0) { ($0, bounds.1) })
                 Text("–").accessibilityHidden(true)
-                field(T.filters.to(name: title), high, bound(\.1) { (bounds.0, $0) })
+                field(T.filters.to(name: title), maximum, bound(\.1) { (bounds.0, $0) })
             }
         }
+        .onChange(of: isWriting) { writes(isWriting) }
     }
 
     private var bounds: (Double?, Double?) {
@@ -130,10 +155,29 @@ private struct RangeRow: View {
     private func field(_ label: String, _ limit: Double, _ number: Binding<Double?>) -> some View {
         TextField(label, value: number, format: .number.grouping(.never), prompt: Text(limit, format: .number.grouping(.never)))
             .keyboardType(.decimalPad)
+            .focused($isWriting)
             .multilineTextAlignment(.center)
             .frame(width: 64)
             .padding(.vertical, 6)
             .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 8))
+    }
+}
+
+/// Options to include, or to exclude with a second tap.
+struct OptionChips: View {
+    let title: String
+    let options: [FilterOption]
+    let canExclude: Bool
+    @Binding var value: FilterValue?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+            FlowLayout(spacing: 8) {
+                ForEach(options, id: \.id) { OptionChip(option: $0, canExclude: canExclude, value: $value) }
+            }
+        }
+        .padding(.vertical, 4)
     }
 }
 
@@ -144,15 +188,15 @@ private struct OptionChip: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        let mark = filterMark(value: value, option: option.id)
-        Button { value = markFilter(value: value, option: option.id, canExclude: canExclude) } label: {
+        let mark = filterOptionState(value: value, option: option.id)
+        Button { value = toggleFilterOption(value: value, option: option.id, canExclude: canExclude) } label: {
             Text(option.title)
                 .font(.footnote.weight(.semibold))
                 .strikethrough(mark == .exclude)
                 .foregroundStyle(mark == .off ? palette.text : palette.onPrimary)
                 .padding(.horizontal, 12)
                 .frame(minHeight: 34)
-                .background(mark == .off ? palette.fill : mark == .include ? palette.primary : palette.named("destructive") ?? .red,
+                .background(mark == .off ? palette.fill : mark == .include ? palette.primary : palette.colorNamed("destructive") ?? .red,
                             in: palette.control)
         }
         .buttonStyle(.plain)
@@ -193,15 +237,15 @@ private struct OptionList: View {
     }
 
     private func row(_ option: FilterOption) -> some View {
-        let mark = filterMark(value: value, option: option.id)
-        return Button { value = markFilter(value: value, option: option.id, canExclude: canExclude) } label: {
+        let mark = filterOptionState(value: value, option: option.id)
+        return Button { value = toggleFilterOption(value: value, option: option.id, canExclude: canExclude) } label: {
             HStack {
                 Text(option.title).foregroundStyle(palette.text)
                 Spacer()
                 switch mark {
                 case .off: Image(systemName: "circle").foregroundStyle(palette.muted.opacity(0.5))
                 case .include: Image(systemName: "checkmark.circle.fill").foregroundStyle(palette.primary)
-                case .exclude: Image(systemName: "minus.circle.fill").foregroundStyle(palette.named("destructive") ?? .red)
+                case .exclude: Image(systemName: "minus.circle.fill").foregroundStyle(palette.colorNamed("destructive") ?? .red)
                 }
             }
             .contentShape(.rect)

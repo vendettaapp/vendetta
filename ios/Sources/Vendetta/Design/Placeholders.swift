@@ -7,7 +7,8 @@ struct SeriesPlaceholder: View {
     let hasNumbers: Bool?
     let hasButton: Bool
     @Environment(\.palette) private var palette
-    @State private var dim = false
+    @State private var isDimmed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -21,8 +22,8 @@ struct SeriesPlaceholder: View {
             }
         }
         .padding(.horizontal, Sizes.margin)
-        .opacity(dim ? 0.45 : 0.9)
-        .onAppear { withAnimation(.easeInOut(duration: 0.9).repeatForever()) { dim = true } }
+        .opacity(isDimmed ? 0.45 : 0.9)
+        .onAppear { if !reduceMotion { withAnimation(.easeInOut(duration: 0.9).repeatForever()) { isDimmed = true } } }
         .accessibilityElement()
         .accessibilityLabel(T.page.loading2)
     }
@@ -31,17 +32,18 @@ struct SeriesPlaceholder: View {
     }
 }
 
-/// The component that is coming, in the same style, with grey bars for its words.
+/// The component that is coming, in the same style, with gray bars for its words.
 struct PlaceholderView: View {
     let shape: Component
-    @State private var dim = false
+    @State private var isDimmed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ComponentView(component: shape.sample(), section: "loading")
             .redacted(reason: .placeholder)
             .allowsHitTesting(false)
-            .opacity(dim ? 0.4 : 0.8)
-            .onAppear { withAnimation(.easeInOut(duration: 0.9).repeatForever()) { dim = true } }
+            .opacity(isDimmed ? 0.4 : 0.8)
+            .onAppear { if !reduceMotion { withAnimation(.easeInOut(duration: 0.9).repeatForever()) { isDimmed = true } } }
             .accessibilityElement()
             .accessibilityLabel(T.page.loading2)
     }

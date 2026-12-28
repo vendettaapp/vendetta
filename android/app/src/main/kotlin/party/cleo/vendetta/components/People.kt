@@ -29,13 +29,13 @@ import party.cleo.vendetta.design.semibold
 
 /** Characters and authors. */
 // parity: page.people
-fun LazyListScope.people(set: PeopleSet, id: String, look: ListLook) = when (set.layout) {
-    Flow.RAIL -> item(id, "people") { Drawn(look) { Rail { itemsIndexed(set.items) { _, person -> PersonCard(person, Modifier.width(96.dp)) } } } }
+fun LazyListScope.people(set: PeopleSet, id: String, look: ListStyle) = when (set.layout) {
+    Flow.RAIL -> item(id, "people") { ComponentContent(look) { Rail { itemsIndexed(set.items) { _, person -> PersonCard(person, Modifier.width(96.dp)) } } } }
     Flow.GRID -> tiles(set.items, id, look, 96.dp, 16.dp) { PersonCard(it) }
 }
 
 @Composable
-private fun PersonCard(person: Person, modifier: Modifier = Modifier) = Opens(person.action, modifier.semantics(mergeDescendants = true) {}) {
+private fun PersonCard(person: Person, modifier: Modifier = Modifier) = ActionLink(person.action, modifier.semantics(mergeDescendants = true) {}) {
     val isRound = palette.style.hasRoundFaces
     val (side, words) = if (isRound) Alignment.CenterHorizontally to TextAlign.Center else Alignment.Start to TextAlign.Start
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(6.dp), side) {

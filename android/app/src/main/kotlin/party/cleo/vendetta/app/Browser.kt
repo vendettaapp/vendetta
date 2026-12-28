@@ -5,7 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
-import party.cleo.vendetta.core.discordAddress
+import party.cleo.vendetta.core.LogArea
+import party.cleo.vendetta.core.LogLevel
+import party.cleo.vendetta.core.discordUrl
+import party.cleo.vendetta.core.issueUrl
 import party.cleo.vendetta.settings.AppSettings
 
 /** Shows websites on top of the app, when the user likes it that way. */
@@ -19,19 +22,20 @@ object Browser {
             return
         }
         try {
-            if (AppSettings.options.opensLinksInside) CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, address)
+            if (AppSettings.options.opensLinksInApp) CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, address)
             else context.startActivity(Intent(Intent.ACTION_VIEW, address))
         } catch (_: ActivityNotFoundException) {
-            Logbook.add("no browser for $url")
+            Logbook.add(LogLevel.WARNING, LogArea.APP, "No app opens $url")
         }
     }
 
     /** To the browser itself, which can download, or to the app that an address belongs to. */
-    fun leave(context: Context, url: String) {
+    fun openExternally(context: Context, url: String) {
         if (Demo.isOn) return open(context, url)
-        try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: ActivityNotFoundException) { Logbook.add("no browser for $url") }
+        try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: ActivityNotFoundException) { Logbook.add(LogLevel.WARNING, LogArea.APP, "No app opens $url") }
     }
-    fun openDiscord(context: Context) = leave(context, discordAddress())
+    fun openReport(context: Context, hasLog: Boolean) = openExternally(context, issueUrl(hasLog))
+    fun openDiscord(context: Context) = openExternally(context, discordUrl())
 
     fun share(context: Context, url: String) {
         context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, url), null))

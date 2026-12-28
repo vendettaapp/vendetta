@@ -25,30 +25,29 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import party.cleo.vendetta.R
 import party.cleo.vendetta.app.AppModel
+import party.cleo.vendetta.app.LocalActionHandler
 import party.cleo.vendetta.app.LocalBack
-import party.cleo.vendetta.app.LocalPerform
 import party.cleo.vendetta.app.Place
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.app
 import party.cleo.vendetta.app.check
-import party.cleo.vendetta.app.detail
 import party.cleo.vendetta.app.failure
-import party.cleo.vendetta.app.quietly
-import party.cleo.vendetta.app.host
 import party.cleo.vendetta.app.kept
+import party.cleo.vendetta.app.logErrors
+import party.cleo.vendetta.app.short
 import party.cleo.vendetta.browse.id
 import party.cleo.vendetta.core.CoreException
 import party.cleo.vendetta.core.ReadingSource
-import party.cleo.vendetta.core.SeriesInfo
+import party.cleo.vendetta.core.SourceBackend
 import party.cleo.vendetta.core.SourceLink
 import party.cleo.vendetta.core.SourceManga
-import party.cleo.vendetta.core.SourcePlace
-import party.cleo.vendetta.design.BarButton
+import party.cleo.vendetta.core.SourceSummary
+import party.cleo.vendetta.design.BarIconButton
+import party.cleo.vendetta.design.BarTextButton
 import party.cleo.vendetta.design.Cover
 import party.cleo.vendetta.design.EmptyView
 import party.cleo.vendetta.design.ErrorView
 import party.cleo.vendetta.design.Fonts
-import party.cleo.vendetta.design.IconAction
 import party.cleo.vendetta.design.Pill
 import party.cleo.vendetta.design.Screen
 import party.cleo.vendetta.design.SearchField
@@ -58,7 +57,6 @@ import party.cleo.vendetta.design.Text
 import party.cleo.vendetta.design.palette
 import party.cleo.vendetta.design.pressable
 import party.cleo.vendetta.library.place
-import party.cleo.vendetta.reader.name
 import party.cleo.vendetta.settings.AppSettings
 import party.cleo.vendetta.sources.ExtensionsScreen
 import party.cleo.vendetta.sources.SiteCheck
@@ -67,97 +65,107 @@ import party.cleo.vendetta.sources.SourceLanguages
 import party.cleo.vendetta.sources.SourcesScreen
 import party.cleo.vendetta.sources.pinnedFirst
 
-private class LinkModel(info: SeriesInfo, private val app: AppModel) {
-    private val own = listOf(info.title) + info.altTitles
+private class LinkSourceModel(private val tracker: String, private val series: String, private val seriesTitles: List<String>, private val app: AppModel) {
     var sources by mutableStateOf<List<ReadingSource>?>(null)
         private set
     var error by mutableStateOf<CoreException?>(null)
         private set
     var query by mutableStateOf("")
     /** What the sources are asked for: the series' own titles until something else is submitted. */
-    var titles by mutableStateOf(own)
+    var titles by mutableStateOf(seriesTitles)
         private set
-    private val matches = mutableMapOf<ReadingSource, SourceMatches>()
+    private val matches = mutableMapOf<ReadingSource, SourceSearchResults>()
 
-    fun type(text: String) {
+    fun updateQuery(text: String) {
         query = text
-        if (text.isEmpty()) titles = own
+        if (text.isEmpty()) titles = seriesTitles
     }
     fun submit() { if (query.isNotBlank()) titles = listOf(query.trim()) }
-    fun matches(source: ReadingSource) = matches.getOrPut(source) { SourceMatches(source, app) }
+    fun matches(source: ReadingSource) = matches.getOrPut(source) { SourceSearchResults(source, tracker, series, app) }
 
     suspend fun load() {
         error = null
         val found = mutableListOf<ReadingSource>()
-        for (place in app.core.quietly { readingPlaces() }.orEmpty()) failure { found += app.ask { readingSources(place) } }?.let { error = it }
+        for (place in app.core.logErrors { sourceBackends() }.orEmpty()) failure { found += app.runInBackground { readingSources(place) } }?.let { error = it }
         if (found.isNotEmpty() || error == null) sources = found
     }
 }
 
+private fun ReadingSource.link(manga: SourceManga) = SourceLink(backend, id, name, manga.id, manga.title, manga.cover, manga.detail)
+
 /** One source's best guesses. */
-private class SourceMatches(val source: ReadingSource, private val app: AppModel) {
-    var found by mutableStateOf<List<SourceManga>?>(null)
+private class SourceSearchResults(val source: ReadingSource, private val tracker: String, private val series: String, private val app: AppModel) {
+    /** What the source has of its best guess. */
+    var summary by mutableStateOf<SourceSummary?>(null)
         private set
-    private var searched by mutableStateOf<List<String>?>(null)
+    var results by mutableStateOf<List<SourceManga>?>(null)
+        private set
+    private var searchedTitles by mutableStateOf<List<String>?>(null)
     var error by mutableStateOf<CoreException?>(null)
         private set
 
-    fun isFor(titles: List<String>) = searched == titles
+    fun hasSearched(titles: List<String>) = searchedTitles == titles
 
     suspend fun search(titles: List<String>) {
-        if (searched == titles) return
+        if (searchedTitles == titles) return
         error = null
         error = failure {
-            found = app.ask { suggestSourceManga(source.place, source.id, titles) }.distinctBy { it.id }
-            searched = titles
+            results = app.runInBackground { suggestSourceManga(source.backend, source.id, titles) }.distinctBy { it.id }
+            searchedTitles = titles
+            summary = null
         }
+        val best = results?.firstOrNull() ?: return
+        failure { summary = app.runInBackground { fetchSourceSummary(tracker, series, source.link(best)) } }
     }
 }
 
-/** Finds a series in the reading sources, and links the one the reader picks. */
+/** Finds a series in the reading sources, and links the one the user picks. */
 // parity: series.link
 @Composable
-fun LinkSourceScreen(info: SeriesInfo, linked: (SourceLink) -> Unit) {
+fun LinkSourceScreen(tracker: String, series: String, titles: List<String>, linked: (SourceLink) -> Unit) {
     val app = app
     val back = LocalBack.current
-    val perform = LocalPerform.current
-    val model = kept("link") { LinkModel(info, app) }
+    val perform = LocalActionHandler.current
+    val model = kept("link") { LinkSourceModel(tracker, series, titles, app) }
     // Also after coming back, when extensions may have changed.
     LaunchedEffect(app.servers) { model.load() }
+    // Those that are there can be turned off, or be in other languages.
+    val shown = model.sources?.filter { SourceLanguages.shows(it.language) && it.id !in AppSettings.options.hiddenSources }?.pinnedFirst()
     Screen(
         T.linking.linkSource,
-        actions = { IconAction(T.linking.readingSources, R.drawable.ic_extension) { perform.open(Place.Own { SourcesScreen() }) } },
-        below = { SearchField(model.query, model::type, info.title, onSubmit = model::submit) },
+        actions = { BarIconButton(T.linking.readingSources, R.drawable.ic_extension) { perform.open(Place.Own { SourcesScreen() }) } },
+        below = if (shown?.isEmpty() == true) null else ({ SearchField(model.query, model::updateQuery, titles.first(), onSubmit = model::submit) }),
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding + PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-            val sources = model.sources
             val error = model.error
-            if (sources == null) return@LazyColumn item { if (error == null) Spinner() else ErrorView(error, retry = model::load) }
-            val shown = sources.filter { SourceLanguages.shows(it.language) && it.id !in AppSettings.options.hiddenSources }.pinnedFirst()
+            if (shown == null) return@LazyColumn item { if (error == null) Spinner() else ErrorView(error, retry = model::load) }
+            if (shown.isEmpty()) return@LazyColumn item {
+                val areHidden = !model.sources.isNullOrEmpty()
+                EmptyView(T.linking.noSources, R.drawable.ic_extension, if (areHidden) null else T.linking.getSomeToReadHere, Modifier.padding(top = 60.dp)) {
+                    Pill(if (areHidden) T.linking.readingSources else T.linking.getSources, Modifier.padding(top = 4.dp)) {
+                        perform.open(Place.Own { if (app.canRunExtensions && !areHidden) ExtensionsScreen(SourceBackend.DEVICE) else SourcesScreen() })
+                    }
+                }
+            }
             item { Text(T.linking.pickTheSameSeriesIts, Modifier.padding(horizontal = Sizes.margin), style = Fonts.subheadline, color = palette.muted) }
-            items(shown, { "${it.place} ${it.id}" }) { source ->
+            items(shown, { "${it.backend} ${it.id}" }) { source ->
                 MatchesView(model.matches(source), model.titles) { manga ->
-                    linked(SourceLink(source.place, source.id, source.name, manga.id, manga.title, manga.cover, manga.detail))
+                    linked(source.link(manga))
                     back()
                 }
             }
-            if (error != null) item { Text(T.linking.noAnswer(error.detail), Modifier.padding(horizontal = Sizes.margin), style = Fonts.footnote, color = palette.muted) }
-            if (shown.isEmpty()) item {
-                EmptyView(T.linking.noSources, R.drawable.ic_extension, T.linking.getSomeToReadHere) {
-                    Pill(T.linking.getSources) { perform.open(Place.Own { if (app.runsSources) ExtensionsScreen(SourcePlace.DEVICE) else SourcesScreen() }) }
-                }
-            }
+            if (error != null) item { Text(T.linking.noAnswer(error.short), Modifier.padding(horizontal = Sizes.margin), style = Fonts.footnote, color = palette.muted) }
         }
     }
 }
 
 @Composable
-private fun MatchesView(model: SourceMatches, titles: List<String>, pick: (SourceManga) -> Unit) {
+private fun MatchesView(model: SourceSearchResults, titles: List<String>, pick: (SourceManga) -> Unit) {
     val app = app
     LaunchedEffect(titles) { app.scope.launch { model.search(titles) } }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SourceLabel(model.source, Modifier.padding(horizontal = Sizes.margin))
-        val found = model.found.takeIf { model.isFor(titles) }
+        val found = model.results.takeIf { model.hasSearched(titles) }
         val error = model.error
         when {
             found?.isEmpty() == true -> Text(T.linking.nothingFound, Modifier.padding(horizontal = Sizes.margin), style = Fonts.subheadline, color = palette.muted)
@@ -166,14 +174,18 @@ private fun MatchesView(model: SourceMatches, titles: List<String>, pick: (Sourc
                     Column(Modifier.width(100.dp).pressable { pick(manga) }, Arrangement.spacedBy(6.dp)) {
                         Cover(manga.cover, 100.dp)
                         Text(manga.title, style = Fonts.caption, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        // parity: series.source-facts
+                        model.summary?.takeIf { manga == found.first() }?.let { Text(it.text, style = Fonts.caption2, color = if (it.isMissingChapters) palette.destructive else palette.muted, maxLines = 3) }
                     }
                 }
             }
             error != null -> Row(Modifier.fillMaxWidth().padding(start = Sizes.margin), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Text(error.detail, Modifier.weight(1f), style = Fonts.footnote, color = palette.muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                BarButton(if (error.check == null) T.common.tryAgain else T.common.openCheck) {
-                    SiteCheck.allow(error.check?.host())
-                    app.scope.launch { model.search(titles) }
+                Text(error.short, Modifier.weight(1f), style = Fonts.footnote, color = palette.muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                BarTextButton(if (error.check == null) T.common.tryAgain else T.common.openCheck) {
+                    app.scope.launch {
+                        SiteCheck.open(error.check)
+                        model.search(titles)
+                    }
                 }
             }
             else -> Spinner(Modifier.height(170.dp))

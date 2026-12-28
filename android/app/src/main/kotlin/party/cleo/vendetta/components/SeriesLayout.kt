@@ -10,7 +10,7 @@ import androidx.core.content.edit
 import party.cleo.vendetta.R
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.app
-import party.cleo.vendetta.design.MenuAction
+import party.cleo.vendetta.design.BarMenuButton
 import party.cleo.vendetta.design.MenuScope
 import party.cleo.vendetta.settings.AppSettings
 
@@ -28,14 +28,14 @@ private fun MenuScope.ColumnsMenu() {
     val names = listOf(0u to T.lists.automatic) + (2u..6u).map { it to "$it" }
     val current = AppSettings.options.columns
     Submenu(T.lists.columns, R.drawable.ic_view_column, names.firstOrNull { it.first == current }?.second) {
-        Choices(names, current) { new -> AppSettings.change { it.copy(columns = new) } }
+        Choices(names, current) { new -> AppSettings.update { it.copy(columns = new) } }
     }
 }
 
 // parity: page.layout
 @Composable
 fun LayoutMenu(showsCovers: Boolean, change: (Boolean) -> Unit, more: @Composable MenuScope.() -> Unit = {}) =
-    MenuAction(T.lists.layout, if (showsCovers) R.drawable.ic_grid_view else R.drawable.ic_format_list_bulleted) {
+    BarMenuButton(T.lists.layout, if (showsCovers) R.drawable.ic_grid_view else R.drawable.ic_format_list_bulleted) {
         LayoutChoices(showsCovers, change)
         more()
     }

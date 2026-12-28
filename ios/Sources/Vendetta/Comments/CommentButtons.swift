@@ -13,12 +13,12 @@ struct ProviderIcon: View {
 }
 
 /// A chapter's comments that are open.
-struct OpenedComments: Identifiable {
+struct CommentsPresentation: Identifiable {
     let id = UUID()
     let page: PageRef
 
     init(_ provider: CommentsProvider, _ chapter: Chapter, of series: String) {
-        page = chapterComments(provider: provider.id, series: series, chapter: chapter)
+        page = chapterCommentsPage(provider: provider.id, series: series, chapter: chapter)
     }
 }
 

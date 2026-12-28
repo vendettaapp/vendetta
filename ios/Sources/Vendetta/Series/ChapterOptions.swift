@@ -1,17 +1,10 @@
 import SwiftUI
 import VendettaCore
 
-/// What the chapter list shows, and who the user likes to read it from.
+/// What the chapter list shows, and the preferred groups.
 // parity: chapters.options, chapters.missing
 struct ChapterOptionsSheet: View {
-    let tracker: String
-    let series: String
-    let chapters: [Chapter]
-    @Binding var filter: ChapterFilter
-    let changed: () -> Void
-    /// Where reading goes on.
-    let next: String?
-    let go: (String) -> Void
+    @Bindable var model: ChapterListModel
     @State private var wanted = ""
     @State private var rules: [GroupRule] = []
     @Environment(AppSettings.self) private var settings
@@ -21,7 +14,7 @@ struct ChapterOptionsSheet: View {
 
     var body: some View {
         @Bindable var settings = settings
-        let groups = Dictionary(grouping: chapters.flatMap { Set($0.uploads.flatMap(\.groups).map(\.name)) }, by: \.self).mapValues(\.count)
+        let groups = Dictionary(grouping: (model.chapters ?? []).flatMap { Set($0.uploads.flatMap(\.groups).map(\.name)) }, by: \.self).mapValues(\.count)
         NavigationStack {
             ThemedList {
                 SwiftUI.Section {
@@ -29,25 +22,44 @@ struct ChapterOptionsSheet: View {
                         TextField(T.chapterOptions.goToChapter, text: $wanted, prompt: Text(T.chapterOptions.goToChapterByNumber)).submitLabel(.go).onSubmit { found.map(open) }.autocorrectionDisabled()
                         if !wanted.isEmpty { Button(T.chapterOptions.go) { found.map(open) }.fontWeight(.semibold).buttonStyle(.borderless).disabled(found == nil) }
                     }
-                    if let next { Button(T.chapterOptions.goToWhereYouAre) { open(next) } }
+                    if let next = model.listed?.content.resume { Button(T.chapterOptions.goToWhereYouAre) { open(next.id) } }
                 }
                 SwiftUI.Section {
-                    Picker(T.chapterOptions.show, selection: $filter) { ForEach(chapterFilters(), id: \.self) { Text(Texts.said($0.label())).tag($0) } }
-                    Toggle(T.chapterOptions.markMissingChapters, isOn: $settings.options.showsMissing)
+                    if case .multiSelect(_, let title, let options, let canExclude) = chapterFilter() {
+                        OptionChips(title: title, options: options, canExclude: canExclude, value: $model.options.chapterFilter)
+                    }
+                    Picker(T.library.sortBy2, selection: $model.options.chapterSort) { ForEach(ChapterSort.allCases, id: \.self) { Text(Texts.observed($0.label())).tag($0) } }
+                    if model.listed?.content.hasVolumes == true, model.options.chapterSort == .number { Toggle(T.chapterOptions.groupByVolume, isOn: $model.options.groupsByVolume) }
+                    if model.listed?.content.hasIgnoredGaps == true { Button(T.chapterOptions.showIgnoredGaps, action: model.resetIgnoredGaps) }
+                    if model.options != settings.options.chapterList {
+                        Button(T.chapterOptions.useForAll) {
+                            let options = model.options
+                            settings.options.chapterList = options
+                            // Equal to the choice for all series, so the series follows that one from now on.
+                            model.options = options
+                        }
+                    }
+                } header: {
+                    Text(T.chapterOptions.thisSeries)
+                } footer: {
+                    Text(T.chapterOptions.filterText)
+                }
+                SwiftUI.Section(T.chapterOptions.allSeries) {
+                    Toggle(T.chapterOptions.markMissingChapters, isOn: $settings.options.showsMissingChapters)
                     Toggle(T.chapterOptions.showGroups, isOn: $settings.options.showsGroups)
                 }
                 if !groups.isEmpty {
                     SwiftUI.Section {
                         ForEach(groups.keys.sorted { (groups[$0]!, $1) > (groups[$1]!, $0) }, id: \.self) { group in
-                            Picker(selection: Binding(get: { groupStanding(rules: rules, group: group) }, set: { set($0, for: group) })) {
-                                Text(T.chapterOptions.show).tag(GroupStanding.show)
+                            Picker(selection: Binding(get: { groupSetting(rules: rules, group: group) }, set: { set($0, for: group) })) {
+                                Text(T.chapterOptions.show).tag(GroupSetting.show)
                                 SwiftUI.Section(T.chapterOptions.thisSeries) {
-                                    Text(T.chapterOptions.prefer).tag(GroupStanding.prefer)
-                                    Text(T.common.hide).tag(GroupStanding.hide)
+                                    Text(T.chapterOptions.prefer).tag(GroupSetting.prefer)
+                                    Text(T.common.hide).tag(GroupSetting.hide)
                                 }
                                 SwiftUI.Section(T.chapterOptions.allSeries) {
-                                    Text(T.chapterOptions.preferEverywhere).tag(GroupStanding.preferEverywhere)
-                                    Text(T.chapterOptions.hideEverywhere).tag(GroupStanding.hideEverywhere)
+                                    Text(T.chapterOptions.preferEverywhere).tag(GroupSetting.preferEverywhere)
+                                    Text(T.chapterOptions.hideEverywhere).tag(GroupSetting.hideEverywhere)
                                 }
                             } label: {
                                 Text(group)
@@ -66,20 +78,24 @@ struct ChapterOptionsSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(T.common.done) { dismiss() } } }
         }
         .tint(palette.link)
-        .solidSheet()
+        .opaqueSheet()
         .onAppear(perform: load)
     }
 
-    private var found: String? { findChapter(chapters: chapters, text: wanted) }
+    private var found: String? { findChapter(chapters: model.chapters ?? [], text: wanted) }
     private func open(_ chapter: String) {
         dismiss()
-        go(chapter)
+        Task {
+            // The sheet has to be gone.
+            try? await Task.sleep(for: .seconds(0.4))
+            model.scrollTo(chapter)
+        }
     }
 
-    private func load() { rules = (try? app.core.groupRules(tracker: tracker, series: series)) ?? [] }
-    private func set(_ standing: GroupStanding, for group: String) {
-        app.core.attempt { try $0.setGroupStanding(tracker: tracker, series: series, group: group, standing: standing) }
+    private func load() { rules = app.core.logErrors { try $0.groupRules(tracker: model.tracker, series: model.item.id) } ?? [] }
+    private func set(_ standing: GroupSetting, for group: String) {
+        app.core.showErrors { try $0.setGroupSetting(tracker: model.tracker, series: model.item.id, group: group, standing: standing) }
         load()
-        changed()
+        model.groupSettingsChanged()
     }
 }

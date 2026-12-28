@@ -15,6 +15,8 @@ struct SeriesMarks: View {
                     HStack(spacing: 4) { ForEach(item.badges, id: \.text) { BadgeView(badge: $0) } }.padding(6)
                 }
             }
+            // The cover stays as small as it is.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 }
 
@@ -48,7 +50,7 @@ struct ChangeMark: View {
                 }
             }
             .font(.caption2.weight(.semibold).monospacedDigit())
-            .foregroundStyle(change == 0 ? palette.muted : palette.named(change > 0 ? "positive" : "destructive") ?? palette.muted)
+            .foregroundStyle(change == 0 ? palette.muted : palette.colorNamed(change > 0 ? "positive" : "destructive") ?? palette.muted)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(change == 0 ? T.lists.unchanged : change > 0 ? T.lists.upBy(number: change) : T.lists.downBy(number: -change))
         }
@@ -59,6 +61,8 @@ struct ChangeMark: View {
 // parity: page.marks
 struct TrackedBadge: View {
     let id: String
+    /// For the covers of rows.
+    var isSmall = false
     @Environment(AppModel.self) private var app
     @Environment(AppSettings.self) private var settings
     @Environment(\.palette) private var palette
@@ -66,12 +70,14 @@ struct TrackedBadge: View {
     var body: some View {
         if settings.marksTracked, let status = app.library?.entry(id)?.tracking.status {
             Image(systemName: status.symbol)
-                .font(.caption2.bold())
+                .font(isSmall ? .system(size: 9, weight: .bold) : .caption2.bold())
+                // It would grow out of its box and the cover.
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
                 .foregroundStyle(.white)
-                .frame(width: 24, height: 24)
+                .frame(width: isSmall ? 18 : 24, height: isSmall ? 18 : 24)
                 .background(.black.opacity(0.65), in: palette.style.controls == .capsule ? AnyShape(.circle) : palette.control)
-                .padding(5)
-                .accessibilityLabel(Texts.said(status.label()))
+                .padding(isSmall ? 3 : 5)
+                .accessibilityLabel(Texts.observed(status.label()))
         }
     }
 }
@@ -81,7 +87,7 @@ struct BadgeView: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        let color = badge.accent.flatMap(palette.named) ?? palette.muted
+        let color = badge.accent.flatMap(palette.colorNamed) ?? palette.muted
         // Only the first letter: not every language writes all words with a capital.
         Text(badge.text.prefix(1).uppercased() + badge.text.dropFirst())
             .font(.caption2.weight(.bold))

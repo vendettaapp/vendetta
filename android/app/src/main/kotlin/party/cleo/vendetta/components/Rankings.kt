@@ -52,7 +52,7 @@ fun RankedColumns(items: List<SeriesItem>, rows: Int) = BoxWithConstraints {
 @Composable
 fun ChangeMark(change: Int?, modifier: Modifier = Modifier) {
     if (change == null) return
-    val color = if (change == 0) palette.muted else palette.named(if (change > 0) "positive" else "destructive") ?: palette.muted
+    val color = if (change == 0) palette.muted else palette.colorNamed(if (change > 0) "positive" else "destructive") ?: palette.muted
     val label = if (change == 0) T.lists.unchanged else if (change > 0) T.lists.upBy(change) else T.lists.downBy(-change)
     Row(modifier.clearAndSetSemantics { contentDescription = label }, verticalAlignment = Alignment.CenterVertically) {
         if (change != 0) Symbol(if (change > 0) R.drawable.ic_arrow_drop_up else R.drawable.ic_arrow_drop_down, size = 14.dp, tint = color)

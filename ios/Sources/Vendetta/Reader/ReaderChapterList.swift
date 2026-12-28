@@ -1,25 +1,23 @@
 import SwiftUI
 import VendettaCore
 
-/// All chapters, to go to another one.
+/// Shows all chapters to jump to another one.
 struct ReaderChapterList: View {
     let model: ReaderModel
+    @State private var text = ""
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             ScrollViewReader { proxy in
-                ThemedList(model.chapters, id: \.id) { chapter in
+                ThemedList(found, id: \.id) { chapter in
                     let isCurrent = chapter.id == model.current.id
                     let isRead = model.isRead(chapter)
-                    Button {
-                        dismiss()
-                        if !isCurrent { model.jump(to: chapter) }
-                    } label: {
+                    Button { open(chapter) } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(chapter.name).font(.subheadline.weight(.semibold))
-                                if let title = chapter.subtitle { Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                                if let title = model.title(of: chapter) { Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                             }
                             .opacity(isRead && !isCurrent ? 0.5 : 1)
                             Spacer()
@@ -36,10 +34,21 @@ struct ReaderChapterList: View {
                 .listStyle(.plain)
                 .onAppear { proxy.scrollTo(model.current.id, anchor: .center) }
             }
+            .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: T.reader.findAChapter)
+            .autocorrectionDisabled()
+            .onSubmit(of: .search) { if let first = found.first { open(first) } }
+            .overlay { if found.isEmpty { ContentUnavailableView.search(text: text) } }
             .navigationTitle(T.reader.chapters)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(T.common.done) { dismiss() } } }
         }
-        .solidSheet()
+        .opaqueSheet()
+    }
+
+    // parity: reader.find-chapter
+    private var found: [Chapter] { model.chapters(matching: text) }
+    private func open(_ chapter: Chapter) {
+        dismiss()
+        if chapter.id != model.current.id { model.jump(to: chapter) }
     }
 }

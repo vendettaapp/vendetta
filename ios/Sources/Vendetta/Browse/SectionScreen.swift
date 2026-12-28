@@ -7,22 +7,22 @@ struct SectionScreen: View {
     let tracker: Tracker
     let ref: PageRef
     /// Nil for a new one.
-    let part: PagePart?
+    let part: EditableSection?
     let done: () -> Void
     @State private var style: String?
     @State private var text = ""
-    @State private var known = ""
+    @State private var savedCode = ""
     @State private var isBusy = false
     @FocusState private var isWriting: Bool
     @State private var error: CoreError?
     @Environment(AppModel.self) private var app
 
-    init(tracker: Tracker, ref: PageRef, part: PagePart?, done: @escaping () -> Void) {
+    init(tracker: Tracker, ref: PageRef, part: EditableSection?, done: @escaping () -> Void) {
         (self.tracker, self.ref, self.part, self.done) = (tracker, ref, part, done)
         _style = State(initialValue: part?.style)
     }
 
-    private static let example = """
+    private static let codeExample = """
     {
       "sections": [
         {
@@ -56,14 +56,14 @@ struct SectionScreen: View {
             } header: { Text(T.pageEditor.code) } footer: { Text(T.pageEditor.codeExplained) }
             SwiftUI.Section {
                 if text.isEmpty {
-                    Button(T.pageEditor.startWithAnExample) { text = Self.example }
+                    Button(T.pageEditor.startWithAnExample) { text = Self.codeExample }
                     PasteButton(payloadType: String.self) { text = $0.first ?? text }.labelStyle(.titleAndIcon)
                 } else {
                     Button(T.common.copy) { UIPasteboard.general.string = text }
                 }
                 if part != nil { Button(T.pageEditor.addAsANewSection) { save(asNew: true) }.disabled(text.isEmpty || isBusy) }
             }
-            if let part, part.hasOwnCode, part.hasOriginal {
+            if let part, part.hasCustomCode, part.canReset {
                 SwiftUI.Section {
                     Button(T.pageEditor.backToTheOriginal, role: .destructive) {
                         do {
@@ -81,16 +81,16 @@ struct SectionScreen: View {
             if part != nil { ToolbarItem(placement: .cancellationAction) { Button(T.common.cancel, action: done) } }
             ToolbarItem(placement: .confirmationAction) {
                 if isBusy { ProgressView() } else {
-                    Button(part == nil ? T.common.add : T.common.save) { save(asNew: part == nil) }.disabled(text.isEmpty || (text == known && style == part?.style))
+                    Button(part == nil ? T.common.add : T.common.save) { save(asNew: part == nil) }.disabled(text.isEmpty || (text == savedCode && style == part?.style))
                 }
             }
         }
-        .interactiveDismissDisabled(text != known)
+        .interactiveDismissDisabled(text != savedCode)
         .alert(for: $error)
         .onAppear {
-            guard let part, known.isEmpty else { return }
-            known = (try? app.core.sectionCode(tracker: tracker.id, page: ref, section: part.id)) ?? ""
-            text = known
+            guard let part, savedCode.isEmpty else { return }
+            savedCode = app.core.logErrors { try $0.sectionCode(tracker: tracker.id, page: ref, section: part.id) } ?? ""
+            text = savedCode
         }
     }
 
@@ -101,8 +101,8 @@ struct SectionScreen: View {
             defer { isBusy = false }
             do {
                 var ids = asNew ? [] : part.map { [$0.id] } ?? []
-                if asNew || text != known { ids = try await app.core.setSectionCode(tracker: tracker.id, page: ref, section: asNew ? nil : part?.id, text: text) }
-                for id in ids { try app.core.setPartStyle(tracker: tracker.id, page: ref, section: id, style: style) }
+                if asNew || text != savedCode { ids = try await app.core.setSectionCode(tracker: tracker.id, page: ref, section: asNew ? nil : part?.id, text: text) }
+                for id in ids { try app.core.setSectionStyle(tracker: tracker.id, page: ref, section: id, style: style) }
                 app.pageChanged()
                 done()
             } catch { self.error = error.core }

@@ -16,56 +16,68 @@ pub enum CoverSize {
 pub enum ReadingDirection {
     RightToLeft,
     LeftToRight,
-    /// One long strip.
+    /// Long strip.
     Vertical,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, uniffi::Enum)]
 #[serde(rename_all = "camelCase")]
 pub enum LibraryRailKind {
-    /// Series being read that have chapters left, newest release first.
+    /// Series that the user is reading and that have unread chapters. The newest release comes first.
     #[default]
     NewChapters,
-    /// Most recently read first.
+    /// The series that were read last.
     History,
+    /// Series with unread chapters that the user hasn't read for some months, last read first.
+    #[serde(rename = "leftAlone")]
+    Inactive,
 }
 
-/// How the series of a list are drawn.
+/// How a list of series is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, uniffi::Enum)]
 #[serde(rename_all = "camelCase")]
 pub enum SeriesLayout {
-    /// Covers in a row that goes sideways.
+    /// A row of covers that scrolls horizontally.
     #[default]
     Rail,
     Grid,
     /// One large card at a time.
     Large,
-    /// From edge to edge, with a counter.
+    /// One card that is as wide as the screen, with a page counter.
     Full,
-    /// Covers in a row, with the one in the middle larger and its title below.
+    /// A row of covers in which the middle one is larger and has its title below.
     Focus,
-    /// Columns of a few rows, which go sideways.
+    /// Columns of a few rows that scroll horizontally.
     Columns,
     /// Rows with a small cover.
     Compact,
-    /// Rows with a large cover, and more about each series.
+    /// Rows with a large cover and more details.
     Rows,
-    /// Rows with a number in front.
+    /// Rows that start with the position.
     Ranking,
-    /// Rows that lead with the chapter and its age.
+    /// Rows in which the chapter and its age come first.
     Updates,
+}
+impl SeriesLayout {
+    /// Whether the list goes down the page. The others scroll horizontally.
+    pub(crate) fn is_vertical(self) -> bool {
+        match self {
+            Self::Grid | Self::Compact | Self::Rows | Self::Ranking | Self::Updates => true,
+            Self::Rail | Self::Large | Self::Full | Self::Focus | Self::Columns => false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, uniffi::Enum)]
 #[serde(rename_all = "camelCase")]
 pub enum CollectionLayout {
-    /// Each shows a few of its covers like a hand of cards.
+    /// Cards that show a few covers, fanned out like a hand of cards.
     #[default]
     Rail,
     Grid,
-    /// One below the other, with who made it and what they say about it.
+    /// Rows with the author and the description.
     List,
-    /// As wide as the page, for a few things to browse by.
+    /// Tiles as wide as the page, for a small number of collections.
     Tiles,
 }
 
@@ -74,27 +86,27 @@ pub enum CollectionLayout {
 pub enum LinkLayout {
     #[default]
     List,
-    /// Pictures with the title on them.
+    /// Images with the title on them.
     Cards,
-    /// Low, and as wide as the page.
+    /// Low banners that are as wide as the page.
     Slim,
-    /// With how they begin.
+    /// Articles with the beginning of their text.
     Articles,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, uniffi::Enum)]
 #[serde(rename_all = "camelCase")]
 pub enum ChipLayout {
-    /// In lines, like words.
+    /// Chips wrap like words.
     #[default]
     Wrap,
-    /// In one row that goes sideways.
+    /// One row that scrolls horizontally.
     Row,
-    /// Two next to each other.
+    /// Two columns.
     Columns,
 }
 
-/// In a row that goes sideways, or down the page.
+/// Whether items are in a row that scrolls horizontally or in a grid.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, uniffi::Enum)]
 #[serde(rename_all = "camelCase")]
 pub enum Flow {
@@ -106,31 +118,31 @@ pub enum Flow {
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, uniffi::Enum)]
 #[serde(rename_all = "camelCase")]
 pub enum NumberLayout {
-    /// Next to each other, in one box.
+    /// Next to each other in one box.
     #[default]
     Strip,
-    /// By the icons of the sites they are from.
+    /// Next to the icon of the site that each number comes from.
     Sites,
-    /// Large ones, each in a box.
+    /// Large numbers, each in its own box.
     Boxes,
     Bars,
-    /// Upright ones, for up to twelve in an order, such as scores.
+    /// Vertical bars for up to twelve values in a fixed order, such as scores.
     Columns,
-    /// One bar in parts, for what adds up to a whole.
+    /// One bar that is divided into parts, for numbers that add up to a whole.
     Stack,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, uniffi::Enum)]
 #[serde(rename_all = "camelCase")]
 pub enum TextLayout {
-    /// The first lines, and all of it on a tap.
+    /// The first lines. A tap shows the whole text.
     #[default]
     Plain,
-    /// Something to know, next to what the page is about.
+    /// A notice in a box.
     Box,
-    /// In the middle of what would be empty otherwise.
+    /// In the middle of a page that is empty otherwise.
     Page,
-    /// At the top of a page: what it is about, with a picture, who made it and buttons.
+    /// The introduction of a page, with an image, the authors and buttons.
     Intro,
 }
 
@@ -149,10 +161,10 @@ pub enum NoticeTone {
 pub enum CommentLayout {
     #[default]
     Thread,
-    /// Opinions of a sentence, with how many agree in front.
+    /// Short opinions with the number of votes in front.
     Votes,
-    /// Each in a box.
+    /// Every review is in its own box.
     Reviews,
-    /// Next to each other, with the series that each is about and leads to.
+    /// Cards in a row, each with the series that it is about.
     Cards,
 }

@@ -66,6 +66,8 @@ fun symbol(name: String?): Int? = when (name) {
 fun materialSymbol(apple: String): Int? = when (apple) {
     "book" -> R.drawable.ic_menu_book
     "arrow.up.left.and.arrow.down.right" -> R.drawable.ic_zoom_out_map
+    "plus.magnifyingglass" -> R.drawable.ic_zoom_in
+    "minus.magnifyingglass" -> R.drawable.ic_zoom_out
     "arrow.left.to.line" -> R.drawable.ic_keyboard_tab_rtl
     "rectangle.split.2x1" -> R.drawable.ic_view_column_2
     "arrow.left.arrow.right" -> R.drawable.ic_swap_horiz
@@ -84,10 +86,27 @@ fun materialSymbol(apple: String): Int? = when (apple) {
     "rotate.right" -> R.drawable.ic_rotate_right
     "number" -> R.drawable.ic_tag
     "sun.max" -> R.drawable.ic_light_mode
+    "sun.min" -> R.drawable.ic_brightness_5
+    "percent" -> R.drawable.ic_percent
+    "hourglass" -> R.drawable.ic_hourglass_empty
+    "rectangle.righthalf.inset.filled.arrow.right" -> R.drawable.ic_start
     "eye.slash" -> R.drawable.ic_visibility_off
-    "plus.magnifyingglass" -> R.drawable.ic_zoom_in
+    "eraser" -> R.drawable.ic_ink_eraser
+    "paintbrush" -> R.drawable.ic_brush
+    "hand.tap.fill" -> R.drawable.ic_touch_double
+    "hand.point.up.left" -> R.drawable.ic_touch_long
+    "hand.pinch" -> R.drawable.ic_pinch
+    "squareshape.split.3x3" -> R.drawable.ic_grid_3x3
+    "wand.and.stars" -> R.drawable.ic_wand_stars
     "wand.and.rays" -> R.drawable.ic_animation
     "moon" -> R.drawable.ic_dark_mode
+    "rectangle.3.group" -> R.drawable.ic_dashboard
+    "moon.stars" -> R.drawable.ic_nights_stay
+    "sunset" -> R.drawable.ic_wb_twilight
+    "sunrise" -> R.drawable.ic_wb_sunny
+    "ruler" -> R.drawable.ic_linear_scale
+    "arrow.left.and.right" -> R.drawable.ic_arrow_range
+    "checkmark.circle" -> R.drawable.ic_check_circle
     "moon.zzz" -> R.drawable.ic_bedtime
     "thermometer.medium" -> R.drawable.ic_thermostat
     "camera.filters" -> R.drawable.ic_filter_b_and_w
@@ -109,6 +128,7 @@ fun materialSymbol(apple: String): Int? = when (apple) {
     "play.fill" -> R.drawable.ic_play_arrow_fill
     "slider.horizontal.3" -> R.drawable.ic_tune
     "bookmark" -> R.drawable.ic_bookmark
+    "heart" -> R.drawable.ic_favorite
     "bubble" -> R.drawable.ic_chat_bubble
     "square.and.arrow.up" -> R.drawable.ic_share
     "circle.lefthalf.striped.horizontal" -> R.drawable.ic_tonality

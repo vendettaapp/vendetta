@@ -12,29 +12,30 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-/** Fills in what the user chose. Each of the [changes] says where its filter is: its place, then its place in that group, and so on. */
-internal fun choose(filters: List<Filter<*>>, changes: List<JsonElement>) {
+/** Applies the user's choices. The path of a change has the index of its filter, then for a group the index in that group, and so on. */
+internal fun applyChanges(filters: List<Filter<*>>, changes: List<JsonElement>) {
     for (change in changes) {
         val path = change.jsonObject["path"]!!.jsonArray.map { it.jsonPrimitive.int }
-        set(path.drop(1).fold(filters[path[0]]) { group, place -> (group.state as List<*>)[place] as Filter<*> }, change.jsonObject["state"]!!)
+        val filter = path.drop(1).fold(filters[path[0]]) { group, index -> (group.state as List<*>)[index] as Filter<*> }
+        setState(filter, change.jsonObject["state"]!!)
     }
 }
 
-private fun set(filter: Filter<*>, to: JsonElement) {
+private fun setState(filter: Filter<*>, state: JsonElement) {
     when (filter) {
-        is Filter.Select<*> -> filter.state = to.jsonPrimitive.int
-        is Filter.Text -> filter.state = to.jsonPrimitive.content
-        is Filter.CheckBox -> filter.state = to.jsonPrimitive.boolean
-        is Filter.TriState -> filter.state = to.jsonPrimitive.int
-        is Filter.Sort -> filter.state = to.jsonObject.let { Filter.Sort.Selection(it["index"]!!.jsonPrimitive.int, it["ascending"]!!.jsonPrimitive.boolean) }
+        is Filter.Select<*> -> filter.state = state.jsonPrimitive.int
+        is Filter.Text -> filter.state = state.jsonPrimitive.content
+        is Filter.CheckBox -> filter.state = state.jsonPrimitive.boolean
+        is Filter.TriState -> filter.state = state.jsonPrimitive.int
+        is Filter.Sort -> filter.state = state.jsonObject.let { Filter.Sort.Selection(it["index"]!!.jsonPrimitive.int, it["ascending"]!!.jsonPrimitive.boolean) }
         else -> error("The source's filters changed. Open them again.")
     }
 }
 
-/** Each is known by its place, so the ones nobody can set are in the list too. */
-internal fun filters(all: List<*>): JsonElement =
+/** Lists the filters as JSON. Headers and separators are included, because filters are identified by their index. */
+internal fun filtersToJson(filters: List<*>): JsonElement =
     buildJsonArray {
-        for (filter in all) {
+        for (filter in filters) {
             add(buildJsonObject {
                 put("name", (filter as? Filter<*>)?.name.orEmpty())
                 fun names(values: Array<*>) = put("values", buildJsonArray { values.forEach { add(it.toString()) } })
@@ -49,7 +50,7 @@ internal fun filters(all: List<*>): JsonElement =
                         names(filter.values)
                         filter.state?.let { put("state", buildJsonObject { put("index", it.index); put("ascending", it.ascending) }) }
                     }
-                    is Filter.Group<*> -> { put("type", "Group"); put("filters", filters(filter.state)) }
+                    is Filter.Group<*> -> { put("type", "Group"); put("filters", filtersToJson(filter.state)) }
                     else -> put("type", "Separator")
                 }
             })

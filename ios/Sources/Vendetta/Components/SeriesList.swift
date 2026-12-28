@@ -17,41 +17,40 @@ struct SeriesList: View {
 
     var body: some View {
         if showsCovers {
-            CoverGrid(items: Self.once(items).map(short), section: section)
+            CoverGrid(items: Self.uniqueItems(items).map(shortCaption), section: section)
         } else {
             let days = hasDays ? items.map { $0.updatedAt.flatMap(Dates.date).map(Dates.day) } : []
-            LazyVStack(spacing: 0) {
-                ForEach(Array(items.enumerated()), id: \.element.release) { index, item in
-                    // The same series can be there with several releases.
-                    let section = layout == .updates ? "\(section) \(index)" : section
-                    if hasDays, let day = days[index], index == 0 || days[index - 1] != day {
-                        DayHeading(day: day).padding(.top, index == 0 ? 0 : 16).padding(.bottom, 4)
-                    }
-                    SeriesButton(item: item, section: section) {
-                        SeriesRow(item: item, layout: layout, rank: index + 1, section: section, hidesAge: hasDays)
-                            .padding(Sizes.rowPadding)
-                            .striped(index, palette)
-                    }
-                    if !palette.style.isStriped { Divider().overlay(palette.border).padding(.leading, Sizes.text(layout == .rows ? Sizes.card : Sizes.cover)) }
+            // The same series can be there with several releases.
+            RowList(items: items, id: \.release, hasHeading: { hasDays && days[$0] != nil && ($0 == 0 || days[$0 - 1] != days[$0]) }) { index in
+                DayHeading(day: days[index] ?? "").padding(.top, index == 0 ? 0 : 16).padding(.bottom, 4)
+            } row: { index, line, item in
+                let section = layout == .updates ? "\(section) \(index)" : section
+                SeriesButton(item: item, section: section) {
+                    SeriesRow(item: item, layout: layout, rank: index + 1, section: section, hidesAge: hasDays)
+                        .padding(Sizes.rowPadding)
+                        .striped(line, palette)
                 }
+                if !palette.style.isStriped { Divider().overlay(palette.border).padding(.leading, Sizes.text(layout == .rows ? Sizes.card : Sizes.cover)) }
             }
         }
     }
 
     /// Covers are of series, not of releases.
-    private static func once(_ items: [SeriesItem]) -> [SeriesItem] {
+    private static func uniqueItems(_ items: [SeriesItem]) -> [SeriesItem] {
         var known: Set<String> = []
         return items.filter { known.insert($0.id).inserted }
     }
     /// Below a cover there is room for one line, so it says what the list is about.
-    private func short(_ item: SeriesItem) -> SeriesItem {
+    private func shortCaption(_ item: SeriesItem) -> SeriesItem {
         var item = item
         if let progress = item.progress {
-            item.subtitle = [progress.status.map { Texts.said($0.label()) }, progress.place].compactMap(\.self).joined(separator: " · ")
+            let line = [progress.status.map { Texts.observed($0.label()) }, progress.place].compactMap(\.self).joined(separator: " · ")
+            item.caption = Caption(defaultText: line, besideFacts: line)
             return item
         }
         guard layout == .updates else { return item }
-        item.subtitle = [item.chapter, item.updatedAt.flatMap(Dates.age)].compactMap(\.self).joined(separator: " · ")
+        let line = [item.chapter, item.updatedAt.flatMap(Dates.age)].compactMap(\.self).joined(separator: " · ")
+        item.caption = Caption(defaultText: line, besideFacts: line)
         return item
     }
 }
@@ -66,18 +65,18 @@ extension VendettaCore.Progress {
     var place: String? { chapter.map { chapter in total.map { "\(chapter) / \($0)" } ?? chapter } ?? total }
 }
 
-/// Where someone else is with a series: "Reading 6 days ago".
+/// Where another user is with a series: "Reading 6 days ago".
 private struct ProgressLine: View {
     let progress: VendettaCore.Progress
     @Environment(\.palette) private var palette
 
     var body: some View {
-        HStack(spacing: 6) {
-            if let status = progress.status { Text(Texts.said(status.label())).fontWeight(.semibold).foregroundStyle(status.color(palette)) }
+        LabelValueLayout {
+            if let status = progress.status { Text(Texts.observed(status.label())).fontWeight(.semibold).foregroundStyle(status.color(palette)) }
             if let age = progress.updatedAt.flatMap(Dates.age) { Text(age).foregroundStyle(palette.muted) }
         }
         .font(.footnote)
-        .lineLimit(1)
+        .lines(1)
     }
 }
 
@@ -123,6 +122,7 @@ struct SeriesRow: View {
             }
             Cover(url: item.cover, width: width, isMature: item.mature)
                 .overlay(alignment: .bottomTrailing) { GenreSquares(genres: item.genres, limit: isRich ? 6 : 4) }
+                .overlay(alignment: .topTrailing) { TrackedBadge(id: item.id, isSmall: true) }
                 .modifier(ZoomSource(id: "\(section)/\(item.id)"))
             if layout == .columns {
                 VStack(spacing: 2) {
@@ -137,43 +137,46 @@ struct SeriesRow: View {
                         .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(palette.border, lineWidth: 1) }
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(palette.text).lineLimit(2)
+                    Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(palette.text).lines(2)
                     if isRich, let rank = item.rank {
                         Spacer(minLength: 0)
                         Text("#\(rank)").font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(palette.link)
                     }
                 }
                 if let original = item.originalTitle, layout != .updates, layout != .columns {
-                    Text(original).font(.caption).foregroundStyle(palette.muted).lineLimit(1)
+                    Text(original).font(.caption).foregroundStyle(palette.muted).lines(1)
                 }
                 if let progress = item.progress {
                     ProgressLine(progress: progress)
-                    if let subtitle = item.subtitle { Text(subtitle).font(.caption).foregroundStyle(palette.muted).lineLimit(1) }
+                    if let subtitle = item.subtitle { Text(subtitle).font(.caption).foregroundStyle(palette.muted).lines(1) }
                 } else if layout == .updates {
-                    update
+                    updateRow
                 } else if layout == .columns {
                     // The facts under it already say what it is.
-                    if let line = item.note ?? (palette.style.showsFacts && !item.genres.isEmpty ? item.genres.prefix(3).joined(separator: " · ") : item.subtitle) { Text(line).font(.footnote).foregroundStyle(palette.muted).lineLimit(1) }
+                    if let line = item.note ?? (palette.style.showsFacts && !item.genres.isEmpty ? item.genres.prefix(3).joined(separator: " · ") : item.subtitle) { Text(line).font(.footnote).foregroundStyle(palette.muted).lines(1) }
                     if palette.style.showsFacts { FactStrip(item: item) } else { StatLine(stats: item.stats) }
                 } else {
                     if let subtitle = item.note ?? item.subtitle {
-                        Text(subtitle).font(.footnote).foregroundStyle(palette.muted).lineLimit(1)
+                        // Such as why it is suggested, which names other series.
+                        // parity: page.for-you
+                        Text(subtitle).font(.footnote).foregroundStyle(palette.muted).lines(item.note == nil ? 1 : 2)
                     }
                     StatLine(stats: item.stats)
                 }
+                if let progress = item.progress, typeSize.isAccessibilitySize { ProgressNumbers(progress: progress) }
                 if isRich {
                     if !item.tags.isEmpty {
-                        Text(item.tags.joined(separator: " · ")).font(.caption).foregroundStyle(palette.link).lineLimit(1)
+                        Text(item.tags.joined(separator: " · ")).font(.caption).foregroundStyle(palette.link).lines(1)
                     }
                     if let text = item.description {
                         // Takes what is left, so that every row is as tall as its cover.
-                        Text(Spoilers.hidden(text)).font(.caption).foregroundStyle(palette.muted).lineLimit(5).layoutPriority(-1)
+                        Text(Spoilers.withHiddenSpoilers(text)).font(.caption).foregroundStyle(palette.muted).lineLimit(5).layoutPriority(-1)
                     }
                 }
             }
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, maxHeight: isRich && !typeSize.isAccessibilitySize ? height : nil, alignment: isRich ? .topLeading : .leading)
-            if let progress = item.progress { ProgressNumbers(progress: progress) }
+            if let progress = item.progress, !typeSize.isAccessibilitySize { ProgressNumbers(progress: progress) }
             // Unless a star says it already.
             if layout == .ranking, let score = item.score, !item.stats.contains(where: { $0.icon == "star" }) {
                 Text(score).font(.footnote.weight(.semibold).monospacedDigit()).foregroundStyle(palette.text)
@@ -183,8 +186,8 @@ struct SeriesRow: View {
         }
     }
 
-    @ViewBuilder private var update: some View {
-        HStack(spacing: 6) {
+    @ViewBuilder private var updateRow: some View {
+        LabelValueLayout {
             if let chapter = item.chapter {
                 Text(chapter).fontWeight(.semibold).foregroundStyle(palette.link)
             }
@@ -196,10 +199,10 @@ struct SeriesRow: View {
             if !hidesAge, let age = item.updatedAt.flatMap(Dates.age) { Text(age).foregroundStyle(palette.muted) }
         }
         .font(.footnote)
-        .lineLimit(1)
-        HStack(spacing: 10) {
+        .lines(1)
+        LabelValueLayout(spacing: 10) {
             if let subtitle = item.subtitle {
-                Text(subtitle).font(.caption).foregroundStyle(palette.muted).lineLimit(1)
+                Text(subtitle).font(.caption).foregroundStyle(palette.muted).lines(1)
             }
             StatLine(stats: item.stats)
         }

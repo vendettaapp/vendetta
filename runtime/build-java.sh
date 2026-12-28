@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Builds runtime/out/OpenJDKRuntime.xcframework: Java for iPhones, with the extension host inside it.
-# Besides what build-host.sh needs, it takes Xcode on a Mac, and elsewhere clang, lld and an iOS SDK.
+# Builds runtime/out/OpenJDKRuntime.xcframework, which contains OpenJDK for iOS and the extension host.
+# Requires the tools of build-host.sh and Xcode, or on Linux clang, lld and an iOS SDK.
 #   SDK=/path/to/iPhoneOS.sdk runtime/build-java.sh
 #
-# It is OpenJDK with only its interpreter, without anything that writes code while running, which iOS forbids.
+# This OpenJDK only has an interpreter and no JIT, because iOS doesn't allow apps to generate code at runtime.
 set -euo pipefail
 cd "$(dirname "$0")"
 . ../scripts/common.sh
 ./build-host.sh
 archives="$HOME/.cache/vendetta-build/openjdk"
 release=https://github.com/1Selxo/Mangatan/releases/download/embedded-openjdk-ios13-v16
-sdk=${SDK:-$(ios_sdk)}
-if on_mac; then
+sdk=${SDK:-$(ios_sdk_path)}
+if is_macos; then
   clang=$(xcrun -f clang++) lld=$(xcrun -f ld)
 else
   clang=clang++ lld=$(command -v ld64.lld || echo "$HOME/.swiftpm/swift-sdks/darwin.artifactbundle/toolset/bin/ld64.lld")
@@ -22,10 +22,10 @@ result=out/OpenJDKRuntime.xcframework
 if [ "$(cat out/java-stamp 2>/dev/null)" = "$stamp" ]; then exit 0; fi
 
 mkdir -p "$archives"
-fetch() { # name, SHA-256
+fetch() { # NAME SHA256
   if [ ! -f "$archives/$1" ] || [ "$(sha256 "$archives/$1")" != "$2" ]; then
     download "$release/$1" "$archives/$1"
-    [ "$(sha256 "$archives/$1")" = "$2" ] || fail "$1 isn't the file it should be."
+    [ "$(sha256 "$archives/$1")" = "$2" ] || fail "The checksum of $1 is wrong."
   fi
 }
 fetch OpenJDK.xcframework.zip f21681caae40e508647e7f18c9082f27fa9aa67ee7f1376725eae528fa2d38cb

@@ -2,7 +2,7 @@ package java.util.logging;
 
 import java.util.function.Supplier;
 
-/** Says nothing. */
+/** Discards every message. */
 public class Logger {
     public static final String GLOBAL_LOGGER_NAME = "global";
 

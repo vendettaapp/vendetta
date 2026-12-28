@@ -7,9 +7,10 @@ struct AboutScreen: View {
     @Environment(AppSettings.self) private var settings
     @State private var isResetting = false
     @State private var isUpdating = false
-    @State private var isLooking = false
-    @State private var isNewest = false
-    @State private var found: AppRelease?
+    @State private var isCheckingForUpdate = false
+    @State private var isUpToDate = false
+    @State private var isReporting = false
+    @State private var availableUpdate: AppRelease?
     @State private var error: CoreError?
 
     var body: some View {
@@ -17,24 +18,25 @@ struct AboutScreen: View {
         ThemedForm {
             SwiftUI.Section {
                 LabeledContent(String("Vendetta"), value: app.core.appVersion())
-                if app.core.findsReleases() {
+                if let end = SigningExpiry.expiresAt { LabeledContent(T.releases.worksUntil, value: end.text(date: .abbreviated, time: .shortened)) }
+                if app.core.canCheckForUpdates() {
                     Button {
-                        isLooking = true
+                        isCheckingForUpdate = true
                         Task {
                             do {
-                                found = try await app.core.findRelease()
-                                isNewest = found == nil
+                                availableUpdate = try await app.core.checkForUpdate()
+                                isUpToDate = availableUpdate == nil
                             } catch { self.error = error.core }
-                            isLooking = false
+                            isCheckingForUpdate = false
                         }
                     } label: {
                         HStack {
-                            Text(isLooking ? T.settings.looking : T.releases.check)
-                            if isLooking { Spacer(); ProgressView() }
+                            Text(isCheckingForUpdate ? T.settings.looking : T.releases.check)
+                            if isCheckingForUpdate { Spacer(); ProgressView() }
                         }
                     }
-                    .disabled(isLooking)
-                    Toggle(T.releases.checkAtStart, isOn: $settings.options.checksReleases)
+                    .disabled(isCheckingForUpdate)
+                    Toggle(T.releases.checkAtStart, isOn: $settings.options.checksForUpdates)
                 }
             }
             SwiftUI.Section {
@@ -55,20 +57,18 @@ struct AboutScreen: View {
             }
             SwiftUI.Section {
                 Button(T.community.joinTheDiscord) { Browser.openDiscord() }
-                NavigationLink(T.settings.licences) { LicencesScreen() }
-            }
-            SwiftUI.Section {
-                NavigationLink(T.settings.log) { LogScreen() }
+                Button(T.settings.reportAProblem) { isReporting = true }
+                NavigationLink(T.settings.licenses) { LicensesScreen() }
             } footer: {
-                Text(T.settings.whatTheAppDidSince)
+                Text(T.settings.reportNeedsAccount)
             }
             SwiftUI.Section {
                 Button(T.settings.resetAllSettings, role: .destructive) { isResetting = true }
                     .confirmationDialog(T.settings.resetAllSettings2, isPresented: $isResetting, titleVisibility: .visible) {
                         Button(T.common.reset, role: .destructive) {
-                            // Whoever holds the phone may not be the one who locked it.
+                            // The app may be locked while the phone isn't.
                             Task {
-                                if settings.locks, await !AppLock.shared.ask(T.settings.resetTheSettings) { return }
+                                if settings.usesAppLock, await !AppLock.shared.authenticate(T.settings.resetTheSettings) { return }
                                 do { try app.core.resetSettings() } catch { self.error = error.core }
                                 settings.reload()
                             }
@@ -80,37 +80,48 @@ struct AboutScreen: View {
         }
         .navigationTitle(T.settings.about)
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $found) { ReleaseSheet(release: $0) }
-        .alert(T.releases.upToDate, isPresented: $isNewest) {}
+        .sheet(item: $availableUpdate) { ReleaseSheet(release: $0) }
+        // parity: app.report
+        .alert(T.settings.reportAProblem, isPresented: $isReporting) {
+            Button(T.log.copyAndContinue) {
+                Task {
+                    UIPasteboard.general.string = await Logbook.shortText()
+                    Browser.openReport(hasLog: true)
+                }
+            }
+            Button(T.log.continueWithout) { Browser.openReport(hasLog: false) }
+            Button(T.common.cancel, role: .cancel) {}
+        } message: { Text(T.log.reportText) }
+        .alert(T.releases.upToDate, isPresented: $isUpToDate) {}
         .alert(for: $error)
     }
 }
 
 /// The work of others that is in the app.
 // parity: settings.licences
-private struct LicencesScreen: View {
-    private let all = licences()
+private struct LicensesScreen: View {
+    private let all = licenses()
     @Environment(\.palette) private var palette
 
     var body: some View {
         ThemedList {
             SwiftUI.Section {
-                ForEach(Array(all.enumerated()), id: \.offset) { _, licence in
+                ForEach(Array(all.enumerated()), id: \.offset) { _, entry in
                     NavigationLink {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 16) {
-                                if licence.names.count > 1 { Text(licence.names.joined(separator: ", ")).font(.footnote).foregroundStyle(.secondary) }
-                                Text(licence.text).font(.caption.monospaced()).textSelection(.enabled)
+                                if entry.names.count > 1 { Text(entry.names.joined(separator: ", ")).font(.footnote).foregroundStyle(.secondary) }
+                                Text(entry.text).font(.caption.monospaced()).textSelection(.enabled)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading).padding(20)
                         }
                         .themedBackground(palette)
-                        .navigationTitle(licence.licence)
+                        .navigationTitle(entry.license)
                         .navigationBarTitleDisplayMode(.inline)
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(licence.names.joined(separator: ", ")).lineLimit(2)
-                            Text(licence.licence).font(.footnote).foregroundStyle(.secondary)
+                            Text(entry.names.joined(separator: ", ")).lineLimit(2)
+                            Text(entry.license).font(.footnote).foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -118,7 +129,7 @@ private struct LicencesScreen: View {
                 Text(T.settings.vendettaIsBuiltWithThese)
             }
         }
-        .navigationTitle(T.settings.licences)
+        .navigationTitle(T.settings.licenses)
         .navigationBarTitleDisplayMode(.inline)
     }
 }

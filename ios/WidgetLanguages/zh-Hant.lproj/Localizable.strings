@@ -1,0 +1,5 @@
+/* Made by scripts/texts.ts from texts/*.toml. Don't edit it. */
+reading = "繼續閱讀";
+new = "新章節";
+open_app = "打開 Vendetta 後，這裡會顯示作品。";
+not_shared = "以這種方式安裝的 Vendetta 無法使用小工具。";

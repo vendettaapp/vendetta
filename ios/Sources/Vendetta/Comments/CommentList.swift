@@ -7,9 +7,9 @@ struct CommentList: View {
     let items: [Comment]
     var provider: String?
     var heading: String?
-    var note: String?
+    var notice: String?
     var buttons: [ActionButton] = []
-    @State private var choosing: AppSheet?
+    @State private var activeSheet: AppSheet?
     @Environment(AppModel.self) private var app
     @Environment(\.palette) private var palette
     @Environment(\.perform) private var perform
@@ -24,23 +24,24 @@ struct CommentList: View {
                 .padding(.horizontal, Sizes.margin)
                 .accessibilityElement(children: .combine)
             }
-            if let note {
+            if let notice {
                 VStack(spacing: 10) {
                     ProviderIcon(provider: site, size: 36)
-                    Text(note).font(.subheadline).foregroundStyle(palette.muted).multilineTextAlignment(.center)
+                    Text(notice).font(.subheadline).foregroundStyle(palette.muted).multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity).padding(.horizontal, Sizes.margin).padding(.vertical, 12)
             }
-            if !buttons.isEmpty { ActionRow(buttons: buttons).environment(\.perform, here) }
+            if !buttons.isEmpty { ActionRow(buttons: buttons).environment(\.perform, commentActionHandler) }
             threads
         }
-        .sheet(item: $choosing) { StartSheet(sheet: $0) }
+        .reportsOpenSheet(while: activeSheet != nil)
+        .sheet(item: $activeSheet) { StartSheet(sheet: $0) }
     }
     private var site: CommentsProvider? { app.comments.first { $0.id == provider } }
     /// The sheet has to come from here, because this can be on one itself.
-    private var here: Performer {
+    private var commentActionHandler: ActionHandler {
         var performer = perform
-        performer.openSheet = { choosing = $0 }
+        performer.openSheet = { activeSheet = $0 }
         return performer
     }
 
@@ -49,7 +50,7 @@ struct CommentList: View {
             if comment.depth == 0 || all.isEmpty { all.append([comment]) } else { all[all.count - 1].append(comment) }
         }
         LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(all.named { $0[0].name }) { thread in
+            ForEach(all.withStableKeys { $0[0].name }) { thread in
                 if thread.index > 0 { Divider().overlay(palette.border).padding(.horizontal, Sizes.margin) }
                 Thread(comments: thread.value).padding(.vertical, 14)
             }
@@ -61,18 +62,18 @@ struct CommentList: View {
         let comments: [Comment]
         @State private var isOpen = false
         @Environment(\.palette) private var palette
-        private static let answers = 2
+        private static let replies = 2
 
         var body: some View {
             // One more is not worth a button.
-            let shown = isOpen || comments.count <= Self.answers + 2 ? comments : Array(comments.prefix(Self.answers + 1))
+            let shown = isOpen || comments.count <= Self.replies + 2 ? comments : Array(comments.prefix(Self.replies + 1))
             VStack(alignment: .leading, spacing: 14) {
-                ForEach(shown.named(\.name)) { row in
+                ForEach(shown.withStableKeys(\.name)) { row in
                     let comment = row.value
                     // Further in there would be no room left for the text.
                     CommentView(comment: comment).padding(.leading, CGFloat(min(comment.depth, 3)) * 22)
                         .background(alignment: .leading) {
-                            if palette.style.joinsAnswers, comment.depth > 0 { palette.border.frame(width: 1).padding(.leading, Sizes.margin + CGFloat(min(comment.depth, 3) - 1) * 22 + 14).padding(.vertical, -14) }
+                            if palette.style.connectsReplies, comment.depth > 0 { palette.border.frame(width: 1).padding(.leading, Sizes.margin + CGFloat(min(comment.depth, 3) - 1) * 22 + 14).padding(.vertical, -14) }
                         }
                 }
                 if shown.count < comments.count {
@@ -92,7 +93,7 @@ struct VoteList: View {
 
     var body: some View {
         LazyVStack(spacing: 0) {
-            ForEach(items.named(\.name)) { row in
+            ForEach(items.withStableKeys(\.name)) { row in
                 let item = row.value
                 if row.index > 0 { Divider().overlay(palette.border) }
                 HStack(alignment: .top, spacing: 0) {
@@ -119,7 +120,8 @@ struct VoteList: View {
 
 private struct CommentView: View {
     let comment: Comment
-    @State private var viewed: Viewed?
+    @State private var viewedImage: ImageViewerItem?
+    @Environment(AppModel.self) private var app
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -145,7 +147,7 @@ private struct CommentView: View {
             .padding(.horizontal, Sizes.margin)
             if let title = comment.title { Text(title).font(.subheadline.bold()).foregroundStyle(palette.text).padding(.horizontal, Sizes.margin) }
             if !comment.text.isEmpty { ExpandableText(text: comment.text, limit: 10) }
-            VotesLine(up: comment.upvotes, down: comment.downvotes, replies: comment.replies).padding(.horizontal, Sizes.margin)
+            VoteCounts(up: comment.upvotes, down: comment.downvotes, replies: comment.replies).padding(.horizontal, Sizes.margin)
             if let first = comment.images.first {
                 if comment.images.count == 1 {
                     // As large as it fits, but never a screen of its own.
@@ -155,13 +157,18 @@ private struct CommentView: View {
                 }
             }
         }
-        .fullScreenCover(item: $viewed) { PictureViewer(images: comment.images.map(\.url), selected: $0.id) }
-        .contextMenu { if !comment.text.isEmpty { Button(T.comments.copyText, systemImage: "doc.on.doc") { UIPasteboard.general.string = comment.text } } }
+        .reportsOpenSheet(while: viewedImage != nil)
+        .fullScreenCover(item: $viewedImage) { ImageViewer(images: comment.images.map(\.url), selected: $0.id) }
+        .contextMenu {
+            if !comment.text.isEmpty { Button(T.comments.copyText, systemImage: "doc.on.doc") { UIPasteboard.general.string = comment.text } }
+            // parity: comments.hide
+            RemoveButton(T.comments.hidePerson(name: comment.author), symbol: "eye.slash") { Task { try? await app.updateCommentSettings { try $0.setCommentAuthorHidden(person: comment.author, hidden: true) } } }
+        }
     }
 
     private func aspect(_ image: CommentImage) -> Double { min(max(image.aspect ?? 1, 0.4), 3) }
     private func picture(_ image: CommentImage) -> some View {
-        Button { viewed = Viewed(id: image.url) } label: {
+        Button { viewedImage = ImageViewerItem(id: image.url) } label: {
             RemoteImage(image.url, size: 480).aspectRatio(aspect(image), contentMode: .fit).clipShape(.rect(cornerRadius: palette.cornerRadius, style: .continuous))
         }
         .buttonStyle(.plain)

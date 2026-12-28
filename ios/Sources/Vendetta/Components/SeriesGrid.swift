@@ -32,17 +32,20 @@ struct CoverRail: View {
 struct SeriesGrid<Content: View>: View {
     @ViewBuilder let content: Content
     private var columns: Int {
-        let (upright, sideways) = (Int(settings.columns), Int(settings.columnsSideways))
+        let (upright, sideways) = (Int(settings.columns), Int(settings.landscapeColumns))
         guard height == .compact else { return upright }
         // A phone on its side has room for twice as many.
         return sideways == 0 ? upright * 2 : sideways
     }
+    @ScaledMetric private var scale = 1.0
     @Environment(AppSettings.self) private var settings
     @Environment(\.verticalSizeClass) private var height
     @Environment(\.palette) private var palette
 
     var body: some View {
-        let item = columns == 0 ? GridItem(.adaptive(minimum: Sizes.gridMinimum * palette.style.cardScale, maximum: 160 * palette.style.cardScale), spacing: 12, alignment: .top) : GridItem(.flexible(), spacing: 12, alignment: .top)
+        // Titles need wider covers when text is large.
+        let size = palette.style.cardScale * min(max(scale, 1), 1.6)
+        let item = columns == 0 ? GridItem(.adaptive(minimum: Sizes.gridMinimum * size, maximum: 160 * size), spacing: 12, alignment: .top) : GridItem(.flexible(), spacing: 12, alignment: .top)
         LazyVGrid(columns: Array(repeating: item, count: max(columns, 1)), alignment: .leading, spacing: 18) { content }
             .padding(.horizontal, Sizes.margin)
     }

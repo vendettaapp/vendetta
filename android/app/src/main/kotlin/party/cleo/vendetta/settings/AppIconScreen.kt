@@ -25,11 +25,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import party.cleo.vendetta.R
+import party.cleo.vendetta.app.AppModel
 import party.cleo.vendetta.app.T
-import party.cleo.vendetta.app.offerShortcuts
+import party.cleo.vendetta.app.app
+import party.cleo.vendetta.app.updateShortcuts
 import party.cleo.vendetta.core.AppIcon
-import party.cleo.vendetta.design.FormLine
+import party.cleo.vendetta.design.FormRowLayout
 import party.cleo.vendetta.design.Screen
 import party.cleo.vendetta.design.Symbol
 import party.cleo.vendetta.design.Text
@@ -40,6 +43,7 @@ import party.cleo.vendetta.design.palette
 // parity: settings.app-icon
 @Composable
 fun AppIconScreen() {
+    val app = app
     val context = LocalContext.current
     var chosen by remember { mutableStateOf(AppIcon.entries.firstOrNull { it.isOn(context) } ?: AppIcon.V) }
     Screen(T.settings.appIcon) { padding ->
@@ -47,7 +51,7 @@ fun AppIconScreen() {
             group {
                 AppIcon.entries.forEach { icon ->
                     row {
-                        FormLine(onClick = { if (icon != chosen) { icon.use(context); chosen = icon } }) {
+                        FormRowLayout(onClick = { if (icon != chosen) { icon.activate(context, app); chosen = icon } }) {
                             Box(Modifier.size(60.dp).clip(RoundedCornerShape(13.5.dp)).background(colorResource(icon.color)), Alignment.Center) {
                                 // Launchers show the middle two thirds.
                                 Image(painterResource(icon.drawing), null, Modifier.requiredSize(90.dp))
@@ -76,12 +80,12 @@ private fun AppIcon.isOn(context: Context) = when (context.packageManager.getCom
     else -> false
 }
 
-private fun AppIcon.use(context: Context) {
+private fun AppIcon.activate(context: Context, app: AppModel) {
     // This one first, so that the launcher always has one to show.
     (listOf(this) + (AppIcon.entries - this)).forEach {
         val state = if (it == this) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
         context.packageManager.setComponentEnabledSetting(it.entry(context), state, PackageManager.DONT_KILL_APP)
     }
     // They belong to the entry that is gone.
-    offerShortcuts()
+    app.scope.launch { updateShortcuts(app) }
 }

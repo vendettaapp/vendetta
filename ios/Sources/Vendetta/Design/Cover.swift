@@ -7,20 +7,20 @@ struct Cover: View {
     /// Nil fills the column of a grid.
     var width: CGFloat?
     /// Inside a box that is cut to shape itself.
-    var isBare = false
-    /// The same one from where the reader came from.
-    var meanwhile: String?
+    var isUnclipped = false
+    /// The same one from where the user came from.
+    var placeholder: String?
     /// Only for lists: on its own page, a series shows its cover as it is.
     var isMature = false
     @Environment(\.palette) private var palette
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: isBare ? 0 : palette.cornerRadius, style: .continuous)
-        RemoteImage(url, size: (width ?? 160) / palette.coverAspect, meanwhile: meanwhile, isMature: isMature)
+        let shape = RoundedRectangle(cornerRadius: isUnclipped ? 0 : palette.cornerRadius, style: .continuous)
+        RemoteImage(url, size: (width ?? 160) / palette.coverAspect, placeholder: placeholder, isMature: isMature)
             .aspectRatio(palette.coverAspect, contentMode: .fit)
             .frame(width: width)
             .clipShape(shape)
-            .overlay { if !isBare { shape.strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) } }
+            .overlay { if !isUnclipped { shape.strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) } }
     }
 }
 
@@ -28,6 +28,8 @@ struct Cover: View {
 struct CoverText: View {
     let title: String
     let subtitle: String?
+    /// Two for a reason such as "Because you read…", whose end names the series.
+    var subtitleLines = 1
     /// Always takes two lines.
     var isEven = false
     @Environment(\.palette) private var palette
@@ -35,7 +37,7 @@ struct CoverText: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.footnote.weight(.semibold)).foregroundStyle(palette.text).lineLimit(2, reservesSpace: isEven)
-            if let subtitle { Text(subtitle).font(.caption).foregroundStyle(palette.muted).lineLimit(1) }
+            if let subtitle { Text(subtitle).font(.caption).foregroundStyle(palette.muted).lineLimit(subtitleLines, reservesSpace: isEven) }
         }
         .multilineTextAlignment(.leading)
     }

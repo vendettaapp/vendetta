@@ -16,7 +16,7 @@ struct SourceSettingsScreen: View {
         ThemedList {
             if let settings {
                 ForEach(settings, id: \.position) { setting in
-                    row(setting).disabled(!setting.enabled)
+                    row(setting).disabled(!setting.isEnabled)
                 }
             } else if let failure {
                 ErrorView(error: failure, compact: true) { await load() }
@@ -41,7 +41,7 @@ struct SourceSettingsScreen: View {
     private func row(_ setting: SourceSetting) -> some View {
         switch setting.kind {
         case .toggle(let on):
-            Toggle(isOn: Binding(get: { on }, set: { change(setting, .toggle(on: $0)) })) { label(setting) }
+            Toggle(isOn: Binding(get: { on }, set: { change(setting, .toggle(isOn: $0)) })) { label(setting) }
         case .text(let value, _):
             Button {
                 text = value
@@ -53,9 +53,9 @@ struct SourceSettingsScreen: View {
                 ForEach(options, id: \.value) { Text($0.title).tag($0.value) }
             } label: { label(setting) }
                 .pickerStyle(.navigationLink)
-        case .choices(let values, let options):
+        case .multiChoice(let values, let options):
             NavigationLink {
-                ChoicesScreen(title: setting.title, options: options, chosen: values) { change(setting, .choices(values: $0)) }
+                MultiChoiceScreen(title: setting.title, options: options, chosen: values) { change(setting, .multiChoice(values: $0)) }
             } label: {
                 LabeledContent { Text(values.isEmpty ? T.sources.none : "\(values.count)") } label: { label(setting) }
             }
@@ -71,14 +71,14 @@ struct SourceSettingsScreen: View {
 
     private func load() async {
         failure = nil
-        do { settings = try await app.core.sourceSettings(place: source.place, source: source.id) } catch {
+        do { settings = try await app.core.sourceSettings(place: source.backend, source: source.id) } catch {
             if !error.isCancellation { failure = error.core }
         }
     }
-    private func change(_ setting: SourceSetting, _ value: SettingValue) {
+    private func change(_ setting: SourceSetting, _ value: SourceSettingValue) {
         Task {
             do {
-                settings = try await app.core.changeSourceSetting(place: source.place, source: source.id, position: setting.position, value: value)
+                settings = try await app.core.changeSourceSetting(place: source.backend, source: source.id, position: setting.position, value: value)
             } catch {
                 self.error = error.core
                 await load()
@@ -87,9 +87,9 @@ struct SourceSettingsScreen: View {
     }
 }
 
-private struct ChoicesScreen: View {
+private struct MultiChoiceScreen: View {
     let title: String
-    let options: [SettingOption]
+    let options: [SourceSettingOption]
     @State var chosen: [String]
     let change: ([String]) -> Void
 

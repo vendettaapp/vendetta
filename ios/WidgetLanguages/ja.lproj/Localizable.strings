@@ -1,0 +1,5 @@
+/* Made by scripts/texts.ts from texts/*.toml. Don't edit it. */
+reading = "続きを読む";
+new = "新しい話";
+open_app = "Vendettaを開くと、ここに作品が表示されます。";
+not_shared = "このインストール方法では、Vendettaのウィジェットを使えません。";

@@ -13,7 +13,7 @@ struct SeriesHeader: View {
     let titles: [ChipGroup]
     /// A wide picture.
     let art: String?
-    @State private var isWhole = false
+    @State private var showsFullTitle = false
     @State private var showsTitles = false
     @Environment(\.showCovers) private var showCovers
     @Environment(\.previewCover) private var previewCover
@@ -23,30 +23,31 @@ struct SeriesHeader: View {
     var body: some View {
         Group {
             switch palette.style.header {
-            case .beside: beside
+            case .beside: sideBySide
             case .facts: withFacts
             case .centered: centered
             case .art: withArt
             // Large text finds no room next to the cover.
-            case .overlap: if typeSize.isAccessibilitySize { beside } else { overlapping }
+            case .overlap: if typeSize.isAccessibilitySize { sideBySide } else { overlapping }
             }
         }
-        .sheet(isPresented: $showsTitles) { TitlesSheet(titles: titles).environment(\.palette, palette) }
+        .reportsOpenSheet(while: showsTitles)
+        .sheet(isPresented: $showsTitles) { AlternativeTitlesSheet(titles: titles).environment(\.palette, palette) }
     }
 
-    private var beside: some View {
+    private var sideBySide: some View {
         // Side by side leaves too little room for very large text.
         let layout = typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(alignment: .bottom, spacing: 16))
         return layout {
-            picture(128)
-            Group { if typeSize.isAccessibilitySize || isWhole { words() } else { fitting(128 / palette.coverAspect) } }
+            headerCover(128)
+            Group { if typeSize.isAccessibilitySize || showsFullTitle { titleBlock().fixedSize(horizontal: false, vertical: true) } else { fitting(128 / palette.coverAspect) } }
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, Sizes.margin)
     }
 
-    private func words(_ size: Font = .title2, lines most: Int? = 4, showsOther: Bool = true) -> some View {
+    private func titleBlock(_ size: Font = .title2, lines most: Int? = 4, showsOther: Bool = true) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             marks
             if showsOther {
@@ -64,10 +65,10 @@ struct SeriesHeader: View {
     /// Never taller than the cover: without the other name when the title needs its place, and then with a smaller title.
     private func fitting(_ height: CGFloat) -> some View {
         ViewThatFits(in: .vertical) {
-            words(lines: nil)
-            words(lines: nil, showsOther: false)
-            words(.title3, lines: nil, showsOther: false)
-            words(.headline, lines: nil, showsOther: false)
+            titleBlock(lines: nil)
+            titleBlock(lines: nil, showsOther: false)
+            titleBlock(.title3, lines: nil, showsOther: false)
+            titleBlock(.headline, lines: nil, showsOther: false)
         }
         .frame(maxHeight: height, alignment: .bottomLeading)
         .fixedSize(horizontal: false, vertical: true)
@@ -80,14 +81,14 @@ struct SeriesHeader: View {
                 otherName
             }
             HStack(alignment: .top, spacing: 14) {
-                picture(typeSize.isAccessibilitySize ? 96 : 140)
+                headerCover(typeSize.isAccessibilitySize ? 96 : 140)
                 VStack(alignment: .leading, spacing: 12) {
                     if facts.isEmpty {
                         marks
                         lines
                     } else {
                         FlowLayout(spacing: 6) { ForEach(Array(facts.enumerated()), id: \.offset) { _, fact in ChipView(chip: fact, isSmall: true) } }
-                        FlowLayout(spacing: 6) { ForEach(Array(people.enumerated()), id: \.offset) { _, person in ChipView(chip: withPencil(person), isSmall: true) } }
+                        FlowLayout(spacing: 6) { ForEach(Array(people.enumerated()), id: \.offset) { _, person in ChipView(chip: withEditIcon(person), isSmall: true) } }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -96,8 +97,8 @@ struct SeriesHeader: View {
         .padding(.horizontal, Sizes.margin)
     }
 
-    /// Among so many facts, it says that this is someone.
-    private func withPencil(_ person: Chip) -> Chip {
+    /// Among so many facts, it shows that this is a person.
+    private func withEditIcon(_ person: Chip) -> Chip {
         var person = person
         person.icon = person.icon ?? "pencil"
         return person
@@ -105,7 +106,7 @@ struct SeriesHeader: View {
 
     private var centered: some View {
         VStack(spacing: 12) {
-            picture(156)
+            headerCover(156)
             VStack(spacing: 6) {
                 name(.title2)
                 otherName
@@ -120,18 +121,19 @@ struct SeriesHeader: View {
 
     private var withArt: some View {
         Button { showCovers?() } label: {
-            RemoteImage(art ?? cover, size: 560, meanwhile: previewCover).frame(height: 460)
+            RemoteImage(art ?? cover, size: 560, placeholder: previewCover).frame(height: 460)
                 .overlay { LinearGradient(stops: [.init(color: .clear, location: 0.25), .init(color: palette.background.opacity(0.8), location: 0.65), .init(color: palette.background, location: 1)], startPoint: .top, endPoint: .bottom) }
                 .stretches()
                 // Up behind the bar.
                 .padding(.top, -120)
+                .ignoresSafeArea(edges: .horizontal)
         }
         .buttonStyle(PressStyle())
         .allowsHitTesting(showCovers != nil)
         .accessibilityLabel(T.series.covers)
         .overlay(alignment: .bottomLeading) {
             VStack(alignment: .leading, spacing: 6) {
-                // The picture can have any colour there.
+                // The picture can have any color there.
                 marks.background(palette.background.opacity(0.75), in: palette.control)
                 name(.largeTitle)
                 otherName
@@ -147,13 +149,13 @@ struct SeriesHeader: View {
         let above: CGFloat = 108
         return HStack(alignment: .top, spacing: 14) {
             Button { showCovers?() } label: {
-                Cover(url: cover, width: 112, meanwhile: previewCover).padding(2).background(palette.background, in: .rect(cornerRadius: palette.cornerRadius + 2, style: .continuous))
+                Cover(url: cover, width: 112, placeholder: previewCover).padding(2).background(palette.background, in: .rect(cornerRadius: palette.cornerRadius + 2, style: .continuous))
             }
             .buttonStyle(PressStyle()).allowsHitTesting(showCovers != nil).accessibilityLabel(T.series.covers).accessibilityHidden(showCovers == nil)
             VStack(alignment: .leading, spacing: 8) {
                 // It grows upwards when the title is long.
                 VStack(alignment: .leading, spacing: 4) {
-                    // The people stand below, by themselves.
+                    // The creators stand below, by themselves.
                     let details = details.filter { line in !people.contains { line.contains($0.text) } }
                     if !details.isEmpty { Text(details.joined(separator: " · ")).font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.85)).lineLimit(1) }
                     name(.title2, lines: 3, color: .white).minimumScaleFactor(0.7)
@@ -170,17 +172,18 @@ struct SeriesHeader: View {
         .padding(.horizontal, Sizes.margin)
         .padding(.top, 208 - above)
         .background(alignment: .top) {
-            RemoteImage(cover, size: 60, meanwhile: previewCover).frame(height: 340).blur(radius: 30, opaque: true)
+            RemoteImage(cover, size: 60, placeholder: previewCover).frame(height: 340).blur(radius: 30, opaque: true)
                 .overlay { if let art { RemoteImage(art, size: 560, isClear: true) } }
                 .overlay { LinearGradient(colors: [.black.opacity(0.25), .black.opacity(0.65)], startPoint: .top, endPoint: .bottom) }
                 .stretches()
                 .offset(y: -132).padding(.bottom, -132)
+                .ignoresSafeArea(edges: .horizontal)
                 .allowsHitTesting(false).accessibilityHidden(true)
         }
     }
 
-    private func picture(_ width: CGFloat) -> some View {
-        Button { showCovers?() } label: { Cover(url: cover, width: width, meanwhile: previewCover).shadow(color: .black.opacity(0.3), radius: 12, y: 6) }
+    private func headerCover(_ width: CGFloat) -> some View {
+        Button { showCovers?() } label: { Cover(url: cover, width: width, placeholder: previewCover).shadow(color: .black.opacity(0.3), radius: 12, y: 6) }
             .buttonStyle(PressStyle())
             .allowsHitTesting(showCovers != nil)
             .accessibilityLabel(T.series.covers)
@@ -191,10 +194,11 @@ struct SeriesHeader: View {
     }
     private func name(_ size: Font, lines: Int? = 4, color: Color? = nil) -> some View {
         // Some are whole sentences, and would push everything else off the screen.
-        Text(title).font(size.bold()).foregroundStyle(color ?? palette.text).lineLimit(isWhole ? nil : lines)
-            .onTapGesture { if names > 1 { showsTitles = true } else { withAnimation(.snappy) { isWhole.toggle() } } }
+        Text(title).font(size.bold()).foregroundStyle(color ?? palette.text).lineLimit(showsFullTitle ? nil : lines)
+            .onTapGesture { if names > 1 { showsTitles = true } else { withAnimation(.snappy) { showsFullTitle.toggle() } } }
             .contextMenu { Button(T.series.copyTitle, systemImage: "doc.on.doc") { UIPasteboard.general.string = title } }
             .accessibilityAddTraits(.isHeader)
+            .accessibilityHint(names > 1 ? T.series.allNames(names) : "")
     }
     private var names: Int { titles.reduce(0) { $0 + $1.chips.count } }
     /// Opens all the others, as the title does, where the tracker knows them.
@@ -226,7 +230,7 @@ extension SeriesHeader {
     }
 }
 
-private struct TitlesSheet: View {
+private struct AlternativeTitlesSheet: View {
     let titles: [ChipGroup]
     @Environment(\.dismiss) private var dismiss
 
@@ -243,7 +247,7 @@ private struct TitlesSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(T.common.done) { dismiss() } } }
         }
-        .solidSheet()
+        .opaqueSheet()
     }
 }
 

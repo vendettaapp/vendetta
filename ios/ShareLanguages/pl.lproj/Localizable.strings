@@ -1,0 +1,4 @@
+/* Made by scripts/texts.ts from texts/*.toml. Don't edit it. */
+open_yourself = "Nie udało się stąd otworzyć Vendetty. Skopiuj to, otwórz Vendettę i wklej w wyszukiwarce.";
+copy = "Kopiuj";
+close = "Zamknij";

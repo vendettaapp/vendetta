@@ -20,16 +20,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import party.cleo.vendetta.app.Place
+import party.cleo.vendetta.app.ProvideHiddenTabs
 import party.cleo.vendetta.app.Route
 import party.cleo.vendetta.app.Stack
-import party.cleo.vendetta.app.TrackerPlace
-import party.cleo.vendetta.app.WithoutTabs
+import party.cleo.vendetta.app.TrackerDestination
 import party.cleo.vendetta.app.app
 import party.cleo.vendetta.browse.PageScreen
 import party.cleo.vendetta.browse.id
 import party.cleo.vendetta.components.ActionRow
-import party.cleo.vendetta.components.Drawn
-import party.cleo.vendetta.components.ListLook
+import party.cleo.vendetta.components.ComponentContent
+import party.cleo.vendetta.components.ListStyle
 import party.cleo.vendetta.components.Rail
 import party.cleo.vendetta.components.each
 import party.cleo.vendetta.core.Comment
@@ -45,15 +45,15 @@ import party.cleo.vendetta.design.names
 import party.cleo.vendetta.design.palette
 import party.cleo.vendetta.design.semibold
 
-fun LazyListScope.comments(set: CommentSet, id: String, look: ListLook) {
+fun LazyListScope.comments(set: CommentSet, id: String, look: ListStyle) {
     when (set.layout) {
         CommentLayout.THREAD -> {
-            if (set.heading != null || set.note != null || set.buttons.isNotEmpty()) item("$id top", "comments top") { Drawn(look) { CommentsTop(set) } }
+            if (set.heading != null || set.note != null || set.buttons.isNotEmpty()) item("$id top", "comments top") { ComponentContent(look) { CommentsTop(set) } }
             each(set.items.threads(), id, "comments", look, name = { it.first().name }) { index, thread -> CommentThread(thread, index == 0) }
         }
-        CommentLayout.VOTES -> item(id, "votes") { Drawn(look) { VoteList(set.items) } }
+        CommentLayout.VOTES -> item(id, "votes") { ComponentContent(look) { VoteList(set.items) } }
         CommentLayout.REVIEWS -> each(set.items, id, "review", look, 12.dp, Comment::name) { _, review -> ReviewView(review, Modifier.padding(horizontal = Sizes.margin)) }
-        CommentLayout.CARDS -> item(id, "review cards") { Drawn(look) {
+        CommentLayout.CARDS -> item(id, "review cards") { ComponentContent(look) {
             val names = remember(set.items) { set.items.names(Comment::name) }
             Rail { itemsIndexed(set.items, { index, _ -> names[index] }) { _, review -> ReviewView(review, Modifier.width(310.dp)) } }
         } }
@@ -86,8 +86,8 @@ fun CommentsSheet(page: PageRef, onClosed: () -> Unit) = Sheet(onClosed) { close
     val tracker = app.tracker
     val routes = remember { mutableStateListOf(Route(Place.Page(page))) }
     Box(Modifier.fillMaxWidth().fillMaxHeight()) {
-        WithoutTabs {
-            Stack(routes, close) { place -> if (place == routes.first().place) PageScreen(tracker, page, close = close) else TrackerPlace(tracker, place) }
+        ProvideHiddenTabs {
+            Stack(routes, close) { place -> if (place == routes.first().place) PageScreen(tracker, page, close = close) else TrackerDestination(tracker, place) }
         }
     }
 }

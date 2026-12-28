@@ -17,8 +17,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import party.cleo.vendetta.R
+import party.cleo.vendetta.app.LocalActionHandler
 import party.cleo.vendetta.app.LocalBack
-import party.cleo.vendetta.app.LocalPerform
 import party.cleo.vendetta.app.Place
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.app
@@ -26,20 +26,20 @@ import party.cleo.vendetta.app.failure
 import party.cleo.vendetta.app.kept
 import party.cleo.vendetta.core.CoreException
 import party.cleo.vendetta.core.ReadingSource
-import party.cleo.vendetta.core.SettingKind
-import party.cleo.vendetta.core.SettingOption
-import party.cleo.vendetta.core.SettingValue
 import party.cleo.vendetta.core.SourceSetting
-import party.cleo.vendetta.design.AskText
+import party.cleo.vendetta.core.SourceSettingKind
+import party.cleo.vendetta.core.SourceSettingOption
+import party.cleo.vendetta.core.SourceSettingValue
 import party.cleo.vendetta.design.ErrorDialog
 import party.cleo.vendetta.design.ErrorView
-import party.cleo.vendetta.design.FormLine
+import party.cleo.vendetta.design.FormRowLayout
+import party.cleo.vendetta.design.RowTitles
 import party.cleo.vendetta.design.Screen
 import party.cleo.vendetta.design.Spinner
 import party.cleo.vendetta.design.SwitchRow
 import party.cleo.vendetta.design.Symbol
 import party.cleo.vendetta.design.Text
-import party.cleo.vendetta.design.Titles
+import party.cleo.vendetta.design.TextPromptDialog
 import party.cleo.vendetta.design.group
 import party.cleo.vendetta.design.palette
 
@@ -53,11 +53,11 @@ fun SourceSettingsScreen(source: ReadingSource) {
     var error by remember { mutableStateOf<CoreException?>(null) }
     val load: suspend () -> Unit = {
         problem = null
-        problem = failure { settings = app.ask { sourceSettings(source.place, source.id) } }
+        problem = failure { settings = app.runInBackground { sourceSettings(source.backend, source.id) } }
     }
-    val change = { setting: SourceSetting, value: SettingValue ->
+    val change = { setting: SourceSetting, value: SourceSettingValue ->
         app.scope.launch {
-            error = failure { settings = app.ask { changeSourceSetting(source.place, source.id, setting.position, value) } }
+            error = failure { settings = app.runInBackground { changeSourceSetting(source.backend, source.id, setting.position, value) } }
             if (error != null) load()
         }
         Unit
@@ -76,42 +76,42 @@ fun SourceSettingsScreen(source: ReadingSource) {
 }
 
 @Composable
-private fun SourceSettingRow(setting: SourceSetting, change: (SettingValue) -> Unit) {
-    val perform = LocalPerform.current
+private fun SourceSettingRow(setting: SourceSetting, change: (SourceSettingValue) -> Unit) {
+    val perform = LocalActionHandler.current
     when (val kind = setting.kind) {
-        is SettingKind.Toggle -> SwitchRow(setting.title, kind.on, setting.enabled, setting.summary) { change(SettingValue.Toggle(it)) }
-        is SettingKind.Text -> {
+        is SourceSettingKind.Toggle -> SwitchRow(setting.title, kind.isOn, setting.isEnabled, setting.summary) { change(SourceSettingValue.Toggle(it)) }
+        is SourceSettingKind.Text -> {
             var isEditing by remember { mutableStateOf(false) }
-            ValueLine(setting, kind.value) { isEditing = true }
-            if (isEditing) AskText(setting.title, kind.hint, T.common.save, initial = kind.value, allowsEmpty = true, keyboard = KeyboardOptions(autoCorrectEnabled = false), onClosed = { isEditing = false }) {
-                change(SettingValue.Text(it))
+            TextSettingRow(setting, kind.value) { isEditing = true }
+            if (isEditing) TextPromptDialog(setting.title, kind.hint, T.common.save, initial = kind.value, allowsEmpty = true, keyboard = KeyboardOptions(autoCorrectEnabled = false), onClosed = { isEditing = false }) {
+                change(SourceSettingValue.Text(it))
             }
         }
-        is SettingKind.Choice -> ValueLine(setting, kind.options.firstOrNull { it.value == kind.value }?.title.orEmpty()) {
-            perform.open(Place.Own { OneChoiceScreen(setting.title, kind.options, kind.value) { change(SettingValue.Text(it)) } })
+        is SourceSettingKind.Choice -> TextSettingRow(setting, kind.options.firstOrNull { it.value == kind.value }?.title.orEmpty()) {
+            perform.open(Place.Own { SingleChoiceScreen(setting.title, kind.options, kind.value) { change(SourceSettingValue.Text(it)) } })
         }
-        is SettingKind.Choices -> ValueLine(setting, if (kind.values.isEmpty()) T.sources.none else "${kind.values.size}") {
-            perform.open(Place.Own { ChoicesScreen(setting.title, kind.options, kind.values) { change(SettingValue.Choices(it)) } })
+        is SourceSettingKind.MultiChoice -> TextSettingRow(setting, if (kind.values.isEmpty()) T.sources.none else "${kind.values.size}") {
+            perform.open(Place.Own { MultiChoiceScreen(setting.title, kind.options, kind.values) { change(SourceSettingValue.MultiChoice(it)) } })
         }
     }
 }
 
 @Composable
-private fun ValueLine(setting: SourceSetting, value: String, onClick: () -> Unit) = FormLine(enabled = setting.enabled, onClick = onClick) {
-    Titles(setting.title, setting.summary, Modifier.weight(1f))
+private fun TextSettingRow(setting: SourceSetting, value: String, onClick: () -> Unit) = FormRowLayout(enabled = setting.isEnabled, onClick = onClick) {
+    RowTitles(setting.title, setting.summary, Modifier.weight(1f))
     Text(value, Modifier.widthIn(max = 140.dp), color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
     Symbol(R.drawable.ic_chevron_right, size = 20.dp, tint = palette.muted)
 }
 
 @Composable
-private fun OneChoiceScreen(title: String, options: List<SettingOption>, value: String?, change: (String) -> Unit) {
+private fun SingleChoiceScreen(title: String, options: List<SourceSettingOption>, value: String?, change: (String) -> Unit) {
     val back = LocalBack.current
     Screen(title) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
             group {
                 options.forEach { option ->
                     row {
-                        FormLine(onClick = {
+                        FormRowLayout(onClick = {
                             change(option.value)
                             back()
                         }) {
@@ -126,7 +126,7 @@ private fun OneChoiceScreen(title: String, options: List<SettingOption>, value: 
 }
 
 @Composable
-private fun ChoicesScreen(title: String, options: List<SettingOption>, values: List<String>, change: (List<String>) -> Unit) {
+private fun MultiChoiceScreen(title: String, options: List<SourceSettingOption>, values: List<String>, change: (List<String>) -> Unit) {
     var chosen by remember { mutableStateOf(values) }
     Screen(title) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {

@@ -7,31 +7,32 @@ struct SignInButton<Title: View>: View {
     /// In a list, where it waits at the end of the row like the others.
     var isRow = false
     @ViewBuilder let title: Title
-    @State private var busy = false
-    @State private var isAsking = false
+    @State private var isBusy = false
+    @State private var showsForm = false
     @State private var error: CoreError?
     @Environment(AppModel.self) private var app
 
     var body: some View {
         Button {
-            guard tracker.signIn == .browser else { isAsking = true; return }
-            busy = true
+            guard tracker.signIn == .browser else { showsForm = true; return }
+            isBusy = true
             Task {
                 do { try await app.signIn(tracker) } catch {
                     if error.core != .Cancelled { self.error = error.core }
                 }
-                busy = false
+                isBusy = false
             }
         } label: {
             if isRow {
-                HStack { title; if busy { Spacer(); ProgressView() } }
+                HStack { title; if isBusy { Spacer(); ProgressView() } }
             } else {
-                title.opacity(busy ? 0 : 1).overlay { if busy { ProgressView() } }
+                title.opacity(isBusy ? 0 : 1).overlay { if isBusy { ProgressView() } }
             }
         }
-        .disabled(busy)
+        .disabled(isBusy)
         .alert(for: $error)
-        .sheet(isPresented: $isAsking) { SignInSheet(tracker: tracker) }
+        .reportsOpenSheet(while: showsForm)
+        .sheet(isPresented: $showsForm) { SignInSheet(tracker: tracker) }
     }
 }
 
@@ -41,7 +42,7 @@ private struct SignInSheet: View {
     let tracker: Tracker
     @State private var name = ""
     @State private var secret = ""
-    @State private var busy = false
+    @State private var isBusy = false
     @State private var error: CoreError?
     @FocusState private var focus: Field?
     @Environment(AppModel.self) private var app
@@ -66,7 +67,7 @@ private struct SignInSheet: View {
                             .submitLabel(.next).onSubmit { focus = .secret }
                     }
                     SecureField(isToken ? T.library.token : T.library.password, text: $secret).textContentType(isToken ? nil : .password).focused($focus, equals: .secret)
-                        .submitLabel(.go).onSubmit { send() }
+                        .submitLabel(.go).onSubmit { submit() }
                 } footer: {
                     Text(isToken ? T.signIn.tokenExplained(tracker: tracker.name) : T.signIn.passwordExplained(tracker: tracker.name))
                 }
@@ -78,26 +79,26 @@ private struct SignInSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(T.common.cancel) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    if busy { ProgressView() } else { Button(T.library.signIn) { send() }.disabled(!isReady) }
+                    if isBusy { ProgressView() } else { Button(T.library.signIn) { submit() }.disabled(!isReady) }
                 }
             }
             .alert(for: $error)
         }
-        .solidSheet()
-        .interactiveDismissDisabled(busy)
+        .opaqueSheet()
+        .interactiveDismissDisabled(isBusy)
         .onAppear { focus = isToken ? .secret : .name }
     }
 
     private var isReady: Bool { !secret.isEmpty && (isToken || !name.isEmpty) }
-    private func send() {
-        guard isReady, !busy else { return }
-        busy = true
+    private func submit() {
+        guard isReady, !isBusy else { return }
+        isBusy = true
         Task {
             do {
                 try await app.signIn(tracker, name: name, secret: secret)
                 dismiss()
             } catch { self.error = error.core }
-            busy = false
+            isBusy = false
         }
     }
 }
@@ -121,7 +122,7 @@ struct AccountSection: View {
                             Task { do { try await app.signOut(tracker) } catch { self.error = error.core } }
                         }
                     } message: {
-                        let waiting = app.library(of: tracker)?.waiting ?? 0
+                        let waiting = Int(app.core.logErrors { try $0.pendingChangeCount(tracker: tracker.id) } ?? 0)
                         Text(waiting == 0 ? T.signIn.libraryStays(tracker: tracker.name) : T.signIn.changesLost(waiting, tracker: tracker.name))
                     }
             } else {

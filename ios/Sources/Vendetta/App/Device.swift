@@ -1,13 +1,11 @@
 import AuthenticationServices
 import Foundation
-import OSLog
 import UIKit
 import VendettaCore
 
 /// What the Rust core needs from iOS.
 nonisolated final class Device: Platform {
     private let session: URLSession
-    static let logger = Logger(subsystem: "party.cleo.vendetta", category: "core")
 
     init() {
         let config = URLSessionConfiguration.default
@@ -20,24 +18,30 @@ nonisolated final class Device: Platform {
     }
 
     static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
-    /// Says plainly who is asking, so that sites can recognise the app.
+    /// Names the app, so that sites can recognize it.
     static let userAgent = "Vendetta/\(version) (iOS)"
+
+    /// In bytes, with what iOS would clear for something the user asks for.
+    static var freeSpace: UInt64? {
+        (try? URL.documentsDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage.map(UInt64.init(clamping:))
+    }
 
     func http(request: HttpRequest) async throws -> HttpResponse {
         guard let url = URL(string: request.url) else {
-            throw CoreError.Internal(reason: T.failures.badUrl(address: request.url))
+            // Without what comes after it, which can be a key.
+            throw CoreError.Internal(reason: T.failures.badUrl(address: String(request.url.prefix { $0 != "?" })))
         }
         var r = URLRequest(url: url)
         r.httpMethod = request.method
         r.httpBody = request.body
-        r.httpShouldHandleCookies = request.cookies
+        r.httpShouldHandleCookies = request.usesCookies
         if request.timeoutSeconds > 0 { r.timeoutInterval = TimeInterval(request.timeoutSeconds) }
         for (name, value) in request.headers { r.setValue(value, forHTTPHeaderField: name) }
         // Being put to sleep between sending and hearing back would lose a renewed login for good.
-        let awake = request.method == "GET" ? nil : await StayAwake()
+        let awake = request.method == "GET" ? nil : await BackgroundTime()
         defer { if let awake { Task { await awake.end() } } }
         do {
-            let (body, http) = try await session.checked(r, hosts: request.allowedHosts)
+            let (body, http) = try await session.checked(r, isLogged: false, isAwaited: request.isAwaited, hosts: request.allowedHosts, maxBytes: Int64(clamping: request.maxBytes))
             var headers: [String: String] = [:]
             for (name, value) in http.allHeaderFields {
                 if let name = name as? String, let value = value as? String { headers[name.lowercased()] = value }
@@ -48,13 +52,13 @@ nonisolated final class Device: Platform {
                 throw CoreError.Plugin(reason: T.device.withoutHttpsOnlyServersOn)
             }
             let offline = [.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff].contains(error.code)
-            throw CoreError.Network(reason: error.localizedDescription, offline: offline)
+            throw CoreError.Network(reason: error.localizedDescription, isOffline: offline)
         }
     }
 
     func authorize(url: String, callbackScheme: String) async throws -> String {
         guard let url = URL(string: url) else { throw CoreError.Internal(reason: T.device.badSignInAddress) }
-        return try await SignIn.shared.run(url, scheme: callbackScheme).absoluteString
+        return try await WebSignIn.shared.run(url, scheme: callbackScheme).absoluteString
     }
 
     func secret(key: String) -> String? {
@@ -88,17 +92,18 @@ nonisolated final class Device: Platform {
         .Internal(reason: T.failures.keychain(status: status))
     }
 
-    func log(message: String) {
-        Self.logger.notice("\(message, privacy: .public)")
-    }
+    func log(level: LogLevel, area: LogArea, message: String) { Logbook.add(level, area, message) }
 }
 
 /// Asks iOS for a little time should the app leave the screen.
-final class StayAwake {
+final class BackgroundTime {
     private var task = UIBackgroundTaskIdentifier.invalid
 
     init() {
-        task = UIApplication.shared.beginBackgroundTask { [weak self] in self?.end() }
+        task = UIApplication.shared.beginBackgroundTask { [weak self] in
+            Logbook.add(.normal, .app, "The extra time in the background is over. Only downloads with an activity go on")
+            self?.end()
+        }
     }
     func end() {
         guard task != .invalid else { return }
@@ -107,9 +112,9 @@ final class StayAwake {
     }
 }
 
-/// Signs in with the system browser, which shares its cookies, so whoever is signed in there only has to agree.
-private final class SignIn: NSObject, ASWebAuthenticationPresentationContextProviding {
-    static let shared = SignIn()
+/// Signs in with the system browser, which shares its cookies, so a user the account that is signed in there only has to agree.
+private final class WebSignIn: NSObject, ASWebAuthenticationPresentationContextProviding {
+    static let shared = WebSignIn()
     private var session: ASWebAuthenticationSession?
 
     func run(_ url: URL, scheme: String) async throws -> URL {

@@ -1,7 +1,7 @@
 import SwiftUI
 import VendettaCore
 
-/// What people wrote, in full, or as cards next to each other that lead to their series.
+/// Reviews in full, or as cards next to each other that lead to their series.
 struct ReviewList: View {
     let reviews: [Comment]
     let isRail: Bool
@@ -12,7 +12,7 @@ struct ReviewList: View {
         if isRail {
             Sideways {
                 LazyHStack(alignment: .top, spacing: 12) {
-                    ForEach(reviews.named(\.name)) { row in
+                    ForEach(reviews.withStableKeys(\.name)) { row in
                         let (index, review) = (row.index, row.value)
                         if let series = review.series {
                             SeriesButton(item: series, section: "\(section)\(index)") { card(review, series, index).frame(width: 310) }
@@ -26,7 +26,7 @@ struct ReviewList: View {
             .scrollTargetBehavior(.viewAligned)
         } else {
             LazyVStack(alignment: .leading, spacing: 12) {
-                ForEach(reviews.named(\.name)) { row in
+                ForEach(reviews.withStableKeys(\.name)) { row in
                     let (index, review) = (row.index, row.value)
                     if let series = review.series { SeriesButton(item: series, section: "\(section)\(index)") { card(review, series, index) } } else { full(review) }
                 }
@@ -48,7 +48,7 @@ struct ReviewList: View {
                 .font(.caption)
             }
             ExpandableText(text: review.text, limit: 8).padding(.horizontal, -16)
-            VotesLine(up: review.upvotes, down: review.downvotes, replies: review.replies)
+            VoteCounts(up: review.upvotes, down: review.downvotes, replies: review.replies)
         }
         .padding(palette.inset(14))
         .panel(palette)
@@ -98,18 +98,18 @@ struct OpinionTag: View {
 
     var body: some View {
         let color = switch opinion {
-        case .positive: palette.named("positive") ?? .green
+        case .positive: palette.colorNamed("positive") ?? .green
         case .neutral: palette.muted
-        case .negative: palette.named("destructive") ?? .red
+        case .negative: palette.colorNamed("destructive") ?? .red
         }
-        Label(text ?? Texts.said(opinion.label()), systemImage: opinion == .positive ? "hand.thumbsup.fill" : opinion == .neutral ? "minus" : "hand.thumbsdown.fill")
+        Label(text ?? Texts.observed(opinion.label()), systemImage: opinion == .positive ? "hand.thumbsup.fill" : opinion == .neutral ? "minus" : "hand.thumbsdown.fill")
             .labelStyle(.titleAndIcon).font(.caption2.weight(.semibold)).lineLimit(1).foregroundStyle(color)
             .padding(.horizontal, 7).padding(.vertical, 4).background(color.opacity(0.14), in: palette.control)
     }
 }
 
 /// How many agree, how many don't, and how many answered.
-struct VotesLine: View {
+struct VoteCounts: View {
     let up, down, replies: UInt32?
     @Environment(\.palette) private var palette
 

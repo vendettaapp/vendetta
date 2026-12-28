@@ -38,19 +38,21 @@ import party.cleo.vendetta.core.Opinion
 import party.cleo.vendetta.core.SeriesItem
 import party.cleo.vendetta.design.Cover
 import party.cleo.vendetta.design.Fonts
-import party.cleo.vendetta.design.HoldMenu
-import party.cleo.vendetta.design.Line
+import party.cleo.vendetta.design.HorizontalLine
+import party.cleo.vendetta.design.LongPressMenu
 import party.cleo.vendetta.design.RemoteImage
 import party.cleo.vendetta.design.Sizes
 import party.cleo.vendetta.design.Symbol
 import party.cleo.vendetta.design.Text
 import party.cleo.vendetta.design.bold
 import party.cleo.vendetta.design.digits
+import party.cleo.vendetta.design.faded
+import party.cleo.vendetta.design.orBlack
 import party.cleo.vendetta.design.palette
 import party.cleo.vendetta.design.panel
 import party.cleo.vendetta.design.pressable
+import party.cleo.vendetta.design.scaledWithText
 import party.cleo.vendetta.design.semibold
-import party.cleo.vendetta.design.withText
 
 /** Opinions of a sentence, with how many agree. */
 // parity: comments.votes
@@ -58,11 +60,11 @@ import party.cleo.vendetta.design.withText
 fun VoteList(items: List<Comment>) = Column(Modifier.padding(horizontal = Sizes.margin).fillMaxWidth().panel(palette)) {
     val context = LocalContext.current
     items.forEachIndexed { index, item ->
-        if (index > 0) Line()
+        if (index > 0) HorizontalLine()
         val likes = item.likes ?: 0
-        HoldMenu(menu = { Item(T.comments.copyText, R.drawable.ic_content_copy) { Browser.copy(context, item.text) } }) { hold ->
+        LongPressMenu(menu = { Item(T.comments.copyText, R.drawable.ic_content_copy) { Browser.copy(context, item.text) } }) { hold ->
             Row(Modifier.pressable(onHold = hold) {}.padding(vertical = 12.dp).padding(end = 14.dp)) {
-                Column(Modifier.width(52.dp.withText).clearAndSetSemantics { contentDescription = T.comments.likes(likes) }, horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.width(52.dp.scaledWithText).clearAndSetSemantics { contentDescription = T.comments.likes(likes) }, horizontalAlignment = Alignment.CenterHorizontally) {
                     Symbol(R.drawable.ic_arrow_drop_up, size = 24.dp, tint = palette.muted)
                     Text(Texts.short(likes), style = Fonts.footnote.semibold.digits, color = palette.muted, maxLines = 1)
                 }
@@ -78,20 +80,20 @@ fun VoteList(items: List<Comment>) = Column(Modifier.padding(horizontal = Sizes.
 @Composable
 private fun OpinionTag(opinion: Opinion, text: String?) {
     val (color, icon) = when (opinion) {
-        Opinion.POSITIVE -> (palette.named("positive") ?: Color(0xff22c55e)) to R.drawable.ic_thumb_up_fill
+        Opinion.POSITIVE -> (palette.colorNamed("positive") ?: Color(0xff22c55e).orBlack()) to R.drawable.ic_thumb_up_fill
         Opinion.NEUTRAL -> palette.muted to R.drawable.ic_remove
         Opinion.NEGATIVE -> palette.destructive to R.drawable.ic_thumb_down_fill
     }
     // Some sites have long words for it, and the name beside it needs room too.
-    Row(Modifier.widthIn(max = 112.dp.withText).background(color.copy(alpha = 0.14f), palette.control).padding(horizontal = 7.dp, vertical = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+    Row(Modifier.widthIn(max = 112.dp.scaledWithText).background(color.faded(0.14f), palette.control).padding(horizontal = 7.dp, vertical = 4.dp), Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
         Symbol(icon, size = 12.dp, tint = color)
-        Text(text ?: Texts.said(opinion.label()), style = Fonts.caption2.semibold, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text ?: Texts.observed(opinion.label()), style = Fonts.caption2.semibold, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 /** How many agree, how many don't, and how many answered. */
 @Composable
-fun VotesLine(up: UInt?, down: UInt?, replies: UInt?, modifier: Modifier = Modifier) {
+fun VoteCounts(up: UInt?, down: UInt?, replies: UInt?, modifier: Modifier = Modifier) {
     val parts = listOf<Triple<UInt?, Int, (Int) -> String>>(
         Triple(up, R.drawable.ic_arrow_upward) { T.comments.agree(it) }, Triple(down, R.drawable.ic_arrow_downward) { T.comments.disagree(it) }, Triple(replies, R.drawable.ic_chat_bubble) { T.comments.answers(it) },
     ).filter { it.first != null }
@@ -105,7 +107,7 @@ fun VotesLine(up: UInt?, down: UInt?, replies: UInt?, modifier: Modifier = Modif
     }
 }
 
-/** What someone wrote. Where it is about another series, it is a card that leads there. */
+/** A review. Where it is about another series, it is a card that leads there. */
 @Composable
 fun ReviewView(review: Comment, modifier: Modifier = Modifier) {
     val series = review.series
@@ -125,7 +127,7 @@ private fun FullReview(review: Comment, modifier: Modifier) = Column(modifier.fi
         }
     }
     ExpandableText(review.text, 8, Modifier)
-    VotesLine(review.upvotes, review.downvotes, review.replies)
+    VoteCounts(review.upvotes, review.downvotes, review.replies)
 }
 
 @Composable

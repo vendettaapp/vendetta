@@ -30,10 +30,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import party.cleo.vendetta.R
 import party.cleo.vendetta.app.T
+import party.cleo.vendetta.app.TouchIndicators
 import party.cleo.vendetta.components.text
 import party.cleo.vendetta.design.Field
 import party.cleo.vendetta.design.Fonts
-import party.cleo.vendetta.design.FormLine
+import party.cleo.vendetta.design.FormRowLayout
 import party.cleo.vendetta.design.Symbol
 import party.cleo.vendetta.design.Text
 import party.cleo.vendetta.design.color
@@ -42,12 +43,12 @@ import party.cleo.vendetta.design.palette
 import party.cleo.vendetta.design.pressable
 import party.cleo.vendetta.design.semibold
 
-/** A few good colours, and any other by moving it there or by its number. */
+/** A few good colors, and any other by moving it there or by its number. */
 @Composable
 fun ColorRow(label: String, value: String, change: (String) -> Unit) {
     var isOpen by remember { mutableStateOf(false) }
     val chosen = color(value) ?: palette.primary
-    FormLine(onClick = { isOpen = true }) {
+    FormRowLayout(onClick = { isOpen = true }) {
         Text(label, Modifier.weight(1f))
         Box(Modifier.size(26.dp).background(chosen, CircleShape).border(0.5.dp, palette.border, CircleShape))
     }
@@ -62,11 +63,14 @@ fun ColorRow(label: String, value: String, change: (String) -> Unit) {
             }, enabled = color(typed) != null) { Text(T.common.done) }
         },
         dismissButton = { TextButton({ isOpen = false }) { Text(T.common.cancel) } },
-        title = { Text(label, style = Fonts.title3.semibold) },
+        title = {
+            TouchIndicators.ShowInDialog()
+            Text(label, style = Fonts.title3.semibold)
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    accents.forEach { hex ->
+                    ACCENT_COLORS.forEach { hex ->
                         Box(Modifier.size(36.dp).pressable(label = hex) { typed = hex }.background(color(hex)!!, CircleShape), Alignment.Center) {
                             if (hex == typed) Symbol(R.drawable.ic_check, T.android.selected, size = 20.dp, tint = Color.White)
                         }
@@ -113,6 +117,6 @@ private fun ColorSliders(color: Color, change: (Color) -> Unit) {
 private val Color.parts get() = FloatArray(3).also { android.graphics.Color.colorToHSV(toArgb(), it) }
 val FloatArray.color get() = Color.hsv(this[0], this[1], this[2])
 
-private val accents = listOf(
+private val ACCENT_COLORS = listOf(
     "#ef4444", "#f97316", "#f59e0b", "#84cc16", "#22c55e", "#14b8a6", "#06b6d4", "#3b82f6", "#2563eb", "#6366f1", "#8b5cf6", "#a855f7", "#ec4899", "#f43f5e", "#9ca3af",
 )

@@ -1,28 +1,28 @@
-name: 💡 Suggest something
-description: A new feature, or a better way to do something
+name: 💡 Request a feature
+description: A new feature or an improvement
 labels: [enhancement]
 body:
   - type: markdown
     attributes:
       value: |
-        [Everything the app has already](https://github.com/vendettaapp/vendetta/blob/main/spec/FEATURES.md) is one list, have a look there first. One idea for each suggestion, please.
+        Please check the [list of features](https://github.com/vendettaapp/vendetta/blob/main/spec/FEATURES.md) first, and suggest one feature per issue.
   - type: textarea
     id: idea
     attributes:
       label: What would you like?
-      description: What you want to do, and what is in the way now.
+      description: Describe what you want to do, and why it isn't possible now.
     validations:
       required: true
   - type: textarea
     id: example
     attributes:
       label: How could it look or work?
-      description: If another app does it well, say which one and add a screenshot.
+      description: If another app does this well, name it and add a screenshot.
   - type: dropdown
     id: platform
     attributes:
-      label: Where?
-      description: Both apps get the same features, unless a system can't do it.
+      label: Platform
+      description: Both apps get the same features, unless one platform doesn't support them.
       options:
         - Both
         - Only makes sense on iPhone
@@ -32,11 +32,11 @@ body:
   - type: checkboxes
     id: read
     attributes:
-      label: Before you send it
+      label: Before you submit
       options:
-        - label: I looked through the open and closed issues, and this one isn't there yet.
+        - label: I searched the open and closed issues and didn't find this request.
           required: true
-        - label: It isn't in the newest version yet.
+        - label: The latest version doesn't have this feature.
           required: true
         - label: I'm not asking for a source to be added, included or recommended.
           required: true

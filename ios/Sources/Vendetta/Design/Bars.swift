@@ -27,7 +27,7 @@ private struct TabTitle: ViewModifier {
     }
 }
 
-/// For themes with a bar in a colour of its own.
+/// For themes with a bar in a color of its own.
 struct BarColor: ViewModifier {
     @Environment(\.palette) private var palette
 

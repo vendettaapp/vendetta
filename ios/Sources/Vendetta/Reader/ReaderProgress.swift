@@ -1,156 +1,165 @@
 import UIKit
 import VendettaCore
 
-/// Where the reader is, and what of that is remembered.
+/// Reports the position to the session and does what the session answers.
 extension ReaderModel {
-    func start(_ chapter: ReaderChapter) {
-        let count = chapter.pages.count
-        (page, offset) = (0, 0)
-        let known = history[chapter.id]
-        if let last = place ?? known.map({ (Int($0.page), Int($0.pages), $0.offset) }), last.pages > 0 || last.page > 0 {
-            // Another source may cut the chapter differently. Other apps' backups don't say into how many pages.
-            let isSame = last.pages == count || last.pages == 0
-            let page = isSame ? last.page : last.page * count / last.pages
-            // What was read to the end starts over.
-            if place != nil || page < count - 1 || known?.finished != true { (self.page, offset) = (min(page, count - 1), isSame ? last.offset : 0) }
+    private var now: Double { CACurrentMediaTime() }
+    /// The session with the current conditions. They are compared before every call that depends on them, so it never uses old ones.
+    private var updatedSession: ReadingSession {
+        let current = SessionConditions(options: options, isPrivate: isPrivate, isMetered: Connection.shared.isExpensive,
+                                        downloadsNextChapters: AppSettings.shared.downloadAheadCount > 0, isLocked: AppLock.shared.isLocked, tracking: libraryEntry?.tracking)
+        if current != sessionConditions {
+            sessionConditions = current
+            session.setConditions(conditions: current)
         }
-        place = nil
-        since = .now
-        (isSkimming, hasMoved, startOffset) = (false, false, offset)
-        visit = UUID()
-        look(at: [chapter.pages[page]])
-        prepareNext()
+        return session
+    }
+    /// Does what the session asks for.
+    private func handle(_ update: SessionUpdate) {
+        hasCountedProgress = update.hasCountedProgress
+        let (core, tracker, item) = (app.core, tracker, item)
+        for progressUpdate in update.progressUpdates { Self.writeQueue.async { core.logErrors { try $0.recordReading(tracker: tracker, item: item, reading: progressUpdate.progress, seconds: progressUpdate.seconds) } } }
+        if let finished = update.finishedChapter.flatMap(chapter) { finishChapter(finished.chapter) }
+        if update.shouldDownloadNext {
+            let (chapters, current) = (chapters, current.id)
+            Self.writeQueue.async { [downloads = app.downloads] in
+                core.logErrors { try $0.downloadAhead(tracker: tracker, item: item, chapters: chapters, current: current) }
+                Task { @MainActor in downloads.run("the next chapters are downloaded while reading") }
+            }
+        }
+        if update.shouldOpenNext { appendChapter(after: current) }
+    }
+    private func finishChapter(_ chapter: Chapter) {
+        let (app, tracker, item, isNewest) = (app, tracker, item, next(after: chapter) == nil)
+        // Waits until the last pages are saved.
+        Self.writeQueue.async {
+            let result = Result { try app.core.finishChapter(tracker: tracker, item: item, chapter: chapter, isNewest: isNewest) }
+            Task { @MainActor in
+                do {
+                    let completion = try result.get()
+                    if completion.isSaved {
+                        app.librariesChanged()
+                        self.updateHistory()
+                    }
+                    app.offerUndo(completion.undo)
+                    self.completionChapter = completion.canComplete ? chapter : nil
+                    completion.prompt.map(self.showNotice)
+                } catch { error.core.tell() }
+            }
+        }
     }
 
-    var savesData: Bool { !options.aheadOnMobile && Connection.shared.isExpensive }
-    /// Near the end, the next chapter gets ready.
-    func prepareNext() {
-        if AppSettings.shared.downloadsAhead > 0, !isPrivate, current.counts, ahead != current.id {
-            ahead = current.id
-            try? app.core.downloadAhead(tracker: tracker, item: item, chapters: chapters, current: current.id)
-            app.downloads.run()
-        }
-        if options.loadsNextChapter, !savesData, current.pages.count - page <= max(Int(options.ahead), 5) { extend(after: current) }
+    func startReading(_ chapter: ReaderChapter) {
+        let start = updatedSession.start(chapter: chapter.sessionChapter, position: startPosition, now: now)
+        (page, offset, startPosition) = (Int(start.position.page), start.position.pageOffset, nil)
+        lastPage = page
+        reloadToken = UUID()
+        loadAround([chapter.pages[page]])
+        handle(start.update)
     }
 
-    /// The part of a page that is on screen, from 0 to 1. Of a page above the middle that is its end, of one below its start.
-    func middle(of page: ReaderPage) -> Double {
-        func order(_ chapter: String, _ page: Int) -> Int { (opened.firstIndex { $0.id == chapter } ?? 0) * 10_000 + page }
-        let distance = order(page.chapter, page.index) - order(current.id, self.page)
+    /// The visible point of a page, from 0 to 1. For a page above the middle of the screen it is the end, for one below it the start.
+    func visibleCenter(of page: ReaderPage) -> Double {
+        func position(_ chapter: String, _ page: Int) -> Int { (openChapters.firstIndex { $0.id == chapter } ?? 0) * 10_000 + page }
+        let distance = position(page.chapter, page.index) - position(current.id, self.page)
         return distance == 0 ? offset : distance < 0 ? 1 : 0
     }
 
-    func reached(_ page: ReaderPage, offset: Double) {
-        guard let chapter = chapter(page.chapter) else { return }
-        let isElsewhere = chapter !== current || page.index != self.page || isAtTurn
-        // Reading on from the chapter before is reading. Going back into it isn't yet.
-        var hasRead = page.index != self.page
+    // parity: reader.opening
+    /// `lastPage` is the last one if two pages are side by side.
+    func pageReached(_ page: ReaderPage, lastPage: ReaderPage? = nil, offset: Double) {
+        // The page may have been hidden while it was visible.
+        guard let chapter = chapter(page.chapter), chapter.pages.indices.contains(page.index), chapter.pages[page.index] == page else { return }
+        self.offset = offset
+        self.lastPage = (lastPage ?? page).index
+        let isElsewhere = chapter !== current || page.index != self.page || isAtTransition
+        guard isElsewhere || !hasCountedProgress else { return }
         if chapter !== current {
-            hasRead = (opened.firstIndex { $0 === chapter } ?? 0) > (opened.firstIndex { $0 === current } ?? 0)
-            if !hasRead { startOffset = offset }
-            remember()
+            // parity: reader.chapter-names
+            options.chapterStartNotice(mode: mode, chapter: chapter.chapter.name, previousGroup: current.sourceChapter?.group, group: chapter.sourceChapter?.group).map(showNotice)
             current = chapter
         }
-        self.offset = offset
-        if page.index <= chapter.pages.count / 2 { chapter.isFromEnd = false }
-        // parity: reader.opening
-        if hasMoved, !isSkimming, !chapter.counts {
-            // Within a very long page, about a screen counts as much as another page.
-            chapter.counts = hasRead || abs(offset - startOffset) >= min(0.5, 2 / (page.shape ?? 1))
-            if chapter.counts, !isElsewhere { prepareNext() }
+        if isElsewhere {
+            (self.page, isAtTransition) = (page.index, false)
+            updatePaperColor(page)
         }
-        guard isElsewhere else { return }
-        self.page = page.index
-        isAtTurn = false
-        findPaper(page)
-        remember()
-        prepareNext()
+        handle(updatedSession.pageReached(location: page.location, offset: offset, heightRatio: page.heightRatio.map(Double.init), now: now))
     }
 
-    /// Also when the picture came after the page.
-    func findPaper(_ page: ReaderPage) {
-        guard options.backdrop == .page, current.pages.indices.contains(self.page), current.pages[self.page] == page else { return }
-        // Halves of a page have the same paper.
-        for part in [LeafPart.whole, .rotated, .left, .right] {
-            if let found = store.ready(page, treatment(part))?.paper { return paper = found }
+    /// Has to be called for a new page, and again when its image is loaded.
+    func updatePaperColor(_ page: ReaderPage) {
+        guard options.background == .page, current.pages.indices.contains(self.page), current.pages[self.page] == page else { return }
+        // Both halves of a split page have the same color.
+        for region in [PageRegion.whole, .rotated, .left, .right, .stackedRightFirst, .stackedLeftFirst] {
+            if let paperColor = loader.cachedPage(page, renderOptions(region))?.paperColor { return self.paperColor = paperColor }
         }
     }
 
-    func reached(_ turn: ReaderTurn) {
-        isAtTurn = true
-        // Past the last page, whether or not all of it was on screen.
-        if let last = chapter(turn.before)?.pages.last { seen(last) }
-        see(turn)
-    }
-
-    /// The place between chapters is on screen.
-    func see(_ turn: ReaderTurn) {
-        if turn.after == nil, let before = chapter(turn.before) { extend(after: before) }
-        if turn.before == nil, let after = chapter(turn.after) { extend(before: after) }
-    }
-
-    /// Loads what is on screen, then what comes after it, then a little of what came before.
-    func look(at visible: [ReaderPage]) {
-        guard let first = visible.first, let last = visible.last else { return }
-        let all = opened.flatMap(\.pages)
-        guard let start = all.firstIndex(of: first), let end = all.firstIndex(of: last) else { return }
-        let ahead = all[(end + 1)...].prefix(savesData ? 1 : Int(options.ahead))
-        store.want(visible + ahead + all[..<start].suffix(2).reversed())
-        for page in ahead.prefix(2) where store.ready(page, treatment()) == nil {
-            let treatment = treatment()
-            Task { _ = try? await store.picture(page, treatment) }
+    func transitionReached(_ transition: ReaderTransition) {
+        if !isAtTransition {
+            isAtTransition = true
+            session.transitionReached()
         }
+        // This is past the last page, even if some of the page was never visible.
+        if let last = chapter(transition.before)?.pages.last { pageEndSeen(last) }
+        transitionShown(transition)
     }
 
-    /// The end of this page was on screen, with its picture there.
-    func seen(_ page: ReaderPage) {
-        guard let chapter = chapter(page.chapter), page.index == chapter.pages.count - 1, page.isLoaded, hasMoved, !isSkimming, !chapter.isFinished, !chapter.isFromEnd else { return }
-        chapter.isFinished = true
-        guard !isPrivate else { return }
-        remember(chapter, finished: true)
-        do {
-            if try app.core.finishChapter(tracker: tracker, item: item, chapter: chapter.chapter) { app.librariesEdited() }
-        } catch { error.core.tell() }
+    /// Has to be called when a transition gets visible. Loads the chapter behind it.
+    func transitionShown(_ transition: ReaderTransition) {
+        if transition.after == nil, let before = chapter(transition.before) { appendChapter(after: before) }
+        if transition.before == nil, let after = chapter(transition.after) { prependChapter(before: after) }
     }
 
-    /// Along the slider, or from the list of pages.
-    func skim(to index: Int) {
-        guard current.pages.indices.contains(index), index != page || isAtTurn else { return }
-        origin = origin ?? here
-        isSkimming = true
-        pager?.go(to: current.pages[index], offset: 0)
+    /// Loads the visible pages, and the ones that the session expects next.
+    func loadAround(_ visiblePages: [ReaderPage]) {
+        guard let first = visiblePages.first, let last = visiblePages.last else { return }
+        let plan = updatedSession.loadPlan(first: first.location, last: last.location, now: now, isStrained: DeviceLoad.isHigh)
+        func pages(_ locations: [PageLocation]) -> [ReaderPage] {
+            locations.compactMap { location in chapter(location.chapter).flatMap { $0.pages.indices.contains(Int(location.page)) ? $0.pages[Int(location.page)] : nil } }
+        }
+        loader.spreadDetectionRatio = options.spreadDetectionRatio(mode: mode)
+        loader.load(pages(plan.pages), decoding: pages(plan.pagesToDecode), renderOptions())
     }
 
-    func goOn() {
-        (isSkimming, hasMoved, origin) = (false, true, nil)
-        // Someone is there again.
-        if isAsleep { isAsleep = false }
+    /// Has to be called when the end of a loaded page was visible.
+    func pageEndSeen(_ page: ReaderPage) {
+        guard let chapter = chapter(page.chapter), page == chapter.pages.last, page.isLoaded else { return }
+        checkRepeatedParts(chapter)
+        guard !chapter.isFinished else { return }
+        handle(updatedSession.markEndSeen(chapter: chapter.id, now: now))
+        chapter.isFinished = session.isFinished(chapter: chapter.id)
     }
 
-    /// A finger or a button moved the pages.
-    func moved() {
-        goOn()
-        if showsControls, options.scrollHides, !UIAccessibility.isVoiceOverRunning { showsControls = false }
+    /// Moves to a page from the slider or the thumbnails.
+    func scrub(to index: Int) {
+        guard current.pages.indices.contains(index), index != page || isAtTransition else { return }
+        returnPosition = returnPosition ?? currentReturnPosition
+        session.startSkimming()
+        viewer?.go(to: current.pages[index], offset: 0)
     }
 
-    /// Writes down where the reader is.
-    func remember() { remember(current, finished: false) }
-    func remember(_ chapter: ReaderChapter, finished: Bool) {
-        // Nobody looks at one page for longer; the phone was put down.
-        let seconds = UInt32(min(max(Date.now.timeIntervalSince(since), 0), 180))
-        since = .now
-        guard !isPrivate, chapter.isReady, chapter.counts || finished else { return }
-        let last = chapter.pages.count - 1
-        let isEnd = chapter !== current || chapter.isFinished && page >= last - 2
-        // A short last page is never in the middle of the screen, but read all the same.
-        let page = isEnd ? chapter.total - 1 : sourcePlace(in: chapter, page)
-        let reading = Reading(chapter: chapter.id, name: chapter.chapter.name, page: UInt32(page), offset: chapter === current ? offset : 0,
-                              pages: UInt32(chapter.total), finished: finished || history[chapter.id]?.finished == true, readAt: 0)
-        history[chapter.id] = reading
-        let (core, tracker, item) = (app.core, tracker, item)
-        Self.writer.async { try? core.recordReading(tracker: tracker, item: item, reading: reading, seconds: seconds) }
+    func continueReading() {
+        session.stopSkimming()
+        if returnPosition != nil { returnPosition = nil }
+        recordInteraction()
     }
 
-    /// The app came back, and the time away wasn't reading.
-    func resume() { since = .now }
+    /// Has to be called when the user moved the pages.
+    func userMovedPages() {
+        continueReading()
+        if showsControls, !UIAccessibility.isVoiceOverRunning { showsControls = false }
+    }
+
+    /// Saves the current position.
+    func saveProgress() { if current.isReady { handle(updatedSession.pause(offset: offset, now: now)) } }
+
+    /// Has to be called when the app is in front again. The time in between doesn't count as reading.
+    func resume() { session.resume(now: now) }
+
+    /// Has to be called when the app lock is opened. Nothing counts as read before.
+    func appUnlocked() {
+        handle(updatedSession.unlock(now: now))
+        for chapter in openChapters { chapter.isFinished = session.isFinished(chapter: chapter.id) }
+    }
 }

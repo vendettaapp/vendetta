@@ -1,6 +1,7 @@
 //! Vendetta's shared core. `Vendetta` is the whole surface the native apps use.
 
 mod all_sources;
+mod awaited;
 mod backup;
 mod browse;
 mod comments;
@@ -8,7 +9,11 @@ mod dates;
 mod demo;
 mod downloads;
 mod error;
+mod failures;
+mod jobs;
 mod library;
+mod deep_links;
+mod log;
 mod model;
 mod net;
 mod reader;
@@ -28,61 +33,101 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 pub use backup::BackupSummary;
+pub use backup::parts::{BackupPart, BackupPartSummary};
+pub use backup::changed_series::ChangedSeries;
 pub use backup::import::{ImportFile, ImportMatch, ImportPick, ImportReport, ImportRow, ImportSummary};
-pub use backup::kept::KeptBackup;
-pub use browse::arranging::{PagePart, SearchLayout, SectionOffer, SectionSource};
-pub use browse::filters::{ChosenFilter, FilterMark};
-pub use browse::searches::{SavedSearch, Searches};
+pub use backup::local_backups::LocalBackup;
+pub use browse::page_layout::{EditableSection, SearchLayout, SectionSuggestion, SectionSource};
+pub use browse::filters::{ActiveFilter, FilterOptionState};
+pub use browse::search_history::{SavedSearch, SearchHistory};
 pub use browse::{CachedPage, CachedSection, CachedSeries};
-pub use comments::{CommentPlace, CommentsProvider, chapter_comments};
-pub use downloads::{Download, DownloadBatch, DownloadState};
-pub use error::{CoreError, Result};
-pub use library::history::{HistoryEntry, HistoryPeriod, Reading, ReadingTotals};
-pub use library::news::NewChapters;
-pub use library::shelf::{Bookmark, GroupChoice, GroupRule, GroupStanding, CategoryRule, SeriesCategory};
+pub use comments::{CommentTarget, CommentsProvider, chapter_comments_page};
+pub use downloads::{ReadDownloads, Download, DownloadBatch, DownloadState};
+pub use error::{CoreError, FailedSource, Result, SourceFault};
+pub use deep_links::DeepLink;
+pub use failures::{ErrorDetails, RecoveryAction, RecoveryTarget, describe_error, parse_source_error};
+pub use library::details::{Priority, TrackingField, TrackingDetails};
+pub use jobs::{DeviceConditions, WorkResult};
+pub use library::agenda::{AgendaDay, AgendaRow};
+pub use library::history::{HistoryEntry, HistoryPeriod, ChapterProgress, ReadingTotals};
+pub use library::activity::{BackgroundCheck, RefusedChange, SilentSeries, SyncActivity, TrackerActivity};
+pub use library::new_chapters::{ChapterNews, NewChapters, NewsDigest};
+pub use library::order::ShelfOrder;
+pub use library::recent_changes::RecentChange;
+pub use library::organization::{Bookmark, GroupChoice, GroupRule, GroupSetting, CategoryRule, SeriesCategory};
+pub use library::shelf_list::ShelfSetting;
+pub use library::tidying::{LikelyDuplicate, TidyingGroup, TidyingSuggestions};
 pub use library::undo::{TrackingChange, Undo};
+pub use library::unrefreshed::RefreshProblem;
 pub use library::filters::{Breakdown, BreakdownCount, LibraryStatistics};
 pub use library::view::*;
+pub use library::widgets::{AppShortcut, AppShortcutKind, WidgetContent, WidgetKind, WidgetSeries};
 pub use library::{LibraryEntry, Tracking, TrackingStatus};
+pub use log::{
+    LogArea, LogContent, LogEntry, LogFilter, LogLevel, LogOption, LogServerStatus, LogSharing, RequestRecord, clear_log, export_log, is_recording, issue_url, log_crash, log_request, log_revision, log_server_status, read_log, set_app_in_foreground,
+    short_log, start_log, system_log_text, write_log, write_log_detail,
+};
 pub use model::*;
-pub use net::{HttpRequest, HttpResponse, Platform};
-pub use reader::leaves::{LeafPart, LeafPiece, PageShape};
-pub use reader::opening::OpenedChapter;
-pub use reader::page_lines::{PageCopy, PageFrame, PageRows};
-pub use releases::{AppRelease, ReleaseNote, discord_address};
+pub use net::{HttpRequest, HttpResponse, Platform, is_local_network_host};
+pub use reader::chapter_transitions::{ChapterTransition, ChapterTransitionStyle, chapter_start_text, has_group_changed};
+pub use reader::crop_windows::PageCropPurpose;
+pub use reader::cropping::{CropRect, CropPage, CropPiece, CropPlan, CropSheet};
+pub use reader::favorites::{FavoritePage, FavoriteSeries, find_favorite_page, favorite_crop_center};
+pub use reader::inputs::{InputAction, ReaderInput, ReaderKey, ReaderState, TapZoneGrid};
+pub use reader::spreads::{PageZoom, ScrollPosition, SpreadViewport, PageRegion, SpreadPage, SpreadLayout, PageMetrics, PlacedPage};
+pub use reader::status_line::StatusLineInfo;
+pub use reader::page_marks::{PageMark, PageMarks};
+pub use reader::page_retries::{PageRetryPlan, PageRetryTracker};
+pub use reader::notices::{ReaderNotice, queue_notice};
+pub use reader::opening::{OfflineChapter, OpenedChapter, PageImage};
+pub use reader::page_edges::{GrayscaleImage, PixelRect, RowRange, is_double_spread};
+pub use reader::panels::PagePanel;
+pub use reader::page_analysis::{PageGap, ColorLevels, PageAnalysis, PageProcessing, analyze_page};
+pub use reader::long_strips::{LongStripTransition, LongStripItem, snap_to_transition, long_strip_scroll_distance};
+pub use reader::erasing::{ErasedPage, PartialMatch, PageEraser};
+pub use reader::session::*;
+pub use reader::inpainting::{Inpainter, InpaintingModel, inpainting_window};
+pub use releases::{AppRelease, ReleaseNote, discord_url};
 pub use series::chapters::{CachedChapters, Chapter, ReleaseGroup, Upload};
+pub use series::chapter_filters::*;
 pub use series::chapter_list::*;
-pub use series::covers::SeriesCover;
+pub use series::custom_covers::SeriesCover;
 pub use series::form::series_preview;
-pub use series::options::{KeepReady, SeriesOptions};
-pub use series::resume::Continuation;
+pub use series::options::{NotificationChoice, series_notification_choices};
+pub use series::options::{AutoDownload, SeriesOptions};
+pub use series::resume::{ReadingContinuation, InterruptedChapter};
 pub use settings::buttons::ReaderButton;
 pub use settings::colors::NamedColor;
-pub use settings::licences::Licence;
-pub use settings::app::{AppOptions, LibraryFilterView};
+pub use settings::licenses::License;
+pub use settings::app::{AppOptions, SavedLibraryFilter};
 pub use settings::form::*;
-pub use settings::menu::{SettingsHit, SettingsScreen};
+pub use settings::menu::{SettingsSearchResult, SettingsScreen};
 pub use settings::options::*;
-pub use settings::pages::{SettingEffect, SettingsPage};
-pub use settings::pictures::{Heading, Mark, Picture, Tone};
+pub use settings::pages::{SettingChangeEffect, SettingsPage};
+pub use settings::illustrations::{ArrowDirection, IllustrationShape, Illustration, IllustrationColor};
+pub use settings::layers::{ReaderScope, SeriesKind};
 pub use settings::reader::ReaderOptions;
 pub use settings::styles::*;
-pub use settings::tabs::{BarTab, TabContent};
+pub use settings::tabs::{TabBarItem, TabContent};
 pub use settings::themes::ThemePart;
 pub use sources::extensions::ExtensionRuntime;
-pub use sources::files::{OwnFile, OwnFiles, PickedFile};
-pub use sources::matching::{ChapterChoice, ChapterMatch, SourceChapter};
+pub use sources::search::{SourceSearchStatus, SearchedSeries, SourceSummary};
+pub use sources::local_files::{LocalFile, LocalFileSeries, PickedFile};
+pub use sources::chapter_matching::{ChapterChoice, ChapterMatch, SourceChapter};
 pub use sources::problems::SourceProblem;
-pub use sources::moving::{MovableSeries, SourceMatch, SourceMove, SourceUse};
+pub use sources::servers::{ServerInput, ServerForm, ServerKind, SourceServer};
+pub use sources::migration::{MigratableSeries, SourceMatch, SeriesMigration, LinkedSource};
 pub use sources::*;
-pub use trackers::addresses::LinkedSeries;
+pub use trackers::links::LinkedSeries;
+pub use trackers::differences::{TrackerChange, TrackerDifference};
 pub use trackers::manifest::*;
-pub use trackers::other_trackers::OtherTracker;
+pub use trackers::linked_trackers::OtherTracker;
 pub use trackers::repositories::Repository;
 
+use log::LoggingPlatform;
 use store::Store;
 use texts::t;
-use trackers::auth::Turn;
+use trackers::auth::RefreshLock;
 
 uniffi::setup_scaffolding!();
 
@@ -107,21 +152,50 @@ pub struct Vendetta {
     extensions_dir: PathBuf,
     files_dir: PathBuf,
     backups_dir: PathBuf,
+    /// Held while a backup is written, as all of them use the same temporary file and look for a free time.
+    backup_lock: std::sync::Mutex<()>,
     downloads_dir: PathBuf,
+    /// Covers and pages that the reader kept.
     covers_dir: PathBuf,
-    downloader: downloads::Downloader,
+    job_state: jobs::JobState,
     runtime: Option<Arc<dyn ExtensionRuntime>>,
     bundled: Option<PathBuf>,
     locale: String,
     demo: bool,
-    running: trackers::Running,
+    /// Read and checked once, by tracker.
+    manifests: std::sync::Mutex<HashMap<String, Manifest>>,
+    running: trackers::RunningPlugins,
     /// One for each tracker's login.
-    turns: std::sync::Mutex<HashMap<String, Turn>>,
-    syncing: async_lock::Mutex<()>,
+    refresh_locks: std::sync::Mutex<HashMap<String, RefreshLock>>,
+    sync_lock: async_lock::Mutex<()>,
     /// Asking sources can take minutes, which other trackers don't wait for.
     updating: async_lock::Mutex<()>,
+    /// When each library was last downloaded, by tracker.
+    library_fetched_at: std::sync::Mutex<HashMap<String, i64>>,
+    library_order: std::sync::Mutex<library::view::StableLibraryOrder>,
+    server_connections: Arc<sources::servers::ServerConnections>,
+    /// Looking up what is new on one tracker on the others.
+    linking: async_lock::Mutex<()>,
+    /// The prompts that the user declined since the start, by tracker and series.
+    declined_prompts: std::sync::Mutex<std::collections::HashSet<(String, String, library::library_prompts::LibraryPrompt)>>,
+    /// Chapters far ahead of the progress that wasn't saved, by tracker and series.
+    held_jumps: std::sync::Mutex<HashMap<(String, String), library::library_prompts::HeldJump>>,
+    /// The reasons why edits couldn't be sent, by tracker and series.
+    edit_failures: std::sync::Mutex<HashMap<(String, String), String>>,
+    failed_checks: std::sync::Mutex<library::unrefreshed::FailedChecks>,
+    /// Why the last automatic backup failed.
+    automatic_backup_failure: std::sync::Mutex<Option<backup::failed_backups::StoredBackupFailure>>,
     /// For the code of sections, which can ask for more while it runs.
     me: std::sync::OnceLock<std::sync::Weak<Self>>,
+}
+
+/// Opens the library and logs how that went.
+fn open_store(path: &std::path::Path) -> Result<Store> {
+    let started_at = std::time::Instant::now();
+    let size = fs::metadata(path).map_or(0, |f| f.len());
+    let store = Store::open(path).inspect_err(|e| write_log(LogLevel::Problem, LogArea::Library, format!("The library couldn't be opened: {}", e.log_text())))?;
+    write_log(LogLevel::Normal, LogArea::Library, format!("Opened the library with {} KB in {} ms", size / 1000, started_at.elapsed().as_millis()));
+    Ok(store)
 }
 
 #[uniffi::export]
@@ -129,32 +203,49 @@ impl Vendetta {
     /// Without a `runtime`, reading sources need a server.
     #[uniffi::constructor]
     pub fn new(platform: Arc<dyn Platform>, config: Config, runtime: Option<Arc<dyn ExtensionRuntime>>) -> Result<Arc<Self>> {
+        // Until the library says which language it is, and when it can't.
+        texts::set_language(&config.locale);
         let data = PathBuf::from(config.data_dir);
         let trackers_dir = data.join("trackers");
         fs::create_dir_all(&trackers_dir)?;
         let core = Self {
-            platform: if config.demo { Arc::new(demo::DemoPlatform::new(platform)) } else { platform },
-            store: Arc::new(Store::open(&data.join("vendetta.db"))?),
+            platform: Arc::new(LoggingPlatform(if config.demo { Arc::new(demo::DemoPlatform::new(platform)) } else { platform })),
+            store: Arc::new(open_store(&data.join("vendetta.db"))?),
             trackers_dir,
             extensions_dir: data.join("extensions"),
             files_dir: data.join("files"),
             backups_dir: data.join("backups"),
+            backup_lock: Default::default(),
             downloads_dir: data.join("downloads"),
             covers_dir: data.join("covers"),
-            downloader: Default::default(),
+            job_state: Default::default(),
             runtime: runtime.filter(|_| !config.demo),
             bundled: config.bundled_repository.map(PathBuf::from).filter(|p| p.join("index.json").exists()),
             locale: config.locale,
             demo: config.demo,
+            manifests: Default::default(),
             running: Default::default(),
-            turns: Default::default(),
-            syncing: async_lock::Mutex::default(),
+            refresh_locks: Default::default(),
+            sync_lock: async_lock::Mutex::default(),
             updating: async_lock::Mutex::default(),
+            library_fetched_at: Default::default(),
+            library_order: Default::default(),
+            server_connections: Default::default(),
+            linking: async_lock::Mutex::new(()),
+            declined_prompts: Default::default(),
+            held_jumps: Default::default(),
+            edit_failures: Default::default(),
+            failed_checks: Default::default(),
+            automatic_backup_failure: Default::default(),
             me: Default::default(),
         };
-        core.speak(&core.app_options()?);
+        core.hide_private_values()?;
+        core.migrate_settings()?;
+        let options = core.app_options()?;
+        core.apply_log_options(&options)?;
+        core.apply_language(&options);
         if let Err(e) = core.update_bundled() {
-            core.platform.log(format!("couldn't update bundled trackers: {e}"));
+            core.platform.log_problem(LogArea::Trackers, format!("The trackers of the app couldn't be updated: {}", e.log_text()));
         }
         if core.demo {
             core.fill_demo()?;
@@ -166,5 +257,18 @@ impl Vendetta {
 
     pub fn app_version(&self) -> String {
         app_version().to_string()
+    }
+}
+
+impl Vendetta {
+    /// Keeps the names of the user's accounts and the addresses of their servers out of the log.
+    fn hide_private_values(&self) -> Result<()> {
+        for tracker in self.store.trackers()? {
+            if let Some(account) = self.store.account(&tracker.id)? {
+                log::hide_name(&account.name);
+            }
+        }
+        self.saved_servers()?.iter().for_each(sources::servers::hide_from_log);
+        Ok(())
     }
 }

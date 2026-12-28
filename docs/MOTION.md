@@ -1,16 +1,25 @@
 # Testing animations
 
-A glitch lasts a tenth of a second, so nobody finds all of them by looking. A script helps.
+Glitches in animations last only a few frames and are easy to miss. `scripts/motion.py` finds them in a screen recording:
 
-`python3 scripts/motion.py VIDEO --sheets FOLDER` reads any recording of the screen, from either app, also one made by hand.
-It reports what **went away and came back**, what **jumped** without an animation, and where one **stalled**, with a sheet
-of frames for each. Stop for a second between taps, because scrolling by hand looks like a glitch to it.
+```bash
+python3 scripts/motion.py VIDEO --sheets FOLDER
+```
 
-It only points at places. New content that finished loading is a jump too, and a menu that opens and closes went away and came back.
+It works with recordings of both apps and reports three kinds of glitches, each with a contact sheet of the frames:
 
-## What went wrong before
+- **back:** part of the screen changed and then returned to its first state.
+- **jump:** a large part of the screen changed without an animation.
+- **stall:** an animation stopped for a few frames before it continued.
 
-- A swipe button with the role `.destructive` takes its row away at once. Where a question or a request follows, leave the role
-  out and only tint it red.
-- What is removed after a question changes outside of an animation. Give the list `.animation(.default, value: ids)`.
-- A `ShareLink` in the reader's menu does nothing. `Browser.share` opens the same sheet.
+Wait a second between taps while you record. Scrolling by hand causes false findings.
+
+The script can't know which changes are intended, so check each finding. For example, content that appears after loading is reported as a
+jump, and a menu that opens and closes as back.
+
+## Known causes of glitches
+
+- A swipe action with the role `.destructive` removes its row immediately. If the action first shows a confirmation or sends a request,
+  leave out the role and tint the button red instead.
+- Rows that are removed after a confirmation change without an animation. Add `.animation(.default, value: ids)` to the list.
+- A `ShareLink` in the menu of the reader does nothing. Use `Browser.share` instead, which opens the same share sheet.

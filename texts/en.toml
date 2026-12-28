@@ -6,6 +6,19 @@
 # What the language calls itself, such as "Deutsch".
 language_name = "English"
 vendetta_cant_open_its_library = "Vendetta can't open its library"
+# Above a progress bar, while the first start after an update converts the library.
+updating_your_library = "Updating your library"
+# Ways out when the library can't be opened, as buttons.
+restore_last_backup = "Restore the Last Backup…"
+share_the_log = "Share the Log…"
+start_new = "Start with an Empty Library…"
+restore_question = "Restore the backup from {date}?"
+# A button: opens a copy of the library from before the last update of the app.
+before_the_update = "Go Back to Before the Update…"
+before_question = "Open the library as it was on {date}?"
+start_new_question = "Start with an empty library?"
+nothing_is_deleted = "The library that can't be opened stays on this device as a file. Nothing is deleted."
+start = "Start"
 
 # Ways to sort the library, in a menu under "Sort by".
 [library_sort]
@@ -16,19 +29,27 @@ released = "Newest Chapter"
 unread = "Most Unread"
 title = "Title"
 score = "Score"
+# The order that the reader made by hand.
+own = "Custom Order"
 
 # Which chapters a list shows.
 [chapter_filter]
-all = "All"
 unread = "Unread"
 bookmarked = "Bookmarked"
 downloaded = "Downloaded"
+# Chapters in between, such as 10.5.
+extras = "Extras"
+
+# What the chapters of a series can be sorted by.
+[chapter_sort]
+number = "Chapter Number"
+date = "Upload Date"
 
 # The library: the series someone follows, as lists by status.
 [library]
 type = "Type"
 # Heading of a filter: whether a series is ongoing, completed and so on.
-publication = "Publication"
+publication = "Publication Status"
 no_category = "No Category"
 no_source = "No Source"
 other = "Other"
@@ -46,6 +67,19 @@ has_downloads = "Has Downloads"
 has_a_source = "Has a Source"
 has_several_sources = "Has Several Sources"
 has_a_score = "Has a Score"
+# A filter, next to "Has a Score"
+is_mature = "Mature"
+# Choices of filters such as Last Read and Date Added.
+any_time = "Any Time"
+within_days = { one = "In the Last Day", other = "In the Last {count} Days" }
+within_a_year = "In the Last Year"
+over_days = { one = "Over {count} Day Ago", other = "Over {count} Days Ago" }
+over_a_year = "Over a Year Ago"
+# A filter: how many chapters are out
+length = "Length"
+any_length = "Any Length"
+up_to_chapters = { one = "Up to {count} Chapter", other = "Up to {count} Chapters" }
+over_chapters = { one = "Over {count} Chapter", other = "Over {count} Chapters" }
 score = "Score"
 status = "Status"
 all = "All"
@@ -54,9 +88,9 @@ start_reading = "Start Reading"
 reading = "Reading"
 rereading = "Rereading"
 completed = "Completed"
-on_hold = "On hold"
+on_hold = "On Hold"
 dropped = "Dropped"
-plan_to_read = "Plan to read"
+plan_to_read = "Plan to Read"
 this_tracker_has_no_login = "This tracker has no login"
 continue_page = "Continue: {chapter}, page {page}"
 continue_chapter = "Continue: {chapter}"
@@ -66,7 +100,23 @@ with_new = { one = "Ch. {chapter} · {count} new", other = "Ch. {chapter} · {co
 chapter_short = "Ch. {chapter}"
 # {tracker} is a website: "Your AniList library".
 yours_on = "Your {tracker} library"
-changes_waiting = { one = "{count} change waiting to be sent", other = "{count} changes waiting to be sent" }
+changes_waiting = { one = "{count} change waiting to sync", other = "{count} changes waiting to sync" }
+# A line in the library. Their sources didn't answer.
+not_refreshed = { one = "{count} series couldn't be refreshed", other = "{count} series couldn't be refreshed" }
+# Title of the list of those
+not_refreshed_title = "Not Refreshed"
+# A line in the library. The tracker lost them, or somebody removed them there.
+gone = { one = "{count} series is gone from your library", other = "{count} series are gone from your library" }
+# Title of the list of those.
+gone_title = "Gone From Your Library"
+# {tracker} is a website. Above the list of series that are gone.
+gone_text = "{tracker} no longer lists these. Your reading history, bookmarks and sources for them are still here."
+# Buttons for those: puts them into the library, or leaves them out for good.
+add_again = "Add Again"
+leave_out = "Leave Out"
+# The same for all of the list.
+add_all_again = "Add All Again"
+leave_all_out = "Leave All Out"
 search_all = "Search All of {tracker}"
 remove_question = "Remove {title} from your library?"
 remove_text = "This also deletes your progress, score, notes and list entries for it on {tracker}."
@@ -92,40 +142,127 @@ library = "Library"
 history = "History"
 search_your_library = "Search your library"
 youre_signed_out_changes_stay = "You're signed out. Changes stay on this device."
-no_matches = "No matches"
-nothing_here_yet = "Nothing here yet"
+no_matches = "No Matches"
+nothing_here_yet = "Nothing Here Yet"
 try_another_title_or_filter = "Try another title or filter."
 series_you_track_appear_here = "Series you track appear here."
 select_none = "Select None"
 select_all = "Select All"
 filter = "Filter"
+# Read out by a screen reader at the button that opens the filters.
+filters_are_on = "Filters are on"
 select = "Select"
-open_at_random = "Open at Random"
 sort_by = "Sort By"
 sort_by_2 = "Sort by"
 reverse_order = "Reverse Order"
+# A switch below the ways to sort: they count for the shelf that is open, not for all.
+only_this_shelf = "Only on This Shelf"
+# Opens a list to drag series into an order of one's own.
+arrange = "Arrange Manually…"
 group_by = "Group By"
 statistics = "Statistics"
 categories_2 = "Categories…"
 remove = "Remove…"
 delete_this_shelf = "Delete This Shelf"
+rename_this_shelf = "Rename This Shelf"
+# In the menu of a shelf. Shelves are the buttons above the library: All, categories, saved filters and statuses.
+edit_shelves = "Edit Shelves…"
+# In the menu of a series in the row "Continue Reading": the row leaves it out until it is read again.
+remove_from_row = "Remove from This Row"
 series = "Series"
 chapters_read = "Chapters read"
 unread_in_reading = "Unread in Reading"
 average_score = "Average score"
 scored = "Scored"
-waiting_to_be_sent = "Waiting to be sent"
+waiting_to_be_sent = "Waiting to sync"
 add_to_library = "Add to Library"
 sign_in_to_track = "Sign In to Track"
 chapter_2 = "Chapter"
 # Read out by a screen reader: what tapping does.
 edits_progress = "Edits progress"
-no_score = "No score"
-last_chapter_read = "Last chapter read"
+no_score = "No Score"
+last_chapter_read = "Last Chapter Read"
 volume = "Volume"
 none = "None"
 remove_from_library = "Remove from Library"
+# Puts a series before all others in the library.
+pin = "Pin to Top"
+unpin = "Unpin"
+# Read out by a screen reader for a small pin on a cover.
+pinned = "Pinned"
 this_also_deletes_your_progress = "This also deletes your progress, score, notes and list entries for it on the tracker."
+# Which series stand above the others, however they are sorted.
+always_first = "Always on Top"
+mark_all_read = "Mark All Read"
+# The date someone began to read a series.
+started = "Started"
+# The date someone finished a series.
+finished = "Finished"
+remove_date = "Remove Date"
+times_reread = "Times Reread"
+# The reader's own lists on a tracker's website.
+lists = "Lists"
+new_list = "New List…"
+lists_text = "These are your lists on {tracker}. You can rename and delete them there."
+# How much someone wants to read a series.
+priority = "Priority"
+# A priority.
+low = "Low"
+medium = "Medium"
+high = "High"
+note_on = "Note on {tracker}"
+# A switch: nobody else sees on the tracker that someone reads this series.
+private = "Private"
+notes_are_open = "Others can read notes on {tracker}."
+# In the menu of a series that is read again. It gets the status and the chapter from before.
+stop_rereading = "Stop Rereading"
+# In a menu: marks this chapter as the last one read.
+chapter_was_read = "Mark Chapter {number} as Read"
+# In a menu: the page of a series.
+open_page = "Open Series Page"
+# Buttons beside the number of the last chapter read.
+one_more = "One more"
+one_less = "One less"
+newest = "Newest ({number})"
+# A button below what a search found. It opens the whole library without the filters.
+more_elsewhere = { one = "{count} More in the Whole Library", other = "{count} More in the Whole Library" }
+# Hides the series below a heading, for those who can't see the screen.
+fold = "Fold"
+unfold = "Unfold"
+# In the progress sheet: where someone began who didn't read a series from its start. A number stands beside it.
+started_at_chapter = "Started at Chapter"
+earlier_chapters_dont_count = "Earlier chapters don't count as read or unread."
+# In the progress sheet: a number that is added to a source's chapter numbers for the tracker.
+add_to_numbers = "Chapter Number Offset"
+# Below that number while it is 0.
+add_to_numbers_text = "For sources that start again at chapter 1 with every season."
+# Below that number otherwise, as an example of what it does.
+counts_as = "Chapter {source} of the source counts as chapter {tracker}."
+# In the statistics of the library: the reader's scores next to the averages on the site. "0.6 lower" and the like stand beside it.
+against_others = "Compared with others"
+higher_than_others = "{number} higher"
+lower_than_others = "{number} lower"
+same_as_others = "The same"
+# A heading over series that the reader scored much higher or lower than others.
+furthest_from_others = "Where You Disagree Most"
+# The reader's score and the average of others, beside the title of a series.
+own_and_others = "You {own}, average {others}"
+# The title of a page with changes that a tracker doesn't have yet.
+waiting = "Pending Changes"
+waiting_text = "These are sent automatically as soon as possible. Tap one to discard it."
+try_again = "Try Again Now"
+discard_question = "Discard this change? The series will be as it is on {tracker}."
+discard_change = "Discard Change"
+# A change that waits, when it is about nothing but these.
+details_changed = "Notes, dates or lists"
+# A button beside Remove, when chapters of the series are downloaded
+remove_with_downloads = { one = "Remove with {count} Download", other = "Remove with {count} Downloads" }
+# A quiet button below "Continue", for a series that wasn't read for weeks. The chapter is one that was read already, such as "Chapter 12".
+a_chapter_earlier = "After the break, start with {chapter}"
+# In the menu of the library, and the title of the card that opens: it picks one of the series and says why
+suggest_something = "Suggest One"
+# A button that suggests another series
+another_one = "Another One"
 
 # Signing in to a tracker.
 [sign_in]
@@ -146,31 +283,83 @@ this_backup_is_from_a_newer = "This backup is from a newer version of Vendetta. 
 damaged = "This backup is damaged: {reason}"
 # {name} is a web address.
 changed_key = "The signing key of {name} changed since the backup"
-# {contents} is a list such as "12 series, 340 read chapters and 3 categories".
-describe = "From {date}: {contents}."
 restored_except = "The backup was restored, except for:"
-restore = "Restore…"
+restore = "Restore"
 export = "Export…"
+# On the page of a backup: compares the library with it.
+what_changed_since = "What Changed Since…"
+what_changed = "What Changed"
+what_changed_text = "Choose the series to restore to how they were. Your trackers are updated too, and a backup is made first."
+nothing_changed = "Nothing Has Changed"
+took_back = { one = "{count} series restored", other = "{count} series restored" }
+# {state} is such as "Reading · Chapter 12".
+now = "Now: {state}"
+before = "Then: {state}"
+# After "Now: ".
+not_in_the_library = "not in the library"
 back_up_now = "Back Up Now"
 on_this_device = "On This Device"
 export_a_backup = "Export a Backup…"
-restoring = "Restoring…"
 restore_a_backup = "Restore a Backup…"
 library_categories_history_bookmarks_sources = "Library, categories, history, bookmarks, sources and settings. It has no logins or passwords, but does say what you read. Restoring adds what a backup has to what is here and takes over its settings."
 import_from_another_app = "Import from Another App…"
-sign_in_to_a_tracker = "Sign in to a tracker to bring a library from Mihon, Aidoku or Paperback."
-takes_the_series_progress_history = "Takes the series, progress, history and categories from a backup of Mihon and its forks, Aidoku or Paperback. You see what was found before anything changes."
+# A button. The list is what was copied somewhere else.
+import_a_copied_list = "Import List from Clipboard"
+nothing_was_copied = "Copy a list first, with a title in each line."
+sign_in_to_a_tracker = "Sign in to a tracker to bring a library from another app or a list."
+takes_the_series_progress_history = "Takes the series, progress, history and categories from a backup of Mihon and its forks, Aidoku, Paperback or Kotatsu. It can also be a table (CSV) or a list with a title in each line. You see what was found before anything changes."
 the_backup_was_saved = "The backup was saved."
-restore_this_backup = "Restore this backup?"
-restore_2 = "Restore"
+# What restoring a part of a backup would add to what is here, below what the backup has of it: "Adds: 3 series · 2 categories."
+adds = "Adds: {contents}."
+# Below the parts of a backup, when no part adds anything.
+adds_nothing = "Everything in it that can be added is already here."
+# In the list of what to restore, below "Settings".
+replaces_settings = "Replaces your current settings."
+# In the list of backups: the app made this one before it restored another backup.
+before_restoring = "Before Restoring"
+# The same for one from before two series that were in the library twice became one.
+before_joining = "Before Joining Series"
+# The same for one from before an import from another app.
+before_importing = "Before Importing"
+# Below the parts of a backup. Restoring doesn't put a series into the library of a tracker that is signed in.
+left_out = { one = "{count} series stays out, because your tracker says what is in its library.", other = "{count} series stay out, because your trackers say what is in their libraries." }
 backup = "Backup"
-copies_go_to = "Copies Go To"
+copies_go_to = "Copy Backups To"
 stop_copying = "Stop Copying"
+# Below the folder that backups are copied to. {reason} is one of the three sentences that follow.
+copying_fails = "Copying hasn't worked since {date}. {reason}"
+copies_need_password = "The backup password is no longer on this device, so set it again below."
+folder_is_unavailable = "The folder can't be reached or written to. Check that it still exists, or stop copying and choose another one."
+no_space_for_copies = "There is no space left for the copies."
+# Below the list of backups on this device. {reason} is one of the two sentences that follow, the second one names the button "Back Up Now".
+automatic_backups_fail = "Automatic backups haven't worked since {date}. {reason}"
+no_space_for_backups = "There is no space left on this device."
+backup_fails_unexpectedly = "An unexpected error occurred. Tap Back Up Now to try again and see the error."
 copy_to_a_folder = "Copy to a Folder…"
-icloud_drive_for_example_then = "iCloud Drive, for example. Then they are still there when the app or the phone is gone."
+icloud_drive_for_example_then = "For example iCloud Drive, so that your backups survive if you lose the app or the phone."
 that_is_a_file_open = "That is a file. Open the folder that the copies should go to, then tap Open."
 the_backup_was_restored = "The backup was restored."
+# A row in Settings, and the title of the sheet that it opens: a password for backup files.
+backup_password = "Backup Password"
+repeat_password = "Repeat Password"
+# In that sheet
+password_explained = "Backups that you export or copy to a folder from now on can only be opened with this password, on any device. If you forget it, nobody can open them again, not even Vendetta. Keep it in a safe place."
+remove_password = "Remove Password"
+# When a file is opened: below the field for its password
+password_needed = "This backup is protected with a password."
+# In place of the line above, after a wrong password
+wrong_password = "That isn't the password of this backup."
+passwords_differ = "The two passwords are different."
+is_damaged = "This backup is damaged"
+password_is_missing = "The backup password is no longer on this device. Set it again under Settings › Backup"
 has_scripts = "It also has sections with code of their own for {names}. Code can load anything from that site, so only go on if you trust whoever made this backup."
+adds_programs = "It also adds trackers or sources from {addresses}. Those are programs, so only go on if you trust whoever made this backup."
+# A button: the library as a CSV file
+export_a_table = "Export Library as CSV"
+# Below that button
+export_a_table_text = "A table with the title, status, chapter, score and note of each series, for a spreadsheet or another app. Locked series are left out."
+# After the library was exported as a CSV file
+the_table_was_saved = "The table was saved."
 
 # Buttons at the bottom of the reader. There is little room, so keep these short.
 [reader_button]
@@ -183,6 +372,8 @@ rotation = "Orientation"
 crop = "Crop Borders"
 source = "Source"
 bookmark = "Bookmark"
+# A page that the reader keeps to look at again
+favorite_page = "Favorite Page"
 comments = "Comments"
 share = "Share"
 each_button_can_only_be_there = "Each button can only be there once."
@@ -195,7 +386,7 @@ in_the_menu = "In the Menu"
 reset_reader_buttons = "Reset Reader Buttons"
 reader_buttons = "Reader Buttons"
 
-# Filters of a search. "Completed", "Cancelled" and so on describe a series.
+# Filters of a search. "Completed", "Canceled" and so on describe a series.
 [filters]
 yes = "Yes"
 no = "No"
@@ -206,7 +397,7 @@ completed = "Completed"
 licensed = "Licensed"
 # All chapters are out, but perhaps not translated yet. Stands next to "Completed".
 finished = "Publishing Finished"
-cancelled = "Cancelled"
+canceled = "Canceled"
 on_hiatus = "On hiatus"
 # A chosen filter that leaves out {name}.
 not = "Not {name}"
@@ -221,13 +412,23 @@ save_search = "Save Search"
 save_this_search = "Save This Search…"
 saved_searches = "Saved searches"
 save_as_shelf = "Save as Shelf…"
-it_stands_next_to_your = "It stands next to your categories, and holds whatever matches. Hold it there to delete it."
+it_stands_next_to_your = "It appears next to your categories and shows whatever matches. Touch and hold it there to rename or delete it."
 new_shelf = "New Shelf"
 apply = "Apply"
 included_2 = "Included"
 excluded_2 = "Excluded"
+# A menu with the saved searches
+open_search_with = "Open Search With"
+# No saved search
+nothing = "None"
+# The button that applies the filters of the library, with how many series they let through
+show_count = "Show {count}"
+# Above a list of saved searches, each with a switch.
+notify_about_new = "Notify About New Results"
 
 [chapters]
+# How long all unread chapters take. {time} is such as 40 min or 3 h.
+reading_time_left = "About {time} left to read"
 chapters = "Chapters"
 no_source_yet = "No Source Yet"
 about = "About"
@@ -237,7 +438,7 @@ volume_chapter = "Vol. {volume}, Chapter {number}"
 chapter = "Chapter {number}"
 volume = "Volume {number}"
 # {from} and {to} are numbers of chapters.
-goes_back = "Your progress goes back from chapter {from} to {to}."
+goes_back = "Your progress will go back from chapter {from} to {to}."
 # A button: read this chapter.
 read_it = "Read"
 # Read out by a screen reader: this chapter has been read.
@@ -248,13 +449,11 @@ link_a_source = "Link Source"
 oldest = "Oldest"
 # What a list starts with: the newest chapter.
 newest = "Newest"
-no_chapters = "No chapters"
+no_chapters = "No Chapters"
 nothing_is_out_in_this = "Nothing is out in this language yet."
-only_hidden_groups = "Only hidden groups"
+only_hidden_groups = "Only Hidden Groups"
 all_chapters_are_from_groups = "All chapters are from groups you hid."
-all_read = "All read"
-no_bookmarks = "No bookmarks"
-no_downloads = "No downloads"
+all_read = "All Read"
 select_up_to_here = "Select up to Here"
 read_privately = "Read Privately"
 details = "Details"
@@ -271,11 +470,11 @@ mark_as_unread = "Mark as Unread"
 remove_download = "Remove Download"
 select = "Select"
 language = "Language"
+# In the menu with the languages of the chapters.
+use_for_all_series = "Use for All Series"
 reverses_the_order = "Reverses the order"
 chapter_options = "Chapter options"
-always_keep_ready = "Always Keep Ready"
-mark_read = "Mark Read"
-mark_unread = "Mark Unread"
+always_keep_ready = "Keep Unread Downloaded"
 bookmarked = "Bookmarked"
 # A mark on the chapter to read next.
 next = "Next"
@@ -288,9 +487,30 @@ releases = "Releases"
 unknown_group = "Unknown group"
 # Read out by a screen reader: this release is the official one.
 official = "Official"
+# A downloaded chapter that its source no longer has.
+only_here = "Only on this device"
+# A button over a long list of chapters. Its menu has places to go to.
+jump_to = "Go To"
+top = "Top"
+none_match = "No matching chapters"
+show_all = "Show All"
+# The heading above chapters that nobody has put into a volume yet.
+no_volume = "Without Volume"
+chapter_range = "Chapters {first}–{last}"
+# A menu of a chapter, when the source gives it a number that is wrong.
+wrong_number = "Wrong Number?"
+correct_number = "Enter the Right Number…"
+# Above the field for it.
+right_number = "Right Number"
+doesnt_count = "Doesn't Count as a Chapter"
+# A button: {number} is the number that the source gave the chapter.
+use_number = "Use {number} Again"
+number = "Number"
+# A button on the line that says how many chapters are missing.
+not_missing = "Not Missing"
 
 [comments]
-this_is_no_place_for_comments = "This is no place for comments"
+this_is_no_place_for_comments = "There are no comments here"
 comments = "Comments"
 comments_are_turned_off = "Comments are turned off."
 choose_series = "Choose Series…"
@@ -305,13 +525,13 @@ none_yet = "No comments on {name} yet."
 on_provider = "Comments on {name}"
 # {name} is a website.
 count_on_provider = { one = "{count} comment on {name}", other = "{count} comments on {name}" }
-more_answers = { one = "{count} more answer", other = "{count} more answers" }
+more_answers = { one = "{count} more reply", other = "{count} more replies" }
 likes = { one = "{count} like", other = "{count} likes" }
 looking_on = "Looking on {name}…"
 copy_text = "Copy Text"
 picture = "Picture"
 look_for_it_again = "Look for It Again"
-on_series = "On Series"
+on_series = "On Series Pages"
 on_chapters = "On Chapters"
 they_show_on_every_tracker = "They show whichever tracker you use. Swipe one to remove it."
 best = "Best"
@@ -319,7 +539,17 @@ newest = "Newest"
 # People who agree with it.
 agree = { one = "{count} agrees", other = "{count} agree" }
 disagree = { one = "{count} disagrees", other = "{count} disagree" }
-answers = { one = "{count} answer", other = "{count} answers" }
+answers = { one = "{count} reply", other = "{count} replies" }
+# A group of settings: which comments stay out.
+hidden = "Hidden"
+# Words that keep a comment out.
+words = "Blocked Words"
+# In the empty field. How to separate the words stands below it.
+words_hint = "None"
+hidden_text = "Comments with these words, and replies to them, are hidden. Separate the words with commas. Touch and hold a comment to hide everything by its author."
+# In the menu of a comment. {name} is who wrote it.
+hide_person = "Hide Comments by {name}"
+all_hidden = "All comments here are hidden by your settings."
 
 [covers]
 that_picture_isnt_kept_anymore = "That picture isn't kept anymore"
@@ -329,7 +559,9 @@ cover = "Cover"
 use_as_cover = "Use as Cover"
 # This is the cover in use.
 in_use = "In Use"
-back_to_the_usual_cover = "Back to the Usual Cover"
+back_to_the_usual_cover = "Reset Cover"
+# Picks a picture from the phone as the cover
+choose_photo = "Use a Photo"
 
 [downloads]
 next_chapter = "Next Chapter"
@@ -345,13 +577,16 @@ all_count = { one = "All {count}", other = "All {count}" }
 progress = "{chapter} · {number} of {total}"
 downloading_pages = { one = "Downloading, {done} of {count} page", other = "Downloading, {done} of {count} pages" }
 waiting_for_wi_fi = "Waiting for Wi-Fi"
+waiting_to_cool = "Waiting for the phone to cool down"
 downloading = "Downloading"
-getting_ready = "Getting ready"
+getting_ready = "Preparing"
 downloaded = "Downloaded"
 waiting_to_download = "Waiting to download"
 couldnt_be_downloaded = "Couldn't be downloaded"
+# In front of why a chapter couldn't be downloaded completely.
+pages_missing = { one = "{count} page missing", other = "{count} pages missing" }
 downloads = "Downloads"
-no_downloads = "No downloads"
+no_downloads = "No Downloads"
 hold_a_chapter_in_a = "Hold a chapter in a series' list to download it."
 resume = "Resume"
 pause = "Pause"
@@ -367,8 +602,23 @@ on_this_device = "On This Device"
 delete_all_downloads = "Delete All Downloads"
 delete_all_downloads_2 = "Delete all downloads?"
 delete_all = "Delete All"
+delete_read_chapters = "Delete Read Chapters"
+delete_read_question = { one = "Delete {count} read chapter?", other = "Delete {count} read chapters?" }
+this_frees = "This frees {size}."
+# Below the list of downloads. Both are sizes such as "1.2 GB".
+space = "{used} used, {free} free on this device"
 the_source_sent_something_that = "The source sent something that isn't a picture."
 remove_downloads = "Remove Downloads"
+waiting_for_the_charger = "Waiting until this device charges"
+limit_reached = "Your downloads have reached the limit of {size} GB"
+not_here = "This chapter isn't on this device anymore"
+# Copies downloaded chapters as CBZ files into a folder that the reader then picks.
+save_as_cbz = "Save as CBZ…"
+saving = "Saving {number} of {total}"
+saved = { one = "Saved {count} chapter", other = "Saved {count} chapters" }
+# Lets the downloads that wait now use mobile data, without changing the setting.
+use_mobile_data_once = "Use Mobile Data This Time"
+page_not_here = "This page isn't on this device yet."
 
 [everything]
 sources = "Sources"
@@ -399,9 +649,20 @@ dark = "Dark"
 black = "Black"
 filters_failed = "The filters of {source} didn't load. {reason}"
 couldnt_search = "Couldn't search {sources}"
+# In place of the results of these sources, with a button that opens the check.
+needs_check = "Verification needed: {sources}"
 multilingual = "Multilingual"
 search_all_sources = "Search all sources"
-no_sources_note = "There are no sources yet. Add some in Settings › Reading Sources."
+# Above series that were started but not read for some months.
+pick_up_again = "Pick Up Again"
+# A choice next to All Sources.
+pinned_sources = "Pinned Sources"
+# Above the sources that have the same search result.
+choose_a_source = "Choose a Source"
+# Under a search result that several sources have.
+in_sources = { one = "{count} source: {names}", other = "{count} sources: {names}" }
+# Above the search results. The filters come from a saved search or an old choice.
+filters_not_found = "The source doesn't have these filters now, so they were left out: {filters}"
 
 [dates]
 # The days only show here, so they can have the case that fits.
@@ -436,7 +697,6 @@ next_chapter_expected_around_tomorrow = "Next chapter expected around tomorrow"
 is_off = "Off"
 repositories_need_an_address_that_starts = "Repositories need an address that starts with https://"
 the_file_is_too_large = "The file is too large"
-this_source_isnt_installed = "This source isn't installed"
 no_repository_offers_this_source = "No repository offers this source"
 the_repository_sent_another_source_than = "The repository sent another source than it promised"
 this_repository_only_has_the_older = "This repository only has the older kind of index. Vendetta needs one that also offers an index.pb"
@@ -444,8 +704,8 @@ this_repository_has_no_sources_that = "This repository has no sources that Vende
 this_isnt_a_source_repository_its = "This isn't a source repository. Its address usually ends with index.pb"
 this_link_belongs_to_a_server = "This link belongs to a server. Link the series again"
 this_version_of_vendetta_cant_run = "This version of Vendetta can't run sources itself"
-connect_a_suwayomi_server_first = "Connect a Suwayomi server first"
-this_isnt_a_server_address_it = "This isn't a server address. It looks like 192.168.1.10:4567"
+# {address} is an example, such as "192.168.1.10:4567".
+no_server_address = "This isn't a server address. It looks like {address}"
 the_server_refused_the_user_name = "The server refused the user name or password"
 the_server_wants_a_user_name = "The server wants a user name and password"
 there_is_no_suwayomi_server_at = "There is no Suwayomi server at this address"
@@ -466,11 +726,10 @@ get_sources = "Get Sources"
 source_repositories = "Source Repositories"
 add_a_repository_then_get = "Add a repository, then get sources from it."
 move_series = "Move Series"
-links_everything_you_read_with = "Links everything you read with one source to another."
+links_everything_you_read_with = "Switches your series from one source to another."
 source_updates = "Source Updates"
-look_for_updates_daily = "Look for Updates Daily"
-install_them_automatically = "Install Them Automatically"
-suwayomi_server = "Suwayomi Server"
+look_for_updates_daily = "Check for Updates Daily"
+install_them_automatically = "Install Updates Automatically"
 reading_sources = "Reading Sources"
 server = "Server"
 address = "Address"
@@ -485,13 +744,11 @@ unpin = "Unpin"
 pin = "Pin"
 turn_on = "Turn On"
 turn_off = "Turn Off"
-user_name = "User name"
 user_name_if_it_has = "User name, if it has one"
 password = "Password"
 connecting = "Connecting…"
 connect = "Connect"
 suwayomi_is_a_free_program = "Suwayomi is a free program for your computer or home server. It runs Mihon's sources, and Vendetta reads through it."
-get_suwayomi = "Get Suwayomi"
 none = "None"
 updates = "Updates"
 update_all = "Update All"
@@ -506,21 +763,31 @@ update = "Update"
 install = "Install"
 add_repository = "Add Repository…"
 add_repository_2 = "Add Repository"
-enter_the_address_of_the = "Enter the address of the repository's index."
+enter_the_address_of_the = "Any link to the repository will do, such as its project page."
 # Heading of the sources that failed the last time they were used.
 problems = "Not Working"
 problems_text = "These failed the last time they were used, or are gone while series still use them."
 needed_by = { one = "Used by {count} series", other = "Used by {count} series" }
 dismiss = "Dismiss"
+# A switch. Search then leaves out the sources that aren't pinned.
+search_only_pinned = "Search Only Pinned Sources"
+# A choice of who tells the addresses of websites (DNS over HTTPS).
+encrypted_lookup = "Encrypted DNS"
+encrypted_lookup_text = "Some networks block sites by name. Looking up addresses with one of these encrypted services often gets around that. Web pages inside the app still use your device's DNS."
+# Added to the text before on iPhones only.
+encrypted_lookup_home = "Servers at home may then need an IP address instead of a name."
 
 [import]
 this_is_a_backup_of_vendetta = "This is a backup of Vendetta itself. Restore it instead"
-this_isnt_a_backup_of_vendetta = "This isn't a backup of Vendetta, Mihon, Aidoku or Paperback"
+this_isnt_a_backup_of_vendetta = "This is neither a backup of Vendetta, Mihon, Aidoku, Paperback or Kotatsu, nor a list of titles"
 this_backup_is_too_large = "This backup is too large"
 no_series = "There are no series in this {app} backup"
 from_app = "Import from {app}"
+# Stands in "Import from {app}" and "In {name}", for a table or a list of titles that somebody wrote.
+your_list = "Your List"
 to_account = "They are added to your {tracker} account too. Progress never goes back."
 get_sources = "To read them here, get the sources {names}."
+got_sources = "The sources were added. Series from them can be read now."
 # {series} is such as "12 series", and {chapters} such as "340 read chapters".
 done = "Imported {series} and {chapters}."
 question = { one = "Import {count} series?", other = "Import {count} series?" }
@@ -569,6 +836,8 @@ notifications = "Notifications"
 privacy = "Privacy"
 backup = "Backup"
 storage = "Storage"
+# The log and other things that help to find the cause of a problem.
+debug = "Debug"
 about = "About"
 tracker = "Tracker"
 
@@ -582,8 +851,6 @@ settings_of_a_source = "Settings of a Source"
 move_series = "Move Series"
 source_updates = "Source Updates"
 files = "Files"
-komga = "Komga"
-suwayomi_server = "Suwayomi Server"
 show_comments_from = "Show Comments From"
 back_up_now = "Back Up Now"
 export_a_backup = "Export a Backup"
@@ -593,14 +860,13 @@ import_from_another_app = "Import from Another App"
 chapter_pages = "Chapter Pages"
 covers = "Covers"
 lists_and_series = "Lists and Series"
-keep_pages_up_to = "Keep Pages Up To"
+keep_pages_up_to = "Page Cache Limit"
 clear_website_data = "Clear Website Data"
 version = "Version"
-licences = "Licences"
+licenses = "Licenses"
 update_trackers = "Update Trackers"
-log = "Log"
 reset_all_settings = "Reset All Settings"
-tap_one_for_its_own = "Tap one for what is only its own: account, theme, tabs, pages, categories and progress."
+tap_one_for_its_own = "Tap a tracker for its own settings: account, theme, tabs, pages, categories and progress."
 for_all_trackers = "For All Trackers"
 
 # "Releasing", "Completed" and so on describe a series.
@@ -608,7 +874,7 @@ for_all_trackers = "For All Trackers"
 releasing = "Releasing"
 completed = "Completed"
 on_hiatus = "On Hiatus"
-cancelled = "Cancelled"
+canceled = "Canceled"
 upcoming = "Upcoming"
 positive = "Positive"
 mixed = "Mixed"
@@ -627,11 +893,16 @@ edit_page = "Edit Page"
 loading = "Loading…"
 show_more = "Show More"
 search = "Search"
-see_all = "See all"
+see_all = "See All"
 shows_all = "Shows all"
 loading_2 = "Loading"
 trying = "Trying…"
 try_again = "Try again"
+# A button on the page of an author, and what it says afterwards. Another tap stops it.
+follow = "Follow"
+following = "Following"
+# In the menu of a list that someone made. {page} is the tracker's first page, such as Home.
+show_on = "Show on “{page}”"
 
 # Notifications about new chapters.
 [news]
@@ -640,6 +911,23 @@ in_a_series_that_youre_reading = "In a series that you're reading"
 chapter_out = "Chapter {number} is out"
 two_out = "Chapters {first} and {last} are out"
 many_out = "Chapters {first} to {last} are out"
+# A notification: an author whom the reader follows has a new series. Its title stands above.
+new_series_by = "New series by {author}"
+# The same without names.
+new_series = "New Series"
+by_an_author_you_follow = "By an author you follow"
+# A notification: a saved search has a new result. The title of the series stands above. {name} is the name of the search.
+in_search = "New in “{name}”"
+in_search_with_more = "New in “{name}”, with {count} more"
+# The same without names.
+in_a_saved_search = "In a saved search"
+a_sequel = "A sequel to a series that you completed"
+# One notification about several series, once a day.
+from_series = { one = "News From {count} Series", other = "News From {count} Series" }
+# The last line of it, when there are too many to name.
+others = { one = "{count} more", other = "{count} more" }
+# The text of it when no series may be named.
+in_series_that_youre_reading = "In series that you're reading"
 
 # What the app opens on.
 [start_tab]
@@ -663,8 +951,8 @@ hidden = "Hidden"
 # When margins at the sides of the reader count: always, or only with the phone held that way.
 [margin_use]
 always = "Always"
-upright = "Only Upright"
-sideways = "Only Sideways"
+upright = "Only in Portrait"
+sideways = "Only in Landscape"
 
 # How often to make a backup.
 [backup_every]
@@ -698,7 +986,36 @@ source = "Reading Source"
 [volume_keys]
 on = "Turn Pages"
 reversed = "Turn Pages, Reversed"
-off = "Volume"
+off = "Change Volume"
+
+# How long the screen stays on while reading
+[stays_on]
+always = "Always"
+# After the last touch
+minutes5 = "5 Minutes"
+minutes15 = "15 Minutes"
+minutes30 = "30 Minutes"
+off = "Off"
+
+# When a chapter counts as read
+[read_point]
+last_page = "On the Last Page"
+three_before = "3 Pages Before the End"
+most_of_it = "At 80%"
+
+# Which pages are inverted
+[inversion]
+off = "Off"
+all = "All Pages"
+# Pages in color stay as they are
+white = "White Pages Only"
+
+# When the reader gets darker, warmer or inverted
+[darken_when]
+always = "Always"
+# While the device's dark mode is on
+dark_mode = "In Dark Mode"
+night = "At Night"
 
 [stop_after]
 never = "Never"
@@ -727,13 +1044,27 @@ vertical = "Top to Bottom"
 strip = "Long Strip"
 strip_with_gaps = "Long Strip with Gaps"
 
+# What a tap, a double tap or holding a finger does in the reader.
+[input_action]
+controls = "Show Controls"
+forward = "Next Page"
+back = "Previous Page"
+# To share, save or hide the page under the finger.
+menu = "Page Menu"
+zoom = "Zoom"
+# The page grows around the finger for as long as it stays on the screen
+closer = "Zoom While Holding"
+nothing = "Nothing"
+
 # Shapes of the zones of a page that turn it when tapped.
 [tap_zones]
 automatic = "Automatic"
 sides = "Left and Right"
-lshape = "L Shape"
+lshape = "L-Shaped"
 kindle = "Kindle"
 edges = "Edges"
+# Zones that the reader arranged.
+own = "Custom"
 off = "Off"
 
 # How large those zones are.
@@ -743,6 +1074,12 @@ medium = "Medium"
 large = "Large"
 
 # Which of those zones swap places.
+# What stands between two chapters: a large card that says what comes next, or a thin line with the name.
+[chapter_breaks]
+card = "Info Card"
+line = "Thin Line"
+off = "None"
+
 [tap_swap]
 none = "Off"
 horizontal = "Left and Right"
@@ -751,23 +1088,39 @@ both = "Both"
 
 # How a page fits the screen.
 [page_fit]
-screen = "Whole Page"
-width = "Fill Width"
-height = "Fill Height"
+screen = "Fit Screen"
+width = "Fit Width"
+height = "Fit Height"
 original = "Original Size"
 
-# Which part of a large page shows first.
-[page_start]
-automatic = "Where Reading Starts"
-left = "Left"
-center = "Center"
-right = "Right"
+# How pages fit the screen when it is wider than high. The other choices are those of page_fit.
+[landscape_fit]
+same = "Same as in Portrait"
+
+# How one page of the reader gives way to the next
+[page_turn]
+# Pages move side by side
+slide = "Slide"
+# The next page moves over the last one
+cover = "Cover"
+fade = "Fade"
+
+# How much is cut off around a page.
+[crop_strength]
+light = "Light"
+medium = "Medium"
+strong = "Strong"
 
 # What happens to pages that are wider than high.
 [wide_pages]
-whole = "Show Whole"
-zoom = "Fill Height"
+whole = "Fit Screen"
+# The page is so large that one half of it fills the screen, then the other.
+halves = "One Half at a Time"
+zoom = "Fit Height"
 split = "Split in Two"
+# Of a drawing over two pages in a strip: both halves stand below each other, this one above the other.
+right_half_first = "Right Half First"
+left_half_first = "Left Half First"
 rotate = "Rotate"
 
 # When two pages show next to each other.
@@ -786,125 +1139,243 @@ page = "Match the Page"
 
 # Which way the screen stays.
 [reader_rotation]
-free = "Follow the Device"
+free = "Follow Device"
 portrait = "Portrait"
 landscape = "Landscape"
 
 # Settings, their explanations, and the pages around them.
 [settings]
-green_goes_on_orange_goes_back = "Green goes on, orange goes back, and the rest shows the controls."
-pages = "Pages"
-size = "Size"
-start_at = "Start At"
+blue_goes_on_orange_goes_back = "Blue goes to the next page, orange to the previous one. Anywhere else shows or hides the controls."
+dark_goes_on_light_goes_back = "Dark gray goes to the next page, light gray to the previous one. Anywhere else shows or hides the controls."
+pages = "Page Sections"
+size = "Page Fit"
+landscape_fit = "Page Fit in Landscape"
+# How one page gives way to the next
+page_turns = "Page Transition"
+# A switch: each panel of a page fills the screen, one after the other
+panel_by_panel = "Panel by Panel"
 wide_pages = "Wide Pages"
 # Of a wide page that is split in two.
-swap_the_halves = "Swap the Halves"
-two_pages = "Two Pages"
-first_page_alone = "First Page Alone"
+swap_the_halves = "Reverse Split Order"
+# Switch: the next page is shown as close as this one.
+keep_zoom = "Keep Zoom Between Pages"
+# Under the choice to split wide pages in two: a drawing that goes over both pages is not cut.
+keep_drawings_whole = "Don't Split Double-Page Art"
+two_pages = "Two-Page View"
+first_page_alone = "Show First Page Alone"
 crop_borders = "Crop Borders"
+crop_strength = "Crop Strength"
 swipe_down_to_close = "Swipe Down to Close"
-taps_on_pages = "Taps on Pages"
+taps_on_pages = "Taps in Paged Modes"
 # What tapping a page does.
 taps = "Taps"
+# Opens a page of settings: what a tap, a gesture and a key do, and which buttons the reader has.
+taps_and_buttons = "Taps and Gestures"
 tap_zones = "Tap Zones"
-size_of_the_zones = "Size of the Zones"
-swap_sides = "Swap Sides"
-strips = "Strips"
+size_of_the_zones = "Tap Zone Size"
+swap_sides = "Invert Tap Zones"
+strips = "Long Strip Layout"
+# A page of the reader's settings: how pages fit the screen, crop, zoom. The one above is the same for long strips.
+page_layout = "Page Layout"
 side_margins = "Side Margins"
+# Below the settings for long strips. Two fingers make it narrower or wider while reading.
+pinch_changes_margins = "Pinching a long strip while you read changes the side margins for that series."
 # When the margins count: "Always", "Only Upright"…
-use_them = "Use Them"
-gaps_between_pages = "Gaps Between Pages"
-shorten_empty_stretches = "Shorten Empty Stretches"
-taps_on_strips = "Taps on Strips"
+use_them = "Apply Margins"
+# Switch: pinching a long strip only zooms in, and never makes it narrower.
+disable_zoom_out = "Disable Zoom Out"
+gaps_between_pages = "Gap Between Pages"
+shorten_empty_stretches = "Trim Empty Space"
+# Switch: a long swipe doesn't run on into the next chapter.
+stop_at_chapter_ends = "Stop at the End of a Chapter"
+taps_on_strips = "Taps in Long Strip"
+# Opens the screen where the zones for taps are arranged.
+own_zones = "Edit Custom Zones"
+each_part_of_the_screen = "Tap an area to choose what it does. Left and right are swapped when reading right to left."
+one_has_to_show_controls = "At least one area has to show the controls, so that you can always get back to them."
+reset_zones = "Reset Tap Zones"
+own_zones_are_in_settings = "Custom zones are shared by all series. Edit them in Settings › Reader."
+# Heading above what a double tap, holding a finger and so on do in the reader.
+gestures = "Gestures"
+double_tap = "Double Tap"
+hold = "Touch and Hold"
+two_fingers = "Two-Finger Tap"
+# Below what a double tap does. Turning pages doesn't wait to see whether a second tap comes.
+turns_dont_wait = "Double tap only works where a single tap doesn't turn the page."
 # How much of the screen a tap scrolls, followed by such as "75%".
-tap_scrolls = "Tap Scrolls"
+tap_scrolls = "Scroll Distance per Tap"
 automatic_reading = "Automatic Reading"
-turn_pages_after = "Turn Pages After"
-scrolling_speed = "Scrolling Speed"
 stop_after = "Stop After"
-screen = "Screen"
-background = "Background"
+# Below Automatic Reading.
+its_speed_changes_while_it_runs = "You can change the speed with the buttons shown while it runs."
+screen = "Display"
+background = "Background Color"
 orientation = "Orientation"
 page_number = "Page Number"
 clock_and_battery = "Clock and Battery"
+# Above switches for what the small line at the bottom of the reader says
+line_at_the_bottom = "Info at the Bottom"
+# A switch: how much of the chapter was read, such as 45%
+percent = "Progress in Percent"
+# A switch: the name of the chapter
+chapter = "Chapter Name"
+# A switch: how many minutes the rest of the chapter takes
+time_left_in_the_chapter = "Time Left in Chapter"
+thin_progress_line = "Progress Bar"
 keep_screen_on = "Keep Screen On"
-hide_controls_when_moving = "Hide Controls When Moving"
-double_tap_to_zoom = "Double Tap to Zoom"
-animate_taps = "Animate Taps"
+# The camera in the screen of a phone, also called cutout or notch.
+show_behind_camera = "Show Pages Behind the Camera"
+animate_taps = "Animate Page Turns"
 volume_keys = "Volume Keys"
-# Heading of settings for the colours of pages: Dim, Warmth, Contrast…
-colours = "Colours"
-dim = "Dim"
+# Heading of settings for the colors of pages: Dim, Warmth, Contrast…
+colors = "Colors"
+# A page of the reader's settings
+brightness_and_colors = "Brightness and Colors"
+# A switch. Android makes colors from the wallpaper, which then replace the ones of the tracker.
+colors_of_the_phone = "Use Wallpaper Colors"
+dim = "Extra Dim"
+# A switch: the reader has a brightness of the screen of its own
+own_brightness = "Custom Brightness"
+brightness = "Brightness"
 warmth = "Warmth"
 contrast = "Contrast"
-black_and_white = "Black and White"
-invert = "Invert"
-quality = "Quality"
-very_large_pages_are_made_smaller = "Very large pages are made smaller to save memory. Full resolution leaves them as they are."
+black_and_white = "Grayscale"
+invert = "Invert Colors"
+# When these two count: always, with dark mode, at night
+darken = "When to Apply"
+# Below Dim and Warmth, which says when they count: always, at night
+brightness_and_invert_go_by_it = "Brightness, Extra Dim, Warmth and Invert Colors only apply then."
+# Night begins at this time, such as 21:00
+from_time = "Starts at {time}"
+until_time = "Ends at {time}"
+quality = "Image Quality"
+very_large_pages_are_made_smaller = "Very large pages are scaled down to save memory. Full Resolution turns that off."
 sharpen = "Sharpen"
+# A switch. Scans with gray paper and pale ink get white paper and black ink
+clean_faded_scans = "Clean Faded Scans"
 full_resolution = "Full Resolution"
 chapters = "Chapters"
-without_breaks_chapters_run_into_each = "Without breaks, chapters run into each other unless one is missing."
+without_breaks_chapters_run_into_each = "What shows between two chapters. The thin line is only for Long Strip. A missing chapter always shows a card."
 load_ahead_on_mobile_data = "Load Ahead on Mobile Data"
-load_next_chapter_early = "Load Next Chapter Early"
-always_show_chapter_breaks = "Always Show Chapter Breaks"
+chapter_breaks = "Chapter Breaks"
 skip_read_chapters = "Skip Read Chapters"
-only_for_this_series_what_you = "Only for this series. What you don't change here stays as it is for all series."
-for_all_series_except_where_one = "For all series, except where one has its own. Automatic goes by what the tracker says about a series."
+# A chapter does so on its last page, or a little before
+counts_as_read = "When to Mark as Read"
+only_for_this_series_what_you = "Only applies to this series. Anything you don't change follows All Series."
+# The kind is manga, manhwa, manhua or comics.
+only_for_this_kind = "Only applies to this type of series. Anything you don't change follows All Series."
+# Three kinds of comics, by where they are from: Japan, Korea and China
+manga = "Manga"
+manhwa = "Manhwa"
+manhua = "Manhua"
+# Those from anywhere else, such as America.
+comics = "Comics"
+for_all_series_except_where_one = "Applies to every series that doesn't have its own settings. Automatic chooses a mode for each series from what the tracker says about it."
 reading_mode = "Reading Mode"
 reader_buttons = "Reader Buttons"
 hidden_pages = "Hidden Pages"
+advertisements_and_banners = "Ads and Banners"
+erase_by_rubbing = "Rub to Erase"
+# A switch. Pages that come back in several chapters, such as credits: the reader asks whether to hide them.
+ask_about_repeats = "Offer to Hide Repeated Pages"
+rub_your_finger = "Rub back and forth over an ad or banner to remove it from every chapter. You can also touch and hold a page."
+# Off until someone wants it: a switch, and the name of its screen.
+repaint_drawings = "Restore Covered Art"
 # Resets the reader's settings for this series, not the progress.
-reset_this_series = "Reset Settings of This Series"
-reset_all_series = "Reset Settings of All Series"
-reset_all_series_2 = "Reset settings of all series?"
-those_with_settings_of_their_own = "Those with settings of their own then use the ones on this page."
+reset_this_series = "Reset Settings for This Series"
+# Manga, manhwa or manhua.
+reset_this_kind = "Reset Settings for This Type"
+reset_all_series = "Reset Per-Series Settings"
+reset_all_series_2 = "Reset all per-series settings?"
+those_with_settings_of_their_own = "Series and types with their own settings will use the ones on this page instead."
 reset = "Reset"
 reset_reader_settings = "Reset Reader Settings"
-chapters_download_in_the_background_one = "Chapters download in the background, one after another."
 chapters_download_while_the_app_is = "Chapters download while the app is open."
-use_mobile_data = "Use Mobile Data"
+use_mobile_data = "Download on Mobile Data"
 # Followed by such as "3 Chapters", which are then downloaded.
-while_reading_get_the_next = "While Reading, Get the Next"
+while_reading_get_the_next = "Download Ahead While Reading"
 off = "Off"
-once_a_chapter_is_read = "Once a Chapter Is Read"
-always_keep_bookmarked_ones = "Always Keep Bookmarked Ones"
-for_series_that_youre_reading_the = "For series that you're reading. The system decides when the app may look, which is usually a few times a day."
+# What a switch is set to
+on = "On"
+once_a_chapter_is_read = "After Reading a Chapter"
+always_keep_bookmarked_ones = "Keep Bookmarked Chapters"
+for_series_that_youre_reading_the = "For series that you're reading."
 new_chapters = "New Chapters"
 only_when_im_caught_up = "Only When I'm Caught Up"
-name_the_series = "Name the Series"
+name_the_series = "Show Series Names"
+# Choices: right away, outside quiet hours, once a day.
+notify_when = "When to Notify"
+notify_daily_text = "All new chapters of a day come in one notification."
+# The hour when quiet hours begin.
+quiet_from = "Quiet From"
+# The hour when they end.
+quiet_until = "Quiet Until"
+# The hour of the one notification a day.
+digest_at = "Time"
+# How often the app looks for new chapters while it is closed.
+check_every = "Check for New Chapters"
+check_every_text = "While the app is closed. The system can make it less often, for example to save battery."
+every_hours_count = { one = "Every Hour", other = "Every {count} Hours" }
+number_on_the_apps_icon = "App Icon Badge"
+how_many_series_have_new_chapters = "Shows how many series have new chapters. It works without notifications too."
 automatic_backups = "Automatic Backups"
-made_when_you_open_the_app = "Made when you open the app. They only help while the app is installed, unless copies also go to a folder."
-make_a_backup = "Make a Backup"
+made_when_you_open_the_app = "Made when you open the app. They are deleted along with the app, so it's best to copy them to a folder too."
+make_a_backup = "Backup Frequency"
 # How many backups stay: "Last 5".
-keep = "Keep"
+keep = "Backups to Keep"
 automatic = "Automatic"
 theme = "Theme"
+# Which theme is used while the phone is in light mode, and below while it is in dark mode.
+while_its_light = "Theme in Light Mode"
+while_its_dark = "Theme in Dark Mode"
 your_themes = "Your Themes"
 pure_black_in_dark_themes = "Pure Black in Dark Themes"
-own_accent_colour = "Own Accent Colour"
+own_accent_color = "Custom Accent Color"
 accent = "Accent"
-genres = "Genres"
+genre_markers = "Genre Markers"
 shapes = "Shapes"
-how_buttons_cards_and_headings_are = "How buttons, cards and headings are drawn. Automatic goes by the tracker. Single sections can have their own, see Pages."
+how_buttons_cards_and_headings_are = "Changes how buttons, cards and headings look. Automatic follows the tracker. Sections can also have their own style, under Page Sections."
 style = "Style"
 corners = "Corners"
 covers = "Covers"
-columns_are_how_many_covers_stand = "Columns are how many covers stand next to each other where a page shows a grid."
-columns = "Columns"
-columns_sideways = "Columns Sideways"
+columns_are_how_many_covers_stand = "Columns are how many covers fit side by side in grids."
+columns = "Columns in Portrait"
+columns_sideways = "Columns in Landscape"
 titles_in_grids = "Titles in Grids"
 mark_series_in_your_library = "Mark Series in Your Library"
 tab_bar = "Tab Bar"
-release_dates = "Release Dates"
+release_dates = "Release Date Format"
 app_icon = "App Icon"
+# The kind of screen that e-readers have.
+eink = "E-Ink"
+# Switch: all screens are made for e-readers then.
+eink_look = "Optimize for E-Ink"
+eink_text = "Only black and white, without animations, so that everything is easy to read and leaves no traces."
+# Asked once on e-readers.
+eink_question = "Is this an E-Ink screen?"
+eink_question_text = "Vendetta can show everything in black and white, without animations. You can change this later in Settings › Appearance."
+bold_text = "Bold Text"
+text_size = "Text Size"
+# Of the pages of chapters, on an E-Ink screen.
+page_contrast = "Page Contrast"
+# The whole screen flashes black, which clears what earlier pages left on it.
+full_refresh = "Full Refresh"
+full_refresh_text = "The screen flashes black when you turn the page, which clears traces of earlier pages. Many e-readers already do this themselves."
+# How often the screen is refreshed while reading.
+every_pages_count = { one = "Every Page", other = "Every {count} Pages" }
+# Above a drawing that shows what the settings do.
+sample_page = "Sample Page"
+# In the speech bubbles of the sample page, in small letters.
+sample_words = "Is this easy to read?"
 # LiveContainer is an app that runs others inside itself.
-icon_not_changed = "The icon didn't change. Apps inside LiveContainer can't have another one."
+icon_not_changed = "The icon didn't change. Apps inside LiveContainer can't change theirs."
 # Follows "Lock After".
-right_away = "Right Away"
+right_away = "Immediately"
 lock_after = "Lock After"
 hide_in_the_app_switcher = "Hide in the App Switcher"
-what_you_read_then_leaves_no = "What you read then leaves no history, and your tracker isn't told."
+# Below the switch that locks the app. Notifications, widgets and the menu of its icon then name no series.
+while_locked_nothing_outside = "Notifications, widgets and the app icon's menu then don't show what you read."
+what_you_read_then_leaves_no = "Nothing you read is added to your history or sent to your tracker."
 private_reading = "Private Reading"
 always_for_mature_series = "Always for Mature Series"
 clear_all_history = "Clear all history?"
@@ -912,33 +1383,34 @@ clear_history = "Clear History"
 clear_reading_history = "Clear Reading History"
 links_that_open_outside_go_to = "Links that open outside go to your browser, where you may be signed in already."
 # What shows when the app starts: a tab.
-open_on = "Open On"
+open_on = "Start Screen"
 # Which status the library shows first: "All", "Reading"…
-library_opens_on = "Open On"
+library_opens_on = "Library Opens On"
+# One of its choices, next to "All" and "Reading"
+last_used_shelf = "Last Used"
 open_links_inside_the_app = "Open Links Inside the App"
-vibrations = "Vibrations"
+vibrations = "Haptic Feedback"
 content = "Content"
-includes_series_that_trackers_rate_as = "Includes series that trackers rate as erotic or pornographic, or that have a genre such as Adult or Smut."
+includes_series_that_trackers_rate_as = "Includes series that trackers rate as erotic or pornographic, or that have genres such as Adult or Smut."
 show_mature_content = "Show Mature Content"
 # Covers of series for adults only are blurred, except on their own pages.
 blur_mature_covers = "Blur Mature Covers in Lists"
 all = "All"
 library = "Library"
-categories = "Categories"
-unread_chapters_on_covers = "Unread Chapters on Covers"
+unread_chapters_on_covers = "Unread Badge on Covers"
 progress_on_covers = "Progress on Covers"
 refresh_when_opening_the_app = "Refresh When Opening the App"
 # Heading of settings for what the app then does.
 after_finishing_a_chapter = "After Finishing a Chapter"
-add_series_you_read = "Add Series You Read"
+add_series_you_read = "Add Series You Read to Library"
 newest_first = "Newest First"
 oldest_first = "Oldest First"
 order = "Order"
-mark_missing_chapters = "Mark Missing Chapters"
+mark_missing_chapters = "Show Missing Chapters"
 chapter_titles = "Chapter Titles"
 show_groups = "Show Groups"
 preferred_and_hidden_groups = "Preferred and Hidden Groups"
-hidden_with_hide_this_series_in = "Hidden with Hide This Series, in the menu of a cover."
+hidden_with_hide_this_series_in = "You can also hide a single series with Hide This Series, in the menu of its cover."
 hidden_series = "Hidden Series"
 # Loads pages before one gets to them.
 load_ahead = { one = "Load {count} Page Ahead", other = "Load {count} Pages Ahead" }
@@ -949,8 +1421,8 @@ hours = { one = "{count} Hour", other = "{count} Hours" }
 last_count = { one = "Last {count}", other = "Last {count}" }
 # {lock} is such as "Face ID".
 lock_with = "Lock with {lock}"
-clear_history_text = "Also forgets which chapters you read and where you stopped. Your library on {tracker} stays as it is."
-saves_progress = "Saves your progress on {tracker}. Series that aren't in your library are only added when you turn that on."
+clear_history_text = "Your chapters stay marked as read, and your statistics stay, too. Your library on {tracker} doesn't change."
+saves_progress = "Saves your progress on {tracker}. Series that aren't in your library are only added if you turn that on."
 # A switch: progress goes to the tracker once a chapter is finished.
 update_tracker = "Update {tracker}"
 seconds = "{seconds} s"
@@ -960,37 +1432,183 @@ only_this_series = "{setting}, only for this series"
 clear_kind = "Clear {name}"
 turn_on_the_lock = "Turn on the lock"
 turn_off_the_lock = "Turn off the lock"
-use_the_setting_for_all = "Use the Setting for All Series"
+use_the_setting_for_all = "Use the All Series Setting"
 search_settings = "Search Settings"
 settings = "Settings"
-leaves_no_history_and_no = "Leaves no history and no progress"
+leaves_no_history_and_no = "No history, no progress"
 chapter_pages = "Chapter Pages"
 lists_and_series = "Lists and Series"
-kept_so_that_things_open = "Kept so that things open faster. They load again when you need them, and nothing of yours is in here."
-keep_pages_up_to = "Keep Pages Up To"
+kept_so_that_things_open = "Stored so that things open faster. It loads again when needed, and none of your own data is in here."
+keep_pages_up_to = "Page Cache Limit"
 clear_website_data = "Clear Website Data"
 clear_website_data_2 = "Clear website data?"
-cookies_and_answered_checks_of = "Cookies and answered checks of reading sources. Sites may ask you to pass their check again. Your trackers stay signed in."
+cookies_and_answered_checks_of = "Cookies and passed checks of reading sources. Sites may ask you to pass their check again. You stay signed in to your trackers."
 storage = "Storage"
-looking = "Looking…"
+looking = "Checking…"
 update_trackers = "Update Trackers"
-licences = "Licences"
+licenses = "Licenses"
 log = "Log"
-what_the_app_did_since = "What the app did since you opened it. Useful when something goes wrong."
+what_the_app_did_since = "What the app did recently, for when something goes wrong. It has no logins or full addresses in it."
 reset_all_settings = "Reset All Settings"
 reset_all_settings_2 = "Reset all settings?"
 reset_the_settings = "Reset the settings"
-your_library_categories_history_linked = "Your library, categories, history, linked sources and trackers stay."
+your_library_categories_history_linked = "Your library, categories, history, linked sources and trackers are kept."
 about = "About"
 vendetta_is_built_with_these = "Vendetta is built with these. Thank you."
-nothing_logged = "Nothing logged"
+# Two ways to share the log: whoever gets it can see which series were read, or not.
+share_without_titles = "Share Without Titles"
+share_with_titles = "Share with Titles"
+# A switch: a row above the library with what the reader is in the middle of.
+continue_reading = "Show Continue Reading Row"
+# A page with what the reader did in the last days, each with a button to undo it.
+recent_changes = "Recent Changes"
+recent_changes_text = "What you changed in the last 30 days: your library, chapters you marked, categories, bookmarks and sources."
+no_changes = "No Recent Changes"
+# In place of the Undo button.
+changed_since = "Changed again since"
+only_while_charging = "Only While Charging"
+space_for_downloads = "Storage Limit"
+no_limit = "No Limit"
+link_sources_automatically = "Link Sources Automatically"
+link_sources_automatically_text = "When you open a chapter of a series without a source, a certain match is linked for you. Otherwise you choose."
+chapters_download_in_the_background = "Chapters download in the background, from several sources at once."
+# A switch: the dates of starting and finishing a series.
+fill_in_dates = "Fill In Start and Finish Dates"
+# The heading of the next three: which title of a series is shown.
+titles = "Titles"
+# Series made in Japan. Choices are such as "English" and "Original".
+titles_japanese = "Japanese Series"
+titles_korean = "Korean Series"
+titles_chinese = "Chinese Series"
+titles_text = "If a tracker doesn't have the title you want, its default title is used. Custom titles always stay."
+# A setting with Ask, Always and Never: at the last chapter, after a pause, and when a completed series is read again.
+change_status = "Update Status While Reading"
+# In the library, with library_tap as its values.
+tapping_a_series = "Tap on a Series"
+# A swipe over a chapter, with chapter_swipe as its values.
+swipe_left = "Swipe Chapter Left"
+swipe_right = "Swipe Chapter Right"
+# Links that the reader adds, also a heading on the page of a series.
+own_links = "Custom Links"
+own_links_text = "These show on the page of every series and search for its title."
+# A switch of one tracker: series that are read or added on the others are looked for here and linked when it is clear which one it is.
+links_new = "Add New Series From Other Trackers"
+links_new_text = "Series that you add or read on your other trackers from now on are added here too, if the match is certain. Otherwise their page asks you."
+# Below the settings for downloads. "Those" are chapters.
+those_it_got_by_itself = "Automatically downloaded chapters are deleted after you read them, except for the last one and bookmarked ones."
+# With an hour from 0:00 to 6:00.
+when_a_day_ends = "Day Ends At"
+when_a_day_ends_text = "Reading after midnight can count towards the previous day in your history and statistics."
+# On home pages and in rankings. The choices are in library_in_lists.
+library_in_lists = "Library Series in Lists"
+# A setting: the category that added series are put in
+new_series_go_to = "Default Category"
+no_category = "No Category"
+ask_each_time = "Ask Each Time"
+# A setting: from how long a break on the page of a series offers to begin with the last chapter that was read
+offer_the_chapter_before = "Suggest Last Chapter Again After a Break"
+# How long a break is, among the choices of a setting
+days_count = { one = "{count} day", other = "{count} days" }
+# A switch: what others think of a series only shows after a tap on its page
+hide_ratings = "Hide Ratings Until Tapped"
+# A button: opens a page of GitHub with the questions below.
+report_a_problem = "Report a Problem"
+# Below "Join the Discord" and "Report a Problem".
+report_needs_account = "Problems are reported on GitHub, which needs an account there. In the Discord you can do it as well."
+what_happened = "What happened?"
+what_did_you_expect = "What should have happened?"
+the_log_helps = "The log helps to find the cause. Share it from Settings › Debug › Log and add the file here."
+new_sequels = "New Sequels of Completed Series"
+
+# The log of what the app did, which users send to the developer when something goes wrong.
+[log]
+# The parts of the app, to show only what is logged about one of them. "App" is everything else.
+app = "App"
+settings = "Settings"
+library = "Library"
+trackers = "Trackers"
+sources = "Sources"
+downloads = "Downloads"
+reader = "Reader"
+backups = "Backups"
+notifications = "Notifications"
+network = "Network"
+# Sends each entry to a computer right away, where a small program shows them.
+send_to_computer = "Send the Log to a Computer"
+send_to_computer_text = "Watch the log on a computer while you use the app. It turns itself off after a day."
+# {command} is what to type into the terminal of the computer.
+log_server_help = "In a copy of Vendetta's code, run {command} on the computer. It shows the address to enter here."
+address = "Address"
+send_question = "Send the log to this computer?"
+send_question_text = "Everything that the app logs goes there from now on, also the titles of what you read. Use only a computer that you trust."
+# Added to it while options are on that can log private data.
+send_question_private = "The detailed logging that you turned on can also contain logins."
+connecting = "Connecting…"
+connected = { one = "Connected, {count} entry sent", other = "Connected, {count} entries sent" }
+# {reason} says why, such as "You're offline".
+not_connected = "Not connected: {reason}. The log is kept and sent later."
+# Used as {reason}, when the device is in another network where the address belongs to somebody else.
+another_computer = "Another computer answers at this address"
+# The heading of switches that make the log more detailed. Each has a text below it that says what it is for.
+detailed_logging = "Detailed Logging"
+detailed_logging_text = "Turn on what fits the problem, repeat what went wrong, then share the log. This uses more battery and storage, and turns itself off after a day."
+log_everything = "Log Everything"
+turn_all_off = "Turn All Off"
+network_requests = "All Network Requests"
+network_requests_text = "The address, result, duration and size of each request. For pages, covers and sources that don't load."
+network_contents = "Contents of Network Requests"
+network_contents_text = "What is sent and received, up to a certain length. For answers that the app gets wrong."
+trackers_and_syncing = "Trackers and Syncing"
+trackers_and_syncing_text = "Each step of refreshing the library and sending changes. For progress that is wrong or missing on a tracker."
+sources_and_plugins = "Sources and Plugins"
+sources_and_plugins_text = "What sources do, and what tracker plugins print. For chapters that are missing or wrong."
+downloads_text = "Each page and each pause. For downloads that stop or never finish."
+reader_text = "Each page that loads, and what the reader does. For pages that stay empty or jump."
+pages_and_taps = "Screens and Taps"
+pages_and_taps_text = "Which screens you open and what you tap. To show how a problem comes about."
+database = "Database"
+database_text = "Each query and how long it takes. For when the app is slow."
+background_work = "Background Work"
+background_work_text = "What the app does while it's closed, and what the system allows. For missing notifications and high battery use."
+# Asked before a switch that can put private data into the log is turned on.
+private_question = "Log private data?"
+private_question_text = "The log can then contain private data, such as logins and what you read. Logins that Vendetta recognizes are removed, but it can't find all of them. Nothing is sent by itself. Check the log before you share it."
+# The same while the log is sent to a computer.
+private_question_text_sending = "The log can then contain private data, such as logins and what you read. Logins that Vendetta recognizes are removed, but it can't find all of them. The log is also sent to your computer right now."
+turn_on = "Turn On"
+# In the menu of the log: a filter.
+problems_only = "Problems Only"
+all_areas = "Everything"
+no_problems = "No Problems Logged"
+no_entries_found = "No Entries Found"
+no_entries_found_text = "Nothing in the log matches the filter or the search."
+clear_log = "Clear Log"
+clear_log_question = "Clear the log?"
+clear_log_text = "If you want to report a problem, share the log first. It helps to find the cause."
+# How serious an entry is.
+problem = "Problem"
+warning = "Warning"
+detail = "Detail"
+# An entry of the log that stands for several equal ones.
+repeated = { one = "{count} time, last at {time}", other = "{count} times, last at {time}" }
+share_without_private_details = "Share Without Private Details"
+share_everything = "Share Everything"
+share_everything_question = "Share private data too?"
+share_everything_text = "This log has details such as the addresses or contents of network requests. They can contain logins and what you read. Check the file, and only give it to someone you trust."
+has_private_details = "This entry can contain private data. It is left out unless you share everything."
+# After "Report a Problem", before a page of GitHub opens.
+report_text = "GitHub opens with a few questions. The log helps to find the cause: paste it there. It has no logins, titles or full addresses in it, and nothing is sent until you submit the report."
+copy_and_continue = "Copy the Log and Continue"
+continue_without = "Continue Without the Log"
+# In the text of the report on GitHub, where the user pastes the log.
+paste_it_here = "Paste the log here. The app has copied it."
 
 # How a section of a page shows its series.
 [search_layout]
 covers = "Row of Covers"
-ranked = "Numbered Columns"
+ranked = "Numbered Lists"
 list = "List"
-grid = "Covers Without End"
+grid = "Endless Grid"
 
 # Where one arranges the sections of a page, or adds own ones.
 [page_editor]
@@ -1007,7 +1625,7 @@ this_section_is_gone = "This section is gone."
 json_mistake = "This JSON has a mistake: {reason}"
 section_mistake = "One of the sections has a mistake: {reason}"
 more_from = "More from {tracker}"
-becomes = "It becomes what {tracker} made it. Sections that you added are deleted."
+becomes = "The page goes back to how {tracker} made it. Sections that you added are deleted."
 edit_named = "Edit {page}"
 code_explained = "JavaScript, or JSON for fixed content. It reaches the tracker's websites, but never signed in as you. Only use what you understand or trust."
 code = "Code"
@@ -1018,9 +1636,9 @@ style = "Style"
 same_as_the_page = "Same as the Page"
 pages = "Pages"
 on_the_page = "On the Page"
-what_goes_on_without_end = "What goes on without end always comes last."
+what_goes_on_without_end = "Endless sections always come last."
 add_a_section = "Add a Section…"
-a_search_something_from_another = "A search, something from another page, or code of your own."
+a_search_something_from_another = "A search, something from another page, or your own code."
 reset_page = "Reset Page"
 reset_this_page = "Reset this page?"
 edit_page_2 = "Edit Page"
@@ -1028,7 +1646,7 @@ from_a_search = "From a Search…"
 from_code = "From Code…"
 from_code_2 = "From Code"
 add_as_a_new_section = "Add as a New Section"
-back_to_the_original = "Back to the Original"
+back_to_the_original = "Restore Original"
 add_a_section_2 = "Add a Section"
 title = "Title"
 search_for = "Search For"
@@ -1037,10 +1655,18 @@ anything = "Anything"
 filters = "Filters"
 none = "None"
 # Followed by a layout, such as "Row of Covers".
-show_as = "Show As"
-it_goes_on_for_as = "It goes on for as long as you scroll, so it always comes last."
+show_as = "Layout"
+it_goes_on_for_as = "It loads more for as long as you scroll, so it always comes last."
 from_a_search_2 = "From a Search"
 start_with_an_example = "Start with an Example"
+# The tabs of a series page, such as Chapters and About.
+tabs = "Tabs"
+above_tabs = "Above the Tabs"
+description = "Description"
+ratings = "Ratings"
+# The page of a series: which tabs and parts it shows.
+series_page = "Edit Series Pages"
+series_page_text = "This applies to all series from {tracker}. The first tab is the one that opens."
 
 # How many next chapters stay downloaded.
 [keep_ready]
@@ -1049,6 +1675,8 @@ next3 = "Next 3"
 next5 = "Next 5"
 next10 = "Next 10"
 all = "All Unread"
+# The series does as the settings say.
+usual = "Use Default"
 
 [statistics_period]
 week = "Week"
@@ -1058,7 +1686,7 @@ all = "All"
 
 # Names of looks for a section or its parts.
 [style]
-see_all = "See all"
+see_all = "See All"
 round = "Round"
 square = "Square"
 poster = "Poster"
@@ -1085,39 +1713,39 @@ in_the_bar = "In the Bar"
 reset_tab_bar = "Reset Tab Bar"
 tab_bar = "Tab Bar"
 
-# Parts of a colour theme, and the page where one makes them.
+# Parts of a color theme, and the page where one makes them.
 [theme]
 background = "Background"
 cards = "Cards"
 controls = "Controls"
-lines = "Lines"
+lines = "Dividers"
 text = "Text"
-quiet_text = "Quiet Text"
+quiet_text = "Secondary Text"
 accent = "Accent"
 text_on_accent = "Text on Accent"
 links = "Links"
 stars = "Stars"
-top_of_pages = "Top of Pages"
-text_at_the_top = "Text at the Top"
+top_of_pages = "Header"
+text_at_the_top = "Header Text"
 that_isnt_a_vendetta_theme = "That isn't a Vendetta theme."
 my_theme = "My Theme"
 in_use = "In Use"
 new_theme = "New Theme"
 paste_a_theme = "Paste a Theme"
-they_can_be_chosen_for = "They can be chosen for every tracker, under Theme. Sharing one sends its colours as text, which others can paste here."
+they_can_be_chosen_for = "You can use them with any tracker, under Theme. Sharing one sends its colors as text, which others can paste here."
 your_themes = "Your Themes"
 name = "Name"
 dark = "Dark"
-says_whether_bars_menus_and = "Says whether bars, menus and the keyboard are light or dark."
-colours = "Colours"
+says_whether_bars_menus_and = "Whether bars, menus and the keyboard are light or dark."
+colors = "Colors"
 share_theme = "Share Theme"
 edit_theme = "Edit Theme"
 text_may_be_hard_to = "Text may be hard to read."
 text_on_buttons_may_be = "Text on buttons may be hard to read."
 templates = "Templates"
-# {name} is a theme of colours that someone made.
+# {name} is a theme of colors that someone made.
 delete_theme = "Delete {name}?"
-trackers_go_back = "Trackers that use it go back to their own theme."
+trackers_go_back = "Trackers that use it go back to their default theme."
 
 # Errors as short sentences without a full stop.
 [errors]
@@ -1126,7 +1754,8 @@ too_many_requests = { one = "Too many requests. Try again in {count} second", ot
 site_check = "The site wants to check that you are human"
 sign_in_first = "Sign in first"
 missing_permission = "Permission is missing: {names}"
-cancelled = "Cancelled"
+canceled = "Canceled"
+no_space = "No space is left on this device"
 needs_version = "Needs Vendetta {version} or newer"
 this_data_is_from_a_newer_version = "A newer version of Vendetta was used here before. Update the app to go on"
 
@@ -1149,6 +1778,8 @@ missing_chapters = { one = "{count} chapter missing", other = "{count} chapters 
 more = { one = "Show {count} more", other = "Show {count} more" }
 # Page {number} of {total}.
 of = "{number} of {total}"
+# A button below the tags of a series: these give something of the story away
+spoiler_tags = { one = "Show {count} spoiler tag", other = "Show {count} spoiler tags" }
 
 # Titles of errors, and the sentence below each.
 [failures]
@@ -1164,15 +1795,63 @@ the_site_is_having_trouble = "The site is having trouble"
 not_found = "Not found"
 something_went_wrong = "Something went wrong"
 too_many_requests = "Too many requests"
-the_site_wants_to_check = "The site wants to check on you"
+the_site_wants_to_check = "Verification needed"
 sign_in_again = "Sign in again"
 a_permission_is_off = "A permission is off"
-cancelled = "Cancelled"
+canceled = "Canceled"
+no_space_left = "No space left"
+free_some_space = "Remove something from this device and try again."
 vendetta_needs_an_update = "Vendetta needs an update"
 check_your_connection_and_try = "Check your connection and try again."
-open_the_check_and_answer = "Open the check and answer it, and this loads again."
+open_the_check_and_answer = "Complete the site's check, and this loads again."
 the_login_has_ended_your = "The login has ended. Your changes are kept on this device until you sign in."
 the_address_isnt_valid = "The address isn't valid"
+# Below "Couldn't connect".
+nobody_answered = "The site didn't answer. It may be down, or this network blocks it."
+the_site_doesnt_have_this = "The site doesn't have this anymore."
+# In place of a source's name when it isn't known.
+the_source = "The source"
+# A button.
+server_settings = "Server Settings"
+source_is_down = "{source} isn't answering"
+source_is_down_text = "Its site may be down or busy. Try again later, or read from another source."
+network_blocks = "This network blocks {source}"
+network_blocks_text = "Encrypted DNS in Settings › Reading Sources often helps. Otherwise try another network, or another address if the source's settings have one."
+source_refuses = "{source} doesn't let the app in"
+source_refuses_text = "Its website may say why. Some want you to sign in first."
+source_wants_login = "{source} wants you to sign in"
+source_wants_login_text = "Sign in on its website, then try again."
+# A title: what was asked for was taken down or moved.
+gone = "No longer there"
+gone_text = "{source} has removed or moved this. Look for it again, or read it from another source."
+source_is_outdated = "{source} needs an update"
+source_is_outdated_text = "Its site has changed, and this version can't read it. Look for an update, or read from another source."
+# A title.
+no_pages = "No pages"
+too_large = "Not enough memory"
+too_large_text = "Close other apps and try again."
+# Below "Some Source isn't installed".
+not_installed_text = "Get it again, or link the series to another source."
+server_is_down = "Your server isn't answering"
+server_is_down_text = "Check that it is running. If it is at home, this device has to be in the same network."
+network_is_closed = "Access to your network is off"
+network_is_closed_text = "Your server is on it. Allow Vendetta to use it in the settings of this device."
+# A button: opens what the system can set for this app.
+system_settings = "Open Settings"
+server_refuses = "Your server refused"
+no_server = "No server is connected"
+no_server_text = "Connect it again, or link the series to another source."
+# Above a message that comes from the source itself.
+source_says = "{source} says"
+# A button.
+look_for_updates = "Look for Updates"
+# A link from another app was opened.
+no_series_there = "No series found"
+no_series_there_text = "{site} isn't the address of a series on one of your trackers. Search for its title instead."
+# Above an older list that still shows: "You're offline · last loaded 3 hr. ago". {date} can also be a date.
+last_loaded = "{reason} · last loaded {date}"
+# A button, while offline.
+go_to_downloads = "Go to Downloads"
 
 [common]
 # Quotation marks around a name in a list.
@@ -1183,9 +1862,6 @@ from_place = "From {name}"
 add_named = "Add {name}"
 remove_named = "Remove {name}"
 remove_question = "Remove {name}?"
-# The state of a server.
-off = "Off"
-on = "On"
 delete = "Delete"
 hide = "Hide"
 done = "Done"
@@ -1223,11 +1899,11 @@ yesterday = "Yesterday"
 # Read out by a screen reader: a series' place in a ranking.
 unchanged = "Unchanged"
 
-# Giving genres a colour, or hiding them.
+# Giving genres a color, or hiding them.
 [genres]
 # Read out by a screen reader: series with this genre are hidden.
 is_hidden = "Hidden"
-colour_of = "Colour of {genre}"
+color_of = "Color of {genre}"
 show_series = "Show Series with {genre}"
 hide_series = "Hide Series with {genre}"
 red = "Red"
@@ -1245,15 +1921,15 @@ pink = "Pink"
 brown = "Brown"
 gray = "Gray"
 none = "None"
-colours_on_covers = "Colours on Covers"
-a_genre_with_a_colour = "A genre with a colour shows as a small square on covers. Series with a hidden genre don't show in lists and search, unless they are in your library or you filter by that genre. You can also hold a genre on a series' page."
+colors_on_covers = "Colors on Covers"
+a_genre_with_a_color = "A genre with a color shows as a small square on covers. Series with a hidden genre don't show in lists and search, unless they are in your library or you filter by that genre. You can also hold a genre on a series' page."
 hidden = "Hidden"
-with_a_colour = "With a Colour"
+with_a_color = "With a Color"
 genres = "Genres"
 others = "Others"
-remove_all_colours = "Remove All Colours"
+remove_all_colors = "Remove All Colors"
 search_genres = "Search genres"
-no_colour = "No colour"
+no_color = "No color"
 
 [history]
 clear_period = "Clear “{period}”?"
@@ -1262,17 +1938,29 @@ at_page_of = "{chapter}, page {page} of {pages}"
 history = "History"
 bookmarks = "Bookmarks"
 remove_bookmark = "Remove Bookmark"
-no_bookmarks = "No bookmarks"
+no_bookmarks = "No Bookmarks"
 hold_a_chapter_in_a = "Hold a chapter in a series' list to bookmark it."
 statistics = "Statistics"
-nothing_read_yet = "Nothing read yet"
+nothing_read_yet = "Nothing Read Yet"
 chapters_you_read_here_are = "Chapters you read here are listed by day."
-one_row_per_series = "One Row per Series"
+one_row_per_series = "Group by Series"
 clear_all_history = "Clear all history?"
 clear_history = "Clear History"
-forget = "Forget"
-forget_this_chapter = "Forget This Chapter"
-forget_the_whole_series = "Forget the Whole Series"
+forget = "Remove"
+forget_this_chapter = "Remove This Chapter"
+forget_the_whole_series = "Remove the Whole Series"
+# In a menu, with history_filter as its choices.
+show = "Show"
+# The last chapter that was read on a day, and how many others.
+and_more = { one = "{chapter} · {count} more", other = "{chapter} · {count} more" }
+# All that were read of a series on one day.
+forget_these_chapters = "Remove These Chapters"
+# Next to History and Bookmarks: series whose page was opened
+viewed = "Viewed"
+nothing_viewed = "Nothing Viewed Yet"
+viewed_text = "Series that you open but don't add are kept here, so that you can find them again."
+# A question. The list is of series whose page was opened.
+clear_viewed = "Clear all viewed series?"
 
 [categories]
 of_series = { one = "Categories of {count} Series", other = "Categories of {count} Series" }
@@ -1282,19 +1970,22 @@ in_it = "In it"
 some_are_in_it = "Some are in it"
 new_category = "New Category…"
 categories = "Categories"
+# A page and the setting that opens it
+categories_and_shelves = "Categories and Shelves"
+# A heading over switches for the shelves, such as "Reading". Those that are on show as buttons above the library.
+shown_shelves = "Show Above the Library"
+shown_shelves_text = "Series of a shelf that is off stay in your library."
 new_category_2 = "New Category"
 categories_stay_on_this_device = "Categories stay on this device. A series can be in several, and removing one leaves its series alone."
 rename_category = "Rename Category"
 show_again = "Show Again"
-they_dont_come_up_in = "They don't come up in lists and in search."
-no_hidden_series = "No hidden series"
 hidden_series = "Hidden Series"
 # Where the series of a category can be seen. "show_series" is the setting, the others are its choices.
-show_series = "Show Its Series"
+show_series = "Show Series In"
 rule_shown = "Everywhere"
-rule_hidden = "Only Here"
-rule_locked = "Only Here, Locked"
-rules_text = "Series that show only here stay out of the rest of the library and the home page. Locked ones ask for your face, fingerprint or passcode first, and also stay out of the history and the names in notifications."
+rule_hidden = "Only This Category"
+rule_locked = "Only This Category, Locked"
+rules_text = "Series that only show here stay out of the rest of the library and the home page. Locked ones ask for your face, fingerprint or passcode first, and also stay out of your history and notifications."
 name = "Name"
 status = "Status"
 no_score = "No Score"
@@ -1307,7 +1998,7 @@ no_answer = "Your server didn't answer. {reason}"
 reads_with = "Reads with {names}"
 link_source = "Link Source"
 pick_the_same_series_its = "Pick the same series. Its chapters open here then."
-no_sources = "No sources"
+no_sources = "No Sources"
 get_some_to_read_here = "Get some to read here."
 get_sources = "Get Sources"
 reading_sources = "Reading Sources"
@@ -1330,6 +2021,8 @@ leave_this_one_out = "Leave This One Out"
 nothing_found_search_for_another = "Nothing found. Search for another title."
 chosen = "Chosen"
 which_one_is_it = "Which One Is It?"
+# A list of series that were matched with the same one as another.
+same_one_twice = "The Same One Twice"
 
 # Moving series from one source to another.
 [moving]
@@ -1353,20 +2046,21 @@ the_new_one_is_used = "The new one is used first. The old one fills in chapters 
 look_for_series = "Look for Series"
 move_series = "Move Series"
 not_started = "Not started"
+# Shown when All Sources is picked as where to move series to.
+to_any_of_them = "Each series goes to one of your sources that surely has it."
 
 # Trackers are websites that keep track of what one reads, such as AniList.
 [trackers]
 trackers = "Trackers"
-kept_the_same = "Your status, chapter and score on {tracker} are kept the same on these, and the other way round. Whichever is further ahead now stays."
+kept_the_same = "Your status, chapter and score stay in sync between {tracker} and these. For now, whichever is further ahead counts."
 # A button: use this tracker.
 use = "Use {tracker}"
 come_from = "Browsing, library and search then come from {tracker}."
 signs_out_too = "This also signs you out. Your library stays on {tracker}."
 new_signer = "{repository} is now signed by someone else, or not at all. Continue only if its publisher announced this."
-add_a_tracker_plus = "+ Add a Tracker"
 other_trackers = "Other Trackers"
-not_tracked_together = "Not tracked together"
-stop_tracking_together = "Stop Tracking Together"
+not_tracked_together = "Not synced"
+stop_tracking_together = "Stop Syncing"
 tracker = "Tracker"
 add_a_tracker = "Add a Tracker"
 settings = "Settings"
@@ -1390,7 +2084,23 @@ link_to_a_tracker = "Link to a Tracker"
 link_to = "Link to {name}"
 link = "Link"
 link_question = { one = "Link {count} series?", other = "Link {count} series?" }
-linked_takes_it_along = "It can then be read there with the same sources. Where you're signed in, your status, chapter and score stay the same in both places."
+linked_takes_it_along = "It can then be read there with the same sources. Where you're signed in, your status, chapter and score stay in sync."
+# Instead of the status and chapter on one tracker, in a list of what differs.
+not_in_the_library = "Not in the library"
+# A screen in the library's menu that shows where linked trackers have another status, chapter or score.
+compare = "Compare Trackers"
+# Which tracker is right, as a choice: whichever is further, or one of them.
+what_counts = "Use Progress From"
+whichever_is_further = "Whichever Is Further Ahead"
+all_the_same = "Your linked series are in sync everywhere."
+# A button that changes the series that are ticked.
+make_same = { one = "Update {count} Series", other = "Update {count} Series" }
+# Heading of a list of trackers, each with how many series aren't linked to it yet.
+not_linked_yet = "Not Linked Yet"
+# On the page of a series that has several likely matches on another tracker, with the buttons "Choose" and "Don't Ask Again".
+which_one_on = "Which series is this on {name}?"
+dont_ask_again = "Don't Ask Again"
+choose = "Choose"
 
 # The reader.
 [reader]
@@ -1398,16 +2108,20 @@ no_pages = "{source} has no pages for this chapter."
 no_chapters = "{source} has no chapters of this series."
 the_source_has_no_chapters = "The source has no chapters of this series."
 page = "Page {number}"
+# How long the rest of the chapter takes. In a very small line, so as short as possible
+minutes_left = "{minutes} min left"
 load_page_again = "Load Page {number} Again"
 back_to_page = "Back to Page {number}"
 back_to = "Back to {chapter}"
 missing_here = { one = "{count} chapter missing here", other = "{count} chapters missing here" }
+# The next chapter was translated by other people than the last one.
+another_group = "Another group from here on"
 # "It" is a chapter.
 find_on = "Find It on {source}"
 find_on_source = "Find It on the Source"
 # {source} doesn't clearly have a chapter like {chapter}.
-nothing_clear = "{source} has nothing that is clearly {chapter}."
-nothing_clear_on_source = "The source has nothing that is clearly {chapter}."
+nothing_clear = "Couldn't find a clear match for {chapter} on {source}."
+nothing_clear_on_source = "Couldn't find a clear match for {chapter} on the source."
 chapters_on = "These are the chapters on {source}. Your choice is remembered."
 chapters_on_source = "These are the chapters on the source. Your choice is remembered."
 which_one_is = "Which One Is {chapter}?"
@@ -1415,8 +2129,8 @@ which_one_is = "Which One Is {chapter}?"
 is_read = "Read"
 hidden_page = "Hidden page"
 show_again = "Show Again"
-pages_that_look_like_one = "Pages that look like one of these are left out of every chapter."
-no_hidden_pages = "No hidden pages"
+pages_that_look_like_one = "These are removed from every chapter, even when they are only part of a page."
+no_hidden_pages = "No Hidden Pages"
 hidden_pages = "Hidden Pages"
 looking_for_text = "Looking for text…"
 no_text_was_found_on = "No text was found on this page"
@@ -1431,6 +2145,8 @@ on = "Next Page"
 shows_all_chapters = "Shows all chapters"
 shift_pairs_by_one = "Shift Pairs by One"
 wrong_chapter = "Wrong Chapter?"
+# Above the names of the groups that made this chapter, to read it in the version of another one.
+releases = "Releases of This Chapter"
 open_website = "Open Website"
 private_reading = "Private Reading"
 previous_chapter = "Previous chapter"
@@ -1439,7 +2155,7 @@ next_chapter = "Next chapter"
 slower = "Slower"
 faster = "Faster"
 # Automatic reading goes on after a pause.
-go_on = "Go On"
+go_on = "Resume"
 pause = "Pause"
 stop = "Stop"
 # Above the name of the previous chapter.
@@ -1451,29 +2167,79 @@ comments = "Comments"
 next = "Next"
 that_was_the_newest_chapter = "That was the newest chapter."
 back_to_series = "Back to Series"
+# A button that opens another series, by its title.
+continue_with = "Continue with {title}"
+sequel_title = "Sequel: {title}"
 score = "Score"
-no_score = "No score"
+no_score = "No Score"
 status = "Status"
 try_another_source = "Try Another Source"
 which_chapter_is_it = "Which chapter is it?"
 choose_chapter = "Choose Chapter"
 open_now = "Open now"
 chapters = "Chapters"
+# In an empty field above a list of chapters.
+find_a_chapter = "Number or title"
 pages = "Pages"
 share_or_save = "Share or Save…"
 select_text_2 = "Select Text…"
 use_as_cover = "Use as Cover"
+add_to_favorite_pages = "Add to Favorite Pages"
+remove_from_favorite_pages = "Remove from Favorite Pages"
+# What was just done, in a line over the page
+page_kept = "Added to favorite pages"
+page_dropped = "Removed from favorite pages"
+cover_changed = "Set as cover"
+copied = "Copied"
+# One or several pages of one chapter.
+hidden_here = "Hidden in this chapter"
+no_favorite_pages = "No Favorite Pages"
+hold_a_page_to_add_it = "Hold a page while you read to add it."
+# Opens the chapter that a kept page is from, at that page
+open_chapter = "Open Chapter"
 hide_everywhere = "Hide Everywhere…"
+# A whole page of a chapter that is of no interest, such as an advertisement. The line above is for all chapters.
+hide_only_here = "Hide Only Here"
 load_again = "Load Again"
-hide_this_page_everywhere = "Hide this page everywhere?"
-pages_that_look_like_it = "Pages that look like it are left out of every chapter, such as the same advertisement each time. You find them again in Settings, under Reader."
-this_page_cant_be_hidden = "This page can't be hidden"
-there_is_too_little_on = "There is too little on it to tell it from other pages."
+this_page_cant_be_hidden = "This can't be hidden"
+there_is_too_little_on = "There isn't enough on it to recognize it again. Try a larger area."
+# Above a page with a box over it, whose edges can be moved.
+fit_the_box = "Drag the edges around what to remove"
+cut_out = "Cut Out a Part"
+box_what_you_want = "Drag the edges around what you want"
+# A button that puts the box around all of the page.
+whole_page = "Whole Page"
+# A button: leaves the part of the page in the box out of every chapter.
+hide_it_everywhere = "Hide Everywhere"
+is_hidden_everywhere = "Hidden in every chapter"
+# Instead of the one above, when the page keeps it because erasing it would leave a smudge.
+it_stays_over_drawings = "Hidden, except where it covers art or text"
+# With a button to hide that part everywhere. {chapter} is "Chapter 2", and the next one may be open already.
+end_repeats = "The end of {chapter} also appears in other chapters"
+logos_over_drawings_go = "Also removes logos that cover art, and fills in what was probably underneath. Without this, those logos stay."
+it_loads_a_file = "Downloads {size} once and keeps it on this device until you turn this off. On older phones, a logo may show for a few seconds first."
+# A hint that shows once.
+rub_to_erase = "Rub over an ad to erase it from every chapter"
+# Pages are shown as one long strip, and nobody asked for it
+reads_as_strip = "Shown as a strip, because the pages are long"
+# After another source was picked in the reader
+reads_from = "Reading from {source}"
+# A button beside the one above: this source is used for the series from now on
+always = "Always"
+show_what_was_hidden = "Show What Was Hidden"
 reader = "Reader"
 # Followed by "All Series" or "This Series".
 settings_for = "Settings for"
 all_series = "All Series"
 this_series = "This Series"
+# Below a setting for all series. {value} is such as "20%" or "On".
+this_series_uses = "This series is set to {value}"
+# The same for a type of series, such as "Manhwa".
+kind_uses = "{kind} is set to {value}"
+# For a moment, after two fingers changed the margins at the sides of a long strip. {percent} is such as "20%".
+side_margins_now = "Side margins: {percent}"
+# A card over the first page that someone reads, with a drawing of the screen in blue and orange.
+where_to_tap = "Where to tap"
 
 [statistics]
 no_chapter = "No chapter finished"
@@ -1487,6 +2253,37 @@ days_with_reading = "Days with reading"
 days_in_a_row = "Days in a row"
 most_read = "Most Read"
 statistics = "Statistics"
+# The longest there ever was.
+most_days_in_a_row = "Most days in a row"
+calendar = "Calendar"
+# An arrow to the month before, for those who can't see the screen.
+earlier = "Earlier"
+later = "Later"
+# The reader's own numbers about one series.
+your_reading = "Your Reading"
+# On average.
+time_per_chapter = "Time per chapter"
+# With a day.
+first_read = "First read"
+# With a day.
+last_read = "Last read"
+# A heading over how long somebody read in the morning, afternoon, evening and night
+time_of_day = "Time of Day"
+# From 5 to 12
+morning = "Morning"
+# From 12 to 18
+afternoon = "Afternoon"
+# From 18 to 23
+evening = "Evening"
+# From 23 to 5
+night = "Night"
+# A page that looks back on a year of reading, with a picture to share
+year_in_review = "Year in Review"
+reading_time = "Reading time"
+# The month in which somebody read the most
+busiest_month = "Busiest month"
+# "Morning", "Afternoon", "Evening" or "Night" stands beside it
+favorite_time = "Favorite time"
 
 [search]
 on_tracker = "Search {tracker}"
@@ -1498,6 +2295,8 @@ no_results = "No results"
 check_the_spelling_or_try = "Check the spelling or try another title."
 try_removing_some_filters = "Try removing some filters."
 hide_series_in_your_library = "Hide Series in Your Library"
+# A button below No Results.
+remove_filters = "Remove Filters"
 
 # The page of a series: names of its parts.
 [series_page]
@@ -1542,6 +2341,7 @@ readers = { one = "Reader", other = "Readers" }
 from_readers = { one = "From {amount} reader", other = "From {amount} readers" }
 # Below their number.
 chapter_count = { one = "Chapter", other = "Chapters" }
+similar_on_others = "Similar on Other Trackers"
 
 [series]
 all_names = { one = "Shows {count} name", other = "Shows all {count} names" }
@@ -1553,6 +2353,8 @@ shows_how_it_was_rated = "Shows how it was rated"
 spoiler = "[spoiler]"
 show_less = "Show less"
 show_more = "Show more"
+# Below a text in another language: shows what it means.
+translate = "Translate"
 shows_the_spoiler = "Shows the spoiler"
 open = "Open"
 select_none = "Select None"
@@ -1562,11 +2364,15 @@ add_a_note = "Add a Note…"
 edit_note = "Edit Note…"
 other_trackers = "Other Trackers…"
 read_privately = "Read Privately"
-no_notifications = "No Notifications"
+# In the menu of a series: with which new chapters a notification comes.
+notifications = "Notifications"
+notify_each = "For Each Chapter"
+notify_after_count = { one = "After {count} New Chapter", other = "After {count} New Chapters" }
+notify_never = "Never"
 link_to_a_tracker = "Link to a Tracker…"
 # In the menu of a series: give it a name of one's own.
-own_title = "Your Own Title…"
-own_title_text = "Shown everywhere in Vendetta instead of the tracker's name. You can still search for either."
+own_title = "Custom Title…"
+own_title_text = "Shown everywhere in Vendetta instead of the tracker's title. You can still search for either."
 use_title = "Use “{title}”"
 
 # Shown over a website's check for robots.
@@ -1575,6 +2381,10 @@ use_title = "Use “{title}”"
 explained = "{site} wants to know that you're a person. This closes by itself once you've answered."
 site_check = "Site Check"
 reload = "Reload"
+# Above the website of a source, open inside the app.
+read_with_your_account = "If this website wants you to sign in, do it here. The source then reads with your account."
+# Deletes the cookies of one website, which also signs out there.
+forget_website = "Forget This Website"
 
 # Locking the app.
 [lock]
@@ -1595,7 +2405,7 @@ go = "Go"
 go_to_where_you_are = "Go to Where You Are"
 # Which chapters show.
 show = "Show"
-mark_missing_chapters = "Mark Missing Chapters"
+mark_missing_chapters = "Show Missing Chapters"
 show_groups = "Show Groups"
 this_series = "This Series"
 # Heading above groups that translate chapters: prefer these.
@@ -1604,14 +2414,20 @@ all_series = "All Series"
 prefer_everywhere = "Prefer Everywhere"
 hide_everywhere = "Hide Everywhere"
 groups = "Groups"
-chapters_that_only_hidden_groups = "Chapters that only hidden groups made leave the list. When your source has a chapter more than once, the release of a preferred group opens."
+chapters_that_only_hidden_groups = "Chapters made only by hidden groups are left out. When a chapter has several releases, the one by a preferred group opens."
 chapters = "Chapters"
 # A choice for a group.
 preferred = "Preferred"
 hidden = "Hidden"
 add_group = "Add Group…"
-counts_for_every_series_a = "Counts for every series. A series can have its own rules, under the options of its chapter list."
+counts_for_every_series_a = "Applies to every series. A series can have its own rules, in the options of its chapter list."
 add_group_2 = "Add Group"
+preferred_order = "If several of these have a chapter, the topmost one is used. Groups preferred for a single series come first."
+group_by_volume = "Group by Volume"
+use_for_all = "Use for All Series"
+# Below the choices Unread, Downloaded, Bookmarked and Extras.
+filter_text = "Tap a filter twice to hide those chapters instead. Extras are chapters in between, such as 10.5."
+show_ignored_gaps = "Show Ignored Gaps Again"
 
 [device]
 without_https_only_servers_on = "Without https, only servers on your own network or Tailscale can be used."
@@ -1633,6 +2449,7 @@ notifications_are_turned_off_for = "Notifications are turned off for this app. Y
 local_network = "Vendetta connects to your reading server when it is on your network."
 photos = "Vendetta saves pages you choose to your photos."
 face_id = "Vendetta unlocks with your face when you turn on its lock."
+camera = "Vendetta scans the code on another device to link the two."
 
 # What only the Android app says.
 [android]
@@ -1640,9 +2457,8 @@ selected = "Selected"
 not_selected = "Not selected"
 # Read out by a screen reader: goes to the page before.
 back = "Back"
-# These two are for a picture: a cover, or a page of a chapter.
+# For a picture: a cover, or a page of a chapter.
 share = "Share…"
-save = "Save…"
 # A button: gives a category another name.
 rename = "Rename…"
 move_up = "Move Up"
@@ -1651,12 +2467,12 @@ move_down = "Move Down"
 move_named = "Move {name}"
 # Read out by a screen reader for a button.
 delete_named = "Delete {name}"
-dark_themes_get_light_bars = "Dark themes get light bars that fit."
+dark_themes_get_light_bars = "Dark themes use light icons in the system bars."
 no_results_for = "No Results for “{query}”"
 check_the_spelling = "Check the spelling or try a new search."
 # What Android calls its PIN, pattern, password or fingerprint. Follows "Lock with".
 screen_lock = "Screen Lock"
-copies_help = "One that goes to the cloud, for example. Then they are still there when the app or the phone is gone."
+copies_help = "For example one in the cloud, so that your backups survive if you lose the app or the phone."
 # A folder whose name isn't known.
 chosen_folder = "Chosen Folder"
 the_file_cant_be_read = "The file can't be read."
@@ -1680,16 +2496,16 @@ this_isnt_a_source = "This isn't a source."
 not_signed_by_its_repository = "This source isn't signed by its repository."
 this_isnt_a_manga_source = "This isn't a manga source."
 notifications_are_turned_off = "Notifications are turned off for this app. You can allow them in Android's settings."
-the_download_is_gone = "The download is gone."
 the_page_cant_be_saved = "The page can't be saved."
 there_isnt_enough_memory = "There isn't enough memory for this page."
-this_is_the_cover_now = "This is the cover now"
+# Shows for a moment after a page was saved. Pictures is the folder on the phone where all pictures are.
+saved_to_pictures = "Saved to Pictures"
 # Read out by a screen reader for a button with a menu about the setting {name}.
 more_about = "More about {name}"
 # Read out by a screen reader for the buttons − and + next to a number.
 decrease = "Decrease"
 increase = "Increase"
-# The three parts of a colour.
+# The three parts of a color.
 hue = "Hue"
 saturation = "Saturation"
 brightness = "Brightness"
@@ -1700,6 +2516,7 @@ show_names = { one = "show {count} name", other = "show all {count} names" }
 show_ratings = "show how it was rated"
 show_the_spoiler = "show the spoiler"
 edit_the_note = "edit the note"
+asks_for_home = "Your server is on your network, so Android asks whether Vendetta may reach devices near you."
 
 # What can be taken back, in a bar that shows for a few seconds with the button "undo".
 [undo]
@@ -1708,26 +2525,49 @@ removed = "Removed from your library"
 removed_series = { one = "Removed {count} series", other = "Removed {count} series" }
 changed_series = { one = "Changed {count} series", other = "Changed {count} series" }
 added = "Added to your library"
-status_changed = "Status changed"
 score_changed = "Score changed"
 progress_changed = "Progress changed"
 category_removed = "Category removed"
+category_added = "Category added"
+categories_changed = "Categories changed"
 bookmark_removed = "Bookmark removed"
+bookmark_added = "Bookmark added"
 series_hidden = "Series hidden"
 series_shown = "Series shown again"
+# After "Remove from This Row". The series comes back to the row "Continue Reading" once it is read.
+set_aside = "Hidden here until you read it again"
 history_removed = "Removed from your history"
+marked_read = { one = "Marked {count} chapter as read", other = "Marked {count} chapters as read" }
+marked_unread = { one = "Marked {count} chapter as unread", other = "Marked {count} chapters as unread" }
+source_linked = "Source linked"
+source_unlinked = "Source removed"
+# Another source of a series is the first to read from.
+sources_ordered = "Order of sources changed"
+# A group that translates, hidden or preferred.
+group_changed = "Group changed"
+# Title, note, pin and so on of one series.
+options_changed = "Options of the series changed"
+pinned = "Pinned to the top"
+unpinned = "No longer pinned"
+details_changed = "Details changed"
+saved_chapter = "Chapter {number} saved"
+# {status} is one such as "Completed".
+now_status = "Status: {status}"
+rereading_stopped = "Rereading stopped"
+number_corrected = "Chapter number changed"
+gap_ignored = "No longer shown as missing"
 
 # Comics that the reader has as CBZ or ZIP files, which are copied into the app. They are a source called "Files".
 [files]
 files = "Files"
 # Heading of a group with Files, Komga and Suwayomi: comics that are the reader's own.
-your_own = "Your Own"
-your_own_text = "Read comics that you have as files or on a server of your own."
+your_own = "Files and Servers"
+your_own_text = "Read comics from your own files or your own server."
 add_files = "Add Files…"
 add_folder = "Add a Folder…"
 adding = "Adding {number} of {total}"
 looking = "Looking for files…"
-help = "Vendetta copies CBZ and ZIP files with pictures. Names such as “Paper Boats v02 c010” tell it the series, volume and chapter."
+help = "Vendetta copies files with pictures: CBZ, ZIP, CBR, RAR, CB7, 7z, TAR, PDF and EPUB. A folder of pictures becomes a chapter. Names such as “Paper Boats v02 c010” tell it the series, volume and chapter."
 added = { one = "Added {count} chapter", other = "Added {count} chapters" }
 nothing_new = "Everything was here already"
 not_added = { one = "{count} file couldn't be added", other = "{count} files couldn't be added" }
@@ -1736,21 +2576,23 @@ rename_text = "Files with the same series name belong together. With the name of
 delete_series = "Delete Series"
 delete_question = "Delete {name}?"
 delete_text = "This deletes the copies in Vendetta. The original files stay where they are."
-nothing_found = "There are no CBZ or ZIP files in this folder"
-only_cbz_and_zip = "Only CBZ and ZIP files with pictures can be added"
+nothing_found = "There is nothing with pictures in this folder"
 no_pictures = "There are no pictures in this file"
 locked = "This file is locked with a password"
 damaged = "This file is damaged: {reason}"
 gone = "This file isn't in Vendetta anymore"
 already_here = "This is read from your files, so it is on this device already"
+other_kind = "This kind of file can't be added"
+a_book_of_text = "This book is made of text. Vendetta can only show pictures"
+other_packing = "This file is packed in a way that Vendetta can't read. Pack it as CBZ"
+in_parts = "This is only one part of an archive. Unpack all parts first"
+copy_protected = "This book is copy-protected and only opens in the app it was bought for"
 
 # Servers that have the reader's own comics.
 [servers]
 komga = "Komga"
 komga_text = "Komga is a free server for your own comics. Vendetta reads what is on it."
-get_komga = "Get Komga"
 email = "Email"
-connect_komga_first = "Connect Komga first"
 no_komga = "There is no Komga server at this address, or it is older than version 1.19"
 odd_answer = "The server sent an answer that Vendetta doesn't understand: {reason}"
 # One of the collections that the server keeps comics in.
@@ -1758,6 +2600,37 @@ library = "Library"
 # Below the name of a source.
 on_this_device = "On this device"
 on_your_server = "On your server"
+kavita = "Kavita"
+suwayomi = "Suwayomi"
+# Leads to the website of a program such as Komga.
+get = "Get {name}"
+# "Auth Keys" is what it is called in Kavita itself.
+kavita_text = "Kavita is a free server for your own comics and books. Vendetta reads the comics on it. You get the key in Kavita's settings, under Auth Keys."
+# Of a server, used in place of a user name and password.
+key = "Key"
+key_is_refused = "The server refused the key"
+no_kavita = "There is no Kavita server at this address, or it is older than version 0.8.9"
+# The status of a series. Next to "Completed", which on this server means that all of it is there.
+ended = "Ended"
+servers = "Servers"
+# A row and the title of a page.
+add_server = "Add a Server"
+# A row and the title of a page.
+edit_server = "Edit Server"
+# Another address of the same server, for when the reader isn't at home. Optional.
+away = "Remote address (optional)"
+away_address = "Remote address"
+away_text = "Used when the first address doesn't answer, such as when you're not at home."
+# Stands in the field for the password or key when an existing server is edited.
+unchanged = "Unchanged"
+# Where a server is edited and its address is another one now.
+login_again = "This address is new, so type in the password or key again. Vendetta only sends it to the addresses you give it for."
+# After connecting didn't work. "http://" stays as it is.
+no_https = "Nothing answers at this address with https. If the server has no https, write http:// in front of it"
+# Below an address on the internet that starts with http://.
+open_address = "http isn't encrypted, so others on the way can read your login. Use https if the server has it."
+# After connecting didn't work, where a program in front of the server wants a password. "again" because it was kept until now.
+gate = "Something at this address asks for a password before it says what it is. If that belongs to your server, type in the password again. If you are in a network that isn't yours, better not."
 
 # A mode of the app where the library is made up, to show it to others.
 [demo]
@@ -1766,6 +2639,8 @@ start = "Show the Demo"
 leave = "Leave the Demo"
 start_text = "A made-up library and account, to look around or to show the app to others. Yours stay as they are, and nothing is sent to trackers."
 leave_text = "This library and account are made up. Yours are as you left them."
+show_touches = "Show Touches"
+touches_text = "A dot under each finger, for screenshots and recordings."
 # What stands where a source would be named.
 sample_chapters = "Sample Chapters"
 
@@ -1781,6 +2656,11 @@ is_available = "Vendetta {version} is available"
 update = "Update"
 # Closes what is new; this version isn't offered again.
 dismiss = "Dismiss"
+# Next to a date. An app that was installed from a file stops opening then, until it is installed again.
+works_until = "Works Until"
+# A notification, for a copy that was installed from a file.
+stops_working_tomorrow = "Vendetta stops working tomorrow"
+install_it_again = "Renew it with the app that installed it, or install it again over this one. Your library stays."
 
 # Where people talk about the app.
 [community]
@@ -1789,3 +2669,238 @@ join_question = "Join the Discord?"
 join_text = "Get help, hear about new versions first, and say what you'd like to see."
 join = "Join"
 not_now = "Not Now"
+
+[finding]
+missing = { one = "{count} missing", other = "{count} missing" }
+linked_to = "Linked to {source}"
+# A screen, and the button to it.
+find_sources = "Find Sources"
+without_source = { one = "{count} series that you're reading has no source.", other = "{count} series that you're reading have no source." }
+what_happens = "Your sources are searched for each of them. Where the match is certain, the source is linked. The rest is listed here for you to choose."
+everything_has_one = "Everything you're reading has a source."
+left = { one = "{count} series left", other = "{count} series left" }
+choose_the_source = "Tap a series to choose its source."
+looking = "Looking for a source…"
+# Chapters that the linked sources don't have.
+newer_elsewhere = { one = "{count} newer chapter is out elsewhere", other = "{count} newer chapters are out elsewhere" }
+find_another = "Find Another Source"
+search_again = "Search Again"
+
+[agenda]
+# Chapters that came out, next to "Expected".
+out = "Released"
+# Chapters that should come out soon, next to "Out".
+expected = "Upcoming"
+tomorrow = "Tomorrow"
+# Chapters that should be out already.
+late = "Late"
+# Series that stopped for a while.
+on_a_break = "On Break"
+chapters_to = "Chapters {first} to {last}"
+# How often chapters come out.
+every_days = { one = "Every day", other = "Every {count} days" }
+# The newest chapter of a series that stopped for a while.
+last_days_ago = { one = "The last one came out yesterday", other = "The last one came out {count} days ago" }
+nothing_new = "Nothing New"
+nothing_new_text = "Chapters of the last 30 days show here, for the series that you're reading."
+nothing_expected = "Nothing Upcoming"
+nothing_expected_text = "Series show here once their chapters come out in a clear rhythm."
+
+[library_first]
+off = "None"
+unread = "Unread Chapters"
+# Series with chapters that came out since they were last opened.
+news = "New Since Last Opened"
+
+# In which language and letters the titles of series are shown.
+[title_language]
+# As the tracker's own website shows it.
+site = "Tracker's Default"
+english = "English"
+# In Latin letters as it is read out, such as "Sousou no Frieren".
+romanized = "Romanized"
+# In the letters of the country where the series was made.
+original = "Original"
+
+# Whether the status of a series changes along with what is read, as choices of a setting, and what the reader is asked for that.
+[follow]
+ask = "Ask"
+always = "Always"
+never = "Never"
+# Questions at the end of a chapter, in a small bar in the reader with Yes and No.
+add_question = "Add this to your library?"
+# The series was on hold or dropped. Yes gives it the status "Reading".
+go_on_question = "Reading this again?"
+# The series was completed, and its first chapter was read again. Yes starts it anew.
+reread_question = "Rereading from the start?"
+# A button after the last chapter of a series that has ended.
+complete = "Mark as Completed"
+# The chapter is far ahead of the progress on the tracker.
+jump_question = "Save chapter {number} as your progress?"
+
+[widgets]
+locked = "Vendetta is locked"
+no_new_chapters = "No new chapters"
+
+[notification_names]
+always = "Always"
+not_mature = "Not for Mature Series"
+never = "Never"
+
+# When notifications about new chapters come.
+[notification_time]
+always = "Right Away"
+quiet = "Outside Quiet Hours"
+daily = "Once a Day"
+
+# What happens unseen: when trackers were reached, and checks for new chapters while the app is closed.
+[activity]
+title = "Syncing and Updates"
+last_checks = "Last Checks"
+# When the library of a tracker was fetched. {ago} is such as '2 hr. ago'.
+updated = "Updated {ago}"
+never_updated = "Not updated yet"
+# Changes that a tracker said no to.
+refused = "Refused Changes"
+refused_text = "The tracker didn't accept these, so they were taken back here. Tap one to send it again."
+send_again = "Send Again"
+# Removes a refused change from the list.
+forget = "Remove From List"
+# Above what the app did while it was closed.
+checks = "Checks in the Background"
+no_checks = "There were none yet. The system decides when the app can check while it is closed."
+nothing_new = "Nothing new"
+# Leads to series that send no notifications, with the reason.
+silent = "Series Without Notifications"
+silent_text = "You get notifications for all other series that you're reading."
+muted = "You turned off notifications for these"
+newest_unknown = "The newest chapter isn't known. Linking a source helps"
+not_caught_up = "You aren't caught up, and only want notifications when you are"
+
+# What a swipe over a chapter does.
+[chapter_swipe]
+off = "None"
+read = "Mark as Read or Unread"
+bookmark = "Bookmark"
+download = "Download"
+
+# What tapping a series in the library does.
+[library_tap]
+page = "Open Series Page"
+reading = "Continue Reading"
+
+# A list of links that the reader makes, which stand on the page of every series.
+[own_links]
+address = "Address"
+# {placeholder} becomes {title} itself, which is typed in every language as it is.
+how = "Search for something on the site, copy the address, and write {placeholder} where your words were."
+add = "Add Link"
+suggestions = "Suggestions"
+
+# The page and the row with what to read next, worked out from the reader's own library.
+[for_you]
+title = "For You"
+# Why a series is suggested: the reader read this one.
+because = "Because you read {title}"
+because_of_two = "Because you read {first} and {second}"
+# Sequels of series that the reader finished.
+next_parts = "Sequels"
+follows = "Sequel to {title}"
+new_from_authors = "New from Authors You Follow"
+new_by = "New by {author}"
+authors_you_follow = "Authors You Follow"
+# Above what is suggested, when something else stands on the page too.
+suggestions = "Suggestions"
+nothing_yet = "Nothing Yet"
+nothing_yet_text = "Suggestions come from what you read and how you score it."
+
+[name_lookup]
+# The addresses of websites are looked up as the phone does it.
+usual = "Device Default"
+# The name of a company, never translated.
+cloudflare = "Cloudflare"
+# The name of a company, never translated.
+google = "Google"
+# The name of a service, never translated.
+quad9 = "Quad9"
+
+# What the history shows.
+[history_filter]
+all = "Everything"
+# Chapters that weren't read to the end.
+unfinished = "Not Finished"
+not_in_library = "Not in Your Library"
+
+# Which series of the library show in lists
+[library_in_lists]
+shown = "Show All"
+not_dropped = "Hide Dropped"
+not_done = "Hide Completed and Dropped"
+hidden = "Hide All"
+
+# Why one series of the library is suggested. Below its title, on a card with "Another One" and "Open".
+[suggesting]
+# It is on the list of what to read, since less than a month
+planned = "You wanted to read this"
+# It is on the list of what to read, for this many months
+planned_for = { one = "On your list for a month", other = "On your list for {count} months" }
+# It was started, but nothing of it was read for this many months
+not_read_for = { one = "Not read for a month", other = "Not read for {count} months" }
+# It is being read, and this many chapters are waiting
+unread = { one = "One chapter is waiting for you", other = "{count} chapters are waiting for you" }
+# It is being read, and nobody knows how many chapters are left
+started = "You are in the middle of this"
+
+# What widgets on the iPhone say while the app has not written anything for them. The second is for copies that someone signed without what the app and its widgets share.
+[ios_widgets]
+open_app = "Open Vendetta to fill this widget."
+not_shared = "Widgets don’t work with the way Vendetta was installed."
+
+# What the entry in the share sheet of the iPhone says when iOS doesn't let it open the app. Below are the buttons Copy and Close.
+[ios_share]
+open_yourself = "Vendetta couldn’t be opened from here. Copy this, open Vendetta and paste it into the search."
+
+[hiding]
+# Heading above a switch for each type: manga, manhwa and so on.
+types = "Types to Show"
+types_text = "Series of a type that is off don't show in lists and search on any tracker, except for those in your library."
+words_text = "Series with one of these words in their title don't show either. Separate the words with commas. Names of authors work where the tracker includes them in its lists."
+# A heading above the series that the user hid one by one.
+by_you = "Hidden by You"
+# Below a hidden series: why it is hidden.
+reason_genre = "Genre: {genre}"
+reason_kind = "Type: {kind}"
+reason_word = "Blocked word: {word}"
+reason_user = "Hidden by you"
+reason_library = "In your library"
+# Below a list: how many series the settings hide.
+count = { one = "{count} hidden", other = "{count} hidden" }
+change = "Change What Is Hidden"
+
+[tidying]
+# A page of the library that finds series to clean up. Also the menu entry that opens it.
+title = "Tidy Up"
+# The title of the page when there is nothing to do
+nothing = "Nothing to Tidy Up"
+nothing_text = "Series that are in your library twice, or whose status is out of date, show here."
+# A heading over pairs of series
+duplicates = "Possibly the Same Series"
+# A button: makes one series of the two
+join = "Join"
+# A button: the two stay apart, and aren't suggested again
+not_the_same = "Not the Same"
+join_question = "Join these two series?"
+join_text = "The furthest progress counts. History, categories and sources of both are kept. This can't be undone, but the app keeps a backup from before."
+# Shown when joining isn't possible, because the tracker has both.
+two_on_tracker = "These are two different series on {tracker}. If they are the same, unlink one of them first."
+# A heading over series that ended, were read completely, but still have the status "Reading"
+read_to_the_end = "Read to the End"
+read_to_the_end_text = "These have ended, and you read the last chapter."
+# A button for all series of the list. "Mark as Completed" is the button for one.
+complete_all = "Mark All as Completed"
+# A heading over series with the status "Reading" and unread chapters
+unread_for_a_year = "Not Read for a Year"
+unread_for_a_year_text = "These still have unread chapters and the status Reading."
+# A button: gives the series the status "On hold"
+put_on_hold = "Put on Hold"
+put_all_on_hold = "Put All on Hold"

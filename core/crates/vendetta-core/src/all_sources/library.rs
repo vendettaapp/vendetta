@@ -1,88 +1,92 @@
-//! The library on this device, and everything that is saved anywhere.
+//! The library on this device, and the merged library of all trackers.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Mutex;
 
 use futures_util::future::{join, join_all};
 
 use crate::Vendetta;
-use crate::backup::foreign::ForeignSeries;
+use crate::backup::other_apps::ImportedSeries;
 use crate::error::Result;
-use crate::library::searching::number;
-use crate::library::{Edit, LibraryEntry, Tracking, TrackingStatus};
+use crate::jobs::lock;
+use crate::library::text_search::parse_number;
+use crate::library::{LibraryEntry, Tracking, TrackingStatus};
 use crate::model::*;
-use crate::sources::matching::{SourceChapter, words};
-use crate::sources::{SourceLink, SourcePlace};
-use crate::store::now;
+use crate::series::form::SeriesAnswer;
+use crate::sources::chapter_matching::comparison_key;
+use crate::sources::{SourceLink, SourceBackend};
+use crate::store::is_within;
 use crate::t;
 use super::*;
-use super::series::*;
 
-/// How long a series isn't asked about again when the library is updated.
-pub(super) const CHECK_AGAIN: i64 = 15 * 60;
+/// A library update skips series that were checked less than this many seconds ago.
+pub(super) const CHECK_INTERVAL_SECONDS: i64 = 15 * 60;
+
+/// Descriptions and covers that are older are fetched again along with the chapters.
+const DETAILS_MAX_AGE_SECONDS: i64 = 14 * 24 * 3600;
 
 impl Vendetta {
-    /// Nobody else has to hear about it.
-    pub(crate) fn set_own_tracking(&self, item: SeriesItem, tracking: Option<Tracking>) -> Result<()> {
-        let id = item.id.clone();
-        if tracking.is_some() && self.store.links(BUILT_IN, &id)?.is_empty() {
-            // Backups and moving to another source go by links.
-            self.store.link(BUILT_IN, &id, &self.own_link(&id)?)?;
+    /// Saves tracking in the library on this device.
+    pub(crate) fn save_local_tracking(&self, item: SeriesItem, tracking: Option<Tracking>) -> Result<()> {
+        if tracking.is_some() && self.store.source_links(BUILT_IN, &item.id)?.is_empty() {
+            // Backups and migration rely on links.
+            self.store.add_source_link(BUILT_IN, &item.id, &self.original_link(&item.id)?)?;
         }
-        // The line below a title in search results names the source, which isn't true for long.
-        self.store.edit(BUILT_IN, SeriesItem { subtitle: None, ..item }, tracking.clone())?;
-        self.store.settle(BUILT_IN, &Edit { series: id, base: None, wanted: tracking.clone() }, tracking.as_ref())
+        // The subtitle in search results names the source, which can change later.
+        self.store.save_edit(BUILT_IN, SeriesItem { subtitle: None, ..item }, tracking)
     }
-    /// Returns whether a series in the library has something new.
-    pub(super) fn note_chapters(&self, series: &str, chapters: &[SourceChapter]) -> Result<bool> {
-        let Some((newest, date)) = newest(chapters) else { return Ok(false) };
-        let Some(entry) = self.store.library(BUILT_IN)?.into_iter().find(|e| e.item.id == series) else { return Ok(false) };
-        if number(entry.item.chapter.as_deref()) == number(Some(&newest)) {
+    /// Saves the latest chapter. Returns whether it is a new one of a series in the library.
+    pub(crate) fn save_latest_chapter(&self, series: &str, newest: Option<(String, String)>) -> Result<bool> {
+        let Some((newest, date)) = newest else { return Ok(false) };
+        let Some(entry) = self.store.entry(BUILT_IN, series)? else { return Ok(false) };
+        if parse_number(entry.item.chapter.as_deref()) == parse_number(Some(&newest)) {
             return Ok(false);
         }
         self.store.update_item(BUILT_IN, SeriesItem { chapter: Some(newest), updated_at: Some(date), ..entry.item })?;
         Ok(true)
     }
-    /// Asks the sources for new chapters of what is being read. Each is kept at once, so it can be cut short.
-    /// Returns the newest chapters that were known before.
-    pub(crate) async fn update_series(&self) -> Result<HashMap<String, f64>> {
+    /// Fetches new chapters of the series that the user reads or plans to read. Each result is saved right away, so the update can be
+    /// interrupted. `marks_seen` works like `is_seen` of `sync_one`.
+    pub(crate) async fn update_chapters_of_series(&self, marks_seen: bool) -> Result<()> {
         use TrackingStatus::*;
-        let _turn = self.updating.lock().await;
-        let known = self.latest(BUILT_IN)?;
-        let checked = self.store.checked_series()?;
-        let last = |id: &String| checked.get(id).copied().unwrap_or(0);
-        let mut wanted: Vec<_> = self.store.library(BUILT_IN)?.into_iter()
-            .filter(|e| matches!(e.tracking.status, Reading | Rereading | Planned | OnHold) && now() - last(&e.item.id) >= CHECK_AGAIN)
+        let _guard = self.updating.lock().await;
+        let check_times = self.store.chapter_check_times()?;
+        let last_check = |id: &String| check_times.get(id).copied().unwrap_or(0);
+        let mut due_series: Vec<_> = self.store.library(BUILT_IN)?.into_iter()
+            .filter(|e| matches!(e.tracking.status, Reading | Rereading | Planned | OnHold) && !is_within(last_check(&e.item.id), CHECK_INTERVAL_SECONDS))
             .map(|e| e.item.id)
             .collect();
-        wanted.sort_by_key(last);
-        let (mut worked, mut failure) = (wanted.is_empty(), None);
-        for some in wanted.chunks(AT_ONCE) {
-            let results = join_all(some.iter().map(|series| async move {
-                let link = self.link_in_use(series)?;
-                self.source_chapters(link, true).await
-            })).await;
-            for (series, result) in some.iter().zip(results) {
-                match result {
-                    Ok(chapters) => {
-                        worked = true;
-                        self.note_chapters(series, &chapters)?;
-                        if self.store.remembered_series(series)?.is_none() {
-                            self.store.remember_series(&[(series.clone(), self.own_link(series)?)])?;
-                        }
-                        self.store.check_series(series)?;
-                    }
-                    Err(e) => {
-                        self.platform.log(format!("no chapters of {series}: {e}"));
-                        failure = Some(e);
-                    }
-                }
+        due_series.sort_by_key(last_check);
+        let links_by_series = due_series.into_iter().map(|series| Ok((self.source_links(BUILT_IN.to_owned(), series.clone())?, series))).collect::<Result<Vec<_>>>()?;
+        let updated_series = Mutex::new(vec![]);
+        let (has_worked, error) = self.fetch_chapters_of_many(BUILT_IN, links_by_series, |series, lists| {
+            self.save_latest_chapter(series, self.latest_corrected_chapter(BUILT_IN, series, lists)?)?;
+            if self.store.cached_source_link(series)?.is_none() {
+                self.store.cache_source_links(&[(series.to_owned(), self.original_link(series)?)])?;
             }
+            lock(&updated_series).push(series.to_owned());
+            self.store.mark_chapters_checked(series)
+        }).await?;
+        if marks_seen {
+            self.mark_library_notified(BUILT_IN)?;
+            let updated = std::mem::take(&mut *lock(&updated_series));
+            self.refresh_old_details(&updated).await;
         }
-        self.remember_latest(BUILT_IN)?;
-        // One source that is down shouldn't look like a failure of all.
-        failure.filter(|_| !worked).map_or(Ok(known), Err)
+        // The library lists the sources that didn't answer, see `refresh_problems`. Only a missing connection isn't in that list.
+        let is_offline = |e: &CoreError| matches!(e, CoreError::Network { is_offline: true, .. });
+        let error = error.filter(|e| !has_worked && is_offline(e));
+        self.save_sync_result(BUILT_IN, error.as_ref())?;
+        error.map_or(Ok(()), Err)
     }
-    pub(crate) async fn sync_everything(&self, fetch: bool) -> Result<()> {
+    /// Fetches descriptions and covers again when they are old, because their urls change when a site moves. Only a few series each time,
+    /// as each is one more request. The caller passes only series whose source responded, or sources that are down would be tried each time.
+    pub(crate) async fn refresh_old_details(&self, series: &[String]) {
+        let is_old = |id: &&String| self.cached::<SeriesAnswer>(BUILT_IN, "series", (id,)).is_none_or(|(_, age)| age > DETAILS_MAX_AGE_SECONDS);
+        let outdated: Vec<_> = series.iter().filter(is_old).take(SOURCES_PER_REQUEST).collect();
+        // Errors are ignored: fetching the chapters reported them already.
+        join_all(outdated.into_iter().map(|id| self.fetch::<SeriesAnswer>(BUILT_IN, "series", (id,)))).await;
+    }
+    pub(crate) async fn sync_all_trackers(&self, fetch: bool) -> Result<()> {
         let mut trackers = vec![];
         for t in self.store.trackers()? {
             if self.store.account(&t.id)?.is_some() {
@@ -92,100 +96,100 @@ impl Vendetta {
         let others = async {
             let mut result = Ok(());
             for t in trackers {
-                let one = self.sync_one(&t, fetch).await.map(drop);
-                result = result.and(one);
+                let synced = self.sync_tracker(&t, fetch, true).await;
+                result = result.and(synced.and_then(|problem| problem.map_or(Ok(()), Err)));
             }
             result
         };
-        let own = async { if fetch { self.update_series().await.map(drop) } else { Ok(()) } };
-        let (others, own) = join(others, own).await;
-        others.and(own)
+        let local = async { if fetch { self.update_chapters_of_series(true).await } else { Ok(()) } };
+        let (others, local) = join(others, local).await;
+        others.and(local)
     }
-    /// What is saved anywhere. A series that is in several places is there once, as the place where the reader is furthest has it.
-    pub(crate) fn everything(&self) -> Result<Vec<LibraryEntry>> {
-        let mut all: Vec<LibraryEntry> = vec![];
-        let mut known: HashMap<String, usize> = HashMap::new();
-        let clusters: HashMap<_, _> = self.store.all_twins()?.into_iter().map(|t| ((t.tracker, t.item.id), t.cluster)).collect();
-        for tracker in self.all_trackers()? {
-            let entries = self.dressed(&tracker, self.store.library(&tracker)?)?;
+    /// The library entries of all trackers. A series that several trackers have is listed once, with the entry that has the most progress.
+    pub(crate) fn merged_library(&self) -> Result<Vec<LibraryEntry>> {
+        let mut merged: Vec<LibraryEntry> = vec![];
+        let mut indices: HashMap<String, usize> = HashMap::new();
+        let series_numbers = self.store.series_numbers()?;
+        for tracker in self.library_tracker_ids()? {
+            let entries = self.with_display_details(&tracker, self.store.library(&tracker)?)?;
             if entries.is_empty() {
                 continue;
             }
             let manifest = self.manifest(&tracker).ok();
-            let name = if tracker == BUILT_IN { t::everything::THIS_DEVICE.get().to_owned() } else { manifest.as_ref().map_or(tracker.clone(), |m| m.name.clone()) };
-            let most = manifest.and_then(|m| m.tracking?.score).map_or(10.0, |s| s.max);
+            let tracker_name = if tracker == BUILT_IN { t::everything::THIS_DEVICE.get().to_owned() } else { manifest.as_ref().map_or(tracker.clone(), |m| m.name.clone()) };
+            let max_score = manifest.and_then(|m| m.tracking?.score).map_or(10.0, |s| s.max);
             let mut links: HashMap<String, Vec<String>> = HashMap::new();
-            for (series, link) in self.store.all_links(&tracker)? {
-                links.entry(series).or_default().push(format!("link {}", series_id(link.place, &link.source, &link.manga)));
+            for (series, link) in self.store.all_source_links(&tracker)? {
+                links.entry(series).or_default().push(format!("link {}", series_id(link.backend, &link.source, &link.manga)));
             }
-            // Signed out, nothing is about to be sent.
-            let sends = self.store.account(&tracker)?.is_some();
-            let mut fresh = vec![];
+            // Without a login nothing will be sent, so nothing is pending.
+            let is_signed_in = self.store.account(&tracker)?.is_some();
+            let mut new_keys = vec![];
             for mut entry in entries {
-                entry.pending &= sends;
-                entry.tracking.score = entry.tracking.score.map(|s| s * 10.0 / most);
+                entry.is_pending &= is_signed_in;
+                entry.tracking.score = entry.tracking.score.map(|s| s * 10.0 / max_score);
                 let mut keys: Vec<_> = links.remove(&entry.item.id).unwrap_or_default();
                 if tracker == BUILT_IN {
                     keys.push(format!("link {}", entry.item.id));
                 }
-                keys.extend(clusters.get(&(tracker.clone(), entry.item.id.clone())).map(|c| format!("twin {c}")));
-                let name_words = Some(words(&entry.item.title)).filter(|w| !w.is_empty()).unwrap_or_else(|| entry.item.id.clone());
-                let main = format!("title {name_words}");
-                // Another name only counts when it's the other's main one. Short ones are shared too often.
-                let others: Vec<_> = entry.item.other_titles.iter().map(|t| words(t)).filter(|w| w.chars().count() > 3).collect();
-                let same = keys.iter().chain([&main, &format!("other {name_words}")]).find_map(|k| known.get(k))
-                    .or_else(|| others.iter().find_map(|o| known.get(&format!("title {o}"))))
+                keys.extend(series_numbers.get(&(tracker.clone(), entry.item.id.clone())).map(|n| format!("series {n}")));
+                let title_key = Some(comparison_key(&entry.item.title)).filter(|w| !w.is_empty()).unwrap_or_else(|| entry.item.id.clone());
+                let main_key = format!("title {title_key}");
+                // An alternative title only matches the main title of another entry, and short ones are too common to match.
+                let other_title_keys: Vec<_> = entry.item.other_titles.iter().map(|t| comparison_key(t)).filter(|w| w.chars().count() > 3).collect();
+                let same_series = keys.iter().chain([&main_key, &format!("other {title_key}")]).find_map(|k| indices.get(k))
+                    .or_else(|| other_title_keys.iter().find_map(|o| indices.get(&format!("title {o}"))))
                     .copied();
                 let id = listed_id(&tracker, &entry.item.id);
-                let entry = LibraryEntry { item: SeriesItem { id, ..entry.item }, saved_in: vec![name.clone()], ..entry };
-                let place = match same {
-                    Some(i) if !all[i].saved_in.contains(&name) => {
-                        all[i] = joined(all[i].clone(), entry);
+                let entry = LibraryEntry { item: SeriesItem { id, ..entry.item }, tracker_names: vec![tracker_name.clone()], ..entry };
+                let index = match same_series {
+                    Some(i) if !merged[i].tracker_names.contains(&tracker_name) => {
+                        merged[i] = merge_entries(merged[i].clone(), entry);
                         i
                     }
                     _ => {
-                        all.push(entry);
-                        all.len() - 1
+                        merged.push(entry);
+                        merged.len() - 1
                     }
                 };
-                fresh.extend(keys.into_iter().chain([main]).chain(others.into_iter().map(|o| format!("other {o}"))).map(|k| (k, place)));
+                new_keys.extend(keys.into_iter().chain([main_key]).chain(other_title_keys.into_iter().map(|o| format!("other {o}"))).map(|k| (k, index)));
             }
-            for (key, place) in fresh {
-                known.entry(key).or_insert(place);
+            for (key, index) in new_keys {
+                indices.entry(key).or_insert(index);
             }
         }
-        Ok(all)
+        Ok(merged)
     }
-    fn linked_sources(&self, tracker: &str) -> Result<HashMap<String, HashSet<String>>> {
-        if self.demo { self.demo_links(tracker) } else { self.store.linked_sources(tracker) }
+    fn load_source_names(&self, tracker: &str) -> Result<HashMap<String, HashSet<String>>> {
+        if self.demo { self.demo_links(tracker) } else { self.store.linked_source_names(tracker) }
     }
-    /// The names of the sources by series, as the ids are in that tracker's library.
-    pub(crate) fn linked(&self, tracker: &str) -> Result<HashMap<String, HashSet<String>>> {
+    /// The names of the linked sources of each series, by the ids that the tracker's library uses.
+    pub(crate) fn source_names_by_series(&self, tracker: &str) -> Result<HashMap<String, HashSet<String>>> {
         if tracker != BUILT_IN {
-            return self.linked_sources(tracker);
+            return self.load_source_names(tracker);
         }
-        let mut all: HashMap<String, HashSet<String>> = HashMap::new();
-        for owner in self.all_trackers()? {
-            all.extend(self.linked_sources(&owner)?.into_iter().map(|(series, names)| (listed_id(&owner, &series), names)));
+        let mut names_by_series: HashMap<String, HashSet<String>> = HashMap::new();
+        for owner in self.library_tracker_ids()? {
+            names_by_series.extend(self.load_source_names(&owner)?.into_iter().map(|(series, names)| (listed_id(&owner, &series), names)));
         }
-        // One that is saved in several places can be read when any of them has a source.
-        for entry in self.everything()? {
-            let more: HashSet<String> = entry.also.iter().filter_map(|id| all.get(id)).flatten().cloned().collect();
-            if !more.is_empty() {
-                all.entry(entry.item.id).or_default().extend(more);
+        // A series that several trackers have can be read if any of its entries has a source.
+        for entry in self.merged_library()? {
+            let other_names: HashSet<String> = entry.other_ids.iter().filter_map(|id| names_by_series.get(id)).flatten().cloned().collect();
+            if !other_names.is_empty() {
+                names_by_series.entry(entry.item.id).or_default().extend(other_names);
             }
         }
-        Ok(all)
+        Ok(names_by_series)
     }
-    /// Another app's series, when it's from a source that can run here. Nothing has to be looked up then.
-    pub(crate) fn imported_item(&self, s: &ForeignSeries) -> Result<Option<SeriesItem>> {
-        let Some((source, id)) = s.source.as_ref().and_then(|s| Some((s, s.id?.to_string()))).filter(|_| self.runs_extensions()) else { return Ok(None) };
+    /// The item for a series from another app's backup, if its source is installed. It needs no search then.
+    pub(crate) fn item_from_import(&self, s: &ImportedSeries) -> Result<Option<SeriesItem>> {
+        let Some((source, id)) = s.source.as_ref().and_then(|s| Some((s, s.id?.to_string()))).filter(|_| self.can_run_extensions()) else { return Ok(None) };
         let extensions = self.store.extensions()?;
-        if !extensions.iter().any(|e| e.has(&id)) || source.manga.is_empty() {
+        if !extensions.iter().any(|e| e.has_source(&id)) || source.manga.is_empty() {
             return Ok(None);
         }
         let link = SourceLink {
-            place: SourcePlace::Device,
+            backend: SourceBackend::Device,
             source: id,
             source_name: source.name.clone(),
             manga: source.manga.clone(),
@@ -193,19 +197,19 @@ impl Vendetta {
             cover: s.cover.clone(),
             detail: Some(serde_json::json!({ "url": source.manga, "title": s.title }).to_string()),
         };
-        let series = series_id(link.place, &link.source, &link.manga);
-        self.store.remember_series(&[(series.clone(), link)])?;
+        let series = series_id(link.backend, &link.source, &link.manga);
+        self.store.cache_source_links(&[(series.clone(), link)])?;
         Ok(Some(SeriesItem { id: series, title: s.title.clone(), other_titles: s.other_titles.clone(), cover: s.cover.clone(), ..Default::default() }))
     }
 }
 
-/// One series from two places.
-pub(super) fn joined(a: LibraryEntry, b: LibraryEntry) -> LibraryEntry {
-    let read = |e: &LibraryEntry| number(e.tracking.chapter.as_deref()).unwrap_or(-1.0);
-    let (mut main, rest) = if read(&b) > read(&a) { (b.clone(), a.clone()) } else { (a.clone(), b.clone()) };
-    main.saved_in = a.saved_in.into_iter().chain(b.saved_in).collect();
-    main.also.extend(rest.also);
-    main.also.push(rest.item.id);
-    main.pending |= rest.pending;
+/// Merges two entries of the same series.
+pub(super) fn merge_entries(a: LibraryEntry, b: LibraryEntry) -> LibraryEntry {
+    let read_chapter = |e: &LibraryEntry| parse_number(e.tracking.chapter.as_deref()).unwrap_or(-1.0);
+    let (mut main, rest) = if read_chapter(&b) > read_chapter(&a) { (b.clone(), a.clone()) } else { (a.clone(), b.clone()) };
+    main.tracker_names = a.tracker_names.into_iter().chain(b.tracker_names).collect();
+    main.other_ids.extend(rest.other_ids);
+    main.other_ids.push(rest.item.id);
+    main.is_pending |= rest.is_pending;
     main
 }

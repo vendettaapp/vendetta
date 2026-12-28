@@ -16,17 +16,16 @@ android {
         minSdk = 26
         targetSdk = 37
         versionName = version
-        versionCode = version.substringBefore('-').split('.').fold(0) { all, part -> all * 1000 + part.toInt() }
+        versionCode = version.substringBefore('-').split('.').fold(0) { code, part -> code * 1000 + part.toInt() }
         ndk { abiFilters += (findProperty("abis") as String? ?: "arm64-v8a,armeabi-v7a,x86_64").split(',') }
     }
-    // What scripts/build-android.sh makes from the core, the plugins and the classes that extensions expect, and what both
-    // apps share for running those.
+    // Code that scripts/build-android.sh generates or copies, and the part of the extension runtime that both apps share.
     sourceSets["main"].apply {
-        kotlin.directories += "made/kotlin"
-        kotlin.directories += "made/extensions"
+        kotlin.directories += "generated/kotlin"
+        kotlin.directories += "generated/extensions"
         kotlin.directories += "../../runtime/shared"
-        jniLibs.directories += "made/jniLibs"
-        assets.directories += "made/assets"
+        jniLibs.directories += "generated/jniLibs"
+        assets.directories += "generated/assets"
     }
     System.getenv("VENDETTA_KEYSTORE")?.takeIf { it.isNotEmpty() }?.let { file ->
         signingConfigs.create("publishing") {
@@ -37,21 +36,30 @@ android {
         }
     }
     buildTypes {
-        // Not made smaller, because sources from other packages look for our classes, Mihon's and their libraries' by name.
-        // Signed with the key for publishing where there is one, see docs/RELEASE.md, and else with this computer's own.
+        // Not minified, because extensions find the app's classes, Mihon's and those of libraries by name.
+        // Signed with the publishing key if it is configured, see docs/RELEASE.md, and otherwise with the debug key of this computer.
         release { signingConfig = signingConfigs.findByName("publishing") ?: signingConfigs.getByName("debug") }
     }
     buildFeatures { buildConfig = true }
+    // The tests run against the build type that is being built, so that nothing is compiled twice.
+    testBuildType = findProperty("tested") as String? ?: "debug"
+    testOptions.unitTests {
+        isReturnDefaultValues = true
+        all { it.useTestNG() }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     packaging {
-        // One file is for every kind of phone, and packed libraries make it a third smaller.
+        // The APK contains the libraries of every ABI. Compressing them makes it a third smaller.
         jniLibs.useLegacyPackaging = true
         resources.excludes += "META-INF/{AL2.0,LGPL2.1,versions/9/OSGI-INF/MANIFEST.MF}"
     }
 }
+
+// The core's records are immutable, which Compose can't detect. Declaring them stable lets it skip rows whose series hasn't changed.
+composeCompiler { stabilityConfigurationFiles.add(layout.projectDirectory.file("compose-stability.conf")) }
 
 dependencies {
     implementation(platform(libs.compose))
@@ -70,4 +78,5 @@ dependencies {
     implementation(libs.bundles.text)
     implementation(libs.bundles.extensions)
     implementation(libs.jna) { artifact { type = "aar" } }
+    testImplementation(libs.kotlin.test)
 }

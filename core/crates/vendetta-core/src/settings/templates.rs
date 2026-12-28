@@ -1,12 +1,12 @@
-//! Colour schemes to start a theme from.
+//! Color schemes that a new theme can start from.
 
-use crate::settings::colors::{contrast, mixed};
+use crate::settings::colors::{contrast, mix};
 use crate::trackers::manifest::ThemeVariant;
 
-/// Background, cards, text, accent and the text on it.
+/// The colors of background, cards, text, accent, and text on the accent.
 type Scheme = [&'static str; 5];
 
-/// Those of Mihon (Apache 2.0), dark and light. They are names, so they stay the same in every language.
+/// The name, dark and light colors of each scheme. They come from Mihon (Apache 2.0). Names aren't translated.
 const SCHEMES: &[(&str, Scheme, Scheme)] = &[
     ("Mihon", ["#1b1b1f", "#211f26", "#e3e2e6", "#b0c6ff", "#002d6e"], ["#fefbff", "#f3edf7", "#1b1b1f", "#0058ca", "#ffffff"]),
     ("Catppuccin", ["#181825", "#1e1e2e", "#cdd6f4", "#cba6f7", "#11111b"], ["#e6e9ef", "#eff1f5", "#4c4f69", "#8839ef", "#dce0e8"]),
@@ -24,26 +24,26 @@ const SCHEMES: &[(&str, Scheme, Scheme)] = &[
     ("Yotsuba", ["#211a18", "#332723", "#ede0dd", "#ffb59d", "#5f1600"], ["#fcfcfc", "#f6ebe7", "#211a18", "#ae3200", "#ffffff"]),
 ];
 
-/// They have no id, as they are only kept once someone saves one.
+/// Templates have no id until the user saves one as a theme.
 #[uniffi::export]
 pub fn theme_templates(dark: bool) -> Vec<ThemeVariant> {
     SCHEMES.iter().map(|(name, night, day)| template(name, dark, if dark { night } else { day })).collect()
 }
 
 fn template(name: &str, dark: bool, [background, card, text, primary, on_primary]: &Scheme) -> ThemeVariant {
-    // Text and cards of a few are too close to what is behind them.
-    let card = &if card == background { mixed(card, text, 0.07) } else { (*card).to_owned() };
-    let text = &moved_until_readable(text, if dark { "#ffffff" } else { "#000000" }, &[background, card]);
-    // Links are smaller than buttons, so the accent goes towards the text until it can be read.
-    let readable = |color: &str| moved_until_readable(color, text, &[background, card]);
+    // In some schemes, the text and the cards have too little contrast with the background.
+    let card = &if card == background { mix(card, text, 0.07) } else { (*card).to_owned() };
+    let text = &adjust_until_readable(text, if dark { "#ffffff" } else { "#000000" }, &[background, card]);
+    // Links are thinner than buttons, so their color is moved from the accent towards the text until it is readable.
+    let readable = |color: &str| adjust_until_readable(color, text, &[background, card]);
     let on_primary = [*on_primary, "#ffffff", "#000000"].into_iter().find(|c| contrast(c, primary) >= 3.0).unwrap_or("#000000");
     let colors = [
         ("background", (*background).into()),
         ("card", card.clone()),
-        ("fill", mixed(card, text, 0.08)),
+        ("fill", mix(card, text, 0.08)),
         ("border", format!("{text}1f")),
         ("text", text.clone()),
-        ("mutedText", readable(&mixed(text, background, 0.4))),
+        ("mutedText", readable(&mix(text, background, 0.4))),
         ("primary", (*primary).into()),
         ("onPrimary", on_primary.into()),
         ("link", readable(primary)),
@@ -54,21 +54,21 @@ fn template(name: &str, dark: bool, [background, card, text, primary, on_primary
     ThemeVariant { id: String::new(), name: name.into(), dark, colors: colors.map(|(part, color)| (part.to_owned(), color)).into() }
 }
 
-/// The colour itself where it can be read on all of these, otherwise as little of the other one in it as it takes.
-fn moved_until_readable(color: &str, towards: &str, behind: &[&str]) -> String {
-    let steps = (0..=10).map(|step| mixed(color, towards, f64::from(step) / 10.0));
+/// Mixes as little of `towards` into a color as it takes to be readable on all backgrounds.
+fn adjust_until_readable(color: &str, towards: &str, behind: &[&str]) -> String {
+    let steps = (0..=10).map(|step| mix(color, towards, f64::from(step) / 10.0));
     steps.into_iter().find(|c| behind.iter().all(|b| contrast(c, b) >= 4.5)).unwrap_or_else(|| towards.to_owned())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::colors::theme_warning;
+    use crate::settings::colors::theme_contrast_warning;
 
     #[test]
     fn templates_can_be_read() {
         for theme in [true, false].into_iter().flat_map(theme_templates) {
-            assert_eq!(theme_warning(&theme), None, "{} {}", theme.name, theme.dark);
+            assert_eq!(theme_contrast_warning(&theme), None, "{} {}", theme.name, theme.dark);
             let color = |part: &str| theme.colors[part].as_str();
             for part in ["link", "mutedText"] {
                 assert!(contrast(color(part), color("background")) >= 4.5, "{part} of {}", theme.name);

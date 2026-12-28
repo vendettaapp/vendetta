@@ -22,34 +22,34 @@ import androidx.compose.ui.unit.dp
 import party.cleo.vendetta.R
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.app
-import party.cleo.vendetta.app.attempt
-import party.cleo.vendetta.app.quietly
-import party.cleo.vendetta.design.BarButton
+import party.cleo.vendetta.app.logErrors
+import party.cleo.vendetta.app.showErrors
+import party.cleo.vendetta.design.BarTextButton
 import party.cleo.vendetta.design.EmptyView
-import party.cleo.vendetta.design.FormLine
+import party.cleo.vendetta.design.FormRowLayout
 import party.cleo.vendetta.design.Screen
 import party.cleo.vendetta.design.group
 import party.cleo.vendetta.settings.AppSettings
 
-/** Pages that are left out of every chapter, to show one of them again. */
+/** The list of hidden pages, where the user can show them again. */
 // parity: reader.hide-page
 @Composable
 fun HiddenPagesScreen() {
     val app = app
-    val hidden = remember(AppSettings.changes) { app.core.quietly { hiddenPages() }.orEmpty() }
+    val hiddenPages = remember(AppSettings.revision) { app.core.logErrors { hiddenPages() }.orEmpty() }
     Screen(T.reader.hiddenPages) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding + PaddingValues(bottom = 24.dp)) {
-            if (hidden.isEmpty()) return@LazyColumn item { EmptyView(T.reader.noHiddenPages, R.drawable.ic_visibility_off, modifier = Modifier.padding(top = 60.dp)) }
+            if (hiddenPages.isEmpty()) return@LazyColumn item { EmptyView(T.reader.noHiddenPages, R.drawable.ic_visibility_off, modifier = Modifier.padding(top = 60.dp)) }
             group(footer = T.reader.pagesThatLookLikeOne) {
-                hidden.forEach { page ->
+                hiddenPages.forEach { page ->
                     row {
-                        FormLine {
-                            val image = remember(page) { BitmapFactory.decodeByteArray(page.picture, 0, page.picture.size)?.asImageBitmap() }
+                        FormRowLayout {
+                            val image = remember(page) { BitmapFactory.decodeByteArray(page.thumbnail, 0, page.thumbnail.size)?.asImageBitmap() }
                             Box(Modifier.weight(1f)) {
                                 if (image != null) Image(image, T.reader.hiddenPage, Modifier.widthIn(max = 160.dp).heightIn(max = 160.dp).clip(RoundedCornerShape(6.dp)), contentScale = ContentScale.Fit)
                             }
-                            BarButton(T.reader.showAgain) {
-                                app.core.attempt { showPageAgain(page.look) }
+                            BarTextButton(T.reader.showAgain) {
+                                app.core.showErrors { unhidePage(page.hash) }
                                 AppSettings.reload()
                             }
                         }

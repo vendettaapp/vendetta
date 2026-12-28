@@ -7,32 +7,34 @@ import VendettaCore
 final class AppSettings {
     static let shared = AppSettings()
     @ObservationIgnored private var core: Vendetta?
-    private var stored = usualAppOptions()
+    private var storedOptions = defaultAppOptions() {
+        didSet { if storedOptions.dnsProvider != oldValue.dnsProvider { DnsResolver.setProvider(storedOptions.dnsProvider) } }
+    }
     /// Goes up with every change, for what isn't in `options`.
-    private(set) var changes = 0
+    private(set) var revision = 0
 
     var options: AppOptions {
-        get { stored }
+        get { storedOptions }
         set {
-            guard newValue != stored else { return }
-            let old = stored
-            stored = newValue
+            guard newValue != storedOptions else { return }
+            let old = storedOptions
+            storedOptions = newValue
             // What wasn't kept doesn't count either.
-            if let core, core.attempt({ try $0.setAppOptions(options: newValue) }) == nil { stored = old }
-            changes += 1
+            if let core, core.showErrors({ try $0.setAppOptions(options: newValue) }) == nil { storedOptions = old }
+            revision += 1
         }
     }
 
-    func attach(_ core: Vendetta) {
+    func setCore(_ core: Vendetta) {
         self.core = core
         reload()
     }
     /// After the core changed them itself.
     func reload() {
-        if let core, let now = try? core.appOptions() { stored = now }
+        if let core, let now = core.logErrors({ try $0.appOptions() }) { storedOptions = now }
         ReaderSettings.shared.reload()
         Texts.reload()
-        changes += 1
+        revision += 1
     }
 
     subscript<T>(dynamicMember path: WritableKeyPath<AppOptions, T>) -> T {
@@ -41,9 +43,9 @@ final class AppSettings {
     }
 
     /// What counts while a series is read.
-    func reader(_ series: String) -> ReaderOptions? { try? core?.readerOptions(series: series) }
-    func change(_ work: (Vendetta) throws -> Void) { core?.attempt(work) }
-    func setReaderMode(_ mode: ReaderMode, _ series: String) { core?.attempt { try $0.setReaderMode(series: series, mode: mode) } }
+    func reader(_ scope: ReaderScope) -> ReaderOptions? { try? core?.readerOptions(scope: scope) }
+    func update(_ work: (Vendetta) throws -> Void) { core?.showErrors(work) }
+    func setReaderMode(_ mode: ReaderMode, _ scope: ReaderScope) { core?.showErrors { try $0.setReaderMode(scope: scope, mode: mode) } }
 }
 
 extension AppSettings {
@@ -52,8 +54,8 @@ extension AppSettings {
     }
 }
 
-extension [String] {
-    mutating func toggle(_ value: String) {
+extension Array where Element: Equatable {
+    mutating func toggle(_ value: Element) {
         if let index = firstIndex(of: value) { remove(at: index) } else { append(value) }
     }
 }

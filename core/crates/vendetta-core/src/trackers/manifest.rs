@@ -3,11 +3,12 @@
 use std::collections::{BTreeMap, HashMap};
 
 use semver::Version;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::comments::CommentPlace;
+use crate::comments::CommentTarget;
 use crate::error::{CoreError, Result};
 use crate::library::TrackingStatus;
+use crate::library::details::TrackingField;
 use crate::model::PageRef;
 use crate::t;
 
@@ -29,16 +30,16 @@ pub struct Manifest {
     pub kind: PluginKind,
     pub version: Version,
     pub min_app_version: Version,
-    /// Other plugins that are added along with it. They can be removed again.
+    /// Other plugins that are installed along with this one. The user can remove them again.
     #[serde(default)]
     pub requires: Vec<String>,
-    /// For `comments`: the trackers whose ids for series it uses too, so that it needs no search for them.
+    /// For `comments`: the trackers whose series ids this plugin also understands, so that it doesn't have to search for the series.
     #[serde(default)]
     pub series_of: Vec<String>,
-    /// For `comments`: what they are about.
-    #[serde(default = "everything")]
-    pub comments_on: Vec<CommentPlace>,
-    /// For `comments`: its `thread` also says where the same ones are with the newest first.
+    /// For `comments`: whether they are about series, chapters or both.
+    #[serde(default = "all_comment_targets")]
+    pub comments_on: Vec<CommentTarget>,
+    /// For `comments`: whether `thread` also returns the id of the same thread sorted by newest.
     #[serde(default)]
     pub sorts_comments: bool,
     /// The only hosts the plugin may contact. `*.example.com` covers subdomains.
@@ -49,18 +50,18 @@ pub struct Manifest {
     pub tabs: Vec<TrackerTab>,
     #[serde(default)]
     pub search_placeholder: Option<String>,
-    /// How the site's own pages about a series are addressed, with `{id}` for what `series` is called with.
+    /// Patterns for the addresses of series pages on the website. `{id}` is the id that `series` is called with.
     #[serde(default)]
     pub series_addresses: Vec<String>,
     #[serde(default)]
     pub auth: Option<Auth>,
-    /// Present when the plugin can keep a library.
+    /// Only for plugins that support a library.
     #[serde(default)]
     pub tracking: Option<TrackingOptions>,
-    /// Settings of the tracker's own, such as what its lists should have. They stand under General.
+    /// Settings that only this tracker has, such as what its lists should contain. They are shown under General.
     #[serde(default)]
     pub settings: Vec<SettingGroup>,
-    /// Trackers need one.
+    /// Required for trackers.
     #[serde(default)]
     pub theme: Theme,
 }
@@ -70,7 +71,7 @@ pub struct Manifest {
 pub enum PluginKind {
     #[default]
     Tracker,
-    /// What people say about series and chapters, for all trackers.
+    /// Comments on series and chapters, for all trackers.
     Comments,
 }
 
@@ -104,18 +105,18 @@ pub struct SettingChoice {
 pub enum Auth {
     #[serde(rename = "oauth2-pkce")]
     OAuth(OAuth),
-    /// For sites that otherwise want a client secret, which an app can't keep. The token comes with the answer to the
-    /// sign-in page, and nothing can renew it.
+    /// For sites that would otherwise need a client secret, which an app can't keep secret. The sign-in page returns the token directly, and
+    /// it can't be refreshed.
     #[serde(rename = "oauth2-implicit")]
     Implicit(OAuth),
-    /// As Hikka does it: the sign-in page answers with the reference of a request, which is traded for a token with a secret.
-    /// People can find that secret in the app, so this is only for sites that are fine with it.
+    /// For sites whose sign-in page returns a request reference, which is exchanged for a token together with the client secret. The secret
+    /// can be read from the app, so this is only for sites that accept that.
     #[serde(rename = "reference")]
     Reference(OAuth),
-    /// For sites whose interface only takes the name and password. They go to `tokenUrl` once and aren't kept.
+    /// For sites whose API only accepts the user name and password. They are sent to `tokenUrl` once and not stored.
     #[serde(rename = "password")]
     Password(OAuth),
-    /// People make a token on the site themselves and paste it.
+    /// The user creates a token on the website and pastes it.
     #[serde(rename = "token")]
     Token(OAuth),
 }
@@ -134,22 +135,22 @@ impl Auth {
     }
 }
 
-/// What someone has to do to sign in.
+/// What the user has to do to sign in.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum SignIn {
     /// `login` opens the site's own page.
     Browser,
-    /// Ask for both, then `login_with`. An account can be made at `page_url`.
+    /// Ask for the user name and password, then call `login_with_credentials`. An account can be created at `page_url`.
     Password { page_url: Option<String> },
-    /// Ask for a token, which is made at `page_url`, then `login_with`.
+    /// Ask for a token, which is created at `page_url`, then call `login_with_credentials`.
     Token { page_url: Option<String> },
 }
 
-/// How a site takes the name and password.
+/// How the user name and password are sent.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum PasswordFormat {
-    /// As OAuth does.
+    /// As a form, like OAuth.
     #[default]
     Form,
     /// `PUT` with `username` and `password` as JSON.
@@ -159,8 +160,8 @@ pub enum PasswordFormat {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OAuth {
-    /// Empty until the app is registered with the site. Until then, the tracker works without signing in.
-    /// `password` and `token` don't need this and the next two.
+    /// Empty as long as the app isn't registered with the site. The tracker then works without signing in. Not needed for `password` and
+    /// `token`, like the next two.
     #[serde(default)]
     pub client_id: String,
     /// Only for `reference`.
@@ -175,7 +176,7 @@ pub struct OAuth {
     pub token_url: String,
     #[serde(default)]
     pub revoke_url: Option<String>,
-    /// All of them are required.
+    /// The user has to grant all of them.
     #[serde(default)]
     pub scopes: Vec<Scope>,
     #[serde(default)]
@@ -183,23 +184,22 @@ pub struct OAuth {
     /// Sent with every sign-in request.
     #[serde(default)]
     pub extra_params: BTreeMap<String, String>,
-    /// The app adds the login to requests whose URL starts with one of these.
-    /// A `*` stands for one part of the path, such as an id.
+    /// The login is added to requests whose URL starts with one of these. `*` matches one part of the path, such as an id.
     pub attach_to: Vec<String>,
-    /// The header that carries nothing but the token, for sites that don't take it as `Authorization: Bearer`.
+    /// The name of the header with the token, for sites that don't accept `Authorization: Bearer`.
     #[serde(default)]
     pub token_header: Option<String>,
-    /// For `password` and `token`: where an account or a token is made.
+    /// For `password` and `token`: the page where the user creates an account or a token.
     #[serde(default)]
     pub page_url: Option<String>,
     #[serde(default)]
     pub password_format: PasswordFormat,
-    /// For `password`: where the token is in the answer, such as `context.session_token`. Otherwise it is one of OAuth's.
+    /// For `password`: the path of the token in the response, such as `context.session_token`. Without it, the response is like OAuth's.
     #[serde(default)]
     pub token_at: Option<String>,
 }
 
-/// `plain` is only for sites that know nothing better.
+/// `plain` is only for sites that don't support `S256`.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub enum ChallengeMethod {
     #[default]
@@ -211,17 +211,27 @@ pub enum ChallengeMethod {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Scope {
     pub id: String,
-    /// As the site's own permission screen words it.
+    /// The name on the site's permission screen.
     pub name: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, uniffi::Record)]
+#[serde(rename_all = "camelCase")]
 pub struct TrackingOptions {
     pub statuses: Vec<TrackingStatus>,
     #[serde(default)]
     pub score: Option<ScoreScale>,
     #[serde(default)]
     pub volumes: bool,
+    /// The fields that the tracker stores besides status, chapter and score.
+    #[serde(default, deserialize_with = "skip_unknown_values")]
+    pub keeps: Vec<TrackingField>,
+    /// A series can be in at most one of the user's lists.
+    #[serde(default)]
+    pub one_list: bool,
+    /// Whether other people can read the notes.
+    #[serde(default)]
+    pub open_notes: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
@@ -242,7 +252,7 @@ pub struct Account {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RateLimit {
-    /// A host, or a host and the start of a path. Every match applies.
+    /// A host, or a host and the start of a path. All matching limits apply.
     pub host: String,
     pub requests: u32,
     pub per_seconds: u32,
@@ -254,7 +264,7 @@ pub struct TrackerTab {
     pub title: String,
     pub icon: String,
     pub page: PageRef,
-    /// Not in the bar until someone adds it.
+    /// Not in the tab bar unless the user adds it.
     #[serde(default)]
     pub optional: bool,
 }
@@ -262,32 +272,36 @@ pub struct TrackerTab {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
 #[serde(rename_all = "camelCase")]
 pub struct Theme {
-    /// Variant used when the device is in light mode.
+    /// The variant for light mode.
     pub light: String,
-    /// Variant used when the device is in dark mode.
+    /// The variant for dark mode.
     pub dark: String,
     pub variants: Vec<ThemeVariant>,
-    /// The one of the app's styles that is closest to the site.
+    /// The app style that is closest to the site.
     #[serde(default)]
     pub style: Option<String>,
-    #[serde(default = "corner_radius")]
+    #[serde(default = "default_corner_radius")]
     pub corner_radius: f64,
     /// Cover width divided by height.
-    #[serde(default = "cover_aspect")]
+    #[serde(default = "default_cover_aspect")]
     pub cover_aspect: f64,
 }
 impl Default for Theme {
     fn default() -> Self {
-        Self { light: String::new(), dark: String::new(), variants: vec![], style: None, corner_radius: corner_radius(), cover_aspect: cover_aspect() }
+        Self { light: String::new(), dark: String::new(), variants: vec![], style: None, corner_radius: default_corner_radius(), cover_aspect: default_cover_aspect() }
     }
 }
-fn everything() -> Vec<CommentPlace> {
-    vec![CommentPlace::Series, CommentPlace::Chapters]
+/// Skips values that this app version doesn't know.
+fn skip_unknown_values<'de, D: Deserializer<'de>, T: serde::de::DeserializeOwned>(d: D) -> std::result::Result<Vec<T>, D::Error> {
+    Ok(Vec::<serde_json::Value>::deserialize(d)?.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect())
 }
-fn corner_radius() -> f64 {
+fn all_comment_targets() -> Vec<CommentTarget> {
+    vec![CommentTarget::Series, CommentTarget::Chapters]
+}
+fn default_corner_radius() -> f64 {
     10.0
 }
-fn cover_aspect() -> f64 {
+fn default_cover_aspect() -> f64 {
     2.0 / 3.0
 }
 
@@ -296,68 +310,67 @@ pub struct ThemeVariant {
     pub id: String,
     pub name: String,
     pub dark: bool,
-    /// Token name to `#rrggbb` or `#rrggbbaa`.
+    /// The colors by token name, as `#rrggbb` or `#rrggbbaa`.
     pub colors: HashMap<String, String>,
 }
 
 impl Manifest {
     pub fn parse(text: &str) -> Result<Self> {
         let m: Self = serde_json::from_str(text).map_err(|e| CoreError::plugin(format!("Bad manifest: {e}")))?;
-        let bad = |why: &str| Err(CoreError::plugin(format!("Bad manifest: {why}")));
+        let invalid = |why: &str| Err(CoreError::plugin(format!("Bad manifest: {why}")));
         if m.format_version != FORMAT_VERSION {
-            return bad("unknown formatVersion");
+            return invalid("unknown formatVersion");
         }
         if m.min_app_version > app_version() {
             return Err(CoreError::Incompatible { required: m.min_app_version.to_string() });
         }
-        if ![&m.id].into_iter().chain(&m.requires).all(|id| valid_id(id)) {
-            return bad("id may only contain letters, digits, dots, dashes and underscores");
+        if ![&m.id].into_iter().chain(&m.requires).all(|id| is_valid_id(id)) {
+            return invalid("id may only contain letters, digits, dots, dashes and underscores");
         }
         if m.id == crate::all_sources::BUILT_IN {
-            return bad("the app itself has this id");
+            return invalid("the app itself has this id");
         }
-        // `*` alone would let redirects lead anywhere.
-        if m.hosts.iter().any(|h| h.strip_prefix("*.").unwrap_or(h).split('.').any(|part| part.is_empty() || part.contains('*'))) {
-            return bad("hosts must be whole, or start with *. for what is below them");
+        if !m.hosts.iter().all(|h| is_website(h.strip_prefix("*.").unwrap_or(h))) {
+            return invalid("hosts must be whole names of websites, or start with *. for what is below them");
         }
         if let Some(auth) = &m.auth {
-            let a = auth.oauth();
-            let token_url = matches!(auth, Auth::OAuth(_) | Auth::Reference(_) | Auth::Password(_)).then_some(&a.token_url);
-            let authorize_url = matches!(auth, Auth::OAuth(_) | Auth::Implicit(_) | Auth::Reference(_)).then_some(&a.authorize_url);
-            let urls = authorize_url.into_iter().chain(token_url).chain(&a.revoke_url).chain(&a.page_url).chain(&a.attach_to);
+            let oauth = auth.oauth();
+            let token_url = matches!(auth, Auth::OAuth(_) | Auth::Reference(_) | Auth::Password(_)).then_some(&oauth.token_url);
+            let authorize_url = matches!(auth, Auth::OAuth(_) | Auth::Implicit(_) | Auth::Reference(_)).then_some(&oauth.authorize_url);
+            let urls = authorize_url.into_iter().chain(token_url).chain(&oauth.revoke_url).chain(&oauth.page_url).chain(&oauth.attach_to);
             // A full path keeps `https://example.com` from also matching `https://example.com.evil`.
             if !urls.into_iter().all(|u| u.strip_prefix("https://").is_some_and(|rest| rest.contains('/'))) {
-                return bad("login URLs must be https and include a path");
+                return invalid("login URLs must be https and include a path");
             }
             let host = |u: &String| u.split('/').nth(2).unwrap_or_default().to_owned();
-            if a.attach_to.iter().any(|u| host(u).contains('*')) {
-                return bad("the host in attachTo can't have a *");
+            if oauth.attach_to.iter().any(|u| host(u).contains('*')) {
+                return invalid("the host in attachTo can't have a *");
             }
         }
         if m.tracking.as_ref().is_some_and(|t| t.statuses.is_empty()) {
-            return bad("tracking needs at least one status");
+            return invalid("tracking needs at least one status");
         }
         if m.tracking.as_ref().and_then(|t| t.score.as_ref()).is_some_and(|s| !(s.min < s.max && s.step > 0.0 && s.step <= s.max - s.min)) {
-            return bad("scores need a step, and a max above their min");
+            return invalid("scores need a step, and a max above their min");
         }
-        if !m.series_addresses.iter().all(|a| a.starts_with("https://") && (a.contains("{id}") || a.contains("{number}"))) {
-            return bad("seriesAddresses must be https and have an {id} or a {number}");
+        if !m.series_addresses.iter().all(|oauth| oauth.starts_with("https://") && (oauth.contains("{id}") || oauth.contains("{number}"))) {
+            return invalid("seriesAddresses must be https and have an {id} or a {number}");
         }
         if m.rate_limits.iter().any(|l| l.host.is_empty() || l.requests == 0 || l.per_seconds == 0) {
-            return bad("rateLimits need a host, and numbers above 0");
+            return invalid("rateLimits need a host, and numbers above 0");
         }
         if !(m.theme.cover_aspect > 0.0 && m.theme.corner_radius >= 0.0) {
-            return bad("the theme has impossible sizes");
+            return invalid("the theme has impossible sizes");
         }
         for row in m.settings.iter().flat_map(|g| &g.rows) {
-            let fits = if row.options.is_empty() { row.usual.is_boolean() } else { row.options.iter().any(|o| row.usual == *o.id) };
-            if !fits {
-                return bad(&format!("the setting {} has no fitting usual value", row.id));
+            let is_valid = if row.options.is_empty() { row.usual.is_boolean() } else { row.options.iter().any(|o| row.usual == *o.id) };
+            if !is_valid {
+                return invalid(&format!("the setting {} has no fitting usual value", row.id));
             }
         }
         for id in [&m.theme.light, &m.theme.dark] {
             if m.kind == PluginKind::Tracker && !m.theme.variants.iter().any(|v| &v.id == id) {
-                return bad(&format!("theme variant {id} doesn't exist"));
+                return invalid(&format!("theme variant {id} doesn't exist"));
             }
         }
         Ok(m)
@@ -379,8 +392,18 @@ impl Manifest {
     }
 }
 
-/// Ids become folder names, so they must not be able to leave the plugin folder.
-fn valid_id(id: &str) -> bool {
+/// Whether this is the full name of a website. `*.com` must not match everything, and hosts on the device or in the home network aren't
+/// allowed.
+fn is_website(host: &str) -> bool {
+    let parts: Vec<_> = host.split('.').collect();
+    let is_part = |p: &&str| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'));
+    let last_part = parts.last().copied().unwrap_or_default().to_ascii_lowercase();
+    // Only IP addresses end in a number.
+    parts.len() > 1 && parts.iter().all(is_part) && !last_part.starts_with(|c: char| c.is_ascii_digit()) && !["localhost", "local", "internal"].contains(&last_part.as_str())
+}
+
+/// Ids are used as folder names, so they must not contain anything that leaves the plugin folder.
+fn is_valid_id(id: &str) -> bool {
     id.starts_with(|c: char| c.is_ascii_alphanumeric())
         && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
 }
@@ -391,7 +414,7 @@ pub struct RepositoryIndex {
     pub format_version: u32,
     #[serde(default)]
     pub name: String,
-    /// `ed25519:` and the key in base64. With it, every version needs a signature.
+    /// `ed25519:` and the key in base64. If it is set, every version needs a signature.
     #[serde(default)]
     pub public_key: Option<String>,
     pub plugins: Vec<RepositoryPlugin>,
@@ -427,7 +450,7 @@ impl RepositoryIndex {
         if index.format_version != FORMAT_VERSION {
             return Err(CoreError::plugin(t::plugins::THIS_REPOSITORY_NEEDS_A_NEWER_VERSION.get()));
         }
-        if let Some(p) = index.plugins.iter().find(|p| !valid_id(&p.id)) {
+        if let Some(p) = index.plugins.iter().find(|p| !is_valid_id(&p.id)) {
             return Err(CoreError::plugin(format!("Bad repository: {:?} can't be a plugin's id", p.id)));
         }
         Ok(index)
@@ -435,19 +458,19 @@ impl RepositoryIndex {
 }
 
 impl RepositoryPlugin {
-    /// The newest version this app can run.
-    pub fn best(&self, app: &Version) -> Option<&RepositoryVersion> {
+    /// The newest version that this app version can run.
+    pub fn latest_compatible(&self, app: &Version) -> Option<&RepositoryVersion> {
         self.versions.iter().filter(|v| v.min_app_version <= *app).max_by(|a, b| a.version.cmp(&b.version))
     }
 
-    /// The app version that would unlock something newer than `best`.
-    pub fn held_back(&self, app: &Version) -> Option<Version> {
+    /// The app version that the newest version needs, if that is newer than `app`.
+    pub fn required_app_version(&self, app: &Version) -> Option<Version> {
         let newest = self.versions.iter().max_by(|a, b| a.version.cmp(&b.version))?;
         (newest.min_app_version > *app).then(|| newest.min_app_version.clone())
     }
 }
 
-/// What the UI needs to know about an installed tracker.
+/// An installed tracker as the apps show it.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Tracker {
     pub id: String,
@@ -462,17 +485,17 @@ pub struct Tracker {
     pub sign_in: SignIn,
     pub account: Option<Account>,
     pub tracking: Option<TrackingOptions>,
-    /// The reader's choice of theme variant; follows the device when missing.
+    /// The theme variant that the user chose. Without it, light or dark follows the device.
     pub theme_override: Option<String>,
-    /// Part of the app: it can't be removed, and has no account to sign out of.
+    /// Part of the app. It can't be removed and has no account.
     pub is_built_in: bool,
-    /// The filter that decides which others there are. When it changes, ask for `search_filters` again.
+    /// The filter that decides which other filters there are. When it changes, call `fetch_search_filters` again.
     pub leading_filter: Option<String>,
 }
 
 impl Tracker {
-    /// For sentences such as "Your library on AniList". The one that is part of the app is called "Sources", which only works as a title.
-    pub(crate) fn site(&self) -> &str {
+    /// The name for sentences such as "Your library on AniList". The built-in tracker is called "Sources", which only works as a title.
+    pub(crate) fn display_name(&self) -> &str {
         if self.is_built_in { "Vendetta" } else { &self.name }
     }
 }
@@ -484,12 +507,12 @@ pub struct AvailableTracker {
     pub description: String,
     pub icon_path: Option<String>,
     pub icon_url: Option<String>,
-    /// Missing when no version runs on this app.
+    /// Missing if no version runs on this app version.
     pub version: Option<String>,
-    pub installed: bool,
-    /// Set when a newer plugin exists that needs this app version.
+    pub is_installed: bool,
+    /// Set if a newer version of the plugin needs this app version.
     pub needs_app_version: Option<String>,
-    /// Its address; missing for trackers that ship with the app.
+    /// The address of the repository. Missing for trackers that are part of the app.
     pub repository: Option<String>,
     pub repository_name: Option<String>,
 }
@@ -507,9 +530,9 @@ mod tests {
             icon: None,
             versions: versions
                 .iter()
-                .map(|(v, min)| RepositoryVersion {
+                .map(|(v, min_app_version)| RepositoryVersion {
                     version: v.parse().unwrap(),
-                    min_app_version: min.parse().unwrap(),
+                    min_app_version: min_app_version.parse().unwrap(),
                     url: String::new(),
                     sha256: String::new(),
                     signature: None,
@@ -519,22 +542,40 @@ mod tests {
     }
 
     #[test]
-    fn older_apps_get_older_plugins() {
-        let p = plugin(&[("1.10.0", "0.4.0"), ("1.9.0", "0.2.0"), ("1.2.0", "0.1.0")]);
-        let best = |app: &str| p.best(&app.parse().unwrap()).map(|v| v.version.to_string());
-        assert_eq!(best("0.1.0").as_deref(), Some("1.2.0"));
-        assert_eq!(best("0.3.9").as_deref(), Some("1.9.0"));
-        assert_eq!(best("0.4.0").as_deref(), Some("1.10.0"));
-        assert_eq!(best("0.0.9"), None);
-        assert_eq!(p.held_back(&"0.3.0".parse().unwrap()).unwrap().to_string(), "0.4.0");
-        assert!(p.held_back(&"0.4.0".parse().unwrap()).is_none());
+    fn older_app_versions_get_older_plugin_versions() {
+        let plugin = plugin(&[("1.10.0", "0.4.0"), ("1.9.0", "0.2.0"), ("1.2.0", "0.1.0")]);
+        let latest_for = |app: &str| plugin.latest_compatible(&app.parse().unwrap()).map(|v| v.version.to_string());
+        assert_eq!(latest_for("0.1.0").as_deref(), Some("1.2.0"));
+        assert_eq!(latest_for("0.3.9").as_deref(), Some("1.9.0"));
+        assert_eq!(latest_for("0.4.0").as_deref(), Some("1.10.0"));
+        assert_eq!(latest_for("0.0.9"), None);
+        assert_eq!(plugin.required_app_version(&"0.3.0".parse().unwrap()).unwrap().to_string(), "0.4.0");
+        assert!(plugin.required_app_version(&"0.4.0".parse().unwrap()).is_none());
+    }
+
+    /// Plugin developers should see a mistake when they build the plugin, not when users install it.
+    #[test]
+    fn manifests_are_validated_like_in_the_build_script() {
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../plugins/sdk/manifests.json");
+        let Ok(text) = std::fs::read_to_string(file) else {
+            return assert!(std::env::var("CI").is_err(), "the submodule is missing");
+        };
+        let examples: serde_json::Value = serde_json::from_str(&text).unwrap();
+        for (key, is_valid) in [("fine", true), ("wrong", false)] {
+            for change in examples[key].as_array().unwrap() {
+                let mut manifest = examples["base"].clone();
+                manifest.as_object_mut().unwrap().extend(change.as_object().unwrap().clone());
+                let parsed = Manifest::parse(&manifest.to_string());
+                assert_eq!(parsed.is_ok(), is_valid, "{change}: {:?}", parsed.err());
+            }
+        }
     }
 
     #[test]
-    fn ids_cannot_escape_their_folder() {
-        assert!(valid_id("dev.comick"));
+    fn ids_cannot_leave_the_plugin_folder() {
+        assert!(is_valid_id("dev.comick"));
         for id in ["", "..", "../x", "a/b", ".hidden"] {
-            assert!(!valid_id(id), "{id}");
+            assert!(!is_valid_id(id), "{id}");
         }
     }
 }

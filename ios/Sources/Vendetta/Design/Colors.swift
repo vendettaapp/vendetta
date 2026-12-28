@@ -8,10 +8,6 @@ extension Color {
         let c = resolve(in: EnvironmentValues())
         return Double(0.2126 * c.linearRed + 0.7152 * c.linearGreen + 0.0722 * c.linearBlue)
     }
-    var parts: [Double] {
-        let c = resolve(in: EnvironmentValues())
-        return [c.red, c.green, c.blue].map(Double.init)
-    }
     /// `#rrggbb`
     var hex: String {
         let c = resolve(in: EnvironmentValues())

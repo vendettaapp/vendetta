@@ -13,7 +13,7 @@ import party.cleo.vendetta.app.failure
 import party.cleo.vendetta.app.tell
 import party.cleo.vendetta.core.CoreException
 import party.cleo.vendetta.core.SeriesItem
-import party.cleo.vendetta.library.Looking
+import party.cleo.vendetta.library.MatchSearchStatus
 import party.cleo.vendetta.series.MatchChoice
 import party.cleo.vendetta.series.MatchOption
 import party.cleo.vendetta.series.MatchRow
@@ -32,15 +32,15 @@ fun CommentSeriesScreen(provider: String, series: String) {
     suspend fun look() {
         error = null
         error = failure {
-            picked = app.ask { pickedComments(provider, tracker.id, series) }
-            options = app.ask { matchComments(provider, tracker.id, series) }.candidates.map(::option)
+            picked = app.runInBackground { commentSeries(provider, tracker.id, series) }
+            options = app.runInBackground { matchCommentSeries(provider, tracker.id, series) }.candidates.map(::option)
         }
     }
     LaunchedEffect(Unit) { look() }
-    val found = options ?: return Looking(site, error) { look() }
+    val found = options ?: return MatchSearchStatus(site, error) { look() }
     val info = remember { app.core.cachedSeries(tracker.id, series)?.value?.info }
     MatchChoice(
         MatchRow(series, info?.title.orEmpty(), info?.cover, ""), tracker.name, site, found, picked?.let(::option), T.comments.lookForItAgain,
-        search = { query -> app.ask { searchComments(provider, query) }.map(::option) },
-    ) { choice -> app.scope.launch { failure { app.changeComments { pickComments(provider, tracker.id, series, choice?.value) } }?.tell() } }
+        search = { query -> app.runInBackground { searchCommentSeries(provider, query) }.map(::option) },
+    ) { choice -> app.scope.launch { failure { app.updateCommentSettings { setCommentSeries(provider, tracker.id, series, choice?.value) } }?.tell() } }
 }

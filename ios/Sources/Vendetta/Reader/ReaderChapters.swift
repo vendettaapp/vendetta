@@ -1,214 +1,264 @@
 import UIKit
 import VendettaCore
 
-/// Which chapters are open, and where they come from.
+/// Opens chapters and finds their pages.
 extension ReaderModel {
-    func position(of chapter: Chapter) -> Int? { chapters.firstIndex { $0.id == chapter.id } }
-    func next(after chapter: Chapter) -> Chapter? {
-        guard let place = position(of: chapter) else { return nil }
-        return chapters[..<place].last { !options.skipsRead || !isRead($0) }
-    }
+    func next(after chapter: Chapter) -> Chapter? { session.nextChapter(chapter: chapter.id, skipsRead: options.skipsRead, tracking: libraryEntry?.tracking).map { chapters[Int($0)] } }
+    func previous(before chapter: Chapter) -> Chapter? { session.previousChapter(chapter: chapter.id, skipsRead: options.skipsRead, tracking: libraryEntry?.tracking).map { chapters[Int($0)] } }
+    func isRead(_ chapter: Chapter) -> Bool { session.isRead(chapter: chapter.id, tracking: libraryEntry?.tracking) }
 
-    func previous(before chapter: Chapter) -> Chapter? {
-        guard let place = position(of: chapter) else { return nil }
-        return chapters[(place + 1)...].first { !options.skipsRead || !isRead($0) }
-    }
-
-    func isRead(_ chapter: Chapter) -> Bool {
-        history[chapter.id]?.finished == true || !unread.contains(chapter.id) && chapter.isRead(tracking: app.library?.entry(item.id)?.tracking)
-    }
-
-    func chapter(_ id: String?) -> ReaderChapter? { opened.first { $0.id == id } }
-    /// Starts over at this chapter.
+    func chapter(_ id: String?) -> ReaderChapter? { openChapters.first { $0.id == id } }
+    /// Opens a chapter, or returns to it if it is loaded.
     func open(_ chapter: Chapter) {
-        (origin, isSkimming, hasMoved, startOffset) = (nil, false, false, 0)
-        if let ready = self.chapter(chapter.id), ready.isReady, let first = ready.pages.first, let pager {
-            ready.counts = false
-            return pager.go(to: first, offset: 0)
+        returnPosition = nil
+        if let openChapter = self.chapter(chapter.id), openChapter.isReady, let firstPage = openChapter.pages.first, let viewer {
+            session.returnToChapter(chapter: chapter.id)
+            return viewer.go(to: firstPage, offset: 0)
         }
-        restart(ReaderChapter(chapter))
+        showFromStart(ReaderChapter(chapter))
     }
 
-    /// From the list of chapters.
+    /// Opens a chapter from the chapter list, with a way back.
     // parity: reader.back
     func jump(to chapter: Chapter) {
-        let from = origin ?? here
+        let jumpStart = returnPosition ?? currentReturnPosition
         open(chapter)
-        origin = from
+        returnPosition = jumpStart
     }
-    var here: Origin? {
-        current.isReady ? Origin(chapter: current.chapter, page: page, place: sourcePlace(in: current, page), total: current.total, offset: offset) : nil
+    var currentReturnPosition: ReturnPosition? {
+        current.isReady ? ReturnPosition(chapter: current.chapter, page: page, sourceIndex: sourceIndex(in: current, page), sourcePageCount: current.sourcePageCount, offset: offset) : nil
     }
-    /// The way back only shows while it leads somewhere else.
-    var isAtOrigin: Bool { origin?.chapter.id == current.id && origin?.page == page }
+    /// Whether the way back would lead to the current page. It is hidden then.
+    var isAtReturnPosition: Bool { returnPosition?.chapter.id == current.id && returnPosition?.page == page }
 
-    /// To where the last jump started.
+    /// Returns to the position before the last jump.
     func goBack() {
-        guard let origin else { return }
-        self.origin = nil
-        // The page may have been hidden since.
-        if let ready = chapter(origin.chapter.id), ready.isReady, ready.total == origin.total, let page = ready.pages.first(where: { $0.place >= origin.place }) ?? ready.pages.last, let pager {
-            isSkimming = true
-            pager.go(to: page, offset: origin.offset)
+        guard let returnPosition else { return }
+        self.returnPosition = nil
+        // The page may be hidden by now.
+        if let openChapter = chapter(returnPosition.chapter.id), openChapter.isReady, openChapter.sourcePageCount == returnPosition.sourcePageCount, let page = openChapter.pages.first(where: { $0.sourceIndex >= returnPosition.sourceIndex }) ?? openChapter.pages.last, let viewer {
+            session.startSkimming()
+            viewer.go(to: page, offset: returnPosition.offset)
         } else {
-            restart(ReaderChapter(origin.chapter), at: (origin.place, origin.total, origin.offset))
+            showFromStart(ReaderChapter(returnPosition.chapter), at: ReadingPosition(page: UInt32(returnPosition.sourceIndex), pageCount: UInt32(returnPosition.sourcePageCount), pageOffset: returnPosition.offset))
         }
     }
 
-    func restart(_ chapter: ReaderChapter, at place: (page: Int, pages: Int, offset: Double)? = nil) {
-        remember()
-        self.place = place
+    func showFromStart(_ chapter: ReaderChapter, at position: ReadingPosition? = nil) {
+        saveProgress()
+        lastGroup = currentGroup
+        startPosition = position
         isAutomatic = false
-        opened.forEach { $0.work?.cancel() }
-        store.stop()
-        (current, opened, isAtTurn, page, offset) = (chapter, [chapter], false, 0, 0)
+        openChapters.forEach { $0.loadTask?.cancel() }
+        loader.cancel(openChapters.flatMap(\.allPages))
+        (current, openChapters, isAtTransition, page, offset) = (chapter, [chapter], false, 0, 0)
         load(chapter)
     }
 
     func retry(_ chapter: ReaderChapter) {
         load(chapter)
-        pager?.reload()
+        viewer?.reload()
     }
 
-    /// Goes on at the same page from another source.
-    func use(_ link: SourceLink) {
+    /// Other sources for the chapter of a page. Empty for a download.
+    func otherSources(than page: ReaderPage) -> [SourceLink] {
+        guard page.url != nil, let link = chapter(page.chapter)?.link else { return [] }
+        return links.filter { $0 != link }
+    }
+
+    /// Continues at the same page from another source.
+    // parity: reader.keep-source
+    func switchSource(to link: SourceLink) {
+        if link != preferredLink { showNotice(.sourceChanged(link: link)) }
         links = [link] + links.filter { $0 != link }
-        chosen = link
-        let again = ReaderChapter(current.chapter)
-        again.link = link
-        restart(again, at: current.isReady ? (sourcePlace(in: current, page), current.total, offset) : place)
+        pickedLink = link
+        let newChapter = ReaderChapter(current.chapter)
+        newChapter.link = link
+        showFromStart(newChapter, at: currentPosition)
+    }
+    /// Opens the chapter again at the same page. Pages that a download lacks can only come from its source.
+    func loadMissingPages() {
+        let newChapter = ReaderChapter(current.chapter)
+        newChapter.link = current.link
+        showFromStart(newChapter, at: currentPosition)
+    }
+    /// The position to continue at when the chapter is loaded again, or from another source.
+    private var currentPosition: ReadingPosition? {
+        current.isReady ? ReadingPosition(page: UInt32(sourceIndex(in: current, page)), pageCount: UInt32(current.sourcePageCount), pageOffset: offset) : startPosition
     }
 
-    func pick(_ picked: SourceChapter, for chapter: ReaderChapter) {
+    // parity: reader.releases
+    func openRelease(_ release: SourceChapter) { if release != current.sourceChapter { matchChapter(release, for: current, at: currentPosition) } }
+    /// Saves the match and loads the chapter again. Without `position` it starts at the first page, as the pages were from another chapter.
+    func matchChapter(_ picked: SourceChapter, for chapter: ReaderChapter, at position: ReadingPosition? = nil) {
         guard let link = chapter.link else { return }
-        choosing = nil
+        chapterToMatch = nil
         do { try app.core.chooseSourceChapter(tracker: tracker, series: item.id, link: link, chapter: chapter.chapter, picked: picked) } catch {
             chapter.state = .failed(error.core)
             return
         }
-        chapter.isPicked = true
+        chapter.isMatchedByUser = true
         guard chapter.isReady else { return retry(chapter) }
-        let again = ReaderChapter(chapter.chapter)
-        (again.link, again.isPicked) = (link, true)
-        restart(again, at: (0, 0, 0))
+        let newChapter = ReaderChapter(chapter.chapter)
+        (newChapter.link, newChapter.isMatchedByUser) = (link, true)
+        showFromStart(newChapter, at: position ?? ReadingPosition(page: 0, pageCount: 0, pageOffset: 0))
     }
 
     func load(_ chapter: ReaderChapter) {
-        chapter.work?.cancel()
+        chapter.loadTask?.cancel()
         chapter.state = .loading
-        chapter.work = Task { [self] in
+        chapter.loadTask = Task { [self] in
             do {
-                try await find(chapter)
+                try await loadPages(chapter)
                 try Task.checkCancellation()
             } catch {
                 if error.isCancellation { return }
                 chapter.state = .failed(error.core)
             }
-            guard opened.contains(where: { $0 === chapter }) else { return }
-            if chapter === current, opened.count == 1 {
-                if case .unsure = chapter.state { choosing = chapter }
-                if chapter.isReady { start(chapter) }
+            guard openChapters.contains(where: { $0 === chapter }) else { return }
+            if chapter === current, openChapters.count == 1 {
+                if case .unmatched = chapter.state { chapterToMatch = chapter }
+                if chapter.isReady { startReading(chapter) }
             } else {
-                pager?.reload()
+                if chapter.isReady { session.addChapter(chapter: chapter.sessionChapter) }
+                viewer?.reload()
             }
-            let site = await app.core.chapterWebsite(chapter: chapter.chapter, link: chapter.link, found: chapter.found)
-            if !Task.isCancelled { chapter.address = site.flatMap(URL.init(string:)) }
+            if chapter.isCachedVersion { await refreshPageUrls(chapter) }
+            let website = await app.core.chapterWebsite(chapter: chapter.chapter, link: chapter.link, found: chapter.sourceChapter)
+            if !Task.isCancelled { chapter.url = website.flatMap(URL.init(string:)) }
         }
     }
 
-    func find(_ chapter: ReaderChapter) async throws {
-        let order = chapter.link.map { first in [first] + links.filter { $0 != first } } ?? links
-        let opened = try await app.core.openChapter(tracker: tracker, series: item.id, chapter: chapter.chapter, links: order, chosen: chosen, ignoresDownload: chapter.isPicked)
+    // parity: reader.keeps
+    func loadPages(_ chapter: ReaderChapter) async throws {
+        let order = chapter.link.map { link in [link] + links.filter { $0 != link } } ?? links
+        let (tracker, series, id, pickedLink, isMatchedByUser) = (tracker, item.id, chapter.id, pickedLink, chapter.isMatchedByUser)
+        let offlineChapter = try? await app.core.runInBackground { try $0.offlineChapter(tracker: tracker, series: series, chapter: id, links: order, pickedLink: pickedLink, ignoresDownload: isMatchedByUser) }
         try Task.checkCancellation()
-        switch opened {
-        case .downloaded(let link, let source, let files):
-            (chapter.link, chapter.found) = (link, source)
-            chapter.pages = files.enumerated().map { ReaderPage(chapter: chapter.id, index: $0, url: "", file: $1) }
-        case .found(let link, let lookup, let index, let pages):
-            let found = lookup.chapters[Int(index)]
-            (chapter.link, chapter.lookup, chapter.found) = (link, shared(lookup, from: link), found)
-            chapter.pages = pages.enumerated().map { index, url in
-                ReaderPage(chapter: chapter.id, index: index, url: url, file: PageStore.file(link, found, page: index, of: pages.count))
+        switch offlineChapter {
+        case .downloaded(let link, let sourceChapter, let files):
+            return try await showPages(chapter, link, sourceChapter, files.enumerated().map { ReaderPage(chapter: id, index: $0, cacheName: $1) })
+        case .cached(let link, let sourceChapter, let pages):
+            let cachedPages = pages.enumerated().map { ReaderPage(chapter: id, index: $0, $1) }
+            let firstIndex = chapter.wasEnteredFromEnd ? cachedPages.count - 1 : Int(session.startingPosition(chapter: id, pageCount: UInt32(cachedPages.count), position: chapter === current ? startPosition : nil).page)
+            // With the first page in the cache, the chapter opens at once. If the source fails, any cached page is enough.
+            if !loader.isCached(cachedPages[firstIndex]) {
+                do { return try await openFromSources(chapter, order) } catch {
+                    if error.isCancellation || !cachedPages.contains(where: loader.isCached) { throw error }
+                }
             }
-        case .unsure(let link, let lookup):
-            (chapter.link, chapter.lookup) = (link, lookup)
-            chapter.state = .unsure
-            return
+            chapter.isCachedVersion = true
+            try await showPages(chapter, link, sourceChapter, cachedPages)
+            Task { await PageLoader.markAsUsed(pages.map(\.cacheName)) }
+        case nil: try await openFromSources(chapter, order)
         }
-        chapter.total = chapter.pages.count
+    }
+    private func showPages(_ chapter: ReaderChapter, _ link: SourceLink, _ sourceChapter: SourceChapter, _ pages: [ReaderPage]) async throws {
+        if let progress = await app.core.startChapter(tracker: tracker, series: item.id, chapter: chapter.chapter, link: link, source: sourceChapter, isPrivate: isPrivate) { session.setRemoteProgress(progress: progress) }
+        try Task.checkCancellation()
+        (chapter.link, chapter.sourceChapter, chapter.allPages, chapter.sourcePageCount) = (link, sourceChapter, pages, pages.count)
+        loadPageMarks(chapter)
+        chapter.pages = chapter.visiblePages
+        for (index, page) in chapter.pages.enumerated() { page.index = index }
+        // The mode has to be known first. Otherwise a long strip would open in the paged mode and then switch.
+        if openChapters.count == 1 {
+            loader.spreadDetectionRatio = options.spreadDetectionRatio(mode: mode)
+            await loader.measureFirstPages(chapter.pages, waitsForDownload: options.mode == .automatic && session.needsPageShapes())
+            try Task.checkCancellation()
+        }
         chapter.state = .ready
     }
-    /// One list for all chapters: it can have thousands of entries.
-    private func shared(_ lookup: ChapterLookup, from link: SourceLink) -> ChapterLookup {
+    /// The group of the current chapter, which is preferred for the next one.
+    // parity: reader.same-group
+    private var currentGroup: String? { current.sourceChapter?.group ?? lastGroup }
+    private func openFromSources(_ chapter: ReaderChapter, _ order: [SourceLink]) async throws {
+        let result = try await app.core.openChapter(tracker: tracker, series: item.id, chapter: chapter.chapter, links: order, last: currentGroup, isPrivate: isPrivate)
+        try Task.checkCancellation()
+        switch result {
+        case .found(let link, let lookup, let index, let pages, let releases):
+            (chapter.lookup, chapter.releases) = (reuseLookup(lookup, from: link), releases)
+            try await showPages(chapter, link, lookup.chapters[Int(index)], pages.enumerated().map { ReaderPage(chapter: chapter.id, index: $0, $1) })
+        case .partial(let link, let sourceChapter, let files):
+            try await showPages(chapter, link, sourceChapter, files.enumerated().map { ReaderPage(chapter: chapter.id, index: $0, cacheName: $1) })
+        case .unmatched(let link, let lookup):
+            (chapter.link, chapter.lookup) = (link, lookup)
+            chapter.state = .unmatched
+        }
+    }
+    /// Loads new image URLs from the source. If the number of pages changed, it is another version, and the open pages stay.
+    // parity: reader.addresses
+    func refreshPageUrls(_ chapter: ReaderChapter) async {
+        guard let link = chapter.link, case .found(_, let lookup, let index, let pages, let releases)? = try? await app.core.openChapter(tracker: tracker, series: item.id, chapter: chapter.chapter, links: [link], last: chapter.sourceChapter?.group, isPrivate: isPrivate),
+              openChapters.contains(where: { $0 === chapter }), pages.count == chapter.allPages.count else { return }
+        (chapter.lookup, chapter.sourceChapter, chapter.releases) = (reuseLookup(lookup, from: link), lookup.chapters[Int(index)], releases)
+        for (page, image) in zip(chapter.allPages, pages) { page.url = URL(string: image.url) }
+        loader.urlsRenewed(chapter.allPages)
+    }
+    /// Shares one chapter list between the open chapters, as it can have thousands of entries.
+    private func reuseLookup(_ lookup: ChapterLookup, from link: SourceLink) -> ChapterLookup {
         var lookup = lookup
-        if let same = opened.first(where: { $0.link == link && $0.lookup?.chapters == lookup.chapters })?.lookup { lookup.chapters = same.chapters }
+        if let sharedLookup = openChapters.first(where: { $0.link == link && $0.lookup?.chapters == lookup.chapters })?.lookup { lookup.chapters = sharedLookup.chapters }
         return lookup
     }
 
-    /// Opens what comes after or before, so that reading can go on.
-    func extend(after chapter: ReaderChapter) {
-        guard opened.last === chapter, let next = next(after: chapter.chapter) else { return }
-        let new = ReaderChapter(next)
-        new.link = chosen ?? chapter.link
-        opened.append(new)
-        load(new)
-        pager?.reload()
+    /// Loads the next chapter behind the last open one.
+    func appendChapter(after chapter: ReaderChapter) {
+        guard openChapters.last === chapter, let next = next(after: chapter.chapter) else { return }
+        let nextChapter = ReaderChapter(next)
+        nextChapter.link = pickedLink ?? chapter.link
+        openChapters.append(nextChapter)
+        load(nextChapter)
+        viewer?.reload()
     }
 
-    func extend(before chapter: ReaderChapter) {
-        guard opened.first === chapter, let previous = previous(before: chapter.chapter) else { return }
-        let new = ReaderChapter(previous)
-        new.link = chosen ?? chapter.link
-        new.isFromEnd = true
-        opened.insert(new, at: 0)
-        load(new)
-        pager?.reload()
+    func prependChapter(before chapter: ReaderChapter) {
+        guard openChapters.first === chapter, let previous = previous(before: chapter.chapter) else { return }
+        let previousChapter = ReaderChapter(previous)
+        previousChapter.link = pickedLink ?? chapter.link
+        previousChapter.wasEnteredFromEnd = true
+        openChapters.insert(previousChapter, at: 0)
+        load(previousChapter)
+        viewer?.reload()
     }
 
-    /// Which page it is for the source.
-    func sourcePlace(in chapter: ReaderChapter, _ page: Int) -> Int { chapter.pages.indices.contains(page) ? chapter.pages[page].place : page }
-    /// Leaves out a page that looks like a hidden one. A chapter never becomes empty.
-    func drop(_ page: ReaderPage) {
-        guard let chapter = chapter(page.chapter), chapter.pages.count > 1, let index = chapter.pages.firstIndex(of: page) else { return }
-        chapter.pages.remove(at: index)
-        chapter.pages[index...].forEach { $0.moveUp() }
-        alone.remove(page)
-        if let origin, origin.chapter.id == chapter.id, index < origin.page { self.origin?.page -= 1 }
-        if chapter === current { self.page = min(index < self.page ? self.page - 1 : self.page, chapter.pages.count - 1) }
-        pager?.reload()
+    /// The index of a page among all pages of the source.
+    func sourceIndex(in chapter: ReaderChapter, _ page: Int) -> Int { chapter.pages.indices.contains(page) ? chapter.pages[page].sourceIndex : page }
+    /// Updates the pages of a chapter after some were hidden or shown again.
+    func updateVisiblePages(_ chapter: ReaderChapter) {
+        let pages = chapter.visiblePages
+        guard pages != chapter.pages else { return }
+        let currentIndex = sourceIndex(in: chapter, page)
+        func newIndex(of sourceIndex: Int) -> Int { pages.firstIndex { $0.sourceIndex >= sourceIndex } ?? pages.count - 1 }
+        chapter.pages = pages
+        for (index, page) in pages.enumerated() { page.index = index }
+        session.addChapter(chapter: chapter.sessionChapter)
+        unpairedPages.subtract(chapter.allPages.filter { !$0.isVisible })
+        if let returnPosition, returnPosition.chapter.id == chapter.id { self.returnPosition?.page = newIndex(of: returnPosition.sourceIndex) }
+        if chapter === current {
+            page = newIndex(of: currentIndex)
+            lastPage = page
+        }
+        viewer?.reload()
     }
 
-    /// Everywhere, from now on. False when there is too little on it to know it by.
-    // parity: reader.hide-page
-    func hide(_ page: ReaderPage) async -> Bool {
-        do {
-            guard let look = try await store.look(page), let picture = try await store.thumbnail(page, pixels: 480).jpegData(compressionQuality: 0.7) else { return false }
-            try app.core.hidePage(page: HiddenPage(look: look, picture: picture))
-            drop(page)
-            store.hide(look, among: opened.flatMap(\.pages))
-        } catch { error.core.tell() }
-        return true
+    /// The transition after a chapter. Nil if it has nothing to show.
+    func transition(after chapter: ReaderChapter) -> ReaderTransition? {
+        guard let index = openChapters.firstIndex(where: { $0 === chapter }) else { return nil }
+        guard index + 1 < openChapters.count else { return ReaderTransition(before: chapter.id, after: nil) }
+        let next = openChapters[index + 1]
+        let missingCount = UInt32(missingChapterCount(from: chapter.chapter, to: next.chapter))
+        return options.chapterTransition(mode: mode, missingCount: missingCount, areBothLoaded: next.isReady && chapter.isReady).map { ReaderTransition(before: chapter.id, after: next.id, shows: $0) }
     }
 
-    /// The places between chapters, which are left out where they have nothing to say.
-    func turn(after chapter: ReaderChapter) -> ReaderTurn? {
-        guard let index = opened.firstIndex(where: { $0 === chapter }) else { return nil }
-        guard index + 1 < opened.count else { return ReaderTurn(before: chapter.id, after: nil) }
-        let next = opened[index + 1]
-        if !options.showsTurns, next.isReady, chapter.isReady, missing(from: chapter.chapter, to: next.chapter) == 0 { return nil }
-        return ReaderTurn(before: chapter.id, after: next.id)
+    var leadingTransition: ReaderTransition? {
+        guard let index = openChapters.firstIndex(where: \.isReady) else { return nil }
+        let first = openChapters[index]
+        if index > 0 { return ReaderTransition(before: openChapters[index - 1].id, after: first.id) }
+        return previous(before: first.chapter) == nil ? nil : ReaderTransition(before: nil, after: first.id)
     }
 
-    var leadingTurn: ReaderTurn? {
-        guard let index = opened.firstIndex(where: \.isReady) else { return nil }
-        let first = opened[index]
-        if index > 0 { return ReaderTurn(before: opened[index - 1].id, after: first.id) }
-        return previous(before: first.chapter) == nil ? nil : ReaderTurn(before: nil, after: first.id)
-    }
-
-    /// Whole chapters that the tracker's list skips. The ones the reader skips are in that list.
-    func missing(from: Chapter, to: Chapter) -> Int {
-        guard let first = position(of: from), let last = position(of: to), last < first else { return 0 }
-        return (last..<first).reduce(0) { $0 + Int(chapters[$1 + 1].missing(before: chapters[$1])) }
+    /// The number of chapters missing from the tracker's list. Chapters that the settings skip aren't missing.
+    func missingChapterCount(from: Chapter, to: Chapter) -> Int {
+        Int(session.missingChapterCount(from: from.id, to: to.id))
     }
 }

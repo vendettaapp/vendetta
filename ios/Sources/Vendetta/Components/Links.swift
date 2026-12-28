@@ -28,7 +28,7 @@ private struct LinkList: View {
                     VStack(spacing: 0) {
                         ForEach(Array(group.links.enumerated()), id: \.offset) { index, link in
                             if index > 0 { Divider().overlay(palette.border).padding(.leading, palette.inset(14).leading + (link.icon == nil ? 0 : 36)) }
-                            Opens(action: link.action) { row(link) }
+                            ActionLink(action: link.action) { row(link) }
                         }
                     }
                     .panel(palette)
@@ -61,9 +61,9 @@ private struct ArticleList: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        VStack(spacing: Sizes.gap) {
+        LazyVStack(spacing: Sizes.gap) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                Opens(action: item.action) {
+                ActionLink(action: item.action) {
                     HStack(alignment: .top, spacing: Sizes.gap) {
                         VStack(alignment: .leading, spacing: Sizes.lines) {
                             Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(palette.text).lineLimit(3)

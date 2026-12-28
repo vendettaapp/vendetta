@@ -9,10 +9,10 @@ struct RemoteImage: View {
     /// Stands in for a picture that isn't there.
     let icon: String
     /// One that is here already, until this one is.
-    let meanwhile: URL?
+    let placeholder: URL?
     /// Over something else, which shows until then.
     let isClear: Bool
-    /// Of a series for adults only, which the reader may want to have blurred.
+    /// Of a series for adults only, which the user may want to have blurred.
     let isMature: Bool
     @State private var image: UIImage?
     @State private var failed = false
@@ -20,11 +20,11 @@ struct RemoteImage: View {
     @Environment(\.redactionReasons) private var reasons
     @Environment(\.palette) private var palette
 
-    init(_ url: String?, size: CGFloat, icon: String = "book.closed", meanwhile: String? = nil, isClear: Bool = false, isMature: Bool = false) {
+    init(_ url: String?, size: CGFloat, icon: String = "book.closed", placeholder: String? = nil, isClear: Bool = false, isMature: Bool = false) {
         self.url = url.flatMap(URL.init(string:))
         self.icon = icon
         self.size = size
-        self.meanwhile = meanwhile.flatMap(URL.init(string:))
+        self.placeholder = placeholder.flatMap(URL.init(string:))
         self.isClear = isClear
         self.isMature = isMature
     }
@@ -33,7 +33,7 @@ struct RemoteImage: View {
         // parity: settings.blur
         let isBlurred = isMature && AppSettings.shared.blursMature
         let pixels = isBlurred ? 40 : Int(size * scale)
-        let shown = image ?? url.flatMap { ImageLoader.ready($0, pixels: pixels) } ?? meanwhile.flatMap { ImageLoader.ready($0, pixels: pixels) }
+        let shown = image ?? url.flatMap { ImageLoader.cachedImage($0, pixels: pixels) } ?? placeholder.flatMap { ImageLoader.cachedImage($0, pixels: pixels) }
         (isClear ? .clear : palette.fill)
             .overlay {
                 if let shown {
@@ -43,9 +43,9 @@ struct RemoteImage: View {
                 }
             }
             .clipped()
-            .task(id: Wanted(url: url, pixels: pixels)) {
+            .task(id: ImageRequest(url: url, pixels: pixels)) {
                 // Another view may have finished loading it after this one was drawn, so always store the result.
-                image = url.flatMap { ImageLoader.ready($0, pixels: pixels) }
+                image = url.flatMap { ImageLoader.cachedImage($0, pixels: pixels) }
                 failed = false
                 guard let url, image == nil else { return }
                 do {
@@ -58,7 +58,7 @@ struct RemoteImage: View {
             .accessibilityHidden(true)
     }
 
-    private struct Wanted: Equatable {
+    private struct ImageRequest: Equatable {
         let url: URL?
         let pixels: Int
     }

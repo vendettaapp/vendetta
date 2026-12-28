@@ -18,11 +18,14 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import party.cleo.vendetta.app.Connection
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.VendettaApp
+import party.cleo.vendetta.app.host
 import party.cleo.vendetta.core.CoreException
 import party.cleo.vendetta.core.ExtensionRuntime
+import party.cleo.vendetta.core.parseSourceError
 import uy.kohesive.injekt.Injekt
 import vendetta.Failure
 import vendetta.Requests
@@ -35,23 +38,28 @@ object ExtensionHost : ExtensionRuntime {
     /** What extensions ask for by its class. */
     private val started by lazy { Injekt.importModule(AppModule(VendettaApp.context)) }
 
-    override suspend fun call(request: String): ByteArray = withContext(Dispatchers.IO) {
-        try {
-            answer(Json.parseToJsonElement(request).jsonObject)
-        } catch (e: Throwable) {
-            coroutineContext.ensureActive()
-            // Extensions are other people's code, so anything can go wrong.
-            val failure = Failure(e)
-            val check = failure.check
-            throw when {
-                check != null -> CoreException.Challenge(check)
-                failure.isOffline -> CoreException.Network(failure.reason, Connection.isOffline)
-                else -> CoreException.Plugin(failure.reason)
+    override suspend fun call(request: String, isAwaited: Boolean): ByteArray = withContext(Dispatchers.IO) {
+        val sent = System.currentTimeMillis()
+        try { run(request) } catch (check: CoreException.Challenge) {
+            // Extensions send their requests in their own ways, so only the whole call is known to be one that the user waits for.
+            val url = check.url.toHttpUrlOrNull()
+            if (url == null || !SiteCheck.solve(url, sent, isAwaited)) throw check
+            try { run(request) } catch (again: CoreException.Challenge) {
+                SiteCheck.decline(again.url.host())
+                throw again
             }
         }
     }
 
-    private suspend fun answer(request: JsonObject): ByteArray {
+    private suspend fun run(request: String): ByteArray = try {
+        handleRequest(Json.parseToJsonElement(request).jsonObject)
+    } catch (e: Throwable) {
+        coroutineContext.ensureActive()
+        // Extensions are foreign code, so anything can go wrong.
+        throw parseSourceError(Failure(e).json.toString(), Connection.isOffline)
+    }
+
+    private suspend fun handleRequest(request: JsonObject): ByteArray {
         val file = request.text("jar")
         val what = request.text("do")
         when (what) {
@@ -88,7 +96,7 @@ object ExtensionHost : ExtensionRuntime {
     private val PackageInfo.signers: List<String>
         get() {
             @Suppress("DEPRECATION")
-            val all = if (Build.VERSION.SDK_INT >= 28) signingInfo?.apkContentsSigners else signatures
-            return all.orEmpty().map { MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).joinToString("") { byte -> "%02x".format(byte) } }
+            val certificates = if (Build.VERSION.SDK_INT >= 28) signingInfo?.apkContentsSigners else signatures
+            return certificates.orEmpty().map { MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).joinToString("") { byte -> "%02x".format(byte) } }
         }
 }

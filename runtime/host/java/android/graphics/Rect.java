@@ -4,9 +4,9 @@ import android.os.Parcel;
 import android.os.Parcelable;
 import java.util.regex.Pattern;
 
-/** All of Android's. The one that M-Extension-Server brings copies zeros instead of the other rectangle, and lacks most functions. */
+/** Android's complete class. The version in M-Extension-Server lacks most methods, and its copy constructor produces an empty rectangle. */
 public final class Rect implements Parcelable {
-    private static final Pattern flat = Pattern.compile("(-?\\d+) (-?\\d+) (-?\\d+) (-?\\d+)");
+    private static final Pattern FLATTENED = Pattern.compile("(-?\\d+) (-?\\d+) (-?\\d+) (-?\\d+)");
 
     public int left, top, right, bottom;
 
@@ -47,7 +47,7 @@ public final class Rect implements Parcelable {
     public boolean intersects(int left, int top, int right, int bottom) {
         return this.left < right && left < this.right && this.top < bottom && top < this.bottom;
     }
-    /** Keeps what both cover. Nothing changes when that is nothing. */
+    /** Shrinks this rectangle to the intersection. Returns false and changes nothing if the two don't intersect. */
     public boolean intersect(int left, int top, int right, int bottom) {
         if (!intersects(left, top, right, bottom)) return false;
         set(Math.max(this.left, left), Math.max(this.top, top), Math.min(this.right, right), Math.min(this.bottom, bottom));
@@ -78,22 +78,22 @@ public final class Rect implements Parcelable {
     public String toShortString() { return "[" + left + "," + top + "][" + right + "," + bottom + "]"; }
     public String flattenToString() { return left + " " + top + " " + right + " " + bottom; }
     public static Rect unflattenFromString(String text) {
-        var found = flat.matcher(text == null ? "" : text);
-        if (!found.matches()) return null;
-        return new Rect(Integer.parseInt(found.group(1)), Integer.parseInt(found.group(2)), Integer.parseInt(found.group(3)), Integer.parseInt(found.group(4)));
+        var matcher = FLATTENED.matcher(text == null ? "" : text);
+        if (!matcher.matches()) return null;
+        return new Rect(Integer.parseInt(matcher.group(1)), Integer.parseInt(matcher.group(2)), Integer.parseInt(matcher.group(3)), Integer.parseInt(matcher.group(4)));
     }
 
     @Override
     public int describeContents() { return 0; }
     @Override
-    public void writeToParcel(Parcel out, int flags) { for (int part : new int[] {left, top, right, bottom}) out.writeInt(part); }
+    public void writeToParcel(Parcel out, int flags) { for (int value : new int[] {left, top, right, bottom}) out.writeInt(value); }
     public void readFromParcel(Parcel in) { set(in.readInt(), in.readInt(), in.readInt(), in.readInt()); }
     public static final Parcelable.Creator<Rect> CREATOR = new Parcelable.Creator<>() {
         @Override
         public Rect createFromParcel(Parcel in) {
-            Rect made = new Rect();
-            made.readFromParcel(in);
-            return made;
+            Rect rect = new Rect();
+            rect.readFromParcel(in);
+            return rect;
         }
         @Override
         public Rect[] newArray(int size) { return new Rect[size]; }

@@ -1,10 +1,16 @@
-//! One file with everything that is the reader's own, to move to another phone or go back to.
-//! It never has logins: who gets hold of the file can see what was read, but not act for the reader.
+//! Backup files with the user's data, to move to another phone or to restore an earlier state.
+//! They never contain logins: a person who gets the file can see the library, but can't act for the user.
 
-pub(crate) mod foreign;
+pub(crate) mod changed_series;
+pub(crate) mod failed_backups;
 pub(crate) mod import;
-pub(crate) mod kept;
+pub(crate) mod local_backups;
+pub(crate) mod other_apps;
+pub(crate) mod parts;
+mod sealing;
+mod settings;
 
+use std::collections::HashSet;
 use std::io::{Read, Write};
 
 use flate2::{Compression, read::GzDecoder, write::GzEncoder};
@@ -12,82 +18,162 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::all_sources::BUILT_IN;
-use crate::browse::arranging;
+use crate::backup::parts::{BackupCounts, BackupPart, BackupPartSummary};
+use crate::backup::local_backups::WayBack;
+use crate::browse::page_layout;
 use crate::error::{CoreError, Result};
-use crate::library::history::Reading;
-use crate::library::shelf::{Bookmark, CategoryRule, GroupChoice};
-use crate::library::statistics::TimeRow;
+use crate::library::history::ChapterProgress;
+use crate::library::organization::{Bookmark, CategoryRule, GroupChoice};
+use crate::log::LogArea;
 use crate::model::SeriesItem;
+use crate::reader::favorites::FavoritePage;
 use crate::reader::hidden_pages::HiddenPage;
-use crate::series::covers::OwnCover;
+use crate::reader::page_marks::PageMark;
+use crate::series::custom_covers::CustomCover;
 use crate::series::options::SeriesOptions;
-use crate::settings::MATURE;
-use crate::settings::app::APP;
-use crate::settings::reader::READER;
-use crate::settings::themes::THEMES;
-use crate::sources::extensions::Installed;
-use crate::sources::{ExtensionChange, SourceLink, SourcePlace};
-use crate::store::now;
+use crate::settings::MATURE_CONTENT;
+use crate::settings::app::APP_PREFIX;
+use crate::settings::layers::READER_PREFIX;
+use crate::settings::themes::THEMES_KEY;
+use crate::sources::extensions::InstalledExtension;
+use crate::sources::{ExtensionChange, SourceLink, SourceBackend};
+use crate::store::{ReadingRow, now};
 use crate::t;
-use crate::trackers::other_trackers::Twin;
 use crate::trackers::setting_keys;
 use crate::{LibraryEntry, Tracking, Vendetta};
 
 const FORMAT: &str = "vendetta-backup";
-const VERSION: u32 = 1;
-/// Unpacked. A small file can grow to anything.
-const LIMIT: u64 = 256 << 20;
+const VERSION: u32 = 2;
+/// The limit for all backups after unpacking, because a small compressed file can expand to any size.
+const MAX_UNPACKED_BYTES: u64 = 256 << 20;
+/// The year 2100. Damaged files can contain times that no calendar has.
+const LATEST_TIME: i64 = 4_102_444_800;
+/// The limit for the reading time of one row, so that the sum of all rows can't overflow.
+const MAX_READING_SECONDS: i64 = 365 * 86_400;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct Backup {
     format: String,
     version: u32,
-    pub made_at: i64,
+    #[serde(rename = "made_at")]
+    pub created_at: i64,
     pub trackers: Vec<TrackerRow>,
     repositories: Vec<RepositoryRow>,
     extension_repositories: Vec<RepositoryRow>,
-    /// By package.
+    /// Package names.
     extensions: Vec<String>,
     settings: Vec<(String, String)>,
+    /// Scope, key and JSON value of each option of the app and the reader. Version 1 had one JSON text for each of the two in `settings`.
+    #[serde(default)]
+    #[serde(rename = "general")]
+    app_settings: Vec<(String, String, String)>,
     #[serde(flatten)]
-    pub tables: Tables,
+    pub tables: BackupTables,
 }
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct TrackerRow {
     pub id: String,
-    /// Empty for those that ship with the app.
+    /// Empty for trackers that ship with the app.
     repository: String,
 }
 #[derive(Debug, Serialize, Deserialize)]
 struct RepositoryRow {
     url: String,
-    /// It has to be the same one still.
+    /// The signing key. The repository is only restored if it still has the same key.
     key: Option<String>,
 }
 
-/// What has rows in the database, as they are there.
+/// The rows of the database. They refer to a series by one of its trackers and its id there. `members` lists the ids of a series on all trackers.
 #[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
-pub struct Tables {
+pub struct BackupTables {
+    /// In version 1, only series on more than one tracker.
+    #[serde(alias = "twins")]
+    pub members: Vec<MemberRow>,
     pub library: Vec<LibraryRow>,
     pub links: Vec<LinkRow>,
-    pub choices: Vec<ChoiceRow>,
-    pub history: Vec<HistoryRow>,
+    #[serde(rename = "choices")]
+    pub chapter_matches: Vec<ChapterMatchRow>,
+    #[serde(rename = "marks")]
+    pub chapter_marks: Vec<ChapterMarkRow>,
+    pub readings: Vec<ReadingRow>,
     pub categories: Vec<CategoryRow>,
-    pub group_rules: Vec<GroupRow>,
+    pub group_rules: Vec<GroupRuleRow>,
     pub bookmarks: Vec<BookmarkRow>,
-    pub covers: Vec<OwnCover>,
-    pub unread: Vec<UnreadRow>,
-    pub twins: Vec<Twin>,
+    pub covers: Vec<CustomCover>,
     pub series_options: Vec<SeriesOptionsRow>,
-    pub unwanted: Vec<UnwantedRow>,
-    pub times: Vec<TimeRow>,
+    #[serde(rename = "counting")]
+    pub chapter_offsets: Vec<ChapterOffsetRow>,
+    #[serde(rename = "unwanted")]
+    pub ignored_series: Vec<IgnoredSeriesRow>,
     pub hidden_pages: Vec<HiddenPage>,
     pub comment_series: Vec<CommentSeriesRow>,
+    pub favorite_pages: Vec<FavoritePageRow>,
+    pub page_marks: Vec<PageMarkRow>,
+    /// Reader options of single series.
+    #[serde(rename = "own_settings")]
+    pub series_settings: Vec<SettingRow>,
+
+    // Only in version 1 and in imports from other apps.
+    /// The last reading of each chapter.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub history: Vec<HistoryRow>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unread: Vec<UnreadRow>,
+    /// Reading times by hour.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub times: Vec<LegacyReadingTimeRow>,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct MemberRow {
+    /// The same value for all members of one series.
+    #[serde(alias = "cluster")]
+    pub group: String,
+    pub tracker: String,
+    pub item: SeriesItem,
+    /// Whether the tracker replaced this id with another one.
+    #[serde(default)]
+    #[serde(rename = "former")]
+    pub is_former: bool,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct ChapterMarkRow {
+    pub tracker: String,
+    pub series: String,
+    pub chapter: String,
+    pub name: String,
+    pub page: u32,
+    pub offset: f64,
+    pub pages: u32,
+    pub finished: bool,
+    pub unread: bool,
+    pub read_at: i64,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct SettingRow {
+    pub tracker: String,
+    pub series: String,
+    pub key: String,
+    pub value: String,
+}
+/// `pages` is the page count. An upload with another page count is another version of the chapter.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct PageMarkRow {
+    pub tracker: String,
+    pub series: String,
+    pub chapter: String,
+    pub pages: u32,
+    pub page: u32,
+    pub mark: PageMark,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct FavoritePageRow {
+    pub tracker: String,
+    pub page: FavoritePage,
 }
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct CommentSeriesRow {
-    /// Where the comments are.
+    /// The plugin with the comments.
     pub provider: String,
     pub tracker: String,
     pub series: String,
@@ -99,8 +185,17 @@ pub struct SeriesOptionsRow {
     pub series: String,
     pub options: SeriesOptions,
 }
+/// The chapter that the user started with, and the difference between the tracker's and the source's chapter numbers.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
-pub struct UnwantedRow {
+pub struct ChapterOffsetRow {
+    pub tracker: String,
+    pub series: String,
+    pub first_chapter: u32,
+    #[serde(rename = "ahead")]
+    pub offset: i32,
+}
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct IgnoredSeriesRow {
     pub tracker: String,
     pub item: SeriesItem,
     pub added_at: i64,
@@ -116,9 +211,10 @@ pub struct UnreadRow {
 pub struct LibraryRow {
     pub tracker: String,
     pub entry: LibraryEntry,
-    /// The tracker doesn't have it yet.
-    pub waits: bool,
-    /// What the tracker had before that change.
+    /// Whether the last edit wasn't sent to the tracker yet.
+    #[serde(rename = "waits")]
+    pub is_pending: bool,
+    /// The tracking on the tracker before that edit.
     pub base: Option<Tracking>,
 }
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -128,7 +224,7 @@ pub struct LinkRow {
     pub link: SourceLink,
 }
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
-pub struct ChoiceRow {
+pub struct ChapterMatchRow {
     pub tracker: String,
     pub series: String,
     pub source: String,
@@ -143,7 +239,7 @@ pub struct ChoiceRow {
 pub struct HistoryRow {
     pub tracker: String,
     pub item: SeriesItem,
-    pub reading: Reading,
+    pub reading: ChapterProgress,
     pub seconds: i64,
     pub first_read_at: i64,
 }
@@ -156,9 +252,9 @@ pub struct CategoryRow {
     pub rule: CategoryRule,
 }
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
-pub struct GroupRow {
+pub struct GroupRuleRow {
     pub tracker: String,
-    /// Empty for all of them.
+    /// Empty for a rule that counts for all series.
     pub series: String,
     pub group: String,
     pub choice: GroupChoice,
@@ -168,101 +264,192 @@ pub struct BookmarkRow {
     pub tracker: String,
     pub bookmark: Bookmark,
 }
+/// The reading time and the number of finished chapters within one hour. Only version 1 has them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LegacyReadingTimeRow {
+    pub tracker: String,
+    pub series: String,
+    /// Hours since 1970, UTC.
+    pub hour: i64,
+    pub seconds: i64,
+    pub chapters: u32,
+}
 
-/// What a backup holds, to show before it's restored.
+/// The contents of a backup, shown before it is restored.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct BackupSummary {
     /// Seconds since 1970.
-    pub made_at: i64,
-    pub series: u32,
-    pub chapters: u32,
-    pub sources: u32,
-    pub bookmarks: u32,
-    pub categories: u32,
-    /// What to know before it is restored, if anything.
-    pub warning: Option<String>,
+    pub created_at: i64,
+    /// Only the parts that the backup contains.
+    pub parts: Vec<BackupPartSummary>,
+    /// What restoring leaves out or does besides, or an empty text.
+    pub note: String,
 }
 
-/// Later versions may add fields, which are skipped, but a higher number means that something else changed.
-pub(crate) fn read(data: &[u8]) -> Result<Backup> {
-    let not_one = || CoreError::plugin(t::backup::THIS_ISNT_A_VENDETTA_BACKUP.get());
+/// Later app versions may add fields, which are ignored. A higher version number means an incompatible change.
+pub(crate) fn parse_backup(data: &[u8]) -> Result<Backup> {
+    let not_a_backup = || CoreError::plugin(t::backup::THIS_ISNT_A_VENDETTA_BACKUP.get());
     let mut text = String::new();
-    let size = GzDecoder::new(data).take(LIMIT + 1).read_to_string(&mut text).map_err(|_| not_one())?;
-    if size as u64 > LIMIT {
+    let unpacked_bytes = GzDecoder::new(data).take(MAX_UNPACKED_BYTES + 1).read_to_string(&mut text).map_err(|_| not_a_backup())?;
+    if unpacked_bytes as u64 > MAX_UNPACKED_BYTES {
         return Err(CoreError::plugin(t::backup::THIS_BACKUP_IS_TOO_LARGE.get()));
     }
-    let value: Value = serde_json::from_str(&text).map_err(|_| not_one())?;
+    let value: Value = serde_json::from_str(&text).map_err(|_| not_a_backup())?;
     if value["format"] != FORMAT {
-        return Err(not_one());
+        return Err(not_a_backup());
     }
     if value["version"].as_u64().is_none_or(|v| v > u64::from(VERSION)) {
         return Err(CoreError::plugin(t::backup::THIS_BACKUP_IS_FROM_A_NEWER.get()));
     }
-    serde_json::from_value(value).map_err(|e| CoreError::plugin(t::backup::damaged(e)))
+    let mut backup: Backup = serde_json::from_value(value).map_err(|e| CoreError::plugin(t::backup::damaged(e)))?;
+    backup.created_at = possible_time(backup.created_at);
+    backup.tables.limit_times();
+    Ok(backup)
 }
 
-/// Why it can't be restored, if so.
-pub fn problem(data: &[u8]) -> Option<CoreError> {
-    read(data).err()
+fn possible_time(seconds: i64) -> i64 {
+    seconds.clamp(0, LATEST_TIME)
 }
-
-#[uniffi::export]
-impl Vendetta {
-    pub fn make_backup(&self) -> Result<Vec<u8>> {
-        let trackers = self.store.trackers()?;
-        // Named one by one, so that no login can slip in.
-        let mut keys = vec![APP.to_owned(), READER.to_owned(), MATURE.to_owned(), THEMES.to_owned(), crate::comments::SETTING.to_owned()];
-        keys.extend(trackers.iter().map(|t| t.id.as_str()).chain([BUILT_IN]).flat_map(setting_keys));
-        let mut settings = vec![];
-        for key in keys {
-            settings.extend(self.store.setting(&key)?.map(|value| (key, value)));
+impl BackupTables {
+    fn limit_times(&mut self) {
+        let limit_all = |times: &mut [&mut i64]| times.iter_mut().for_each(|time| **time = possible_time(**time));
+        let limit_duration = |seconds: &mut i64| *seconds = (*seconds).clamp(0, MAX_READING_SECONDS);
+        for r in &mut self.readings {
+            limit_all(&mut [&mut r.started_at, &mut r.ended_at]);
+            limit_duration(&mut r.seconds);
         }
-        let mut tables = self.store.tables()?;
-        self.pack_covers(&mut tables.covers);
+        for r in &mut self.history {
+            limit_all(&mut [&mut r.first_read_at, &mut r.reading.read_at]);
+            limit_duration(&mut r.seconds);
+        }
+        for r in &mut self.times {
+            r.hour = r.hour.clamp(0, LATEST_TIME / 3600);
+            limit_duration(&mut r.seconds);
+        }
+        self.chapter_marks.iter_mut().for_each(|r| limit_all(&mut [&mut r.read_at]));
+        self.unread.iter_mut().for_each(|r| limit_all(&mut [&mut r.marked_at]));
+        self.bookmarks.iter_mut().for_each(|r| limit_all(&mut [&mut r.bookmark.added_at]));
+        self.favorite_pages.iter_mut().for_each(|r| limit_all(&mut [&mut r.page.added_at]));
+        self.ignored_series.iter_mut().for_each(|r| limit_all(&mut [&mut r.added_at]));
+    }
+}
+
+/// The reason why a file can't be restored, or `None` if it is a valid backup.
+pub fn backup_error(data: &[u8]) -> Option<CoreError> {
+    parse_backup(data).err()
+}
+
+impl Vendetta {
+    /// A backup that anyone can open. Files that leave the app come from `export_backup`.
+    pub fn create_backup(&self) -> Result<Vec<u8>> {
+        let trackers: Vec<_> = self.store.trackers()?.into_iter().map(|t| TrackerRow { id: t.id, repository: t.repository }).collect();
+        let settings = self.changed_settings(&trackers)?;
+        let mut tables = self.store.export_tables()?;
+        self.embed_cover_images(&mut tables.covers);
+        self.embed_page_images(&mut tables.favorite_pages);
         let backup = Backup {
             format: FORMAT.to_owned(),
             version: VERSION,
-            made_at: now(),
-            trackers: trackers.into_iter().map(|t| TrackerRow { id: t.id, repository: t.repository }).collect(),
+            created_at: now(),
+            trackers,
             repositories: self.store.repositories()?.into_iter().map(|r| RepositoryRow { url: r.url, key: r.key }).collect(),
             extension_repositories: self.store.extension_repositories()?.into_iter().map(|r| RepositoryRow { url: r.url, key: Some(r.key) }).collect(),
-            extensions: self.store.extensions()?.into_iter().map(|e: Installed| e.package).collect(),
+            extensions: self.store.extensions()?.into_iter().map(|e: InstalledExtension| e.package).collect(),
             settings,
+            app_settings: self.app_and_reader_settings()?,
             tables,
         };
         let mut file = GzEncoder::new(vec![], Compression::default());
         file.write_all(&serde_json::to_vec(&backup).map_err(CoreError::internal)?)?;
         Ok(file.finish()?)
     }
+    /// The settings that the user changed, except for those of the app and the reader. The keys are listed explicitly, so that no login gets into a backup.
+    fn changed_settings(&self, trackers: &[TrackerRow]) -> Result<Vec<(String, String)>> {
+        let mut keys = vec![MATURE_CONTENT.to_owned(), THEMES_KEY.to_owned(), crate::comments::SETTING.to_owned()];
+        keys.extend(ids_with_settings(trackers).flat_map(setting_keys));
+        let mut settings = vec![];
+        for key in keys {
+            settings.extend(self.store.setting(&key)?.map(|value| (key, value)));
+        }
+        Ok(settings)
+    }
+    /// Whether restoring the settings of a backup would replace anything.
+    fn has_changed_settings(&self) -> Result<bool> {
+        let trackers: Vec<_> = self.store.trackers()?.into_iter().map(|t| TrackerRow { id: t.id, repository: t.repository }).collect();
+        Ok(self.store.has_settings("*", APP_PREFIX)? || self.store.has_settings("*", READER_PREFIX)? || !self.changed_settings(&trackers)?.is_empty())
+    }
+}
+
+#[uniffi::export]
+impl Vendetta {
+    /// Exports the library as CSV for a spreadsheet, another app or another tracker.
+    pub fn export_library_csv(&self, tracker: String) -> Result<Vec<u8>> {
+        let (mut library, restricted) = (self.library(tracker.clone())?, self.restricted_series()?);
+        // Everyone can read a CSV file, so locked series are left out.
+        library.retain(|e| !std::iter::once(&e.item.id).chain(&e.other_ids).any(|id| self.is_locked(&restricted, &tracker, id)));
+        library.sort_by_cached_key(|e| e.item.title.to_lowercase());
+        let scale = self.trackers()?.into_iter().find(|t| t.id == tracker).and_then(|t| t.tracking?.score);
+        Ok(other_apps::csv::write_csv(&library, scale.map_or(10.0, |s| s.max)).into_bytes())
+    }
 
     pub fn describe_backup(&self, data: Vec<u8>) -> Result<BackupSummary> {
-        let b = read(&data)?;
-        // By name, as far as they are known here.
-        let scripts: Vec<_> = b.trackers.iter().filter(|t| b.settings.iter().any(|(key, text)| *key == arranging::key(&t.id) && Self::has_code(text)))
-            .map(|t| self.manifest(&t.id).map_or(t.id.clone(), |m| m.name)).collect();
+        let mut backup = parse_backup(&data)?;
+        // The names of trackers whose pages have custom code. Trackers that aren't installed here are named by id.
+        let scripts: Vec<_> = ids_with_settings(&backup.trackers).filter(|t| backup.settings.iter().any(|(key, text)| *key == page_layout::key(t) && Self::has_code(text)))
+            .map(|t| if t == BUILT_IN { t::everything::SOURCES.get().into() } else { self.manifest(t).map_or(t.to_owned(), |m| m.name) }).collect();
+        let unknown_repositories = self.unknown_repositories(&backup)?;
+        let (contents, additions, skipped_count) = self.count_contents(&backup)?;
+        let notes = [
+            (additions == BackupCounts::default()).then(|| t::backup::ADDS_NOTHING.get().to_owned()),
+            (skipped_count > 0).then(|| t::backup::left_out(skipped_count.into())),
+            (!scripts.is_empty()).then(|| t::backup::has_scripts(scripts.join(", "))),
+            (!unknown_repositories.is_empty()).then(|| t::backup::adds_programs(unknown_repositories.join(", "))),
+        ];
         Ok(BackupSummary {
-            warning: (!scripts.is_empty()).then(|| t::backup::has_scripts(scripts.join(", "))),
-            made_at: b.made_at,
-            series: b.tables.library.len() as u32,
-            chapters: b.tables.history.iter().filter(|h| h.reading.finished).count() as u32,
-            sources: b.tables.links.len() as u32,
-            bookmarks: b.tables.bookmarks.len() as u32,
-            categories: b.tables.categories.len() as u32,
+            created_at: backup.created_at,
+            note: notes.into_iter().flatten().collect::<Vec<_>>().join("\n\n"),
+            parts: BackupPart::ALL.into_iter().filter(|p| backup.clear(*p)).map(|p| p.summary(&contents, &additions)).collect(),
         })
     }
 
-    /// Adds what the backup has to what is here. Nothing is removed, and settings become those of the backup, except for the lock.
-    /// Trackers and extensions are downloaded again. Returns what couldn't be, in the reader's words.
-    pub async fn restore_backup(&self, data: Vec<u8>) -> Result<Vec<String>> {
-        let mut backup = read(&data)?;
+    /// Adds the given parts of a backup to this device, or all of them with `None`. Nothing is removed. The backup's settings replace the current
+    /// ones, except for the app lock. Trackers and extensions are downloaded again, but without all parts, only trackers that the given ones need.
+    /// A local backup of the current state is created first. Returns a localized message for each tracker or extension that failed.
+    pub async fn restore_backup(&self, data: Vec<u8>, parts: Option<Vec<BackupPart>>) -> Result<Vec<String>> {
+        self.platform.log_note(LogArea::Backups, format!("Restores {} of a backup with {} KB", parts.as_ref().map_or("everything".into(), |parts| format!("{parts:?}")), data.len() / 1000));
+        let result = self.restore_parts(data, parts).await;
+        match &result {
+            Ok(failed) => {
+                failed.iter().for_each(|reason| self.platform.log_problem(LogArea::Backups, format!("Not restored: {reason}")));
+                self.platform.log_note(LogArea::Backups, "Restored a backup");
+            }
+            Err(e) => self.platform.log_problem(LogArea::Backups, format!("The backup couldn't be restored: {}", e.log_text())),
+        }
+        result
+    }
+}
+
+impl Vendetta {
+    async fn restore_parts(&self, data: Vec<u8>, parts: Option<Vec<BackupPart>>) -> Result<Vec<String>> {
+        let mut backup = parse_backup(&data)?;
+        let parts = parts.unwrap_or_else(|| BackupPart::ALL.to_vec());
+        let left_out: Vec<_> = BackupPart::ALL.into_iter().filter(|p| !parts.contains(p) && backup.clear(*p)).collect();
+        let needed_trackers = if left_out.is_empty() {
+            None
+        } else {
+            let known = self.store.series_numbers()?;
+            Some(backup.leave_out_unused_series(parts.contains(&BackupPart::Library), |tracker, id| known.contains_key(&(tracker.to_owned(), id.to_owned()))))
+        };
+        self.create_way_back(WayBack::Restoring)?;
         let mut failed = vec![];
 
-        for r in &backup.repositories {
-            if self.store.repositories()?.iter().any(|known| known.url == r.url) {
+        let trackers: Vec<_> = backup.trackers.iter().filter(|t| needed_trackers.as_ref().is_none_or(|needed| needed.contains(&t.id))).collect();
+        for r in backup.repositories.iter().filter(|r| needed_trackers.is_none() || trackers.iter().any(|t| t.repository == r.url)) {
+            if self.store.repositories()?.iter().any(|existing| existing.url == r.url) {
                 continue;
             }
             match self.add_repository(r.url.clone()).await {
-                Ok(_) if self.store.repositories()?.iter().any(|known| known.url == r.url && known.key == r.key) => {}
+                Ok(_) if self.store.repositories()?.iter().any(|existing| existing.url == r.url && existing.key == r.key) => {}
                 Ok(_) => {
                     self.remove_repository(r.url.clone())?;
                     failed.push(t::backup::changed_key(&r.url));
@@ -270,55 +457,75 @@ impl Vendetta {
                 Err(e) => failed.push(format!("{}: {e}", r.url)),
             }
         }
-        for t in &backup.trackers {
-            if !self.store.trackers()?.iter().any(|known| known.id == t.id)
+        for t in trackers {
+            if !self.store.trackers()?.iter().any(|existing| existing.id == t.id)
                 && let Err(e) = self.install(&t.id, Some(t.repository.clone()).filter(|r| !r.is_empty()), None).await
             {
                 failed.push(format!("{}: {e}", t.id));
             }
         }
 
-        // Signed in, the tracker knows better what is in the library.
-        let mut is_signed_in = std::collections::HashMap::new();
-        for row in &backup.tables.library {
-            if !is_signed_in.contains_key(&row.tracker) {
-                is_signed_in.insert(row.tracker.clone(), self.store.account(&row.tracker)?.is_some());
-            }
+        let accepts_library = self.library_filter(&backup)?;
+        backup.tables.covers = self.restore_cover_images(backup.tables.covers)?;
+        self.restore_page_images(&mut backup.tables.favorite_pages)?;
+        self.store.import_tables(&backup.tables, accepts_library)?;
+        self.delete_unused_images()?;
+        self.migrate_image_urls()?;
+        if parts.contains(&BackupPart::Settings) {
+            self.restore_settings(&backup)?;
         }
-        backup.tables.covers = self.unpack_covers(backup.tables.covers)?;
-        self.store.merge(&backup.tables, |tracker| !is_signed_in.get(tracker).copied().unwrap_or(false))?;
-        self.tidy_pictures()?;
-        self.restore_settings(&backup)?;
 
-        if self.runs_extensions() {
+        if self.can_run_extensions() {
             self.restore_extensions(&backup, &mut failed).await?;
         }
         Ok(failed)
     }
 }
 
+/// The ids of the trackers whose settings are in a backup, with the built-in one.
+fn ids_with_settings(trackers: &[TrackerRow]) -> impl Iterator<Item = &str> {
+    trackers.iter().map(|t| t.id.as_str()).chain([BUILT_IN])
+}
+
 impl Vendetta {
-    fn restore_settings(&self, backup: &Backup) -> Result<()> {
-        let (locks, delay) = self.app_options().map(|o| (o.locks, o.lock_delay))?;
-        let of_trackers: Vec<_> = backup.trackers.iter().map(|t| t.id.as_str()).chain([BUILT_IN]).flat_map(setting_keys).collect();
-        for (key, value) in &backup.settings {
-            // Whoever made the file doesn't get to write anything else.
-            if [APP, READER, MATURE, THEMES, crate::comments::SETTING].contains(&key.as_str()) || of_trackers.contains(key) {
-                self.store.set_setting(key, Some(value))?;
+    /// What a backup contains, what of it this device doesn't have yet, and the number of series that aren't restored, because the user is signed in
+    /// to their tracker, which has the current library.
+    fn count_contents(&self, backup: &Backup) -> Result<(BackupCounts, BackupCounts, u32)> {
+        let tables = &backup.tables;
+        let contents = BackupCounts {
+            series_count: tables.library.len() as u32,
+            read_chapter_count: (tables.history.iter().filter(|h| h.reading.is_finished).count() + tables.chapter_marks.iter().filter(|m| m.finished).count()) as u32,
+            source_link_count: tables.links.len() as u32,
+            bookmark_count: tables.bookmarks.len() as u32,
+            category_count: tables.categories.len() as u32,
+        };
+        let (additions, skipped_count) = self.store.preview_import(tables, self.library_filter(backup)?)?;
+        Ok((contents, additions, skipped_count))
+    }
+    /// The addresses of repositories that this device doesn't have yet. Restoring installs trackers and sources from them.
+    fn unknown_repositories<'a>(&self, backup: &'a Backup) -> Result<Vec<&'a str>> {
+        let known: HashSet<_> = self.store.repositories()?.into_iter().map(|r| r.url).chain(self.store.extension_repositories()?.into_iter().map(|r| r.url)).collect();
+        let of_extensions = backup.extension_repositories.iter().filter(|_| self.can_run_extensions());
+        Ok(backup.repositories.iter().chain(of_extensions).map(|r| r.url.as_str()).filter(|url| !known.contains(*url)).collect())
+    }
+    /// Returns a function that says whether to restore the library of a tracker. If the user is signed in, the tracker has the current library.
+    fn library_filter(&self, backup: &Backup) -> Result<impl Fn(&str) -> bool + use<>> {
+        let mut signed_in = HashSet::new();
+        for tracker in backup.tables.library.iter().map(|r| &r.tracker).collect::<HashSet<_>>() {
+            if self.store.account(tracker)?.is_some() {
+                signed_in.insert(tracker.clone());
             }
         }
-        // Someone else's file must not be a way around the lock.
-        self.set_app_options(crate::AppOptions { locks, lock_delay: delay, ..self.app_options()? })
+        Ok(move |tracker: &str| !signed_in.contains(tracker))
     }
-
     async fn restore_extensions(&self, backup: &Backup, failed: &mut Vec<String>) -> Result<()> {
-        let device = SourcePlace::Device;
+        let device = SourceBackend::Device;
         for r in &backup.extension_repositories {
-            if self.store.extension_repositories()?.iter().any(|known| known.url == r.url) {
+            if self.store.extension_repositories()?.iter().any(|existing| existing.url == r.url) {
                 continue;
             }
             match self.add_extension_repository(device, r.url.clone()).await {
-                Ok(()) if self.store.extension_repositories()?.iter().any(|known| known.url == r.url && Some(&known.key) == r.key.as_ref()) => {}
+                Ok(()) if self.store.extension_repositories()?.iter().any(|existing| existing.url == r.url && Some(&existing.key) == r.key.as_ref()) => {}
                 Ok(()) => {
                     self.remove_extension_repository(device, r.url.clone()).await?;
                     failed.push(t::backup::changed_key(&r.url));
@@ -327,7 +534,7 @@ impl Vendetta {
             }
         }
         for package in &backup.extensions {
-            if self.store.extensions()?.iter().any(|known| known.package == *package) {
+            if self.store.extensions()?.iter().any(|existing| existing.package == *package) {
                 continue;
             }
             if let Err(e) = self.change_extension(device, package.clone(), ExtensionChange::Install).await {
@@ -342,84 +549,168 @@ impl Vendetta {
 mod tests {
     use super::*;
     use crate::tests::Fixture;
-    use crate::{AppOptions, TrackingStatus};
+    use crate::{AppOptions, ReaderMode, ReaderScope, TrackingStatus};
     use futures::executor::block_on;
     use serde_json::json;
 
     fn item(id: &str) -> SeriesItem {
         serde_json::from_value(json!({ "id": id, "title": format!("Series {id}") })).unwrap()
     }
-    fn reading(chapter: &str, finished: bool) -> Reading {
-        Reading { chapter: chapter.into(), name: chapter.into(), page: 3, offset: 0.5, pages: 9, finished, read_at: 0 }
+    fn reading(chapter: &str, finished: bool) -> ChapterProgress {
+        ChapterProgress { chapter: chapter.into(), name: chapter.into(), page: 3, page_offset: 0.5, page_count: 9, is_finished: finished, read_at: 0 }
     }
     fn tracking(chapter: &str) -> Tracking {
-        Tracking { status: TrackingStatus::Reading, chapter: Some(chapter.into()), volume: None, score: None }
+        Tracking { status: TrackingStatus::Reading, chapter: Some(chapter.into()), ..Default::default() }
     }
 
     #[test]
-    fn everything_comes_back() {
-        let (old, new, t) = (Fixture::new(), Fixture::new(), || "test".to_owned());
-        let from = old.open();
-        block_on(from.install_tracker(t(), None)).unwrap();
-        from.set_tracking(t(), item("a"), Some(tracking("5"))).unwrap();
+    fn restoring_brings_back_everything() {
+        let (source_device, target_device, t) = (Fixture::new(), Fixture::new(), || "test".to_owned());
+        let source = source_device.open();
+        block_on(source.install_tracker(t(), None)).unwrap();
+        source.set_tracking(t(), item("a"), Some(tracking("5"))).unwrap();
         for name in ["Second", "First"] {
-            from.add_category(t(), name.into()).unwrap();
+            source.add_category(t(), name.into()).unwrap();
         }
-        from.arrange_categories(t(), vec!["First".into(), "Second".into()]).unwrap();
-        from.categorize(t(), "First".into(), vec!["a".into()], true).unwrap();
-        let link = |manga: &str| SourceLink { place: SourcePlace::Device, source: "1".into(), source_name: "S".into(), manga: manga.into(), title: "T".into(), cover: None, detail: None };
+        source.reorder_categories(t(), vec!["First".into(), "Second".into()]).unwrap();
+        source.set_category_membership(t(), "First".into(), vec!["a".into()], true).unwrap();
+        let link = |manga: &str| SourceLink { backend: SourceBackend::Device, source: "1".into(), source_name: "S".into(), manga: manga.into(), title: "T".into(), cover: None, detail: None };
         for manga in ["x", "y"] {
-            from.link_source(t(), "a".into(), link(manga)).unwrap();
+            source.link_source(t(), "a".into(), link(manga)).unwrap();
         }
-        from.record_reading(t(), item("a"), reading("c1", true), 60).unwrap();
-        from.record_reading(t(), item("a"), reading("c2", false), 5).unwrap();
-        from.set_group_rule(t(), None, "G".into(), Some(GroupChoice::Hide)).unwrap();
-        from.add_bookmark(t(), Bookmark { item: item("a"), chapter: "c1".into(), name: "1".into(), added_at: 0 }).unwrap();
-        from.mark_unread(t(), "a".into(), vec!["c2".into()]).unwrap();
-        from.set_own_cover(t(), "a".into(), Some("https://example.com/a.jpg".into())).unwrap();
-        from.set_app_options(AppOptions { columns: 4, locks: true, ..from.app_options().unwrap() }).unwrap();
-        from.store.set_setting("source-server", Some("a password")).unwrap();
+        source.record_reading(t(), item("a"), reading("c1", true), 60).unwrap();
+        source.record_reading(t(), item("a"), reading("c2", false), 5).unwrap();
+        source.set_group_rule(t(), None, "G".into(), Some(GroupChoice::Hide)).unwrap();
+        source.add_bookmark(t(), Bookmark { item: item("a"), chapter: "c1".into(), name: "1".into(), added_at: 0 }).unwrap();
+        source.mark_chapters_unread(t(), "a".into(), vec!["c2".into()]).unwrap();
+        source.set_custom_cover(t(), "a".into(), Some("https://example.com/a.jpg".into())).unwrap();
+        source.set_app_options(AppOptions { columns: 4, uses_app_lock: true, ..source.app_options().unwrap() }).unwrap();
+        let mode = |core: &Vendetta| core.reader_options(ReaderScope::Series { tracker: t(), id: "a".into() }).unwrap().mode;
+        source.set_reader_mode(ReaderScope::Series { tracker: t(), id: "a".into() }, Some(ReaderMode::LongStrip)).unwrap();
+        source.store.set_setting("source-server", Some("a password")).unwrap();
         let account = serde_json::from_value(json!({ "id": "me", "name": "Someone" })).unwrap();
-        from.store.save_account("test", &account).unwrap();
+        source.store.save_account("test", &account).unwrap();
 
-        let file = from.make_backup().unwrap();
+        let file = source.create_backup().unwrap();
         let mut text = String::new();
         GzDecoder::new(file.as_slice()).read_to_string(&mut text).unwrap();
         assert!(!text.contains("password") && !text.contains("Someone"));
-        let summary = from.describe_backup(file.clone()).unwrap();
-        assert_eq!((summary.series, summary.chapters, summary.sources, summary.bookmarks, summary.categories), (1, 1, 2, 1, 2));
+        let count = |core: &Vendetta| core.count_contents(&parse_backup(&file).unwrap()).unwrap();
+        let contents = BackupCounts { series_count: 1, read_chapter_count: 1, source_link_count: 2, bookmark_count: 1, category_count: 2 };
+        assert_eq!(count(&source), (contents, BackupCounts::default(), 0), "this device has everything already");
 
-        let to = new.open();
+        let third_device = Fixture::new();
+        let third = third_device.open();
+        block_on(third.restore_backup(file.clone(), Some(vec![BackupPart::Library]))).unwrap();
+        assert_eq!((third.library(t()).unwrap().len(), third.app_options().unwrap().columns), (1, AppOptions::default().columns), "settings weren't chosen");
+        assert_eq!((mode(&third), mode(&source)), (ReaderMode::Automatic, ReaderMode::LongStrip));
+
+        let target = target_device.open();
+        let tables_before = target.store.export_tables().unwrap();
+        assert_eq!(count(&target), (contents, contents, 0), "the other device has nothing yet");
+        assert_eq!(target.store.export_tables().unwrap(), tables_before, "describing a backup changes nothing");
         for _ in 0..2 {
-            assert_eq!(block_on(to.restore_backup(file.clone())).unwrap(), Vec::<String>::new());
-            assert_eq!(to.store.tables().unwrap(), from.store.tables().unwrap(), "and restoring twice changes nothing");
+            assert_eq!(block_on(target.restore_backup(file.clone(), None)).unwrap(), Vec::<String>::new());
+            assert_eq!(target.store.export_tables().unwrap(), source.store.export_tables().unwrap(), "restoring twice changes nothing");
         }
-        assert_eq!(to.trackers().unwrap().len(), 2);
-        assert_eq!(to.source_links(t(), "a".into()).unwrap()[0].manga, "y", "the preferred one stays first");
-        let options = to.app_options().unwrap();
-        assert_eq!((options.columns, options.locks), (4, false));
-        assert!(to.library(t()).unwrap()[0].pending);
+        assert_eq!(target.trackers().unwrap().len(), 2);
+        assert_eq!(target.source_links(t(), "a".into()).unwrap()[0].manga, "y", "the preferred source stays first");
+        let options = target.app_options().unwrap();
+        assert_eq!((options.columns, options.uses_app_lock), (4, false));
+        assert!(target.library(t()).unwrap()[0].is_pending);
     }
 
     #[test]
-    fn newer_things_stay() {
+    fn summary_counts_additions_and_skipped_series() {
+        let (source_device, target_device, t) = (Fixture::new(), Fixture::new(), || "test".to_owned());
+        let source = source_device.open();
+        for id in ["a", "b", "c"] {
+            source.set_tracking(t(), item(id), Some(tracking("5"))).unwrap();
+        }
+        source.record_reading(t(), item("a"), reading("c1", true), 60).unwrap();
+        source.record_reading(t(), item("b"), reading("c1", true), 60).unwrap();
+        let file = source.create_backup().unwrap();
+
+        let target = target_device.open();
+        target.set_tracking(t(), item("a"), Some(tracking("5"))).unwrap();
+        // A chapter that is unfinished here becomes finished, so it counts as an addition.
+        target.record_reading(t(), item("a"), reading("c1", false), 60).unwrap();
+        let count_additions = || {
+            let (_, additions, skipped_count) = target.count_contents(&parse_backup(&file).unwrap()).unwrap();
+            (additions, skipped_count)
+        };
+        assert_eq!(count_additions(), (BackupCounts { series_count: 2, read_chapter_count: 2, ..Default::default() }, 0));
+        let details = || target.describe_backup(file.clone()).unwrap().parts.into_iter().map(|p| p.detail).collect::<Vec<_>>();
+        assert_eq!(details(), ["3 series\nAdds: 2 series.", "2 read chapters\nAdds: 2 read chapters.", t::backup::REPLACES_SETTINGS.get()], "it has no bookmarks and sources");
+
+        target.store.save_account("test", &crate::Account { id: "1".into(), name: "R".into(), avatar: None }).unwrap();
+        assert_eq!(count_additions(), (BackupCounts { read_chapter_count: 2, ..Default::default() }, 2), "the library of the signed-in tracker isn't restored");
+        assert!(target.describe_backup(file.clone()).unwrap().note.starts_with("2 series stay out"));
+        block_on(target.restore_backup(file, None)).unwrap();
+        assert_eq!(target.library(t()).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn only_chosen_parts_are_restored() {
+        let (source_device, t) = (Fixture::new(), || "test".to_owned());
+        let source = source_device.open();
+        source.set_tracking(t(), item("a"), Some(tracking("5"))).unwrap();
+        source.record_reading(t(), item("a"), reading("c1", true), 60).unwrap();
+        source.add_bookmark(t(), Bookmark { item: item("a"), chapter: "c1".into(), name: "1".into(), added_at: 0 }).unwrap();
+        source.link_source(t(), "a".into(), SourceLink { backend: SourceBackend::Device, source: "1".into(), source_name: "S".into(), manga: "x".into(), title: "T".into(), cover: None, detail: None }).unwrap();
+        source.set_app_options(AppOptions { columns: 4, ..source.app_options().unwrap() }).unwrap();
+        let file = source.create_backup().unwrap();
+        assert_eq!(source.describe_backup(file.clone()).unwrap().parts.into_iter().map(|p| p.part).collect::<Vec<_>>(), BackupPart::ALL);
+        for (i, part) in BackupPart::ALL.into_iter().enumerate() {
+            let target_device = Fixture::new();
+            let target = target_device.open();
+            block_on(target.restore_backup(file.clone(), Some(vec![part]))).unwrap();
+            let tables = target.store.export_tables().unwrap();
+            let restored = [
+                !tables.library.is_empty(), !tables.readings.is_empty() && !tables.chapter_marks.is_empty(), !tables.bookmarks.is_empty(), !tables.links.is_empty(),
+                target.app_options().unwrap().columns == 4,
+            ];
+            assert_eq!(restored, std::array::from_fn(|n| n == i), "{part:?}");
+        }
+        let mut backup = parse_backup(&file).unwrap();
+        assert!(BackupPart::ALL.into_iter().all(|part| backup.clear(part)));
+        assert_eq!(backup.tables, BackupTables { members: std::mem::take(&mut parse_backup(&file).unwrap().tables.members), ..Default::default() });
+    }
+
+    #[test]
+    fn summary_warns_about_custom_code() {
+        let (fixture, t) = (Fixture::new(), || "test".to_owned());
+        let core = fixture.open();
+        block_on(core.install_tracker(t(), None)).unwrap();
+        let home = || crate::PageRef { id: "home".into(), title: None, params: Default::default() };
+        let warning = || core.describe_backup(core.create_backup().unwrap()).unwrap().note;
+        assert_eq!(warning(), t::backup::ADDS_NOTHING.get());
+        let code = r#"{ "id": "hi", "title": "Hi", "component": { "type": "notice", "text": "Hello" } }"#;
+        for (tracker, name) in [(BUILT_IN.to_owned(), "Sources"), (t(), "Test, Sources")] {
+            block_on(core.set_section_code(tracker, home(), None, code.into())).unwrap();
+            assert!(warning().contains(&format!("for {name}.")), "{}", warning());
+        }
+    }
+
+    #[test]
+    fn restoring_keeps_newer_progress() {
         let (fixture, t) = (Fixture::new(), || "test".to_owned());
         let core = fixture.open();
         core.set_tracking(t(), item("a"), Some(tracking("5"))).unwrap();
         core.record_reading(t(), item("a"), reading("c1", true), 60).unwrap();
-        let file = core.make_backup().unwrap();
+        let file = core.create_backup().unwrap();
         core.set_tracking(t(), item("a"), Some(tracking("9"))).unwrap();
-        core.record_reading(t(), item("a"), Reading { page: 7, ..reading("c1", false) }, 60).unwrap();
+        core.record_reading(t(), item("a"), ChapterProgress { page: 7, ..reading("c1", false) }, 60).unwrap();
         core.add_category(t(), "New".into()).unwrap();
-        block_on(core.restore_backup(file)).unwrap();
+        block_on(core.restore_backup(file, None)).unwrap();
         assert_eq!(core.library(t()).unwrap()[0].tracking.chapter.as_deref(), Some("9"));
         let history = core.series_history(t(), "a".into()).unwrap();
-        assert!(history[0].page == 7 && history[0].finished);
+        assert!(history[0].page == 7 && history[0].is_finished);
         assert_eq!(core.categories(t()).unwrap().len(), 1);
     }
 
     #[test]
-    fn other_files_are_refused() {
+    fn invalid_files_are_rejected() {
         let fixture = Fixture::new();
         let core = fixture.open();
         let pack = |text: &str| {
@@ -427,25 +718,162 @@ mod tests {
             file.write_all(text.as_bytes()).unwrap();
             file.finish().unwrap()
         };
-        for file in [b"hello".to_vec(), pack("hello"), pack("{}"), pack(r#"{"format":"vendetta-backup","version":2}"#), pack(r#"{"format":"vendetta-backup","version":1}"#)] {
+        for file in [b"hello".to_vec(), pack("hello"), pack("{}"), pack(r#"{"format":"vendetta-backup","version":3}"#), pack(r#"{"format":"vendetta-backup","version":1}"#)] {
             assert!(core.describe_backup(file).is_err());
         }
     }
 
     #[test]
-    fn review_restore_keeps_existing_preferred_source_first() {
-        let (old, new, t) = (Fixture::new(), Fixture::new(), || "test".to_owned());
-        let link = |source: &str, manga: &str| SourceLink {
-            place: SourcePlace::Device, source: source.into(), source_name: source.into(), manga: manga.into(), title: "T".into(), cover: None, detail: None,
-        };
-        let from = old.open();
-        from.link_source(t(), "a".into(), link("old-source", "m1")).unwrap();
-        let file = from.make_backup().unwrap();
+    fn impossible_times_are_limited() {
+        let (fixture, t) = (Fixture::new(), || "test".to_owned());
+        let core = fixture.open();
+        for time in [i64::MIN, i64::MAX] {
+            let history: Vec<_> = ["c1", "c2"].into_iter().map(|chapter| HistoryRow {
+                tracker: t(), item: item("a"), reading: ChapterProgress { read_at: time, ..reading(chapter, true) }, seconds: time, first_read_at: time,
+            }).collect();
+            let readings: Vec<_> = [1, 2].into_iter().map(|id| ReadingRow {
+                id, tracker: t(), series: "a".into(), chapter: Some(format!("d{id}")), name: "1".into(), page: 0, offset: 0.0, pages: 9, finished: true, continued: false,
+                chapters: 1, seconds: time, started_at: time, ended_at: time,
+            }).collect();
+            let times: Vec<_> = ["a", "b"].into_iter().map(|id| LegacyReadingTimeRow { tracker: t(), series: id.into(), hour: time, seconds: time, chapters: 1 }).collect();
+            let bookmark = Bookmark { item: item("a"), chapter: "c1".into(), name: "1".into(), added_at: time };
+            let backup = json!({
+                "format": "vendetta-backup", "version": 1, "made_at": time, "trackers": [], "repositories": [], "extension_repositories": [], "extensions": [], "settings": [],
+                "history": history, "readings": readings, "times": times, "bookmarks": [BookmarkRow { tracker: t(), bookmark }],
+                "unread": [UnreadRow { tracker: t(), series: "a".into(), chapter: "c3".into(), marked_at: time }],
+            });
+            let mut file = GzEncoder::new(vec![], Compression::default());
+            file.write_all(backup.to_string().as_bytes()).unwrap();
+            let file = file.finish().unwrap();
+            let is_possible = |time: i64| (0..=LATEST_TIME).contains(&time);
+            assert!(is_possible(core.describe_backup(file.clone()).unwrap().created_at));
+            block_on(core.restore_backup(file, None)).unwrap();
+            core.reading_statistics(t(), crate::library::statistics::StatisticsPeriod::All, vec![]).unwrap();
+            let tables = core.store.export_tables().unwrap();
+            assert!(tables.readings.iter().all(|r| is_possible(r.started_at) && is_possible(r.ended_at)), "{:?}", tables.readings);
+            assert!(tables.chapter_marks.iter().all(|m| is_possible(m.read_at)) && tables.bookmarks.iter().all(|b| is_possible(b.bookmark.added_at)));
+        }
+    }
 
-        let to = new.open();
-        to.link_source(t(), "a".into(), link("preferred-source", "m2")).unwrap();
-        block_on(to.restore_backup(file)).unwrap();
-        let links = to.source_links(t(), "a".into()).unwrap();
-        assert_eq!(links[0].source, "preferred-source", "restoring an older backup overrode the preferred source");
+    #[test]
+    fn restoring_keeps_preferred_source_first() {
+        let (source_device, target_device, t) = (Fixture::new(), Fixture::new(), || "test".to_owned());
+        let link = |source: &str, manga: &str| SourceLink {
+            backend: SourceBackend::Device, source: source.into(), source_name: source.into(), manga: manga.into(), title: "T".into(), cover: None, detail: None,
+        };
+        let source = source_device.open();
+        source.link_source(t(), "a".into(), link("old-source", "m1")).unwrap();
+        let file = source.create_backup().unwrap();
+
+        let target = target_device.open();
+        target.link_source(t(), "a".into(), link("preferred-source", "m2")).unwrap();
+        block_on(target.restore_backup(file, None)).unwrap();
+        let links = target.source_links(t(), "a".into()).unwrap();
+        assert_eq!(links[0].source, "preferred-source", "restoring replaced the preferred source");
+    }
+
+    #[test]
+    fn restoring_a_newer_backup_adds_new_readings() {
+        let (source_device, target_device) = (Fixture::new(), Fixture::new());
+        let (source, target) = (source_device.open(), target_device.open());
+        let read_and_back_up = |page: u32, finished: bool, at: i64, seconds| {
+            source.store.record_reading("test", &item("a"), &ChapterProgress { page, read_at: 1_700_000_000 + at, ..reading("c1", finished) }, seconds).unwrap();
+            source.create_backup().unwrap()
+        };
+        let restore = |file: &Vec<u8>| assert!(block_on(target.restore_backup(file.clone(), None)).unwrap().is_empty());
+        let assert_same_readings = || assert_eq!(target.store.export_tables().unwrap().readings, source.store.export_tables().unwrap().readings);
+        // Two readings on the same evening and one on each of the next two days.
+        let files = [read_and_back_up(3, false, 0, 120), read_and_back_up(5, false, 600, 240), read_and_back_up(6, false, 86_400, 60), read_and_back_up(8, true, 172_800, 60)];
+        for file in &files {
+            restore(file);
+        }
+        assert_same_readings();
+        files.iter().for_each(restore);
+        assert_same_readings();
+    }
+
+    #[test]
+    fn reading_time_of_linked_series_is_added_up() {
+        let member = |tracker: &str, id: &str| MemberRow { group: "7".into(), tracker: tracker.into(), item: item(id), is_former: false };
+        let time = |tracker: &str, series: &str| LegacyReadingTimeRow { tracker: tracker.into(), series: series.into(), hour: 400_000, seconds: 600, chapters: 2 };
+        let backup = BackupTables { members: vec![member("one", "a"), member("two", "x")], times: vec![time("one", "a"), time("two", "x")], ..Default::default() };
+        let fixtures = [(); 4].map(|()| Fixture::new());
+        let [core, other, partial, third] = fixtures.each_ref().map(|f| f.open());
+        let totals = |core: &Vendetta| {
+            let readings = core.store.export_tables().unwrap().readings;
+            (readings.iter().map(|r| r.seconds).sum::<i64>(), readings.iter().map(|r| r.chapters).sum::<u32>())
+        };
+        for _ in 0..2 {
+            core.store.import_tables(&backup, |_| true).unwrap();
+            assert_eq!(totals(&core), (1200, 4));
+            other.store.import_tables(&core.store.export_tables().unwrap(), |_| true).unwrap();
+            assert_eq!(totals(&other), (1200, 4));
+        }
+        // On a device that already has the time of one of the trackers.
+        partial.store.import_tables(&BackupTables { times: vec![time("one", "a")], ..Default::default() }, |_| true).unwrap();
+        partial.store.import_tables(&backup, |_| true).unwrap();
+        assert_eq!(totals(&partial), (1200, 4));
+        // From a device that imported the same hours itself.
+        third.store.import_tables(&backup, |_| true).unwrap();
+        other.store.import_tables(&third.store.export_tables().unwrap(), |_| true).unwrap();
+        assert_eq!(totals(&other), (1200, 4));
+    }
+
+    #[test]
+    fn unmergeable_series_keeps_its_title() {
+        let core = Fixture::new().open();
+        core.store.link_series(("one", &item("a")), ("two", &item("x"))).unwrap();
+        let member = |tracker: &str, id: &str| MemberRow { group: "7".into(), tracker: tracker.into(), item: item(id), is_former: false };
+        core.store.import_tables(&BackupTables { members: vec![member("one", "b"), member("two", "x")], ..Default::default() }, |_| true).unwrap();
+        assert_eq!(core.store.stored_item("one", "b").unwrap().unwrap().title, "Series b");
+        assert_ne!(core.store.series_number("one", "b").unwrap(), core.store.series_number("two", "x").unwrap());
+    }
+
+    #[test]
+    fn parts_that_are_not_chosen_change_nothing() {
+        let (source_device, t) = (Fixture::new(), || "test".to_owned());
+        let source = source_device.open();
+        block_on(source.install_tracker(t(), None)).unwrap();
+        source.set_tracking(t(), item("a"), Some(tracking("5"))).unwrap();
+        source.store.link_series(("test", &item("a")), ("two", &item("x"))).unwrap();
+        source.record_reading(t(), item("a"), reading("c1", true), 60).unwrap();
+        source.set_app_options(AppOptions { columns: 4, ..source.app_options().unwrap() }).unwrap();
+        let file = source.create_backup().unwrap();
+        // The number of trackers and of linked series afterwards, on a device that knows some of the series already.
+        let restore = |known: &[(&str, &str)], parts: Option<Vec<BackupPart>>| {
+            let device = Fixture::new();
+            let core = device.open();
+            for (tracker, id) in known {
+                core.add_bookmark((*tracker).into(), Bookmark { item: item(id), chapter: "c1".into(), name: "1".into(), added_at: 0 }).unwrap();
+            }
+            assert_eq!(block_on(core.restore_backup(file.clone(), parts)).unwrap(), Vec::<String>::new());
+            let linked_series: HashSet<_> = core.store.all_linked_series().unwrap().into_iter().map(|(series, _)| series).collect();
+            (core.trackers().unwrap().len() - 1, linked_series.len())
+        };
+        let both = [("test", "a"), ("two", "x")];
+        assert_eq!(restore(&both, Some(vec![BackupPart::Settings])), (0, 0));
+        assert_eq!(restore(&[], Some(vec![BackupPart::Settings])), (0, 0));
+        assert_eq!(restore(&both, Some(vec![BackupPart::History])), (1, 0), "history needs its tracker, but no link");
+        assert_eq!(restore(&both[1..], Some(vec![BackupPart::History])), (1, 1), "the history belongs to the known series");
+        assert_eq!(restore(&both[..1], Some(vec![BackupPart::History])), (1, 0));
+        assert_eq!(restore(&[], Some(vec![BackupPart::History])), (1, 1));
+        assert_eq!(restore(&both, Some(vec![BackupPart::Library])), (1, 1));
+        assert_eq!(restore(&both, Some(vec![BackupPart::Library, BackupPart::History, BackupPart::Settings])), (1, 1), "the backup has no other parts");
+        assert_eq!(restore(&both, None), (1, 1));
+    }
+
+    #[test]
+    fn replaced_settings_can_be_restored() {
+        let (fixture, new_device) = (Fixture::new(), Fixture::new());
+        let (core, new) = (fixture.open(), new_device.open());
+        let file = new.create_backup().unwrap();
+        block_on(new.restore_backup(file.clone(), None)).unwrap();
+        assert!(new.local_backups().is_empty(), "there was nothing to replace");
+        core.set_app_options(AppOptions { columns: 4, ..core.app_options().unwrap() }).unwrap();
+        block_on(core.restore_backup(file, None)).unwrap();
+        assert_ne!(core.app_options().unwrap().columns, 4);
+        let way_back = core.local_backups().remove(0);
+        block_on(core.restore_backup(core.read_local_backup(way_back.created_at).unwrap(), None)).unwrap();
+        assert_eq!(core.app_options().unwrap().columns, 4);
     }
 }

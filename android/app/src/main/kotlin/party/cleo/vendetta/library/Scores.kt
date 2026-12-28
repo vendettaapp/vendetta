@@ -1,8 +1,6 @@
 package party.cleo.vendetta.library
 
 import androidx.compose.runtime.Composable
-import java.text.DecimalFormat
-import java.text.DecimalFormatSymbols
 import kotlin.math.roundToInt
 import party.cleo.vendetta.R
 import party.cleo.vendetta.app.Texts
@@ -20,10 +18,13 @@ val TrackingStatus.symbol: Int
         TrackingStatus.PLANNED -> R.drawable.ic_bookmark_fill
     }
 
-@Composable
-fun TrackingStatus.color() = palette.of(this)
+fun score(value: Double): String = Texts.score(value)
 
-fun score(value: Double): String = DecimalFormat("0.#", DecimalFormatSymbols.getInstance(Texts.locale)).format(value)
+val TrackingStatus.title get() = Texts.labeled(this) { label() }
+
+@Composable
+fun TrackingStatus.color() = palette.statusColor(this)
+
 
 /** Highest first, with `current` in its place even when it is off the scale. */
 fun ScoreScale.options(current: Double?): List<Double> {

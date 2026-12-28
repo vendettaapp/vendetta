@@ -3,11 +3,15 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-# The app version on every platform. Plugins compare their minAppVersion against it.
-version = "0.1.1"
+# The version of the app on both platforms. It is compared with the minAppVersion of plugins.
+version = "0.1.2"
 edition = "2024"
 
 [profile.release]
 opt-level = 3
 lto = "thin"
 strip = "debuginfo"
+
+# Some tests process entire pages, which takes minutes without optimization.
+[profile.dev]
+opt-level = 1

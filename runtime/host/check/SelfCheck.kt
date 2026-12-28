@@ -20,65 +20,68 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
-/** Tries what only works inside the app: its pictures and its web pages. For developing, see runtime/README.md. */
+/** Tests the parts that only work inside the app: image coding and web pages. Only in debug builds, see runtime/README.md. */
 object SelfCheck {
     @JvmStatic
-    fun run(): String = listOf("pictures" to ::pictures, "page" to ::page).joinToString("\n") { (name, check) ->
+    fun run(): String = listOf("images" to ::checkImages, "page" to ::checkPage).joinToString("\n") { (name, check) ->
         val started = System.nanoTime()
         val result = try { check() } catch (e: Throwable) { "FAILED $e at ${e.stackTrace.take(4)}" }
         "$name: $result (${(System.nanoTime() - started) / 1_000_000} ms)"
     }
 
-    /** Mixes up the parts of a picture as large as a page, saves it, and puts it back together as extensions do. */
-    private fun pictures(): String {
+    /** Scrambles the tiles of an image the size of a page, encodes and decodes it, and puts it back together as extensions do. */
+    private fun checkImages(): String {
         val width = 1000
         val height = 1600
         val pixels = IntArray(width * height) { (0xff shl 24) or (it % width * 255 / width shl 16) or (it / width * 255 / height shl 8) or 90 }
-        val whole = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
-        fun Bitmap.saved(format: Bitmap.CompressFormat): Bitmap {
+        val original = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+        fun Bitmap.encodedAndDecoded(format: Bitmap.CompressFormat): Bitmap {
             val data = ByteArrayOutputStream().also { compress(format, 100, it) }.toByteArray()
             return BitmapFactory.decodeByteArray(data, 0, data.size)!!
         }
-        fun difference(back: Bitmap): Int {
-            check(back.width == width && back.height == height) { "The size changed" }
-            val found = IntArray(pixels.size).also { back.getPixels(it, 0, width, 0, 0, width, height) }
+        fun maxDifference(result: Bitmap): Int {
+            check(result.width == width && result.height == height) { "The size changed" }
+            val found = IntArray(pixels.size).also { result.getPixels(it, 0, width, 0, 0, width, height) }
             return pixels.indices.maxOf { at -> (0..24 step 8).maxOf { kotlin.math.abs((pixels[at] ushr it and 255) - (found[at] ushr it and 255)) } }
         }
-        val exact = difference(moved(moved(whole) { 19 - it }.saved(Bitmap.CompressFormat.PNG)) { 19 - it })
-        val close = difference(whole.saved(Bitmap.CompressFormat.WEBP))
-        check(exact == 0 && close < 24) { "Colours differ by $exact and $close" }
-        return "ok, colours differ by $exact and $close"
+        val scrambled = rearrangeTiles(original) { 19 - it }.encodedAndDecoded(Bitmap.CompressFormat.PNG)
+        val lossless = maxDifference(rearrangeTiles(scrambled) { 19 - it })
+        val lossy = maxDifference(original.encodedAndDecoded(Bitmap.CompressFormat.WEBP))
+        check(lossless == 0 && lossy < 24) { "Colours differ by $lossless and $lossy" }
+        return "ok, colours differ by $lossless and $lossy"
     }
 
-    private fun moved(from: Bitmap, place: (Int) -> Int): Bitmap {
-        val to = Bitmap.createBitmap(from.width, from.height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(to)
-        fun part(at: Int) = Rect(at % 4 * from.width / 4, at / 4 * from.height / 5, (at % 4 + 1) * from.width / 4, (at / 4 + 1) * from.height / 5)
-        for (at in 0 until 20) canvas.drawBitmap(from, part(at), part(place(at)), null)
-        return to
+    /** Moves each of the 4 × 5 tiles of [source] to the position that [targetTile] returns for it. */
+    private fun rearrangeTiles(source: Bitmap, targetTile: (Int) -> Int): Bitmap {
+        val result = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(result)
+        fun bounds(tile: Int) =
+            Rect(tile % 4 * source.width / 4, tile / 4 * source.height / 5, (tile % 4 + 1) * source.width / 4, (tile / 4 + 1) * source.height / 5)
+        for (tile in 0 until 20) canvas.drawBitmap(source, bounds(tile), bounds(targetTile(tile)), null)
+        return result
     }
 
     @Suppress("unused")
-    private class Bridge(val said: LinkedBlockingQueue<String>) {
+    private class Bridge(val messages: LinkedBlockingQueue<String>) {
         @JavascriptInterface fun add(first: Int, second: Int): Int = first + second
-        @JavascriptInterface fun say(text: String) = said.put(text)
-        fun hidden() = said.put("A function that no script may call")
+        @JavascriptInterface fun say(text: String) = messages.put(text)
+        fun hidden() = messages.put("A function that no script may call")
     }
 
     /**
-     * A page of its own that needs no network: scripts call here and get answers, requests are answered, and cookies come
-     * over in both directions, also late ones and deleted ones. It leaves nothing behind.
+     * Loads a page that needs no network. Checks that scripts can call the exposed object, that requests are intercepted, and that
+     * cookies are synced in both directions, including late and deleted ones. Deletes everything it stored.
      */
-    private fun page(): String {
-        val site = "https://vendetta.invalid"
-        val said = LinkedBlockingQueue<String>()
+    private fun checkPage(): String {
+        val origin = "https://vendetta.invalid"
+        val messages = LinkedBlockingQueue<String>()
         val finished = LinkedBlockingQueue<String>()
         val cookies = CookieManager.getInstance()
         lateinit var view: WebView
         onMain {
             view = WebView(Injekt.get<Application>())
             view.settings.javaScriptEnabled = true
-            view.addJavascriptInterface(Bridge(said), "bridge")
+            view.addJavascriptInterface(Bridge(messages), "bridge")
             view.webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
                     if (request.url.path != "/answer") null
@@ -86,11 +89,11 @@ object SelfCheck {
                 override fun onPageFinished(view: WebView, url: String) { finished.put(url) }
             }
         }
-        fun show(script: String) = onMain { view.loadDataWithBaseURL("$site/", "<title>Check</title><script>$script</script>", "text/html", "utf-8", null) }
+        fun show(script: String) = onMain { view.loadDataWithBaseURL("$origin/", "<title>Check</title><script>$script</script>", "text/html", "utf-8", null) }
         try {
-            val early = LinkedBlockingQueue<String>()
-            onMain { view.evaluateJavascript("6 * 7", early::put) }
-            early.next("A script without a page").let { check(it == "42") { it } }
+            val earlyResults = LinkedBlockingQueue<String>()
+            onMain { view.evaluateJavascript("6 * 7", earlyResults::put) }
+            earlyResults.takeOrFail("A script without a page").let { check(it == "42") { it } }
 
             show("""
                 localStorage.word = 'kept';
@@ -99,22 +102,22 @@ object SelfCheck {
                     .then((word) => bridge.say([bridge.add(2, 3), word, localStorage.word, location.origin, typeof bridge.hidden].join(' ')), (e) => bridge.say('' + e));
                 setTimeout(() => { document.cookie = 'late=yes; path=/'; }, 700);
             """)
-            said.next("The script").let { check(it == "5 héllo kept $site undefined") { it } }
-            val address = finished.next("The end of the page")
-            val value = LinkedBlockingQueue<String>().also { onMain { view.evaluateJavascript("({ list: [1, 'two'], agent: navigator.userAgent })", it::put) } }.next("A script")
+            messages.takeOrFail("The script").let { check(it == "5 héllo kept $origin undefined") { it } }
+            val finishedUrl = finished.takeOrFail("The end of the page")
+            val value = LinkedBlockingQueue<String>().also { onMain { view.evaluateJavascript("({ list: [1, 'two'], agent: navigator.userAgent })", it::put) } }.takeOrFail("A script")
             check("\"two\"" in value) { value }
-            until("Cookies of the page") { cookies.getCookie(site)?.split("; ")?.toSet() == setOf("crumb=here", "late=yes") }
+            waitUntil("Cookies of the page") { cookies.getCookie(origin)?.split("; ")?.toSet() == setOf("crumb=here", "late=yes") }
 
-            for (name in listOf("crumb", "late")) cookies.setCookie(site, "$name=; Max-Age=0; Path=/")
-            cookies.setCookie(site, "own=there; Max-Age=60; Path=/")
+            for (name in listOf("crumb", "late")) cookies.setCookie(origin, "$name=; Max-Age=0; Path=/")
+            cookies.setCookie(origin, "own=there; Max-Age=60; Path=/")
             show("""
                 bridge.say(document.cookie);
                 localStorage.clear();
                 document.cookie = 'own=; Max-Age=0; path=/';
             """)
-            said.next("The second script").let { check(it == "own=there") { "The page has the cookies $it" } }
-            until("A cookie that the page deleted") { cookies.getCookie(site) == null }
-            return "ok, $address $value"
+            messages.takeOrFail("The second script").let { check(it == "own=there") { "The page has the cookies $it" } }
+            waitUntil("A cookie that the page deleted") { cookies.getCookie(origin) == null }
+            return "ok, $finishedUrl $value"
         } finally {
             onMain { view.destroy() }
         }
@@ -125,12 +128,12 @@ object SelfCheck {
         Handler(Looper.getMainLooper()).post { try { done.complete(work()) } catch (e: Throwable) { done.completeExceptionally(e) } }
         done.get(10, TimeUnit.SECONDS)
     }
-    private fun LinkedBlockingQueue<String>.next(what: String) = poll(20, TimeUnit.SECONDS) ?: error("$what never came")
-    private fun until(what: String, test: () -> Boolean) {
+    private fun LinkedBlockingQueue<String>.takeOrFail(description: String) = poll(20, TimeUnit.SECONDS) ?: error("$description never came")
+    private fun waitUntil(description: String, condition: () -> Boolean) {
         repeat(50) {
-            if (test()) return
+            if (condition()) return
             Thread.sleep(100)
         }
-        error("$what: ${CookieManager.getInstance().getCookie("https://vendetta.invalid")}")
+        error("$description: ${CookieManager.getInstance().getCookie("https://vendetta.invalid")}")
     }
 }

@@ -1,8 +1,8 @@
 #if canImport(JavaBridge)
 /// The scripts that make a hidden page look like Android's from inside.
-extension SourcePage {
+extension SourceWebPage {
     /// The extension's objects. Android's functions answer at once, and `prompt` is the one way to make a script wait here.
-    static func objects(_ all: [String: [String: Bool]]) -> String {
+    static func scriptForObjects(_ all: [String: [String: Bool]]) -> String {
         """
         (() => {
             const ears = webkit.messageHandlers.vendetta, post = ears.postMessage.bind(ears), ask = window.prompt.bind(window);

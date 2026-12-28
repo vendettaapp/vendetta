@@ -8,12 +8,12 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import vendetta.Cookies
 
-/** Android's way to the cookies that sources, their requests and their pages share. `CookieManager` looks for it by this name. */
+/** Android's `CookieManager` on top of the shared [Cookies]. The Android layer loads this class by its name. */
 @Suppress("OVERRIDE_DEPRECATION")
 class CookieManagerImpl : CookieManager() {
-    private var isAccepting = true
-    private var isAcceptingOthers = true
-    private var isAcceptingFiles = false
+    private var acceptsCookies = true
+    private var acceptsThirdPartyCookies = true
+    private var acceptsFileSchemeCookies = false
 
     override fun setCookie(url: String, value: String?) { save(url, value) }
     override fun setCookie(url: String, value: String?, callback: ValueCallback<Boolean>?) {
@@ -21,37 +21,37 @@ class CookieManagerImpl : CookieManager() {
         callback?.onReceiveValue(isSaved)
     }
     private fun save(url: String, value: String?): Boolean {
-        val cookie = address(url)?.let { Cookie.parse(it, value ?: return false) } ?: return false
+        val cookie = parseUrl(url)?.let { Cookie.parse(it, value ?: return false) } ?: return false
         Cookies.set(cookie)
         return true
     }
 
-    /** Sources tell by null that a site has none. */
+    /** Returns null when there are no cookies: sources check for null, not for an empty string. */
     override fun getCookie(url: String): String? =
-        address(url)?.let(Cookies::loadForRequest)?.takeIf { it.isNotEmpty() }?.joinToString("; ") { "${it.name}=${it.value}" }
+        parseUrl(url)?.let(Cookies::loadForRequest)?.takeIf { it.isNotEmpty() }?.joinToString("; ") { "${it.name}=${it.value}" }
 
-    private fun address(url: String): HttpUrl? = (if (url.startsWith("http")) url else "http://$url").toHttpUrlOrNull()
+    private fun parseUrl(url: String): HttpUrl? = (if (url.startsWith("http")) url else "http://$url").toHttpUrlOrNull()
 
-    override fun hasCookies() = Cookies.any()
+    override fun hasCookies() = Cookies.hasCookies()
     override fun removeAllCookie() { Cookies.removeAll() }
     override fun removeAllCookies(callback: ValueCallback<Boolean>?) {
-        val found = Cookies.removeAll()
-        callback?.onReceiveValue(found)
+        val hadCookies = Cookies.removeAll()
+        callback?.onReceiveValue(hadCookies)
     }
     override fun removeSessionCookie() = removeSessionCookies(null)
     override fun removeSessionCookies(callback: ValueCallback<Boolean>?) {
-        val found = Cookies.removeAll { !it.persistent }
-        callback?.onReceiveValue(found)
+        val hadCookies = Cookies.removeAll { !it.persistent }
+        callback?.onReceiveValue(hadCookies)
     }
     override fun removeExpiredCookie() {}
     override fun flush() {}
 
-    // Kept as they were set, and used by nothing: WebKit has rules of its own.
+    // These values are stored but have no effect, because WebKit applies its own cookie policy.
 
-    override fun acceptCookie() = isAccepting
-    override fun setAcceptCookie(accept: Boolean) { isAccepting = accept }
-    override fun acceptThirdPartyCookies(webview: WebView?) = isAcceptingOthers
-    override fun setAcceptThirdPartyCookies(webview: WebView?, accept: Boolean) { isAcceptingOthers = accept }
-    override fun allowFileSchemeCookiesImpl() = isAcceptingFiles
-    override fun setAcceptFileSchemeCookiesImpl(accept: Boolean) { isAcceptingFiles = accept }
+    override fun acceptCookie() = acceptsCookies
+    override fun setAcceptCookie(accept: Boolean) { acceptsCookies = accept }
+    override fun acceptThirdPartyCookies(webview: WebView?) = acceptsThirdPartyCookies
+    override fun setAcceptThirdPartyCookies(webview: WebView?, accept: Boolean) { acceptsThirdPartyCookies = accept }
+    override fun allowFileSchemeCookiesImpl() = acceptsFileSchemeCookies
+    override fun setAcceptFileSchemeCookiesImpl(accept: Boolean) { acceptsFileSchemeCookies = accept }
 }

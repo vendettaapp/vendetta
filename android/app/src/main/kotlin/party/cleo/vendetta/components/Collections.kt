@@ -21,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -44,21 +43,26 @@ import party.cleo.vendetta.core.CollectionSet
 import party.cleo.vendetta.core.TileLook
 import party.cleo.vendetta.design.Cover
 import party.cleo.vendetta.design.Fonts
+import party.cleo.vendetta.design.OnPicture
 import party.cleo.vendetta.design.RemoteImage
 import party.cleo.vendetta.design.Sizes
 import party.cleo.vendetta.design.Slanted
 import party.cleo.vendetta.design.Symbol
 import party.cleo.vendetta.design.Text
 import party.cleo.vendetta.design.digits
+import party.cleo.vendetta.design.faded
 import party.cleo.vendetta.design.hiddenWhileLoading
 import party.cleo.vendetta.design.name
+import party.cleo.vendetta.design.onPicture
 import party.cleo.vendetta.design.palette
 import party.cleo.vendetta.design.panel
+import party.cleo.vendetta.design.raised
 import party.cleo.vendetta.design.semibold
+import party.cleo.vendetta.design.shaded
 import party.cleo.vendetta.design.solid
 
-fun LazyListScope.collections(set: CollectionSet, id: String, look: ListLook) = when (set.layout) {
-    CollectionLayout.RAIL -> item(id, "collections") { Drawn(look) { Rail { itemsIndexed(set.items) { _, item -> CollectionCard(item, 236.dp) } } } }
+fun LazyListScope.collections(set: CollectionSet, id: String, look: ListStyle) = when (set.layout) {
+    CollectionLayout.RAIL -> item(id, "collections") { ComponentContent(look) { Rail { itemsIndexed(set.items) { _, item -> CollectionCard(item, 236.dp) } } } }
     CollectionLayout.GRID -> tiles(set.items, id, look, 158.dp, Sizes.gap) { CollectionCard(it) }
     CollectionLayout.LIST -> each(set.items, id, "collection", look, Sizes.gap, Collection::name) { _, item -> CollectionRow(item) }
     CollectionLayout.TILES -> each(set.items, id, "collection tile", look, Sizes.gap, Collection::name) { _, item ->
@@ -69,9 +73,9 @@ fun LazyListScope.collections(set: CollectionSet, id: String, look: ListLook) = 
     }
 }
 
-/** With who made it, and what they say. */
+/** With its creator and description. */
 @Composable
-private fun CollectionRow(item: Collection) = Opens(item.action, Modifier.fillMaxWidth().padding(horizontal = Sizes.margin)) {
+private fun CollectionRow(item: Collection) = ActionLink(item.action, Modifier.fillMaxWidth().padding(horizontal = Sizes.margin)) {
     Column(Modifier.fillMaxWidth().panel(palette).padding(palette.inset(14.dp)), Arrangement.spacedBy(10.dp)) {
         item.author?.let { author ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -82,7 +86,7 @@ private fun CollectionRow(item: Collection) = Opens(item.action, Modifier.fillMa
         }
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(item.title, style = Fonts.headline, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            (item.text ?: item.subtitle)?.let { Text(remember(it) { hidden(it) }, style = Fonts.subheadline, color = palette.muted, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            (item.text ?: item.subtitle)?.let { Text(remember(it) { withHiddenSpoilers(it) }, style = Fonts.subheadline, color = palette.muted, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
         if (item.covers.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { item.covers.take(5).forEach { Cover(it, 52.dp, isMature = item.mature) } }
         if (item.note != null || item.stats.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -94,7 +98,7 @@ private fun CollectionRow(item: Collection) = Opens(item.action, Modifier.fillMa
 
 /** A few of its covers like a hand of cards. */
 @Composable
-private fun CollectionCard(item: Collection, width: Dp? = null) = Opens(item.action, if (width == null) Modifier.fillMaxWidth() else Modifier.width(width)) {
+private fun CollectionCard(item: Collection, width: Dp? = null) = ActionLink(item.action, if (width == null) Modifier.fillMaxWidth() else Modifier.width(width)) {
     Column(Modifier.fillMaxWidth().clip(palette.panel).solid().panel(palette), Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth().height(148.dp)) {
             // The first is in front, in the middle.
@@ -107,9 +111,9 @@ private fun CollectionCard(item: Collection, width: Dp? = null) = Opens(item.act
                     scaleX = if (index == 0) 1.06f else 0.94f
                     scaleY = scaleX
                     transformOrigin = TransformOrigin(0.5f, 1f)
-                }.shadow(4.dp, RoundedCornerShape(palette.cornerRadius))) { Cover(url, 78.dp, isMature = item.mature) }
+                }.raised(4.dp, RoundedCornerShape(palette.cornerRadius))) { Cover(url, 78.dp, isMature = item.mature) }
             }
-            item.note?.let { Note(it, Modifier.align(Alignment.TopEnd)) }
+            item.note?.let { HeroCaption(it, Modifier.align(Alignment.TopEnd)) }
         }
         Column(Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp), Arrangement.spacedBy(2.dp)) {
             Text(item.title, style = Fonts.subheadline.semibold, minLines = if (width == null) 2 else 1, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -120,7 +124,7 @@ private fun CollectionCard(item: Collection, width: Dp? = null) = Opens(item.act
 
 /** A box like the others on the page, with its covers one behind the other. */
 @Composable
-private fun BoxedTile(item: Collection) = Opens(item.action, Modifier.fillMaxWidth().padding(horizontal = Sizes.margin).semantics(mergeDescendants = true) {}) {
+private fun BoxedTile(item: Collection) = ActionLink(item.action, Modifier.fillMaxWidth().padding(horizontal = Sizes.margin).semantics(mergeDescendants = true) {}) {
     Row(Modifier.fillMaxWidth().clip(palette.panel).solid().panel(palette).padding(12.dp), Arrangement.spacedBy(Sizes.gap), Alignment.CenterVertically) {
         Column(Modifier.weight(1f), Arrangement.spacedBy(Sizes.lines)) {
             Text(item.title, style = Fonts.headline, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -128,7 +132,7 @@ private fun BoxedTile(item: Collection) = Opens(item.action, Modifier.fillMaxWid
             item.note?.let { Text(it, style = Fonts.caption.digits, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy((-22).dp)) {
-            item.covers.take(4).forEachIndexed { index, url -> Box(Modifier.zIndex(-index.toFloat()).shadow(3.dp, RoundedCornerShape(palette.cornerRadius))) { Cover(url, 56.dp, isMature = item.mature) } }
+            item.covers.take(4).forEachIndexed { index, url -> Box(Modifier.zIndex(-index.toFloat()).raised(3.dp, RoundedCornerShape(palette.cornerRadius))) { Cover(url, 56.dp, isMature = item.mature) } }
         }
         Symbol(R.drawable.ic_chevron_right, size = 20.dp, tint = palette.muted)
     }
@@ -136,7 +140,7 @@ private fun BoxedTile(item: Collection) = Opens(item.action, Modifier.fillMaxWid
 
 /** As wide as the page, with leaning strips of its covers. */
 @Composable
-private fun SlantedTile(item: Collection) = Opens(item.action, Modifier.fillMaxWidth().padding(horizontal = Sizes.margin)) {
+private fun SlantedTile(item: Collection) = ActionLink(item.action, Modifier.fillMaxWidth().padding(horizontal = Sizes.margin)) {
     val slant = 22.dp
     Box(
         Modifier.fillMaxWidth().height(112.dp).clip(palette.panel).background(palette.fill).then(if (palette.style.isOutlined) Modifier.border(1.dp, palette.border, palette.panel) else Modifier),
@@ -148,15 +152,15 @@ private fun SlantedTile(item: Collection) = Opens(item.action, Modifier.fillMaxW
             val placed = strips.map { it.measure(Constraints.fixed(width + lean - 2.dp.roundToPx(), room.maxHeight)) }
             layout(room.maxWidth, room.maxHeight) { placed.forEachIndexed { index, strip -> strip.place(index * width - lean, 0) } }
         }
-        Box(Modifier.fillMaxSize().hiddenWhileLoading().background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.9f), Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.1f)))))
-        Column(Modifier.padding(start = 16.dp), Arrangement.spacedBy(3.dp)) {
+        Box(Modifier.fillMaxSize().hiddenWhileLoading().shaded(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.9f), Color.Black.copy(alpha = 0.55f), Color.Black.copy(alpha = 0.1f)))))
+        Column(Modifier.onPicture().padding(start = 16.dp), Arrangement.spacedBy(3.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(item.title.uppercase(), style = Fonts.title2.copy(fontWeight = FontWeight.ExtraBold), color = Color.White, maxLines = 1)
-                Symbol(R.drawable.ic_chevron_right, modifier = Modifier.hiddenWhileLoading(), size = 22.dp, tint = Color.White)
+                Text(item.title.uppercase(), style = Fonts.title2.copy(fontWeight = FontWeight.ExtraBold), color = OnPicture, maxLines = 1)
+                Symbol(R.drawable.ic_chevron_right, modifier = Modifier.hiddenWhileLoading(), size = 22.dp, tint = OnPicture)
             }
-            item.subtitle?.let { Text(it, style = Fonts.footnote.copy(fontWeight = FontWeight.Medium), color = Color.White.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            item.subtitle?.let { Text(it, style = Fonts.footnote.copy(fontWeight = FontWeight.Medium), color = OnPicture.faded(0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
         }
-        item.note?.let { Note(it, Modifier.align(Alignment.BottomEnd)) }
+        item.note?.let { HeroCaption(it, Modifier.align(Alignment.BottomEnd)) }
     }
 }
 

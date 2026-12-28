@@ -1,0 +1,5 @@
+/* Made by scripts/texts.ts from texts/*.toml. Don't edit it. */
+reading = "Czytaj dalej";
+new = "Nowe rozdziały";
+open_app = "Otwórz Vendettę, aby wypełnić ten widżet.";
+not_shared = "Widżety nie działają przy tym sposobie instalacji Vendetty.";

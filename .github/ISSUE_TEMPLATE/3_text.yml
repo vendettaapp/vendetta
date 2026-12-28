@@ -1,5 +1,5 @@
 name: 🌍 Correct a text or translation
-description: Something is worded badly, wrong or not translated
+description: A text is wrong, unclear or not translated
 labels: [translation]
 body:
   - type: input
@@ -12,13 +12,13 @@ body:
   - type: textarea
     id: now
     attributes:
-      label: What it says now, and where
+      label: Current text, and where it appears
       description: Copy the text or add a screenshot.
     validations:
       required: true
   - type: textarea
     id: better
     attributes:
-      label: What it should say
+      label: Suggested text
     validations:
       required: true

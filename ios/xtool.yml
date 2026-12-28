@@ -1,4 +1,14 @@
 version: 1
 bundleID: party.cleo.vendetta
+product: Vendetta
 infoPath: Info.plist
+entitlementsPath: Vendetta.entitlements
 iconPath: icon.png
+extensions:
+  - product: VendettaWidgets
+    bundleID: party.cleo.vendetta.widgets
+    infoPath: Widgets-Info.plist
+    entitlementsPath: Vendetta.entitlements
+  - product: VendettaShare
+    bundleID: party.cleo.vendetta.share
+    infoPath: Share-Info.plist

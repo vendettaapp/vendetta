@@ -4,7 +4,7 @@ import VendettaCore
 // parity: chapters.bookmarks
 struct ChapterRow: View {
     let chapter: Chapter
-    let row: ListedChapter
+    let row: ChapterListItem
     let download: DownloadState?
     /// Nil outside of selecting.
     let isSelected: Bool?
@@ -14,17 +14,15 @@ struct ChapterRow: View {
     var body: some View {
         Button(action: open) {
             HStack(spacing: 12) {
-                if let isSelected {
-                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(isSelected ? palette.primary : palette.muted)
-                }
+                if let isSelected { SelectionCircle(isSelected: isSelected) }
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) {
+                    LabelValueLayout {
                         Text(chapter.name).fontWeight(.semibold).foregroundStyle(row.isRead ? palette.muted : palette.text)
                         if let title = row.subtitle { Text(title).foregroundStyle(palette.muted) }
                     }
                     .font(.subheadline)
-                    .lineLimit(1)
-                    Text(details).font(.caption).foregroundStyle(palette.muted).lineLimit(1)
+                    .lines(1)
+                    Text(details).font(.caption).foregroundStyle(palette.muted).lines(1)
                 }
                 Spacer(minLength: 0)
                 if let download { DownloadMark(state: download) }
@@ -45,11 +43,106 @@ struct ChapterRow: View {
     }
 
     private var details: String {
-        [row.page, chapter.releasedAt.flatMap(Dates.age), row.groups].compactMap(\.self).joined(separator: " · ")
+        [row.progressText, chapter.releasedAt.flatMap(Dates.age), row.groups].compactMap(\.self).joined(separator: " · ")
     }
 }
 
-/// What else is from those who made a chapter.
+/// What can be done with a chapter, by holding it.
+struct ChapterMenu: View {
+    let model: ChapterListModel
+    let chapter: Chapter
+    let row: ChapterListItem
+    let listed: ChapterListModel.LoadedList
+    @Environment(\.perform) private var perform
+
+    var body: some View {
+        if let selection = model.selection {
+            if selection.anchor != row.id { Button(T.chapters.selectUpToHere, systemImage: "checkmark.circle") { selection.selectRange(to: row.id) } }
+        } else {
+            actions
+        }
+    }
+    @ViewBuilder private var actions: some View {
+        if !model.links.isEmpty {
+            Button(T.chapters.readIt, systemImage: "book.pages") { model.open(chapter) }
+            // parity: chapters.private
+            if !AppSettings.shared.isPrivate { Button(T.chapters.readPrivately, systemImage: "eye.slash") { model.open(chapter, isPrivate: true) } }
+        }
+        Button(T.chapters.details, systemImage: "info.circle") { model.openedChapter = chapter }
+        // parity: chapters.comments
+        CommentMenu(title: T.chapters.comments) { model.showComments($0, chapter) }
+        GroupMenu(chapter: chapter) { perform.open(.page($0)) }
+        Button(row.isBookmarked ? T.chapters.removeBookmark : T.chapters.bookmark, systemImage: row.isBookmarked ? "bookmark.slash" : "bookmark") { model.bookmark([chapter], !row.isBookmarked) }
+        // parity: chapters.correct-number
+        Menu(T.chapters.wrongNumber, systemImage: "number") {
+            Button(T.chapters.correctNumber) { (model.typedNumber, model.renumberedChapter) = (chapter.number ?? "", chapter) }
+            if chapter.number != nil { Button(T.chapters.doesntCount) { model.setNumber(nil, of: chapter) } }
+            if let original = chapter.originalNumber { Button(T.chapters.useNumber(number: original)) { model.setNumber(original, of: chapter) } }
+        }
+        if !row.isRead { Button(T.chapters.markAsRead, systemImage: "checkmark") { model.markRead([chapter]) } }
+        if row.olderUnreadCount > 0 { Button(T.chapters.markOlderAsRead, systemImage: "checkmark.rectangle.stack") { model.markRead(listed.olderUnread(than: row)) } }
+        if row.isRead || row.hasHistory { Button(T.chapters.markAsUnread, systemImage: "arrow.uturn.backward") { model.markUnread([chapter]) } }
+        if model.downloads[row.id] != nil {
+            RemoveButton(T.chapters.removeDownload) { model.removeDownload(chapter) }
+        } else if !model.links.isEmpty {
+            Button(T.chapters.downloadIt, systemImage: "arrow.down.circle") { model.download([chapter]) }
+        }
+        Button(T.chapters.select, systemImage: "checkmark.circle") { withAnimation(.snappy) { model.selection = ChapterSelection(rows: listed.content.items, ids: [row.id]) } }
+    }
+}
+
+/// Stands above the first chapter of a volume, with what can be done with all of its chapters.
+// parity: chapters.volumes
+struct VolumeRow: View {
+    let model: ChapterListModel
+    let volume: VolumeHeading
+    let listed: ChapterListModel.LoadedList
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        if let selection = model.selection {
+            let isSelected = selection.ids.isSuperset(of: volume.chapterIds)
+            Button { selection.toggle(volume) } label: { label(isSelected) }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+        } else {
+            Menu { actions } label: { label(nil) }.buttonStyle(.plain)
+        }
+    }
+
+    @ViewBuilder private var actions: some View {
+        let ids = Set(volume.chapterIds)
+        let (rows, chapters) = (listed.content.items.filter { ids.contains($0.id) }, volume.chapterIds.compactMap { listed.chaptersById[$0] })
+        if rows.contains(where: { !$0.isRead }) { Button(T.chapters.markAsRead, systemImage: "checkmark") { model.markRead(chapters) } }
+        if rows.contains(where: { $0.isRead || $0.hasHistory }) { Button(T.chapters.markAsUnread, systemImage: "arrow.uturn.backward") { model.markUnread(chapters) } }
+        if !model.links.isEmpty { Button(T.chapters.downloadIt, systemImage: "arrow.down.circle") { model.download(chapters) } }
+        Button(T.chapters.select, systemImage: "checkmark.circle") { withAnimation(.snappy) { model.selection = ChapterSelection(rows: listed.content.items, ids: volume.chapterIds) } }
+    }
+
+    private func label(_ isSelected: Bool?) -> some View {
+        HStack(spacing: isSelected == nil ? 8 : 12) {
+            if let isSelected { SelectionCircle(isSelected: isSelected) }
+            Text(volume.title).font(.subheadline.weight(.semibold)).foregroundStyle(palette.text)
+            Text(volume.range).font(.caption).foregroundStyle(palette.muted)
+            Spacer(minLength: 0)
+            if isSelected == nil { Image(systemName: "ellipsis").foregroundStyle(palette.muted) }
+        }
+        .lineLimit(1)
+        .padding(.horizontal, Sizes.margin)
+        .frame(minHeight: 44)
+        .background(palette.fill.opacity(0.35))
+        .contentShape(.rect)
+    }
+}
+
+private struct SelectionCircle: View {
+    let isSelected: Bool
+    @Environment(\.palette) private var palette
+
+    var body: some View { Image(systemName: isSelected ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(isSelected ? palette.primary : palette.muted) }
+}
+
+/// What else is by the group that made a chapter.
 // parity: chapters.group-page
 struct GroupMenu: View {
     let chapter: Chapter
@@ -70,37 +163,40 @@ struct GroupMenu: View {
 /// Everything known about one chapter, and what can be done with it.
 struct ChapterSheet: View {
     let chapter: Chapter
-    let series: String
-    /// Set while the series has no source to read with.
-    let link: (() -> Void)?
+    let model: ChapterListModel
     let openGroup: (PageRef) -> Void
-    @State private var commented: OpenedComments?
+    @State private var commented: CommentsPresentation?
     @Environment(AppModel.self) private var app
     @Environment(\.palette) private var palette
-    @Environment(\.seriesItem) private var item
     @Environment(\.openURL) private var openURL
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             ThemedList {
-                if let link {
+                if model.links.isEmpty {
                     SwiftUI.Section {
-                        Button(T.chapters.linkASource, systemImage: "link", action: link)
+                        if model.isFindingSource {
+                            Label { Text(T.finding.looking) } icon: { ProgressView() }.foregroundStyle(palette.muted)
+                        } else {
+                            Button(T.chapters.linkASource, systemImage: "link") {
+                                model.openedChapter = nil
+                                model.sources.isLinking = true
+                            }
+                        }
                     } footer: {
                         Text(T.chapters.thenChaptersOpenHere)
                     }
                 }
                 if let library = app.library, let tracker = app.tracker, let number = chapter.number {
-                    let entry = library.entry(series)
-                    if entry != nil || tracker.account != nil, let item = entry?.item ?? item {
+                    let entry = library.entry(model.item.id)
+                    if entry != nil || tracker.account != nil {
                         SwiftUI.Section {
                             if let entry, entry.tracking.chapter == number, chapter.volume == nil || (entry.tracking.volume ?? "1") == chapter.volume {
                                 Label(T.chapters.lastChapterYouRead, systemImage: "checkmark").foregroundStyle(palette.muted)
                             } else {
                                 Button(T.chapters.markAsReadUpTo, systemImage: "checkmark") {
-                                    library.readUpTo(chapter, of: item)
-                                    app.historyChanged()
+                                    library.readUpTo(chapter, of: entry?.item ?? model.item)
                                     dismiss()
                                 }
                             }
@@ -116,7 +212,7 @@ struct ChapterSheet: View {
                 if !app.chapterComments.isEmpty {
                     SwiftUI.Section(T.chapters.comments) {
                         ForEach(app.chapterComments, id: \.id) { site in
-                            Button { commented = OpenedComments(site, chapter, of: series) } label: {
+                            Button { commented = CommentsPresentation(site, chapter, of: model.item.id) } label: {
                                 HStack(spacing: 10) {
                                     ProviderIcon(provider: site, size: 24)
                                     Text(site.name).foregroundStyle(palette.text)
@@ -148,7 +244,7 @@ struct ChapterSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(T.common.done) { dismiss() } } }
         }
         .tint(palette.link)
-        .solidSheet()
+        .opaqueSheet()
         .sheet(item: $commented) { CommentsSheet(page: $0.page) }
     }
 

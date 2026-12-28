@@ -31,10 +31,10 @@ import party.cleo.vendetta.core.ChipGroup
 import party.cleo.vendetta.core.HeaderLook
 import party.cleo.vendetta.core.HeaderSet
 import party.cleo.vendetta.core.flagEmoji
-import party.cleo.vendetta.design.BarButton
+import party.cleo.vendetta.design.BarTextButton
 import party.cleo.vendetta.design.Fonts
-import party.cleo.vendetta.design.FormLine
-import party.cleo.vendetta.design.HoldMenu
+import party.cleo.vendetta.design.FormRowLayout
+import party.cleo.vendetta.design.LongPressMenu
 import party.cleo.vendetta.design.Sheet
 import party.cleo.vendetta.design.SheetBar
 import party.cleo.vendetta.design.Symbol
@@ -51,7 +51,7 @@ private fun HeaderSet.namesLabel() = if (names > 1) T.android.showNames(names) e
 fun HeaderName(header: HeaderSet, style: TextStyle, open: () -> Unit, lines: Int = 4, color: Color = palette.text, shrinks: Boolean = false) {
     var isWhole by remember(header.title) { mutableStateOf(false) }
     val context = LocalContext.current
-    HoldMenu(menu = { Item(T.series.copyTitle, R.drawable.ic_content_copy) { Browser.copy(context, header.title) } }) { hold ->
+    LongPressMenu(menu = { Item(T.series.copyTitle, R.drawable.ic_content_copy) { Browser.copy(context, header.title) } }) { hold ->
         Text(
             header.title, Modifier.combinedClickable(null, null, onClickLabel = header.namesLabel(), onLongClick = hold) { if (header.names > 1) open() else isWhole = !isWhole }.semantics { heading() },
             color = color, autoSize = if (shrinks) TextAutoSize.StepBased(15.sp, style.fontSize) else null, style = style.bold, maxLines = if (isWhole) Int.MAX_VALUE else lines, overflow = TextOverflow.Ellipsis,
@@ -73,16 +73,16 @@ fun OtherName(header: HeaderSet, open: () -> Unit, color: Color = palette.muted,
 }
 
 @Composable
-fun TitlesSheet(titles: List<ChipGroup>, onClosed: () -> Unit) = Sheet(onClosed) { close ->
+fun AlternativeTitlesSheet(titles: List<ChipGroup>, onClosed: () -> Unit) = Sheet(onClosed) { close ->
     val context = LocalContext.current
-    SheetBar(T.series.names, trailing = { BarButton(T.common.done, onClick = close) })
+    SheetBar(T.series.names, trailing = { BarTextButton(T.common.done, onClick = close) })
     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
         titles.forEach { language ->
             group(language.title) {
                 language.chips.forEach { chip ->
                     row {
-                        HoldMenu(menu = { Item(T.common.copy, R.drawable.ic_content_copy) { Browser.copy(context, chip.text) } }) { hold ->
-                            FormLine(Modifier.combinedClickable(onLongClick = hold) {}) { Text(chip.text) }
+                        LongPressMenu(menu = { Item(T.common.copy, R.drawable.ic_content_copy) { Browser.copy(context, chip.text) } }) { hold ->
+                            FormRowLayout(Modifier.combinedClickable(onLongClick = hold) {}) { Text(chip.text) }
                         }
                     }
                 }

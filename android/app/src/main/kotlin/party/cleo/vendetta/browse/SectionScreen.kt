@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.size
@@ -37,12 +36,13 @@ import party.cleo.vendetta.app.LocalBack
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.app
 import party.cleo.vendetta.app.failure
+import party.cleo.vendetta.app.logErrors
 import party.cleo.vendetta.core.CoreException
-import party.cleo.vendetta.core.PagePart
+import party.cleo.vendetta.core.EditableSection
 import party.cleo.vendetta.core.PageRef
 import party.cleo.vendetta.core.Tracker
 import party.cleo.vendetta.core.styles
-import party.cleo.vendetta.design.BarButton
+import party.cleo.vendetta.design.BarTextButton
 import party.cleo.vendetta.design.ButtonRow
 import party.cleo.vendetta.design.ChoiceRow
 import party.cleo.vendetta.design.ErrorDialog
@@ -54,12 +54,12 @@ import party.cleo.vendetta.design.palette
 /** How a section looks and the code that makes it, or without a `part` the code for a new one. */
 // parity: page.code
 @Composable
-fun SectionScreen(tracker: Tracker, ref: PageRef, part: PagePart?, done: () -> Unit = {}) {
+fun SectionScreen(tracker: Tracker, ref: PageRef, part: EditableSection?, done: () -> Unit = {}) {
     val app = app
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     val back = LocalBack.current
-    val known = remember { part?.let { try { app.core.sectionCode(tracker.id, ref, it.id) } catch (_: CoreException) { null } }.orEmpty() }
+    val known = remember { part?.let { app.core.logErrors { sectionCode(tracker.id, ref, it.id) } }.orEmpty() }
     var text by rememberSaveable { mutableStateOf(known) }
     var style by rememberSaveable { mutableStateOf(part?.style) }
     var isBusy by remember { mutableStateOf(false) }
@@ -74,8 +74,8 @@ fun SectionScreen(tracker: Tracker, ref: PageRef, part: PagePart?, done: () -> U
         isBusy = true
         app.scope.launch {
             error = failure {
-                val ids = if (asNew || text != known) app.ask { setSectionCode(tracker.id, ref, part?.id?.takeUnless { asNew }, text) } else listOfNotNull(part?.id)
-                ids.forEach { app.core.setPartStyle(tracker.id, ref, it, style) }
+                val ids = if (asNew || text != known) app.runInBackground { setSectionCode(tracker.id, ref, part?.id?.takeUnless { asNew }, text) } else listOfNotNull(part?.id)
+                ids.forEach { app.core.setSectionStyle(tracker.id, ref, it, style) }
                 leave()
             }
             isBusy = false
@@ -83,9 +83,9 @@ fun SectionScreen(tracker: Tracker, ref: PageRef, part: PagePart?, done: () -> U
     }
     Screen(part?.title ?: T.pageEditor.fromCode2, actions = {
         if (isBusy) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), palette.muted, 3.dp)
-        else BarButton(if (part == null) T.common.add else T.common.save, text.isNotEmpty() && (text != known || style != part?.style)) { save(part == null) }
+        else BarTextButton(if (part == null) T.common.add else T.common.save, text.isNotEmpty() && (text != known || style != part?.style)) { save(part == null) }
     }) { padding ->
-        LazyColumn(Modifier.fillMaxSize().imePadding(), contentPadding = padding + PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = padding + PaddingValues(bottom = 24.dp)) {
             group { row { ChoiceRow(T.pageEditor.style, style, listOf<Pair<String?, String>>(null to T.pageEditor.sameAsThePage) + styles().map { it.id to it.name }) { style = it } } }
             group(T.pageEditor.code, T.pageEditor.codeExplained) {
                 row {
@@ -99,7 +99,7 @@ fun SectionScreen(tracker: Tracker, ref: PageRef, part: PagePart?, done: () -> U
             }
             group {
                 if (text.isEmpty()) {
-                    row { ButtonRow(T.pageEditor.startWithAnExample) { text = Example } }
+                    row { ButtonRow(T.pageEditor.startWithAnExample) { text = CODE_EXAMPLE } }
                     row {
                         ButtonRow(T.android.paste) {
                             context.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.let { text = it.toString() }
@@ -108,7 +108,7 @@ fun SectionScreen(tracker: Tracker, ref: PageRef, part: PagePart?, done: () -> U
                 } else row { ButtonRow(T.common.copy) { Browser.copy(context, text) } }
                 if (part != null) row { ButtonRow(T.pageEditor.addAsANewSection, enabled = text.isNotEmpty() && !isBusy) { save(true) } }
             }
-            if (part != null && part.hasOwnCode && part.hasOriginal) group {
+            if (part != null && part.hasCustomCode && part.canReset) group {
                 row {
                     ButtonRow(T.pageEditor.backToTheOriginal, destructive = true) {
                         try {
@@ -123,7 +123,7 @@ fun SectionScreen(tracker: Tracker, ref: PageRef, part: PagePart?, done: () -> U
     ErrorDialog(error) { error = null }
 }
 
-private val Example = """
+private val CODE_EXAMPLE = """
     {
       "sections": [
         {

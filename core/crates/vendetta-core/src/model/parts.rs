@@ -1,4 +1,4 @@
-//! What components are filled with.
+//! The parts that components consist of.
 
 use serde::{Deserialize, Serialize};
 
@@ -10,36 +10,39 @@ pub struct Chip {
     pub text: String,
     #[serde(default)]
     pub icon: Option<String>,
-    /// A small square picture, such as a site's icon.
+    /// A small square image, such as the icon of a site.
     #[serde(default)]
     pub image: Option<String>,
-    /// Two letters for a country.
+    /// A country code (two letters).
     #[serde(default)]
     pub flag: Option<String>,
     #[serde(default)]
     pub accent: Option<String>,
-    /// Smaller, before the text, such as what the tag belongs to.
+    /// A smaller text before the main one, such as the category of a tag.
     #[serde(default)]
     pub detail: Option<String>,
-    /// How much it matters, from 1 to 3.
+    /// The importance, from 1 to 3.
     #[serde(default)]
     pub weight: Option<u8>,
-    /// How many there are, after the text.
+    /// A count that is shown after the text.
     #[serde(default)]
     pub count: Option<String>,
     #[serde(default)]
     pub action: Option<Action>,
 }
 
-/// Chips under a heading of their own.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
+/// Chips with a heading.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, uniffi::Record)]
 pub struct ChipGroup {
     #[serde(default)]
     pub title: Option<String>,
     pub chips: Vec<Chip>,
+    /// Chips that contain spoilers. They are hidden until the user taps.
+    #[serde(default)]
+    pub spoilers: Vec<Chip>,
 }
 
-/// Something made of several series, such as a reader's list.
+/// A collection of series, such as a list that a user of the site made.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
 pub struct Collection {
     pub title: String,
@@ -48,13 +51,13 @@ pub struct Collection {
     /// Such as "16 series".
     #[serde(default)]
     pub note: Option<String>,
-    /// The first few are drawn.
+    /// The covers of the series. Only the first few are drawn.
     #[serde(default)]
     pub covers: Vec<String>,
-    /// Whether one of them is of a series for adults only.
+    /// Whether it contains a series for adults only.
     #[serde(default)]
     pub mature: bool,
-    /// Who made it. This and the next four are for lists.
+    /// The creator. This and the next four fields are for lists.
     #[serde(default)]
     pub author: Option<String>,
     #[serde(default)]
@@ -70,7 +73,7 @@ pub struct Collection {
     pub action: Action,
 }
 
-/// A place to go to: a line, a picture or an article, by what it has.
+/// A link. It is drawn as a row, an image or an article, depending on its data and the layout.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkRow {
@@ -81,19 +84,19 @@ pub struct LinkRow {
     pub icon: Option<String>,
     #[serde(default)]
     pub image: Option<String>,
-    /// On the right, such as a count.
+    /// A text on the right, such as a count.
     #[serde(default)]
     pub note: Option<String>,
-    /// How it begins.
+    /// The beginning of the text.
     #[serde(default)]
     pub text: Option<String>,
-    /// Who published it.
+    /// The publisher.
     #[serde(default)]
     pub source: Option<String>,
     /// ISO 8601
     #[serde(default)]
     pub created_at: Option<String>,
-    /// The image is of something for adults only.
+    /// Whether the image is for adults only.
     #[serde(default)]
     pub mature: bool,
     pub action: Action,
@@ -111,15 +114,16 @@ pub struct GalleryItem {
     pub image: String,
     #[serde(default)]
     pub caption: Option<String>,
-    /// Two letters for a country.
+    /// A country code (two letters).
     #[serde(default)]
     pub flag: Option<String>,
-    /// The same picture as large as there is. Tapping one with this opens it and its neighbours; otherwise the covers open.
+    /// The address of the full-size image. Tapping an item that has one opens the images of the gallery. Tapping any other item opens the
+    /// covers.
     #[serde(default)]
     pub full: Option<String>,
 }
 
-/// Some of the series under a heading of their own, such as those of a day.
+/// Series with a heading, such as the releases of one day.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
 pub struct SeriesGroup {
     pub title: String,
@@ -138,7 +142,7 @@ pub struct ActionButton {
     pub action: Action,
 }
 
-/// Either plain text or chips.
+/// A label with either a text or chips.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
 pub struct MetadataRow {
     pub label: String,
@@ -168,7 +172,7 @@ impl Opinion {
     }
 }
 
-/// Texts hide what gives something away between `||`. Every other part is hidden, and shows once it is tapped.
+/// A part of a text that contains spoilers between `||`. Spoilers are hidden until the user taps them.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct TextPart {
     pub text: String,
@@ -176,15 +180,15 @@ pub struct TextPart {
 }
 
 #[uniffi::export]
-pub fn text_parts(text: String) -> Vec<TextPart> {
-    let pieces: Vec<&str> = text.split("||").collect();
-    // One that never ends isn't one.
-    let whole = if pieces.len() % 2 == 1 { pieces.len() } else { pieces.len() - 1 };
-    let mut parts: Vec<_> = pieces[..whole].iter().enumerate().map(|(i, t)| TextPart { text: (*t).to_owned(), is_spoiler: i % 2 == 1 }).collect();
-    if let Some(rest) = pieces.get(whole) {
+pub fn split_spoilers(text: String) -> Vec<TextPart> {
+    let segments: Vec<&str> = text.split("||").collect();
+    // An opening `||` without a closing one is normal text.
+    let closed_count = if segments.len() % 2 == 1 { segments.len() } else { segments.len() - 1 };
+    let mut parts: Vec<_> = segments[..closed_count].iter().enumerate().map(|(index, segment)| TextPart { text: (*segment).to_owned(), is_spoiler: index % 2 == 1 }).collect();
+    if let Some(rest) = segments.get(closed_count) {
         parts.push(TextPart { text: format!("||{rest}"), is_spoiler: false });
     }
-    parts.retain(|p| !p.text.is_empty());
+    parts.retain(|part| !part.text.is_empty());
     parts
 }
 
@@ -194,7 +198,7 @@ pub struct ReviewPart {
     pub value: String,
 }
 
-/// An author, or someone in the story.
+/// An author or a character.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, uniffi::Record)]
 pub struct Person {
     pub name: String,
@@ -212,12 +216,12 @@ pub struct Person {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
 pub struct CommentImage {
     pub url: String,
-    /// Width divided by height, so that nothing moves when the picture comes in.
+    /// Width divided by height, so that the layout doesn't change when the image is loaded.
     #[serde(default)]
     pub aspect: Option<f64>,
 }
 
-/// What someone wrote: a comment, an answer to one, or a review.
+/// A comment, a reply or a review.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, uniffi::Record)]
 #[serde(rename_all = "camelCase")]
 pub struct Comment {
@@ -228,43 +232,43 @@ pub struct Comment {
     pub title: Option<String>,
     #[serde(default)]
     pub text: String,
-    /// Already formatted, such as "8/10".
+    /// The formatted score, such as "8/10".
     #[serde(default)]
     pub score: Option<String>,
-    /// Scores for parts of it, such as "Drawing" and "9".
+    /// Scores for separate aspects, such as "Drawing" and "9".
     #[serde(default)]
     pub parts: Vec<ReviewPart>,
-    #[serde(default, deserialize_with = "known")]
+    #[serde(default, deserialize_with = "default_if_unknown")]
     pub opinion: Option<Opinion>,
-    /// The site's own word for it.
+    /// The site's own name for the opinion.
     #[serde(default)]
     pub opinion_text: Option<String>,
-    /// How far the writer is, such as "Completed".
+    /// The author's reading status, such as "Completed".
     #[serde(default)]
     pub status: Option<String>,
     #[serde(default)]
     pub created_at: Option<String>,
     #[serde(default)]
     pub likes: Option<i64>,
-    /// Instead of `likes`, for sites that count both.
+    /// Used instead of `likes` by sites that count upvotes and downvotes separately.
     #[serde(default)]
     pub upvotes: Option<u32>,
     #[serde(default)]
     pub downvotes: Option<u32>,
-    /// How many answered.
+    /// The number of replies.
     #[serde(default)]
     pub replies: Option<u32>,
     #[serde(default)]
     pub images: Vec<CommentImage>,
-    /// How far down it answers another: 0 starts a thread, and its answers follow it.
+    /// The nesting level. 0 starts a thread, and its replies follow it.
     #[serde(default)]
     pub depth: u32,
-    /// What it is about, when the list mixes several.
+    /// The series that it is about, if a list contains comments on several series.
     #[serde(default)]
     pub series: Option<SeriesItem>,
 }
 
-/// From the two letters of a country.
+/// The flag of a country code (two letters).
 #[uniffi::export]
 pub fn flag_emoji(country: &str) -> Option<String> {
     let letters = country.trim().to_ascii_uppercase();

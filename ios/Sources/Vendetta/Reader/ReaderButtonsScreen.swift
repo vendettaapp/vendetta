@@ -1,13 +1,13 @@
 import SwiftUI
 import VendettaCore
 
-/// Which buttons stand at the bottom of the reader, and in what order.
+/// Lets the user pick and order the buttons at the bottom of the reader.
 // parity: reader.buttons
 struct ReaderButtonsScreen: View {
     @State private var shown: [ReaderButton] = []
     @State private var error: CoreError?
     @Environment(AppModel.self) private var app
-    private static let most = 5
+    private static let maxCount = 5
 
     var body: some View {
         let hidden = ReaderButton.allCases.filter { !shown.contains($0) }
@@ -15,13 +15,13 @@ struct ReaderButtonsScreen: View {
             SwiftUI.Section {
                 ForEach(shown, id: \.self) { row($0) }
                     .onMove { from, to in
-                        var new = shown
-                        new.move(fromOffsets: from, toOffset: to)
-                        set(new)
+                        var buttons = shown
+                        buttons.move(fromOffsets: from, toOffset: to)
+                        set(buttons)
                     }
-                    .onDelete { gone in set(shown.enumerated().filter { !gone.contains($0.offset) }.map(\.element)) }
+                    .onDelete { deleted in set(shown.enumerated().filter { !deleted.contains($0.offset) }.map(\.element)) }
             } header: { Text(T.readerButton.atTheBottom) } footer: {
-                Text(shown.count == Self.most ? T.readerButton.room(Self.most) : T.readerButton.whatIsntHereIsIn)
+                Text(shown.count == Self.maxCount ? T.readerButton.room(Self.maxCount) : T.readerButton.whatIsntHereIsIn)
             }
             if !hidden.isEmpty {
                 SwiftUI.Section(T.readerButton.inTheMenu) {
@@ -33,15 +33,15 @@ struct ReaderButtonsScreen: View {
                             }
                         }
                         .foregroundStyle(.primary)
-                        .disabled(shown.count == Self.most)
-                        .accessibilityLabel(T.common.addNamed(name: Texts.said(button.label())))
+                        .disabled(shown.count == Self.maxCount)
+                        .accessibilityLabel(T.common.addNamed(name: Texts.observed(button.label())))
                     }
                 }
             }
             SwiftUI.Section { Button(T.readerButton.resetReaderButtons, role: .destructive) { set(nil) } }
         }
         .environment(\.editMode, .constant(.active))
-        // Rows that come in later don't get their handles otherwise.
+        // Otherwise rows that are added later have no drag handles.
         .id(shown.count)
         .navigationTitle(T.readerButton.readerButtons)
         .navigationBarTitleDisplayMode(.inline)
@@ -49,10 +49,10 @@ struct ReaderButtonsScreen: View {
         .onAppear(perform: load)
     }
 
-    private func row(_ button: ReaderButton) -> some View { Label(Texts.said(button.label()), systemImage: button.symbol()) }
-    private func load() { shown = (try? app.core.readerButtons()) ?? [] }
-    private func set(_ new: [ReaderButton]?) {
-        do { try app.core.setReaderButtons(shown: new) } catch { self.error = error.core }
+    private func row(_ button: ReaderButton) -> some View { Label(Texts.observed(button.label()), systemImage: button.symbol()) }
+    private func load() { shown = app.core.logErrors { try $0.readerButtons() } ?? [] }
+    private func set(_ buttons: [ReaderButton]?) {
+        do { try app.core.setReaderButtons(shown: buttons) } catch { self.error = error.core }
         load()
         ReaderSettings.shared.reload()
     }

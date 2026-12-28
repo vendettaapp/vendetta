@@ -6,14 +6,14 @@ import VendettaCore
 struct TabBarScreen: View {
     let tracker: Tracker
     @State private var error: CoreError?
-    @State private var known = Remembered<Int, [BarTab]>()
+    @State private var cachedTabs = Memoized<Int, [TabBarItem]>()
     @Environment(AppModel.self) private var app
     @Environment(AppSettings.self) private var settings
-    private static let most = 5
+    private static let maxTabs = 5
 
     var body: some View {
-        let tabs = known.value(for: settings.changes) { (try? app.core.tabBar(tracker: tracker.id)) ?? [] }
-        let (shown, hidden) = (tabs.filter(\.isShown), tabs.filter { !$0.isShown })
+        let tabs = cachedTabs.value(for: settings.revision) { app.core.logErrors { try $0.tabBar(tracker: tracker.id) } ?? [] }
+        let (shown, hidden) = (tabs.filter(\.isVisible), tabs.filter { !$0.isVisible })
         return ThemedList {
             SwiftUI.Section {
                 ForEach(shown, id: \.id) { row($0).deleteDisabled(shown.count == 1) }
@@ -24,7 +24,7 @@ struct TabBarScreen: View {
                     }
                     .onDelete { gone in set(shown.enumerated().filter { !gone.contains($0.offset) }.map(\.element.id)) }
             } header: { Text(T.tabBar.inTheBar) } footer: {
-                if shown.count == Self.most, !hidden.isEmpty { Text(T.tabBar.room(Self.most)) }
+                if shown.count == Self.maxTabs, !hidden.isEmpty { Text(T.tabBar.room(Self.maxTabs)) }
             }
             if !hidden.isEmpty {
                 SwiftUI.Section(T.common.more) {
@@ -36,13 +36,13 @@ struct TabBarScreen: View {
                             }
                         }
                         .foregroundStyle(.primary)
-                        .disabled(shown.count == Self.most)
+                        .disabled(shown.count == Self.maxTabs)
                         .accessibilityLabel(T.common.addNamed(name: tab.title))
                     }
                 }
             }
             SwiftUI.Section {
-                Button(T.tabBar.resetTabBar, role: .destructive) { attempt { try app.core.resetTabBar(tracker: tracker.id) } }
+                Button(T.tabBar.resetTabBar, role: .destructive) { update { try app.core.resetTabBar(tracker: tracker.id) } }
             }
         }
         .environment(\.editMode, .constant(.active))
@@ -53,11 +53,11 @@ struct TabBarScreen: View {
         .alert(for: $error)
     }
 
-    private func row(_ tab: BarTab) -> some View {
+    private func row(_ tab: TabBarItem) -> some View {
         Label(tab.title, systemImage: symbol(tab.icon) ?? "square")
     }
-    private func set(_ ids: [String]) { attempt { try app.core.setTabBar(tracker: tracker.id, shown: ids) } }
-    private func attempt(_ change: () throws -> Void) {
+    private func set(_ ids: [String]) { update { try app.core.setTabBar(tracker: tracker.id, shown: ids) } }
+    private func update(_ change: () throws -> Void) {
         do { try change() } catch { self.error = error.core }
         settings.reload()
     }

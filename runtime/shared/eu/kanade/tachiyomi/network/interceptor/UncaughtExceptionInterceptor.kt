@@ -5,8 +5,8 @@ import okhttp3.Response
 import java.io.IOException
 
 /**
- * Sources look for it by this name. OkHttp only expects an [IOException] from interceptors: with anything else, such as a
- * mistake in a source's own one, it says no more than that the request was cancelled, and on Android the app ends.
+ * Wraps other exceptions in an [IOException], the only kind that OkHttp expects from interceptors. Without it, a bug in a source's
+ * interceptor would only be reported as a cancelled request, and would crash the app on Android. Sources find this class by its name.
  */
 class UncaughtExceptionInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response =

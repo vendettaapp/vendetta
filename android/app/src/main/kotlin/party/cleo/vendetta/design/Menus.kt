@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -21,10 +22,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import party.cleo.vendetta.R
 import party.cleo.vendetta.app.T
+import party.cleo.vendetta.app.showTouchIndicators
 
 /** What an open menu can contain. A submenu takes the menu's place. */
 class MenuScope(val close: () -> Unit) {
-    internal var inner by mutableStateOf<(@Composable MenuScope.() -> Unit)?>(null)
+    internal var innerMenu by mutableStateOf<(@Composable MenuScope.() -> Unit)?>(null)
 
     @Composable
     fun Item(label: String, @DrawableRes icon: Int? = null, detail: String? = null, destructive: Boolean = false, checked: Boolean = false, enabled: Boolean = true, picture: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
@@ -64,7 +66,7 @@ class MenuScope(val close: () -> Unit) {
                     if (value != null) Text(value, style = Fonts.caption, color = palette.muted)
                 }
             },
-            { inner = content },
+            { innerMenu = content },
             leadingIcon = icon?.let { { Symbol(it, size = 20.dp) } },
             trailingIcon = { Symbol(R.drawable.ic_chevron_right, size = 18.dp, tint = palette.muted) },
         )
@@ -74,7 +76,7 @@ class MenuScope(val close: () -> Unit) {
     fun Title(text: String) = Text(text, Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = Fonts.caption.semibold, color = palette.muted)
 
     @Composable
-    fun Gap() = Line(Modifier.padding(vertical = 4.dp))
+    fun Gap() = HorizontalLine(Modifier.padding(vertical = 4.dp))
 }
 
 /** Something that opens a menu below itself. */
@@ -95,15 +97,15 @@ fun MenuList(isOpen: Boolean, onClosed: () -> Unit, content: @Composable MenuSco
     if (isOpen) wasOpen[0] = true
     if (!wasOpen[0]) return
     val close by rememberUpdatedState(onClosed)
-    DropdownMenu(isOpen, onClosed, Modifier.widthIn(min = 200.dp), containerColor = palette.sheet, shape = RoundedCornerShape(16.dp), border = BorderStroke(0.5.dp, palette.border)) {
+    DropdownMenu(isOpen, onClosed, Modifier.widthIn(min = 200.dp).showTouchIndicators(), containerColor = palette.sheet, shadowElevation = if (isEink) 0.dp else MenuDefaults.ShadowElevation, shape = RoundedCornerShape(16.dp), border = BorderStroke(if (isEink) 1.5.dp else 0.5.dp, palette.border)) {
         val scope = remember { MenuScope { close() } }
-        (scope.inner ?: content)(scope)
+        (scope.innerMenu ?: content)(scope)
     }
 }
 
 /** Something that opens a menu when it is held. */
 @Composable
-fun HoldMenu(enabled: Boolean = true, menu: @Composable MenuScope.() -> Unit, modifier: Modifier = Modifier, content: @Composable (onHold: (() -> Unit)?) -> Unit) {
+fun LongPressMenu(enabled: Boolean = true, menu: @Composable MenuScope.() -> Unit, modifier: Modifier = Modifier, content: @Composable (onHold: (() -> Unit)?) -> Unit) {
     var isOpen by remember { mutableStateOf(false) }
     Box(modifier) {
         content(if (enabled) ({ isOpen = true }) else null)

@@ -13,9 +13,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-// Series and chapters in JSON: everything an extension wants back later. `memo` is its own private note.
+// Converts series and chapters to JSON and back, with every field that extensions need later. `memo` is private data of the extension.
 
-internal fun describe(manga: SManga) =
+internal fun toJson(manga: SManga) =
     buildJsonObject {
         put("url", manga.url)
         put("title", manga.title)
@@ -23,21 +23,22 @@ internal fun describe(manga: SManga) =
         memo { manga.memo }
     }
 
-internal fun manga(from: JsonObject): SManga =
+internal fun parseManga(json: JsonObject): SManga =
     SManga.create().apply {
-        url = from.text("url")
-        title = from.text("title")
-        thumbnail_url = from["cover"]?.jsonPrimitive?.contentOrNull
-        from["memo"]?.let { memo = it.jsonObject }
+        url = json.text("url")
+        title = json.text("title")
+        thumbnail_url = json["cover"]?.jsonPrimitive?.contentOrNull
+        json["memo"]?.let { memo = it.jsonObject }
     }
 
-internal fun describe(chapter: SChapter, number: Double) =
+/** [number] is the chapter number that the app uses, which may come from the chapter's name. */
+internal fun toJson(chapter: SChapter, number: Double) =
     buildJsonObject {
         put("url", chapter.url)
         put("name", chapter.name)
         put("number", chapter.chapter_number)
         put("known", number)
-        // Newer extensions name each group apart.
+        // Newer extensions list the scanlation groups separately.
         val groups = try { chapter.scanlators } catch (_: AbstractMethodError) { emptyList() }
         put("group", chapter.scanlator ?: groups.joinToString(" & ").ifEmpty { null })
         if (groups.isNotEmpty()) put("groups", buildJsonArray { groups.forEach { add(it) } })
@@ -45,19 +46,19 @@ internal fun describe(chapter: SChapter, number: Double) =
         memo { chapter.memo }
     }
 
-internal fun chapter(from: JsonObject): SChapter =
+internal fun parseChapter(json: JsonObject): SChapter =
     SChapter.create().apply {
-        url = from.text("url")
-        name = from.text("name")
-        chapter_number = from["number"]!!.jsonPrimitive.content.toFloat()
-        scanlator = from["group"]?.jsonPrimitive?.contentOrNull
-        from["groups"]?.let { names -> scanlators = names.jsonArray.map { it.jsonPrimitive.content } }
-        date_upload = from["date"]!!.jsonPrimitive.content.toLong()
-        from["memo"]?.let { memo = it.jsonObject }
+        url = json.text("url")
+        name = json.text("name")
+        chapter_number = json["number"]!!.jsonPrimitive.content.toFloat()
+        scanlator = json["group"]?.jsonPrimitive?.contentOrNull
+        json["groups"]?.let { names -> scanlators = names.jsonArray.map { it.jsonPrimitive.content } }
+        date_upload = json["date"]!!.jsonPrimitive.content.toLong()
+        json["memo"]?.let { memo = it.jsonObject }
     }
 
 private fun JsonObjectBuilder.memo(read: () -> JsonObject) {
-    // Older extensions bring classes without it.
+    // Classes of older extensions don't implement the property.
     val memo = try { read() } catch (_: AbstractMethodError) { return }
     if (memo.isNotEmpty()) put("memo", memo)
 }

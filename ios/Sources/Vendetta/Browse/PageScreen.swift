@@ -8,10 +8,12 @@ struct PageScreen: View {
     /// Instead of what the tracker calls it.
     var name: String?
     @State private var model = PageModel()
-    @State private var loadedGeneration: Int?
+    @State private var loadedRevision: Int?
     @State private var isEditing = false
-    @State private var editing: PagePart?
+    @State private var editing: EditableSection?
     @State private var isArrangeable = false
+    @State private var isFollowed = false
+    @State private var pin: ListPin?
     @AppStorage private var showsCovers: Bool
     @Environment(AppModel.self) private var app
     @Environment(\.palette) private var palette
@@ -30,7 +32,7 @@ struct PageScreen: View {
 
     private var title: String { name ?? model.page?.title ?? ref.title ?? tracker.name }
 
-    /// Strips continue the coloured bar, everything else keeps away from it.
+    /// Strips continue the colored bar, everything else keeps away from it.
     private var top: CGFloat {
         isRoot && palette.bar != nil && palette.style.heading == .strip && model.sections.first(where: app.shows)?.section.title != nil ? 0 : 16
     }
@@ -40,7 +42,8 @@ struct PageScreen: View {
             if let error = model.error {
                 ErrorView(error: error) { await load() }.padding(.top, 120)
             } else {
-                SectionStack(sections: model.sections).padding(.bottom, 8).padding(.top, top)
+                if let old = model.outdatedContent { OutdatedNotice(error: old.error, loadedAt: old.since) { await load(force: true) }.padding(.top, 12) }
+                SectionStack(sections: model.sections).padding(.bottom, 8).padding(.top, model.outdatedContent == nil ? top : 12)
             }
         }
         .scrollDismissesKeyboard(.immediately)
@@ -49,24 +52,57 @@ struct PageScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if isArrangeable { ToolbarItem(placement: .topBarTrailing) { Button(T.page.editPage, systemImage: "slider.horizontal.3") { isEditing = true } } }
-            if isList { ToolbarItem(placement: .topBarTrailing) { LayoutMenu(showsCovers: $showsCovers) {} } }
+            if model.page?.follow != nil { ToolbarItem(placement: .topBarTrailing) { FollowButton(isFollowed: isFollowed, change: follow) } }
+            if isList { ToolbarItem(placement: .topBarTrailing) { LayoutMenu(showsCovers: $showsCovers) {
+                // parity: page.pin
+                if let pin {
+                    Toggle(T.page.showOn(page: pin.pageTitle), systemImage: "pin", isOn: Binding(get: { pin.isPinned }, set: { isOn in
+                        app.core.showErrors { try $0.setListPinned(tracker: tracker.id, page: ref, isPinned: isOn) }
+                        app.pageChanged()
+                    }))
+                }
+                HiddenButton(items: model.sections.flatMap(\.hidden), isInMenu: true)
+            } } }
         }
         .environment(\.showsCovers, isList && showsCovers)
-        .environment(\.editPage, isRoot ? EditPage(tracker: tracker, ref: ref, open: { isEditing = true }, edit: { editing = $0 }) : nil)
+        .environment(\.pageEditing, isRoot ? PageEditing(tracker: tracker, ref: ref, open: { isEditing = true }, edit: { editing = $0 }) : nil)
         .sheet(isPresented: $isEditing) { NavigationStack { EditPageScreen(tracker: tracker, ref: ref, isSheet: true) } }
         .sheet(item: $editing) { part in NavigationStack { SectionScreen(tracker: tracker, ref: ref, part: part) { editing = nil } } }
-        .onChange(of: app.pageChanges) { withAnimation(.snappy) { model.rearrange(ref, tracker: tracker, core: app.core) } }
-        .onChange(of: model.page, initial: true) { isArrangeable = isRoot && model.page != nil && app.core.isPageArrangeable(tracker: tracker.id, page: ref) }
-        .task(id: app.generation) {
+        .onChange(of: app.pageRevision) {
+            withAnimation(.snappy) { model.applyLayout(ref, tracker: tracker, core: app.core) }
+            loadPin()
+        }
+        .onChange(of: model.page != nil, initial: true) { loadPin() }
+        .onChange(of: model.page, initial: true) { isArrangeable = isRoot && model.page != nil && app.core.canEditPage(tracker: tracker.id, page: ref) }
+        .onChange(of: model.page?.follow, initial: true) { isFollowed = model.page?.follow != nil && app.core.logErrors({ try $0.isFollowing(tracker: tracker.id, page: ref) }) == true }
+        .task(id: app.contentRevision) {
             // This also runs when returning from another screen, where everything should be as it was.
-            if loadedGeneration != nil, loadedGeneration != app.generation { model.reset() }
-            loadedGeneration = app.generation
+            if loadedRevision != nil, loadedRevision != app.contentRevision { model.reset() }
+            loadedRevision = app.contentRevision
             await load()
         }
     }
 
+    private func loadPin() { pin = model.page == nil ? nil : app.core.logErrors { try $0.listPin(tracker: tracker.id, page: ref) } }
+    private func follow() {
+        if app.core.showErrors({ try $0.setFollowing(tracker: tracker.id, page: ref, follows: !isFollowed) }) != nil { isFollowed.toggle() }
+    }
+
     private func load(force: Bool = false) async {
         await model.load(ref, tracker: tracker, core: app.core, force: force)
+    }
+}
+
+/// On the page of an author.
+// parity: page.follow
+private struct FollowButton: View {
+    let isFollowed: Bool
+    let change: () -> Void
+
+    var body: some View {
+        Button(isFollowed ? T.page.following : T.page.follow, action: change)
+            .accessibilityAddTraits(isFollowed ? .isSelected : [])
+            .sensoryFeedback(.selection, trigger: isFollowed)
     }
 }
 
@@ -105,14 +141,31 @@ private extension AppModel {
 // parity: page.more
 struct MoreView: View {
     let batch: String
+    let isLoading: Bool
     let error: CoreError?
     let load: () async -> Void
+    /// Pages make this view long before it can be seen, and all batches would come one after the other.
+    @State private var isNear = false
+
+    private struct Wanted: Equatable {
+        let batch: String
+        let isNear: Bool
+        /// While something else loads, the next batch has to wait for it.
+        let isLoading: Bool
+    }
 
     var body: some View {
         if let error {
             ErrorView(error: error, compact: true, retry: load)
         } else {
-            ProgressView().frame(maxWidth: .infinity, minHeight: 60).task(id: batch) { await load() }
+            ProgressView().frame(maxWidth: .infinity, minHeight: 60)
+                .onGeometryChange(for: Bool.self) { place in
+                    // Less than a screen away.
+                    place.bounds(of: .scrollView(axis: .vertical)).map { $0.maxY > -$0.height } ?? true
+                } action: { isNear = $0 }
+                .onChange(of: Wanted(batch: batch, isNear: isNear, isLoading: isLoading), initial: true) { _, new in
+                    if new.isNear, !new.isLoading { Task { await load() } }
+                }
         }
     }
 }

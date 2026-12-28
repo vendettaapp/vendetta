@@ -7,11 +7,12 @@ import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import vendetta.Cookies
-import vendetta.PassInterceptor
+import vendetta.ClearanceInterceptor
+import vendetta.RequestReporter
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/** What extensions get as their connection to the web. */
+/** The HTTP client for extensions, which expect a class with this name. */
 class NetworkHelper(
     val context: Context,
 ) {
@@ -24,8 +25,9 @@ class NetworkHelper(
             .addInterceptor(UncaughtExceptionInterceptor())
             .addInterceptor(UserAgentInterceptor(::defaultUserAgentProvider))
             .addInterceptor(CloudflareInterceptor())
-            // After the cookie jar has added its own, so that a site's pass joins them.
-            .addNetworkInterceptor(PassInterceptor())
+            .addInterceptor(RequestReporter())
+            // A network interceptor, because it runs after OkHttp has added the cookies from the cookie jar.
+            .addNetworkInterceptor(ClearanceInterceptor())
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .callTimeout(2, TimeUnit.MINUTES)
@@ -33,9 +35,9 @@ class NetworkHelper(
             .build()
     }
 
-    @Suppress("unused") // Older extensions ask for this one.
+    @Suppress("unused") // Used by older extensions.
     val cloudflareClient: OkHttpClient by lazy { client }
 
-    /** The name of this device's own browser, so that a pass given to it fits. */
+    /** The user agent of the device's web view, because a site's clearance is only valid with the user agent that got it. */
     fun defaultUserAgentProvider(): String = System.getProperty("http.agent")
 }

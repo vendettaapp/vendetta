@@ -5,12 +5,12 @@
   delete globalThis.__ask;
   delete globalThis.__log;
 
+  /** Something that went wrong in the app. Only its `number` counts there, so a plugin can't make one up. */
   class HostError extends Error {
-    constructor(error) {
+    constructor({ number, error }) {
       super(error.reason ?? error.kind);
       this.name = "HostError";
-      Object.assign(this, error);
-      this.host = error;
+      Object.assign(this, error, { number });
     }
   }
 
@@ -24,36 +24,42 @@
     return parts.join("&");
   };
 
-  const http = Object.freeze({
-    async request(url, options = {}) {
-      const query = encode(options.query);
-      const full = query ? url + (url.includes("?") ? "&" : "?") + query : url;
-      const [meta, body] = await fetch(JSON.stringify({
-        url: full,
-        method: options.method ?? "GET",
-        headers: options.headers ?? {},
-        body: options.body ?? null,
-        cacheSeconds: options.cacheSeconds ?? 0,
-        canWait: options.canWait === true,
-      }));
-      const { error, ...response } = JSON.parse(meta);
-      if (error) throw new HostError(error);
-      return { ...response, body };
-    },
-    async json(url, options) {
-      const { body } = await http.request(url, options);
-      try {
-        return JSON.parse(body);
-      } catch {
-        throw new Error(`${url} did not return JSON`);
-      }
-    },
-  });
+  /** `isAwaited` says whether the user is waiting for the call that sends the requests. */
+  const createHttp = (isAwaited) => {
+    const http = Object.freeze({
+      async request(url, options = {}) {
+        const query = encode(options.query);
+        const full = query ? url + (url.includes("?") ? "&" : "?") + query : url;
+        const [meta, body] = await fetch(JSON.stringify({
+          url: full,
+          method: options.method ?? "GET",
+          headers: options.headers ?? {},
+          body: options.body ?? null,
+          cacheSeconds: options.cacheSeconds ?? 0,
+          canWait: options.canWait === true,
+          isAwaited,
+        }));
+        const { failed, ...response } = JSON.parse(meta);
+        if (failed) throw new HostError(failed);
+        return { ...response, body };
+      },
+      async json(url, options) {
+        const { body } = await http.request(url, options);
+        try {
+          return JSON.parse(body);
+        } catch {
+          throw new Error(`${url} did not return JSON`);
+        }
+      },
+    });
+    return http;
+  };
+  const [awaitedHttp, backgroundHttp] = [createHttp(true), createHttp(false)];
 
   /** For the code of sections: what the tracker itself shows. */
   const question = async (what) => {
-    const [error, answer] = await ask(JSON.stringify(what));
-    if (error) throw new HostError(JSON.parse(error));
+    const [failed, answer] = await ask(JSON.stringify(what));
+    if (failed) throw new HostError(JSON.parse(failed));
     return JSON.parse(answer);
   };
   const tracker = ask && Object.freeze({
@@ -68,10 +74,14 @@
     if (hit && hit.expires > Date.now()) return hit.value;
     for (const [k, v] of memory) if (v.expires <= Date.now()) memory.delete(k);
     const value = Promise.resolve().then(compute);
-    const entry = { value, expires: Date.now() + seconds * 1000 };
+    const entry = { value, expires: Date.now() + seconds * 1000, isFinished: false };
     memory.set(key, entry);
-    value.catch(() => memory.get(key) === entry && memory.delete(key));
+    value.then(() => (entry.isFinished = true), () => memory.get(key) === entry && memory.delete(key));
     return value;
+  };
+  /** For after something was stopped: it never says so, and whoever asks for what it computed would wait for good. */
+  globalThis.__forgetUnfinished = () => {
+    for (const [key, entry] of memory) if (!entry.isFinished) memory.delete(key);
   };
 
   const text = (args) => args.map((a) => (typeof a === "string" ? a : JSON.stringify(a))).join(" ");
@@ -81,9 +91,9 @@
     error: (...args) => log("error: " + text(args)),
   });
 
-  globalThis.__call = async (plugin, path, args, environment) => {
+  globalThis.__call = async (plugin, path, args, environment, isAwaited) => {
     try {
-      const ctx = Object.freeze({ ...JSON.parse(environment), http, memo, ...(tracker && { tracker }) });
+      const ctx = Object.freeze({ ...JSON.parse(environment), http: isAwaited ? awaitedHttp : backgroundHttp, memo, ...(tracker && { tracker }) });
       let owner = plugin;
       let target = plugin;
       // Trackers don't have to have those that end in a question mark.
@@ -95,9 +105,9 @@
       const value = await target.apply(owner, [...JSON.parse(args), ctx]);
       return JSON.stringify({ value: value ?? null });
     } catch (e) {
-      if (e?.host) return JSON.stringify({ error: e.host });
+      if (e instanceof HostError) return JSON.stringify({ failed: e.number });
       log(`error in ${path}: ${e}\n${e?.stack ?? ""}`);
-      return JSON.stringify({ error: { kind: "plugin", reason: String(e?.message ?? e) } });
+      return JSON.stringify({ threw: String(e?.message ?? e) });
     }
   };
 })();

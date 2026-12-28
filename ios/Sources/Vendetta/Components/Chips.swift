@@ -20,24 +20,32 @@ struct ChipsView: View {
         let layout: ChipLayout
         let limit: Int?
         @State private var isOpen = false
+        @State private var showsSpoilers = false
         @Environment(\.palette) private var palette
 
         var body: some View {
             // One more is not worth a button.
-            let shown = isOpen || limit.map { group.chips.count <= $0 + 1 } ?? true ? group.chips : Array(group.chips.prefix(limit ?? 0))
+            let open = isOpen || limit.map { group.chips.count <= $0 + 1 } ?? true ? group.chips : Array(group.chips.prefix(limit ?? 0))
+            let rest = group.chips.count - open.count
+            let shown = showsSpoilers ? open + group.spoilers : open
             VStack(alignment: .leading, spacing: 8) {
                 if let title = group.title { Text(title).font(.footnote.weight(.semibold)).foregroundStyle(palette.muted).accessibilityAddTraits(.isHeader) }
                 switch layout {
                 case .wrap, .row:
                     FlowLayout(spacing: 8) {
                         ForEach(Array(shown.enumerated()), id: \.offset) { _, chip in ChipView(chip: chip) }
-                        if shown.count < group.chips.count { more(group.chips.count - shown.count) }
+                        if rest > 0 { more(rest) }
                     }
                 case .columns:
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                         ForEach(Array(shown.enumerated()), id: \.offset) { _, chip in ChipView(chip: chip, isWide: true) }
                     }
-                    if shown.count < group.chips.count { more(group.chips.count - shown.count) }
+                    if rest > 0 { more(rest) }
+                }
+                // parity: series.spoiler-tags
+                if !group.spoilers.isEmpty, !showsSpoilers {
+                    Button(T.counts.spoilerTags(group.spoilers.count)) { withAnimation(.snappy) { showsSpoilers = true } }
+                        .buttonStyle(.plain).font(.footnote.weight(.semibold)).foregroundStyle(palette.link).frame(minHeight: Sizes.chip)
                 }
             }
         }
@@ -95,7 +103,7 @@ struct ChipView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(chip.text)
-        let color = chip.accent.flatMap(palette.named)
+        let color = chip.accent.flatMap(palette.colorNamed)
         if isSmall {
             // Facts are quiet boxes; what can be opened has a line around it.
             content.font(.caption.weight(.semibold)).lineLimit(1).foregroundStyle(color ?? palette.text)

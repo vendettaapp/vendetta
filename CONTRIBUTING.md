@@ -1,32 +1,36 @@
 # Contributing
 
-Reports and ideas are as useful as code. [The forms](https://github.com/vendettaapp/vendetta/issues/new/choose) ask for what is needed.
+Bug reports and ideas are as useful as code. [Open an issue](https://github.com/vendettaapp/vendetta/issues/new/choose) and fill in the form.
 
-## What doesn't belong here
+## No sources
 
-Vendetta has no sources, and this project doesn't make, name, link to or recommend any. That goes for issues, pull requests,
-screenshots, tests and example addresses too. Such parts are removed, so that the project can stay up. Made-up names such as
-"Some Scans" and `site.example` do fine in tests.
+Vendetta includes no sources, and this project doesn't develop, name, link to or recommend any. This also applies to issues, pull
+requests, screenshots, tests and example URLs. We remove such content to protect the project. Use made-up names such as "Some Scans"
+and `site.example` in tests.
 
-Pages of a manga, other people's names and logins don't belong in screenshots either.
+Screenshots must not show manga pages, other people's names or login data.
 
 ## Code
 
-- Small corrections: just open a pull request. For something bigger, open an issue first, so nobody works for nothing.
-- Read [One app on two platforms](docs/PARITY.md) first. A feature goes into both apps. If you can only do one, say so in the issue, and
-  someone may do the other.
-- What both apps would decide the same way goes into the core, with a test.
-- [Texts](docs/TEXTS.md) are in `texts/`, in every language. If you don't speak one, write it as well as you can and say so.
-- AI may help. Say so, and understand and try what you send.
-- What you send is under the [Mozilla Public License 2.0](LICENSE), like the rest. Don't copy code from apps under the GPL.
+- For small fixes, open a pull request directly. For larger changes, open an issue first, so that we can agree on the approach.
+- Read [Feature parity](docs/PARITY.md) before you add a feature, because every feature belongs in both apps. If you can only implement
+  it on one platform, say so in the issue, and someone else may implement it on the other.
+- Follow [Names and comments](docs/CODE_STYLE.md).
+- Put logic that both apps need into the core, and add a test.
+- [Texts](docs/TEXTS.md) are in `texts/`, in every language. If you don't speak a language, add the best translation you can and mention
+  it in the pull request.
+- You may use AI tools. Mention it, and make sure that you understand and have tested the code you submit.
+- Contributions are licensed under the [Mozilla Public License 2.0](LICENSE), like the rest of the project. Don't copy code from apps
+  licensed under the GPL.
 
-[Building and testing](README.md#build) is in the README, [releases](docs/RELEASE.md) in a file of their own.
+See the README for [building and testing](README.md#build), and [Releases](docs/RELEASE.md) for publishing a version.
 
 ## Trackers
 
-They are in [vendetta-plugins](https://github.com/vendettaapp/vendetta-plugins), with [a guide](https://github.com/vendettaapp/vendetta-plugins/blob/main/docs/GUIDE.md).
+Trackers have a separate repository, [vendetta-plugins](https://github.com/vendettaapp/vendetta-plugins), with a
+[guide](https://github.com/vendettaapp/vendetta-plugins/blob/main/docs/GUIDE.md).
 
-## Your own version
+## Forks
 
-You may, under the terms of the licence. Give it another name, icon and app ID (`party.cleo.vendetta`), and register it
-with the trackers yourself, so that nobody takes it for this one.
+You may publish a modified version under the terms of the license. Give it a different name, icon and app ID (instead of
+`party.cleo.vendetta`), and register your own client IDs with the trackers, so that users don't confuse it with this app.

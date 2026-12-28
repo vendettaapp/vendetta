@@ -1,0 +1,4 @@
+/* Made by scripts/texts.ts from texts/*.toml. Don't edit it. */
+open_yourself = "ここからVendettaを開けませんでした。コピーしてからVendettaを開き、検索に貼り付けてください。";
+copy = "コピー";
+close = "閉じる";

@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 import party.cleo.vendetta.app.AppModel
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.app
-import party.cleo.vendetta.components.ListLook
+import party.cleo.vendetta.components.ListStyle
 import party.cleo.vendetta.components.component
 import party.cleo.vendetta.components.placeholder
 import party.cleo.vendetta.core.CoreException
@@ -29,14 +29,14 @@ import party.cleo.vendetta.design.Styled
 
 // parity: page.sections
 fun LazyListScope.sections(
-    models: List<SectionModel>, page: ListLook, app: AppModel, gap: Dp? = null, place: String = "",
+    models: List<SectionModel>, page: ListStyle, app: AppModel, gap: Dp? = null, place: String = "",
     /** Lists only go on by themselves where nothing comes after them. */
     goesOn: Boolean = true, chapters: LazyListScope.() -> Unit = {},
 ) {
     val shown = models.distinctBy { it.section.id }
     shown.forEachIndexed { index, model ->
         val id = "$place ${model.section.id}"
-        val look = page.with(model.section.style)
+        val look = page.withStyle(model.section.style)
         item("$id title", "header") {
             LaunchedEffect(model, model.selected) { app.scope.launch { model.load() } }
             Column {
@@ -47,12 +47,13 @@ fun LazyListScope.sections(
         val content = model.content
         val error = model.error
         if (content != null) {
-            component(content, id, if (model.isLoading && model.cursor == null) look.copy(isOld = true) else look, app, chapters)
+            component(content, id, if (model.isLoading && model.cursor == null) look.copy(isOutdated = true) else look, app, chapters)
             model.cursor?.let { cursor ->
                 item("$id more") {
-                    if (goesOn && index == shown.lastIndex) MoreView(cursor, model.moreError, app.scope) { model.loadMore() } else Styled(look.palette) { MoreButton(model) }
+                    if (goesOn && index == shown.lastIndex) MoreView(cursor, model.isLoading, model.moreError, app.scope) { model.loadMore() } else Styled(look.palette) { MoreButton(model) }
                 }
             }
+            if (goesOn && index == shown.lastIndex && model.cursor == null && model.hidden.isNotEmpty()) item("$id hidden") { HiddenButton(model.hidden) }
         } else if (error != null) {
             item("$id error") { ErrorView(error, compact = true) { model.load() } }
         } else {
@@ -72,8 +73,9 @@ private fun MoreButton(model: SectionModel) {
 /** The end of a list that goes on: loads when it comes into view. */
 // parity: page.more
 @Composable
-fun MoreView(batch: String, error: CoreException?, scope: CoroutineScope, load: suspend () -> Unit) {
+fun MoreView(batch: String, isLoading: Boolean, error: CoreException?, scope: CoroutineScope, load: suspend () -> Unit) {
     if (error != null) return ErrorView(error, compact = true, retry = load)
-    LaunchedEffect(batch) { scope.launch { load() } }
+    // While something else loads, the next batch has to wait for it.
+    LaunchedEffect(batch, isLoading) { if (!isLoading) scope.launch { load() } }
     Spinner()
 }

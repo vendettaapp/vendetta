@@ -7,7 +7,7 @@ struct CommentsView: View {
 
     var body: some View {
         switch set.layout {
-        case .thread: CommentList(items: set.items, provider: set.provider, heading: set.heading, note: set.note, buttons: set.buttons)
+        case .thread: CommentList(items: set.items, provider: set.provider, heading: set.heading, notice: set.note, buttons: set.buttons)
         case .votes: VoteList(items: set.items)
         case .reviews, .cards: ReviewList(reviews: set.items, isRail: set.layout == .cards, section: section)
         }
@@ -27,7 +27,7 @@ struct CommentsSheet: View {
                 PageScreen(tracker: tracker, ref: page)
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button(T.common.done) { dismiss() } } }
             }
-            .solidSheet()
+            .opaqueSheet()
         }
     }
 }

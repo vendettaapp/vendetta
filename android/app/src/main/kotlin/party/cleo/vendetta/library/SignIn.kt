@@ -33,7 +33,7 @@ import party.cleo.vendetta.app.failure
 import party.cleo.vendetta.core.CoreException
 import party.cleo.vendetta.core.SignIn
 import party.cleo.vendetta.core.Tracker
-import party.cleo.vendetta.design.BarButton
+import party.cleo.vendetta.design.BarTextButton
 import party.cleo.vendetta.design.ErrorDialog
 import party.cleo.vendetta.design.Field
 import party.cleo.vendetta.design.Fonts
@@ -52,16 +52,16 @@ class SignInModel(private val tracker: Tracker, private val app: AppModel) {
         private set
     var error by mutableStateOf<CoreException?>(null)
 
-    var isAsking by mutableStateOf(false)
+    var showsForm by mutableStateOf(false)
 
-    fun start() = if (tracker.signIn == SignIn.Browser) run { signIn(tracker) } else isAsking = true
-    fun send(name: String, secret: String) = run { signIn(tracker, name, secret) }
+    fun start() = if (tracker.signIn == SignIn.Browser) signIn { signIn(tracker) } else showsForm = true
+    fun submit(name: String, secret: String) = signIn { signIn(tracker, name, secret) }
 
-    private fun run(work: suspend AppModel.() -> Unit) {
+    private fun signIn(work: suspend AppModel.() -> Unit) {
         isBusy = true
         app.scope.launch {
             error = failure { app.work() }
-            if (error == null) isAsking = false
+            if (error == null) showsForm = false
             isBusy = false
         }
     }
@@ -71,7 +71,7 @@ class SignInModel(private val tracker: Tracker, private val app: AppModel) {
 fun rememberSignIn(tracker: Tracker): SignInModel {
     val app = app
     val model = remember(tracker.id) { SignInModel(tracker, app) }
-    if (model.isAsking) SignInSheet(tracker, model)
+    if (model.showsForm) SignInSheet(tracker, model)
     ErrorDialog(model.error) { model.error = null }
     return model
 }
@@ -79,7 +79,7 @@ fun rememberSignIn(tracker: Tracker): SignInModel {
 /** For trackers without a sign-in page of their own. What is typed is gone with the sheet. */
 // parity: trackers.sign-in-here
 @Composable
-private fun SignInSheet(tracker: Tracker, model: SignInModel) = Sheet({ model.isAsking = false }, isHeld = model.isBusy) { close ->
+private fun SignInSheet(tracker: Tracker, model: SignInModel) = Sheet({ model.showsForm = false }, preventsDismissal = model.isBusy) { close ->
     val context = LocalContext.current
     val way = tracker.signIn
     val isToken = way is SignIn.Token
@@ -87,11 +87,11 @@ private fun SignInSheet(tracker: Tracker, model: SignInModel) = Sheet({ model.is
     var name by remember { mutableStateOf("") }
     var secret by remember { mutableStateOf("") }
     val isReady = secret.isNotEmpty() && (isToken || name.isNotEmpty()) && !model.isBusy
-    val send = { if (isReady) model.send(name, secret) }
+    val send = { if (isReady) model.submit(name, secret) }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { first.requestFocus() }
-    SheetBar(T.signIn.title(tracker.name), leading = { BarButton(T.common.cancel, !model.isBusy, close) }, trailing = {
-        if (model.isBusy) CircularProgressIndicator(Modifier.padding(end = 16.dp).size(20.dp), strokeWidth = 2.dp) else BarButton(T.library.signIn, isReady, send)
+    SheetBar(T.signIn.title(tracker.name), leading = { BarTextButton(T.common.cancel, !model.isBusy, close) }, trailing = {
+        if (model.isBusy) CircularProgressIndicator(Modifier.padding(end = 16.dp).size(20.dp), strokeWidth = 2.dp) else BarTextButton(T.library.signIn, isReady, send)
     })
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Sizes.margin).padding(top = 8.dp, bottom = 24.dp), Arrangement.spacedBy(8.dp)) {
         if (!isToken) Field(

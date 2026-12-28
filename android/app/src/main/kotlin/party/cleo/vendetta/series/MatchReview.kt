@@ -27,8 +27,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import party.cleo.vendetta.R
+import party.cleo.vendetta.app.LocalActionHandler
 import party.cleo.vendetta.app.LocalBack
-import party.cleo.vendetta.app.LocalPerform
 import party.cleo.vendetta.app.Place
 import party.cleo.vendetta.app.Route
 import party.cleo.vendetta.app.Stack
@@ -36,18 +36,18 @@ import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.Texts
 import party.cleo.vendetta.app.app
 import party.cleo.vendetta.app.check
-import party.cleo.vendetta.app.detail
 import party.cleo.vendetta.app.failure
-import party.cleo.vendetta.app.host
+import party.cleo.vendetta.app.short
 import party.cleo.vendetta.browse.id
 import party.cleo.vendetta.components.SeriesLine
 import party.cleo.vendetta.core.CoreException
-import party.cleo.vendetta.design.BarButton
+import party.cleo.vendetta.core.describeError
+import party.cleo.vendetta.design.BarTextButton
 import party.cleo.vendetta.design.ButtonRow
-import party.cleo.vendetta.design.Confirm
+import party.cleo.vendetta.design.ConfirmDialog
 import party.cleo.vendetta.design.ErrorDialog
 import party.cleo.vendetta.design.Fonts
-import party.cleo.vendetta.design.FormLine
+import party.cleo.vendetta.design.FormRowLayout
 import party.cleo.vendetta.design.Screen
 import party.cleo.vendetta.design.SearchField
 import party.cleo.vendetta.design.Sizes
@@ -56,7 +56,6 @@ import party.cleo.vendetta.design.Text
 import party.cleo.vendetta.design.digits
 import party.cleo.vendetta.design.group
 import party.cleo.vendetta.design.palette
-import party.cleo.vendetta.reader.name
 import party.cleo.vendetta.settings.color
 import party.cleo.vendetta.sources.SiteCheck
 
@@ -66,34 +65,34 @@ class MatchRow(val id: String, val title: String, val cover: String?, val detail
 class MatchOption<T>(val id: String, val title: String, val cover: String?, val detail: String, val value: T)
 
 /** When it is certain, the first one is it. */
-class MatchAnswer<T>(val isCertain: Boolean, val options: List<MatchOption<T>>)
+class MatchResult<T>(val isCertain: Boolean, val options: List<MatchOption<T>>)
 
 /** Many series that are looked up, and what was picked for them. */
 class MatchModel<T>(
     val title: String,
     /** "Import" or "Move". */
-    val verb: String,
+    val confirmLabel: String,
     /** Asks whether to go on with so many. */
-    val question: (Int) -> String,
+    val confirmationText: (Int) -> String,
     val from: String,
     val to: String,
     val rows: List<MatchRow>,
     /** What to know before agreeing. */
-    val note: String,
-    private val look: suspend (String) -> MatchAnswer<T>,
+    val warning: String,
+    private val findMatch: suspend (String) -> MatchResult<T>,
     val search: suspend (String) -> List<MatchOption<T>>,
     val finish: suspend (Map<String, T>) -> Unit,
 ) {
-    val answers = mutableStateMapOf<String, MatchAnswer<T>>()
+    val results = mutableStateMapOf<String, MatchResult<T>>()
     /** Without one it stays out. */
-    val picks = mutableStateMapOf<String, MatchOption<T>>()
+    val selections = mutableStateMapOf<String, MatchOption<T>>()
     var error by mutableStateOf<CoreException?>(null)
         private set
-    val isLooking get() = answers.size < rows.size
+    val isSearching get() = results.size < rows.size
 
-    suspend fun lookUp() {
+    suspend fun findMatches() {
         error = null
-        val left = ArrayDeque(rows.map { it.id }.filter { it !in answers })
+        val left = ArrayDeque(rows.map { it.id }.filter { it !in results })
         coroutineScope {
             // A few side by side.
             repeat(3) {
@@ -101,17 +100,12 @@ class MatchModel<T>(
                     while (error == null) {
                         val id = left.removeFirstOrNull() ?: break
                         val problem = failure {
-                            val answer = look(id)
-                            answers[id] = answer
-                            if (answer.isCertain) picks[id] = answer.options.first()
+                            val answer = findMatch(id)
+                            results[id] = answer
+                            if (answer.isCertain) selections[id] = answer.options.first()
                         }
-                        when (problem) {
-                            null -> {}
-                            // One that can't be looked up shouldn't hold up the others. It can still be searched for.
-                            is CoreException.Http, is CoreException.Plugin, is CoreException.Internal -> answers[id] = MatchAnswer(false, emptyList())
-                            is CoreException.Network, is CoreException.Challenge, is CoreException.RateLimited, is CoreException.LoginRequired,
-                            is CoreException.MissingPermission, is CoreException.Cancelled, is CoreException.Incompatible -> error = problem
-                        }
+                        // One that can't be looked up shouldn't hold up the others. It can still be searched for.
+                        if (problem != null) { if (describeError(problem).isItemSpecific) results[id] = MatchResult(false, emptyList()) else error = problem }
                     }
                 }
             }
@@ -119,13 +113,13 @@ class MatchModel<T>(
     }
 }
 
-/** Lets the reader check what isn't certain before anything changes. */
+/** Lets the user check what isn't certain before anything changes. */
 @Composable
 fun <T> MatchReview(model: MatchModel<T>) {
-    var attempt by remember { mutableIntStateOf(0) }
+    var retryCount by remember { mutableIntStateOf(0) }
     // Goes on while one of them is being picked, which is why these screens have their own stack.
-    LaunchedEffect(attempt) { model.lookUp() }
-    val routes = remember { mutableStateListOf(Route(Place.Own { MatchList(model) { attempt += 1 } })) }
+    LaunchedEffect(retryCount) { model.findMatches() }
+    val routes = remember { mutableStateListOf(Route(Place.Own { MatchList(model) { retryCount += 1 } })) }
     Stack(routes, LocalBack.current) { place -> (place as? Place.Own)?.content() }
 }
 
@@ -133,16 +127,16 @@ fun <T> MatchReview(model: MatchModel<T>) {
 private fun <T> MatchList(model: MatchModel<T>, retry: () -> Unit) {
     val app = app
     val back = LocalBack.current
-    val perform = LocalPerform.current
+    val perform = LocalActionHandler.current
     var asks by remember { mutableStateOf(false) }
     var isFinishing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<CoreException?>(null) }
-    val answers = model.answers
-    val picks = model.picks
+    val answers = model.results
+    val picks = model.selections
     val left = model.rows.size - picks.size
     Screen(model.title, actions = {
         if (isFinishing) CircularProgressIndicator(Modifier.padding(end = Sizes.margin).size(24.dp), strokeWidth = 2.dp)
-        else BarButton(model.verb, !model.isLooking && picks.isNotEmpty()) { asks = true }
+        else BarTextButton(model.confirmLabel, !model.isSearching && picks.isNotEmpty()) { asks = true }
     }) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding + PaddingValues(bottom = 24.dp)) {
             fun section(title: String, rows: List<MatchRow>) {
@@ -150,10 +144,10 @@ private fun <T> MatchList(model: MatchModel<T>, retry: () -> Unit) {
                     rows.forEach { row ->
                         row {
                             val pick = picks[row.id]
-                            FormLine(onClick = { 
+                            FormRowLayout(onClick = { 
                                 perform.open(Place.Own {
-                                    MatchChoice(row, model.from, model.to, model.answers[row.id]?.options.orEmpty(), model.picks[row.id], T.matching.leaveThisOneOut, model.search) {
-                                        if (it == null) model.picks.remove(row.id) else model.picks[row.id] = it
+                                    MatchChoice(row, model.from, model.to, model.results[row.id]?.options.orEmpty(), model.selections[row.id], T.matching.leaveThisOneOut, model.search) {
+                                        if (it == null) model.selections.remove(row.id) else model.selections[row.id] = it
                                     }
                                 })
                             }) {
@@ -164,15 +158,19 @@ private fun <T> MatchList(model: MatchModel<T>, retry: () -> Unit) {
                     }
                 }
             }
-            if (model.isLooking) progress(model, retry)
+            if (model.isSearching) progress(model, retry)
             val (found, open) = model.rows.filter { it.id in answers }.partition { it.id in picks }
             val (unsure, missing) = open.partition { answers.getValue(it.id).options.isNotEmpty() }
             section(T.matching.checkThese, unsure)
             section(T.matching.notFound, missing)
-            section(T.matching.found, found)
+            // Seldom right.
+            val twice = picks.values.groupingBy { it.id }.eachCount().filterValues { it > 1 }.keys
+            val (doubtful, single) = found.partition { picks.getValue(it.id).id in twice }
+            section(T.matching.sameOneTwice, doubtful)
+            section(T.matching.found, single)
         }
     }
-    if (asks) Confirm(model.question(picks.size), Texts.sentences(if (left > 0) T.matching.stayOut(left) else null, model.note), model.verb, destructive = false, onClosed = { asks = false }) {
+    if (asks) ConfirmDialog(model.confirmationText(picks.size), Texts.joinSentences(if (left > 0) T.matching.stayOut(left) else null, model.warning), model.confirmLabel, destructive = false, onClosed = { asks = false }) {
         isFinishing = true
         app.scope.launch {
             error = failure { model.finish(picks.mapValues { it.value.value }) }
@@ -184,20 +182,23 @@ private fun <T> MatchList(model: MatchModel<T>, retry: () -> Unit) {
 }
 
 private fun LazyListScope.progress(model: MatchModel<*>, retry: () -> Unit) = group {
-    val done = model.answers.size
+    val done = model.results.size
     val all = model.rows.size
     row {
         Column(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(8.dp)) {
             LinearProgressIndicator({ done.toFloat() / all }, Modifier.fillMaxWidth(), palette.primary, palette.fill, drawStopIndicator = {})
             Text(T.matching.progress(number = done, total = all, name = model.to), style = Fonts.footnote.digits, color = palette.muted)
-            model.error?.let { Text(it.detail, style = Fonts.footnote, color = palette.muted) }
+            model.error?.let { Text(it.short, style = Fonts.footnote, color = palette.muted) }
         }
     }
     model.error?.let { error ->
         row {
+            val app = app
             ButtonRow(if (error.check == null) T.common.tryAgain else T.common.openCheck) {
-                SiteCheck.allow(error.check?.host())
-                retry()
+                app.scope.launch {
+                    SiteCheck.open(error.check)
+                    retry()
+                }
             }
         }
     }
@@ -224,13 +225,13 @@ fun <T> MatchChoice(
     val shown = found ?: options
     Screen(T.matching.whichOneIsIt, below = { SearchField(query, { query = it }, T.matching.search(to)) }) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding + PaddingValues(bottom = 24.dp)) {
-            group(T.matching.inPlace(from)) { row { FormLine { SeriesLine(row.cover, row.title, row.detail) } } }
-            val note = error?.detail ?: T.matching.nothingFoundSearchForAnother.takeIf { shown.isEmpty() }
+            group(T.matching.inPlace(from)) { row { FormRowLayout { SeriesLine(row.cover, row.title, row.detail) } } }
+            val note = error?.short ?: T.matching.nothingFoundSearchForAnother.takeIf { shown.isEmpty() }
             group(T.matching.onPlace(to)) {
-                if (note != null) row { FormLine { Text(note, style = Fonts.footnote, color = palette.muted) } }
+                if (note != null) row { FormRowLayout { Text(note, style = Fonts.footnote, color = palette.muted) } }
                 shown.forEach { option ->
                     row {
-                        FormLine(onClick = {
+                        FormRowLayout(onClick = {
                             choose(option)
                             back()
                         }) {

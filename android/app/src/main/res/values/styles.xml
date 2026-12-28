@@ -1,9 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="App" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/start</item>
+    <!-- What shows until the app has drawn something. The core isn't open yet, so it only knows whether the device is dark. -->
+    <style name="App" parent="App.Light" />
+    <style name="App.Light" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:windowLightStatusBar">true</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <style name="App.Dark" parent="App.Light">
+        <item name="android:windowBackground">@color/start</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
     <color name="start">#14151a</color>
     <color name="icon_red">#dc2626</color>

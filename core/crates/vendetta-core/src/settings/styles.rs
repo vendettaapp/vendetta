@@ -1,5 +1,5 @@
-//! The looks that the app has. A style changes how components are drawn, never what is in them, so any tracker can ask for
-//! any of them, and readers can pick another. Both apps draw from these values and know no style by name.
+//! The styles of the app. A style changes how components are drawn, never their content, so any tracker can request
+//! any style, and the user can select another. Both apps only use these values and never check the name of a style.
 
 use serde::{Deserialize, Serialize};
 
@@ -13,11 +13,11 @@ macro_rules! looks {
     )+};
 }
 looks! {
-    /// A series in a rail or a grid.
+    /// The card of a series in a rail or a grid.
     CardLook {
-        /// The cover, with the title under it.
+        /// The cover with the title below it.
         Below,
-        /// All of it in a box.
+        /// Cover and title in a box.
         Boxed,
         /// The title on the cover.
         OnCover,
@@ -25,23 +25,23 @@ looks! {
     RankLook { /** A small mark in the corner of the cover. */ Corner, /** A large number that the cover stands in front of. */ Large }
     ControlLook { Capsule, Square }
     PanelLook { Filled, Outlined, /** Nothing but its content. */ Plain }
-    /// Where one of a few is picked.
+    /// A control that selects one of a few options.
     SelectorLook { Slider, /** Boxes that touch. */ Joined, Underline, /** A strip, in which the open one looks like the page below it. */ Folder }
-    /// Wide ones to browse by.
+    /// Wide tiles for browsing.
     TileLook { /** Covers in leaning strips, with a large title on them. */ Slanted, /** A box with the title, and a few covers at its end. */ Boxed }
     MoreLook { /** An arrow behind the heading. */ Arrow, /** t::style::SEE_ALL.get() next to it. */ Link }
     HeaderLook {
-        /// The cover with the title next to it.
+        /// The cover, with the title next to it.
         Beside,
-        /// The title over everything, then the cover with facts next to it.
+        /// The title at the top, and below it the cover with facts next to it.
         Facts,
         Centered,
-        /// The picture across the whole width, with the title on it.
+        /// The banner across the whole width, with the title on it.
         Art,
-        /// The picture across the page, the title on it, and the cover standing over its lower edge. Series without one have their cover there, blurred.
+        /// The banner with the title on it, and the cover overlapping its lower edge. Without a banner, the blurred cover is used.
         Overlap,
     }
-    HeadingLook { Usual, Large, /** A strip from edge to edge. */ Strip }
+    HeadingLook { #[serde(rename = "Usual")] Default, Large, /** A strip from edge to edge. */ Strip }
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -49,45 +49,67 @@ pub struct Style {
     pub id: String,
     pub name: String,
     pub card: CardLook,
-    /// Next to the usual width of a card.
+    /// The width relative to the default card.
     pub card_scale: f64,
-    /// Type, status and score on the cover, for series that have them.
+    /// Shows type, status and score on the cover, if the series has them.
     pub shows_facts: bool,
-    /// Only the score, in a corner of the cover.
+    /// Shows only the score in a corner of the cover.
     pub shows_score: bool,
     pub rank: RankLook,
     pub controls: ControlLook,
-    /// Lines around boxes, chips and buttons.
+    /// Whether boxes, chips and buttons have an outline.
     pub is_outlined: bool,
-    /// What is chosen only gets a tint and a line of the accent.
+    /// Whether selected items only have a tint and an outline in the accent color.
     pub is_tinted: bool,
     pub panel: PanelLook,
     pub tiles: TileLook,
-    /// Pictures of people are circles.
+    /// Whether portraits are circles.
     pub has_round_faces: bool,
-    /// For what a section shows.
+    /// Selects the content of a section.
     pub selector: SelectorLook,
-    /// For the parts of a page.
+    /// Selects the part of a page.
     pub tabs: SelectorLook,
     pub more: MoreLook,
     pub header: HeaderLook,
     pub heading: HeadingLook,
-    /// Every other row of a list has the colour of cards, with no lines between them.
+    /// Whether every second row of a list has the color of cards, without separators.
     pub is_striped: bool,
-    /// Lists of facts have the name and the value in one line.
+    /// Whether facts show name and value in one line.
     pub has_inline_facts: bool,
-    /// A line leads from a comment to its answers.
-    pub joins_answers: bool,
-    /// The accent shines softly behind the top of a page.
+    /// Whether a line connects a comment with its replies.
+    pub connects_replies: bool,
+    /// Whether the top of a page has a soft glow in the accent color.
     pub has_glow: bool,
 }
 
-pub(crate) const USUAL: &str = "round";
+impl Style {
+    /// Black and white tell things apart by their edges only, and words can't stand on pictures.
+    pub(crate) fn on_eink(self) -> Self {
+        Self {
+            card: if self.card == CardLook::OnCover { CardLook::Below } else { self.card },
+            rank: RankLook::Corner,
+            is_outlined: true,
+            is_tinted: false,
+            panel: if self.panel == PanelLook::Filled { PanelLook::Outlined } else { self.panel },
+            tiles: TileLook::Boxed,
+            header: if matches!(self.header, HeaderLook::Art | HeaderLook::Overlap) { HeaderLook::Beside } else { self.header },
+            heading: if self.heading == HeadingLook::Strip { HeadingLook::Default } else { self.heading },
+            is_striped: false,
+            has_glow: false,
+            // The chosen folder is only another shade.
+            selector: if self.selector == SelectorLook::Folder { SelectorLook::Underline } else { self.selector },
+            tabs: if self.tabs == SelectorLook::Folder { SelectorLook::Underline } else { self.tabs },
+            ..self
+        }
+    }
+}
+
+pub(crate) const DEFAULT_STYLE: &str = "round";
 
 #[uniffi::export]
 pub fn styles() -> Vec<Style> {
     let round = Style {
-        id: USUAL.into(),
+        id: DEFAULT_STYLE.into(),
         name: t::style::ROUND.get().into(),
         card: CardLook::Below,
         card_scale: 1.0,
@@ -104,10 +126,10 @@ pub fn styles() -> Vec<Style> {
         tabs: SelectorLook::Slider,
         more: MoreLook::Arrow,
         header: HeaderLook::Beside,
-        heading: HeadingLook::Usual,
+        heading: HeadingLook::Default,
         is_striped: false,
         has_inline_facts: false,
-        joins_answers: false,
+        connects_replies: false,
         has_glow: false,
     };
     let square = Style {
@@ -189,16 +211,16 @@ pub fn styles() -> Vec<Style> {
         header: HeaderLook::Centered,
         has_round_faces: true,
         has_inline_facts: true,
-        joins_answers: true,
+        connects_replies: true,
         has_glow: true,
         ..round.clone()
     };
     vec![round, square, poster, soft, banner, index, outline]
 }
 
-/// The first of these that there is. Newer trackers can ask for one that this version doesn't have.
+/// The first style that exists. Newer trackers can request one that this version doesn't have.
 #[uniffi::export]
-pub fn style_named(ids: Vec<Option<String>>) -> Style {
+pub fn resolve_style(ids: Vec<Option<String>>) -> Style {
     let mut all = styles();
     let place = ids.iter().flatten().find_map(|id| all.iter().position(|s| s.id == *id)).unwrap_or(0);
     all.swap_remove(place)
@@ -210,9 +232,9 @@ mod tests {
 
     #[test]
     fn unknown_styles_are_passed_over() {
-        let named = |ids: &[Option<&str>]| style_named(ids.iter().map(|id| id.map(str::to_owned)).collect()).id;
+        let named = |ids: &[Option<&str>]| resolve_style(ids.iter().map(|id| id.map(str::to_owned)).collect()).id;
         assert_eq!(named(&[None, Some("holographic"), Some("square")]), "square");
         assert_eq!(named(&[Some("poster"), Some("square")]), "poster");
-        assert_eq!(named(&[]), USUAL);
+        assert_eq!(named(&[]), DEFAULT_STYLE);
     }
 }

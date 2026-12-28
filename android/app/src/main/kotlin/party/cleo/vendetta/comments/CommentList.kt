@@ -33,19 +33,22 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import party.cleo.vendetta.R
 import party.cleo.vendetta.app.Browser
 import party.cleo.vendetta.app.Dates
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.Texts
+import party.cleo.vendetta.app.app
+import party.cleo.vendetta.app.failure
 import party.cleo.vendetta.components.ExpandableText
 import party.cleo.vendetta.components.ScoreMark
 import party.cleo.vendetta.core.Comment
 import party.cleo.vendetta.core.CommentImage
 import party.cleo.vendetta.design.Fonts
-import party.cleo.vendetta.design.HoldMenu
-import party.cleo.vendetta.design.Line
-import party.cleo.vendetta.design.PictureViewer
+import party.cleo.vendetta.design.HorizontalLine
+import party.cleo.vendetta.design.ImageViewer
+import party.cleo.vendetta.design.LongPressMenu
 import party.cleo.vendetta.design.RemoteImage
 import party.cleo.vendetta.design.Sizes
 import party.cleo.vendetta.design.Symbol
@@ -63,18 +66,18 @@ fun List<Comment>.threads(): List<List<Comment>> = buildList<MutableList<Comment
 }
 
 /** Answers that are shown before the rest is asked for. */
-private const val ANSWERS = 2
+private const val INITIAL_REPLIES = 2
 
 @Composable
 fun CommentThread(comments: List<Comment>, isFirst: Boolean) {
     var isOpen by rememberSaveable { mutableStateOf(false) }
     // One more is not worth a button.
-    val shown = if (isOpen || comments.size <= ANSWERS + 2) comments else comments.take(ANSWERS + 1)
+    val shown = if (isOpen || comments.size <= INITIAL_REPLIES + 2) comments else comments.take(INITIAL_REPLIES + 1)
     Column {
-        if (!isFirst) Line(Modifier.padding(horizontal = Sizes.margin))
+        if (!isFirst) HorizontalLine(Modifier.padding(horizontal = Sizes.margin))
         Column(Modifier.padding(top = if (isFirst) 0.dp else 14.dp, bottom = 14.dp), Arrangement.spacedBy(14.dp)) {
             // Further in there would be no room left for the text.
-            val line = palette.border.takeIf { palette.style.joinsAnswers }
+            val line = palette.border.takeIf { palette.style.connectsReplies }
             shown.forEach { comment ->
                 val depth = comment.depth.toInt().coerceAtMost(3)
                 val joint = if (line == null || depth == 0) Modifier else Modifier.drawBehind {
@@ -95,9 +98,14 @@ fun CommentThread(comments: List<Comment>, isFirst: Boolean) {
 private fun CommentView(comment: Comment, modifier: Modifier) {
     val context = LocalContext.current
     var viewed by remember { mutableStateOf<Int?>(null) }
-    viewed?.let { PictureViewer(comment.images.map { image -> image.url }, it) { viewed = null } }
-    HoldMenu(modifier = modifier, menu = { Item(T.comments.copyText, R.drawable.ic_content_copy) { Browser.copy(context, comment.text) } }) { hold ->
-        Column(if (comment.text.isEmpty()) Modifier else Modifier.pressable(onHold = hold) {}, Arrangement.spacedBy(8.dp)) {
+    viewed?.let { ImageViewer(comment.images.map { image -> image.url }, it) { viewed = null } }
+    val app = app
+    LongPressMenu(modifier = modifier, menu = {
+        if (comment.text.isNotEmpty()) Item(T.comments.copyText, R.drawable.ic_content_copy) { Browser.copy(context, comment.text) }
+        // parity: comments.hide
+        Item(T.comments.hidePerson(comment.author), R.drawable.ic_visibility_off, destructive = true) { app.scope.launch { failure { app.updateCommentSettings { setCommentAuthorHidden(comment.author, true) } } } }
+    }) { hold ->
+        Column(Modifier.pressable(onHold = hold) {}, Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = Sizes.margin), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 RemoteImage(comment.avatar, Modifier.size(28.dp).clip(CircleShape), icon = R.drawable.ic_person_fill)
                 Row(Modifier.weight(1f), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -114,7 +122,7 @@ private fun CommentView(comment: Comment, modifier: Modifier) {
             }
             comment.title?.let { Text(it, Modifier.padding(horizontal = Sizes.margin), style = Fonts.subheadline.bold) }
             if (comment.text.isNotEmpty()) ExpandableText(comment.text, 10)
-            VotesLine(comment.upvotes, comment.downvotes, comment.replies, Modifier.padding(horizontal = Sizes.margin))
+            VoteCounts(comment.upvotes, comment.downvotes, comment.replies, Modifier.padding(horizontal = Sizes.margin))
             val picture = @Composable { index: Int, modifier: Modifier ->
                 val image = comment.images[index]
                 RemoteImage(

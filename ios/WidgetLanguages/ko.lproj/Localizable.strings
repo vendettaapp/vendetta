@@ -1,0 +1,5 @@
+/* Made by scripts/texts.ts from texts/*.toml. Don't edit it. */
+reading = "이어 읽기";
+new = "새 회차";
+open_app = "Vendetta를 열면 여기에 작품이 표시됩니다.";
+not_shared = "이 설치 방식에서는 Vendetta 위젯을 사용할 수 없습니다.";

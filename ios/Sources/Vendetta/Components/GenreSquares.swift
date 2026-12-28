@@ -1,7 +1,7 @@
 import SwiftUI
 import VendettaCore
 
-/// A small coloured square for every genre that has a colour, always in the same corner of a cover.
+/// A small colored square for every genre that has a color, always in the same corner of a cover.
 // parity: page.genre-squares
 struct GenreSquares: View {
     let genres: [String]

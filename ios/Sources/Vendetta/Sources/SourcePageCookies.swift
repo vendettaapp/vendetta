@@ -1,20 +1,20 @@
 #if canImport(JavaBridge)
 import WebKit
 
-extension SourcePage: WKHTTPCookieStoreObserver {
+extension SourceWebPage: WKHTTPCookieStoreObserver {
     /// Scripts set some long after the page has loaded, and sources wait for those.
     func cookiesDidChange(in cookieStore: WKHTTPCookieStore) {
-        if isLookingAtCookies { return }
-        isLookingAtCookies = true
+        if isReadingCookies { return }
+        isReadingCookies = true
         Task {
-            await last?.value
-            isLookingAtCookies = false
-            tell("cookies")
+            await lastMessageTask?.value
+            isReadingCookies = false
+            sendEvent("cookies")
         }
     }
 
     /// What sources and their requests have for the address, before it loads. What they deleted comes as expired.
-    func take(_ sent: [[String: Any]], for view: WKWebView) async {
+    func setCookies(_ sent: [[String: Any]], for view: WKWebView) async {
         let store = view.configuration.websiteDataStore.httpCookieStore
         let old = await store.allCookies()
         var changed: Set<String> = []
@@ -36,12 +36,12 @@ extension SourcePage: WKHTTPCookieStoreObserver {
     private static func key(_ cookie: HTTPCookie) -> String { key(cookie.name, cookie.domain, cookie.path) }
 
     /// The site's cookies that changed since last time, for the source's own requests.
-    func freshCookies() async -> [[String: Any]]? {
+    func changedCookies() async -> [[String: Any]]? {
         guard let view, let host = view.url?.host()?.lowercased() else { return nil }
         let all = await view.configuration.websiteDataStore.httpCookieStore.allCookies()
-        // A check's pass belongs to a browser name. `Clearance` looks after those.
+        // A clearance only works with its user agent. `Clearance` handles those cookies.
         let found = all.filter {
-            Clearance.domain($0.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased(), covers: host) && !Clearance.names.contains($0.name)
+            Clearance.domain(Clearance.cookieDomain($0), covers: host) && !Clearance.cookieNames.contains($0.name)
         }
         let fresh = found.filter {
             let known = cookies[Self.key($0)]
@@ -52,12 +52,7 @@ extension SourcePage: WKHTTPCookieStoreObserver {
         for cookie in fresh { cookies[Self.key(cookie)] = cookie }
         for key in deleted.keys { cookies[key] = nil }
         if fresh.isEmpty, deleted.isEmpty { return nil }
-        func plain(_ cookie: HTTPCookie, until date: Date?) -> [String: Any] {
-            var plain: [String: Any] = ["name": cookie.name, "value": cookie.value, "domain": cookie.domain.lowercased(), "path": cookie.path, "secure": cookie.isSecure]
-            if let date { plain["expires"] = Int(date.timeIntervalSince1970 * 1000) }
-            return plain
-        }
-        return deleted.values.map { plain($0, until: .init(timeIntervalSince1970: 0)) } + fresh.map { plain($0, until: $0.expiresDate) }
+        return deleted.values.map { $0.plain(until: .init(timeIntervalSince1970: 0)) } + fresh.map { $0.plain(until: $0.expiresDate) }
     }
 
     static func cookie(_ from: [String: Any]) -> HTTPCookie? {

@@ -1,7 +1,6 @@
 package party.cleo.vendetta.reader
 
 import android.graphics.Bitmap
-import android.widget.Toast
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
@@ -9,84 +8,98 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import party.cleo.vendetta.R
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.app
 import party.cleo.vendetta.app.failure
-import party.cleo.vendetta.design.BarButton
+import party.cleo.vendetta.core.defaultEraseArea
+import party.cleo.vendetta.core.PageRegion
+import party.cleo.vendetta.design.BarTextButton
 import party.cleo.vendetta.design.ButtonRow
-import party.cleo.vendetta.design.Confirm
-import party.cleo.vendetta.design.Notice
-import party.cleo.vendetta.design.SharedPicture
+import party.cleo.vendetta.design.SharedImage
 import party.cleo.vendetta.design.Sheet
 import party.cleo.vendetta.design.SheetBar
 import party.cleo.vendetta.design.group
 import party.cleo.vendetta.design.rememberSharing
 
-/** What a long press on a page offers. */
+/** The menu that a long press on a page opens. */
 // parity: reader.page-menu
 @Composable
 fun PageMenu(model: ReaderModel) {
     val app = app
-    val context = LocalContext.current
     val sharing = rememberSharing()
-    var reading by remember { mutableStateOf<Bitmap?>(null) }
-    var hiding by remember { mutableStateOf<ReaderPage?>(null) }
-    var isTooPlain by remember { mutableStateOf(false) }
-    reading?.let { PageText(it) { reading = null } }
-    hiding?.let { page ->
-        Confirm(
-            T.reader.hideThisPageEverywhere,
-            T.reader.pagesThatLookLikeIt, T.common.hide,
-            onClosed = { hiding = null },
-        ) { app.scope.launch { sharing.error = failure { isTooPlain = !model.hide(page) } } }
-    }
-    if (isTooPlain) Notice(T.reader.thisPageCantBeHidden + "\n" + T.reader.thereIsTooLittleOn) { isTooPlain = false }
-    val page = model.menu ?: return
-    Sheet({ model.menu = null }) { close ->
-        val name = listOfNotNull(model.item.title, model.chapter(page.chapter)?.chapter?.name, "${page.index + 1}").joinToString(" ")
-        val take = { then: suspend (SharedPicture) -> Unit ->
+    var imageToRead by remember { mutableStateOf<Bitmap?>(null) }
+    imageToRead?.let { PageText(it) { imageToRead = null } }
+    val page = model.menuPage ?: return
+    Sheet({ model.menuPage = null }) { close ->
+        val share = { action: suspend (SharedImage) -> Unit ->
             close()
-            app.scope.launch { failure { then(SharedPicture(model.store.original(page), name)) }?.let { sharing.error = it } }
+            app.scope.launch { failure { action(SharedImage(model.loader.originalData(page), model.fileName(page), model.item.title)) }?.let { sharing.error = it } }
             Unit
         }
-        SheetBar(T.reader.page(page.index + 1), trailing = { BarButton(T.common.done, onClick = close) })
+        SheetBar(T.reader.page(page.index + 1), trailing = { BarTextButton(T.common.done, onClick = close) })
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
             group {
-                row { ButtonRow(T.android.share, R.drawable.ic_share) { take(sharing::share) } }
-                row { ButtonRow(T.android.save, R.drawable.ic_download) { take { sharing.save(it) } } }
-                row { ButtonRow(T.common.copy, R.drawable.ic_content_copy) { take(sharing::copy) } }
+                row { ButtonRow(T.android.share, R.drawable.ic_share) { share(sharing::share) } }
+                row { ButtonRow(T.common.save, R.drawable.ic_download) { share(sharing::save) } }
+                row { ButtonRow(T.common.copy, R.drawable.ic_content_copy) {
+                    share {
+                        sharing.copy(it)
+                        model.showCopiedNotice()
+                    }
+                } }
+                row {
+                    ButtonRow(T.reader.cutOut, R.drawable.ic_crop) {
+                        close()
+                        app.scope.launch { sharing.error = failure { model.startCrop(page) } }
+                    }
+                }
                 // parity: reader.text
                 row {
                     ButtonRow(T.reader.selectText2, R.drawable.ic_document_scanner) {
                         close()
-                        app.scope.launch { sharing.error = failure { reading = model.store.piece(page, model.middle(page)) } }
+                        app.scope.launch { sharing.error = failure { imageToRead = model.loader.visibleCrop(page, model.visibleCenter(page)) } }
+                    }
+                }
+                // parity: reader.favorite-pages
+                row {
+                    val isFavorite = model.favorite(page) != null
+                    ButtonRow(if (isFavorite) T.reader.removeFromFavoritePages else T.reader.addToFavoritePages, if (isFavorite) R.drawable.ic_heart_minus else R.drawable.ic_favorite) {
+                        close()
+                        app.scope.launch { model.toggleFavorite(page) }
                     }
                 }
                 row {
                     ButtonRow(T.reader.useAsCover, R.drawable.ic_image) {
                         close()
-                        app.scope.launch {
-                            sharing.error = failure {
-                                model.useAsCover(page)
-                                Toast.makeText(context, T.android.thisIsTheCoverNow, Toast.LENGTH_SHORT).show()
-                            }
-                        }
+                        app.scope.launch { sharing.error = failure { model.useAsCover(page) } }
                     }
                 }
                 row {
                     ButtonRow(T.reader.hideEverywhere, R.drawable.ic_visibility_off) {
                         close()
-                        hiding = page
+                        val area = defaultEraseArea(page.heightRatio?.toDouble(), model.visibleCenter(page))
+                        app.scope.launch { sharing.error = failure { model.selectArea(page, PageRegion.WHOLE, area) } }
+                    }
+                }
+                row {
+                    ButtonRow(T.reader.hideOnlyHere, R.drawable.ic_scan_delete) {
+                        close()
+                        model.skipPages(listOf(page))
+                    }
+                }
+                if (page.erasedHashes.isNotEmpty()) row {
+                    ButtonRow(T.reader.showWhatWasHidden, R.drawable.ic_visibility) {
+                        close()
+                        model.unhide(page.erasedHashes)
                     }
                 }
                 row {
                     ButtonRow(T.reader.loadAgain, R.drawable.ic_refresh) {
                         close()
-                        model.loadAgain(page)
+                        model.reloadPage(page)
                     }
                 }
             }

@@ -16,16 +16,16 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
-// What a source lets the user set, for `Requests`. Its preferences themselves come from each platform's `preferences`.
+// The settings of a source, for `Requests`. Each platform implements `preferences` and the extensions of `Preference` used here.
 
-internal fun settings(source: Source): JsonElement =
+internal fun settingsToJson(source: Source): JsonElement =
     buildJsonArray {
         preferences(source).forEachIndexed { position, setting ->
-            if (setting.isShown) add(describe(setting, position))
+            if (setting.isShown) add(toJson(setting, position))
         }
     }
 
-private fun describe(setting: Preference, position: Int) =
+private fun toJson(setting: Preference, position: Int) =
     buildJsonObject {
         put("position", position)
         put("title", setting.title?.toString())
@@ -60,13 +60,14 @@ private fun JsonObjectBuilder.options(titles: Array<CharSequence>?, values: Arra
     })
 }
 
-internal fun change(source: Source, position: Int, value: JsonElement): JsonElement {
+/** Changes the setting at [position] and returns all settings, because extensions may change others with it. */
+internal fun changeSetting(source: Source, position: Int, value: JsonElement): JsonElement {
     val setting = preferences(source)[position]
-    val new: Any = when (setting) {
+    val newValue: Any = when (setting) {
         is TwoStatePreference -> value.jsonPrimitive.boolean
         is MultiSelectListPreference -> value.jsonArray.map { it.jsonPrimitive.content }.toSet()
         else -> value.jsonPrimitive.content
     }
-    if (setting.callChangeListener(new)) setting.save(new)
-    return settings(source)
+    if (setting.callChangeListener(newValue)) setting.save(newValue)
+    return settingsToJson(source)
 }

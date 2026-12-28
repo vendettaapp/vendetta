@@ -32,7 +32,7 @@ private struct NumberBoxes: View {
                         Text(item.text).font(.title2.bold().monospacedDigit()).foregroundStyle(palette.text)
                         if let growth = item.growth {
                             Text(growth).font(.caption.weight(.semibold).monospacedDigit())
-                                .foregroundStyle((growth.hasPrefix("+") ? palette.named("positive") : growth.hasPrefix("-") || growth.hasPrefix("−") ? palette.named("destructive") : nil) ?? palette.muted)
+                                .foregroundStyle((growth.hasPrefix("+") ? palette.colorNamed("positive") : growth.hasPrefix("-") || growth.hasPrefix("−") ? palette.colorNamed("destructive") : nil) ?? palette.muted)
                         }
                         ChangeMark(change: item.change)
                     }
@@ -57,7 +57,7 @@ private struct BarList: View {
 
     private var most: Double { max(items.map(amount).max() ?? 1, .leastNonzeroMagnitude) }
     private func amount(_ item: Stat) -> Double { item.amount ?? 0 }
-    private func color(_ item: Stat) -> Color { palette.color(item.accent) ?? palette.primary }
+    private func color(_ item: Stat) -> Color { palette.colorNamed(item.accent) ?? palette.primary }
 
     var body: some View {
         switch layout {
@@ -106,7 +106,7 @@ private struct BarList: View {
             .frame(height: 12).clipShape(.capsule).accessibilityHidden(true)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 20, alignment: .leading)], spacing: 8) {
                 ForEach(Array(shown.enumerated()), id: \.offset) { _, item in
-                    Opens(action: item.action) {
+                    ActionLink(action: item.action) {
                         HStack(spacing: 6) {
                             Circle().fill(color(item)).frame(width: 8, height: 8)
                             Text(item.label ?? "").foregroundStyle(palette.text).lineLimit(1)
@@ -127,7 +127,7 @@ private struct BarList: View {
         Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                 GridRow {
-                    Opens(action: item.action) {
+                    ActionLink(action: item.action) {
                         HStack(spacing: 6) {
                             if let icon = symbol(item.icon) { Image(systemName: icon).foregroundStyle(palette.muted) }
                             Text(item.label ?? "").fontWeight(.semibold).foregroundStyle(palette.text).lineLimit(1)

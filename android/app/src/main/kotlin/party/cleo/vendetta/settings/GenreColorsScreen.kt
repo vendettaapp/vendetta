@@ -31,8 +31,9 @@ import party.cleo.vendetta.core.Tracker
 import party.cleo.vendetta.core.genrePalette
 import party.cleo.vendetta.design.ButtonRow
 import party.cleo.vendetta.design.ErrorView
-import party.cleo.vendetta.design.FormLine
+import party.cleo.vendetta.design.FormRowLayout
 import party.cleo.vendetta.design.Menu
+import party.cleo.vendetta.design.NoResults
 import party.cleo.vendetta.design.Screen
 import party.cleo.vendetta.design.SearchField
 import party.cleo.vendetta.design.Spinner
@@ -43,7 +44,7 @@ import party.cleo.vendetta.design.color
 import party.cleo.vendetta.design.group
 import party.cleo.vendetta.design.palette
 
-/** Gives genres their colours, or hides them. */
+/** Gives genres their colors, or hides them. */
 @Composable
 fun GenreColorsScreen(tracker: Tracker) {
     var genres by remember { mutableStateOf<List<FilterOption>?>(null) }
@@ -53,15 +54,16 @@ fun GenreColorsScreen(tracker: Tracker) {
     val app = app
     val load = suspend {
         error = failure {
-            val filters = app.ask { searchFilters(tracker.id, emptyMap()) }
+            val filters = app.runInBackground { fetchSearchFilters(tracker.id, emptyMap()) }
             genres = filters.firstNotNullOfOrNull { (it as? Filter.MultiSelect)?.takeIf { it.id == "genres" }?.options }.orEmpty().sortedBy { it.title.lowercase() }
         }
     }
     LaunchedEffect(Unit) { load() }
-    Screen(T.genres.genres, below = { SearchField(query, { query = it }, T.genres.searchGenres) }) { padding ->
+    val field = @Composable { SearchField(query, { query = it }, T.genres.searchGenres) }
+    Screen(T.settings.genreMarkers, below = field.takeIf { genres?.isEmpty() != true }) { padding ->
         LazyColumn(contentPadding = padding) {
-            group(footer = T.genres.aGenreWithAColour) {
-                row { SwitchRow(T.genres.coloursOnCovers, AppSettings.options.showsGenreColors) { on -> AppSettings.change { it.copy(showsGenreColors = on) } } }
+            group(footer = T.genres.aGenreWithAColor) {
+                row { SwitchRow(T.genres.colorsOnCovers, AppSettings.options.showsGenreColors) { on -> AppSettings.update { it.copy(showsGenreColors = on) } } }
             }
             val all = genres
             val problem = error
@@ -70,10 +72,11 @@ fun GenreColorsScreen(tracker: Tracker) {
                 val (hidden, visible) = found.partition { isHidden(tracker.id, it.title) }
                 val (colored, others) = visible.partition { it.title in chosen }
                 if (hidden.isNotEmpty()) group(T.genres.hidden) { hidden.forEach { row { GenreRow(tracker.id, it.title, chosen[it.title]) } } }
-                if (colored.isNotEmpty()) group(T.genres.withAColour) { colored.forEach { row { GenreRow(tracker.id, it.title, chosen[it.title]) } } }
+                if (colored.isNotEmpty()) group(T.genres.withAColor) { colored.forEach { row { GenreRow(tracker.id, it.title, chosen[it.title]) } } }
                 if (others.isNotEmpty()) group(if (colored.isEmpty() && hidden.isEmpty()) T.genres.genres else T.genres.others) { others.forEach { row { GenreRow(tracker.id, it.title, null) } } }
+                if (found.isEmpty() && query.isNotEmpty()) item { NoResults(query) }
                 if (chosen.isNotEmpty()) {
-                    group { row { ButtonRow(T.genres.removeAllColours, destructive = true) { AppSettings.change { it.copy(genreColors = it.genreColors - tracker.id) } } } }
+                    group { row { ButtonRow(T.genres.removeAllColors, destructive = true) { AppSettings.update { it.copy(genreColors = it.genreColors - tracker.id) } } } }
                 }
             } else if (problem != null) {
                 item { ErrorView(problem, compact = true, retry = load) }
@@ -88,7 +91,7 @@ fun GenreColorsScreen(tracker: Tracker) {
 private fun GenreRow(tracker: String, genre: String, hex: String?) {
     val isHidden = isHidden(tracker, genre)
     Menu({ GenreChoices(tracker, genre) }) { open ->
-        FormLine(Modifier.semantics { stateDescription = if (isHidden) T.genres.isHidden else genrePalette().firstOrNull { it.hex == hex }?.name ?: T.genres.noColour }, onClick = open) {
+        FormRowLayout(Modifier.semantics { stateDescription = if (isHidden) T.genres.isHidden else genrePalette().firstOrNull { it.hex == hex }?.name ?: T.genres.noColor }, onClick = open) {
             Text(genre, Modifier.weight(1f))
             val color = hex?.let(::color)
             if (isHidden) Symbol(R.drawable.ic_visibility_off, size = 20.dp, tint = palette.muted)

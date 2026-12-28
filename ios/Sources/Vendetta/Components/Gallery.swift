@@ -6,11 +6,11 @@ struct GalleryView: View {
     let layout: Flow
     @Environment(\.showCovers) private var showCovers
     @Environment(\.palette) private var palette
-    @State private var viewed: Viewed?
+    @State private var viewed: ImageViewerItem?
 
     var body: some View {
         // parity: series.samples
-        flow.fullScreenCover(item: $viewed) { PictureViewer(images: items.compactMap(\.full), selected: $0.id) }
+        flow.reportsOpenSheet(while: viewed != nil).fullScreenCover(item: $viewed) { ImageViewer(images: items.compactMap(\.full), selected: $0.id) }
     }
 
     @ViewBuilder private var flow: some View {
@@ -22,9 +22,9 @@ struct GalleryView: View {
     }
 
     private var pictures: some View {
-        ForEach(items.named { [$0.image, $0.caption] }) { row in
+        ForEach(items.withStableKeys { [$0.image, $0.caption] }) { row in
             let item = row.value
-            Button { if let full = item.full { viewed = Viewed(id: full) } else { showCovers?() } } label: {
+            Button { if let full = item.full { viewed = ImageViewerItem(id: full) } else { showCovers?() } } label: {
                 VStack(spacing: 6) {
                     Cover(url: item.image)
                     if item.caption != nil || item.flag != nil {

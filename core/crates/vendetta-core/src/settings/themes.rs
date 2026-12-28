@@ -1,20 +1,20 @@
-//! Themes that the reader makes. They stand next to those of every tracker.
+//! Custom themes. They are available for every tracker.
 
 use std::collections::HashMap;
 
 use serde_json::json;
 
-use crate::settings::colors::channels;
+use crate::settings::colors::parse_rgb;
 use crate::t;
 use crate::trackers::manifest::ThemeVariant;
-use crate::{CoreError, Result, Vendetta};
+use crate::{CoreError, Result, Tracker, Vendetta};
 
-pub(crate) const THEMES: &str = "themes";
+pub(crate) const THEMES_KEY: &str = "themes";
 const PREFIX: &str = "own:";
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ThemePart {
-    /// Its name in `ThemeVariant.colors`.
+    /// The key in `ThemeVariant.colors`.
     pub id: String,
     pub label: String,
 }
@@ -35,24 +35,24 @@ const PARTS: &[(&str, crate::texts::Text)] = &[
 ];
 
 fn is_color(text: &str) -> bool {
-    channels(text).is_some()
+    parse_rgb(text).is_some()
 }
 
-/// The colours that can be changed, in the order to show them.
+/// The colors that can be changed, in the order to show them.
 #[uniffi::export]
 pub fn theme_parts() -> Vec<ThemePart> {
     PARTS.iter().map(|(id, label)| ThemePart { id: (*id).into(), label: label.get().into() }).collect()
 }
 
-/// To pass on. `read_theme` understands it.
+/// Exports a theme as text, which `parse_theme` reads.
 #[uniffi::export]
-pub fn theme_text(theme: ThemeVariant) -> String {
+pub fn export_theme(theme: ThemeVariant) -> String {
     json!({ "vendettaTheme": 1, "name": theme.name, "dark": theme.dark, "colors": theme.colors }).to_string()
 }
 
-/// A theme that someone passed on. It isn't kept yet.
+/// Parses an exported theme without saving it.
 #[uniffi::export]
-pub fn read_theme(text: String) -> Result<ThemeVariant> {
+pub fn parse_theme(text: String) -> Result<ThemeVariant> {
     let bad = || CoreError::internal(t::theme::THAT_ISNT_A_VENDETTA_THEME.get());
     let all: serde_json::Value = serde_json::from_str(text.trim()).map_err(|_| bad())?;
     let colors: HashMap<String, String> = serde_json::from_value(all["colors"].clone()).map_err(|_| bad())?;
@@ -64,14 +64,20 @@ pub fn read_theme(text: String) -> Result<ThemeVariant> {
     Ok(ThemeVariant { id: String::new(), name, dark: all["dark"] == true, colors })
 }
 
+/// Whether a tracker uses a theme in light or dark mode.
+#[uniffi::export]
+pub fn uses_theme(tracker: Tracker, theme: String) -> bool {
+    tracker.theme_override.map_or([tracker.theme.light, tracker.theme.dark].contains(&theme), |id| id == theme)
+}
+
 #[uniffi::export]
 impl Vendetta {
-    pub fn own_themes(&self) -> Result<Vec<ThemeVariant>> {
-        Ok(self.store.setting(THEMES)?.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default())
+    pub fn custom_themes(&self) -> Result<Vec<ThemeVariant>> {
+        Ok(self.store.setting(THEMES_KEY)?.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default())
     }
-    /// Without one of its own ids, it becomes a new one. Returns the id.
+    /// Saves a theme and returns its id. A theme with an unknown id is added as a new one.
     pub fn save_theme(&self, theme: ThemeVariant) -> Result<String> {
-        let mut all = self.own_themes()?;
+        let mut all = self.custom_themes()?;
         let name = Some(theme.name.trim()).filter(|n| !n.is_empty()).unwrap_or(t::theme::MY_THEME.get()).to_owned();
         let colors = theme.colors.into_iter().filter(|(_, color)| is_color(color)).collect();
         let place = all.iter().position(|t| t.id == theme.id);
@@ -82,20 +88,20 @@ impl Vendetta {
             Some(place) => all[place] = theme,
             None => all.push(theme),
         }
-        self.keep_themes(&all)?;
+        self.store_themes(&all)?;
         Ok(id)
     }
-    /// Trackers that use it go back to their own.
+    /// Trackers that use the theme return to their default.
     pub fn remove_theme(&self, id: String) -> Result<()> {
-        let mut all = self.own_themes()?;
+        let mut all = self.custom_themes()?;
         all.retain(|t| t.id != id);
-        self.keep_themes(&all)
+        self.store_themes(&all)
     }
 }
 
 impl Vendetta {
-    fn keep_themes(&self, all: &[ThemeVariant]) -> Result<()> {
-        self.store.set_setting(THEMES, Some(&serde_json::to_string(all).map_err(CoreError::internal)?))
+    fn store_themes(&self, all: &[ThemeVariant]) -> Result<()> {
+        self.store.set_setting(THEMES_KEY, Some(&serde_json::to_string(all).map_err(CoreError::internal)?))
     }
 }
 
@@ -114,14 +120,25 @@ mod tests {
         core.set_theme(BUILT_IN.into(), Some(id.clone())).unwrap();
         let tracker = || core.trackers().unwrap().into_iter().find(|t| t.id == BUILT_IN).unwrap();
         assert_eq!(tracker().theme_override.as_deref(), Some(id.as_str()));
-        let mut theme = core.own_themes().unwrap().remove(0);
+        let mut theme = core.custom_themes().unwrap().remove(0);
         assert_eq!((theme.name.as_str(), theme.colors.len()), ("My Theme", 1));
         theme.name = "Night".into();
         assert_eq!(core.save_theme(theme.clone()).unwrap(), id);
-        let read = read_theme(theme_text(theme.clone())).unwrap();
+        let read = parse_theme(export_theme(theme.clone())).unwrap();
         assert_eq!((&read.name, &read.colors, read.dark), (&theme.name, &theme.colors, true));
-        assert!(read_theme("{}".into()).is_err() && read_theme("hello".into()).is_err());
+        assert!(parse_theme("{}".into()).is_err() && parse_theme("hello".into()).is_err());
+        // Different themes for light and dark mode.
+        let set = |setting: &str, id: &str| core.change_setting(setting.into(), crate::FormValue::Text { text: id.into() }, Some(BUILT_IN.into())).unwrap();
+        let rows = || core.settings_form(crate::SettingsPage::Tracker, Some(BUILT_IN.into()), String::new()).unwrap()[0].rows.iter().map(|r| r.id.clone()).collect::<Vec<_>>();
+        assert!(!rows().contains(&"darkTheme".to_owned()), "one is used at all hours");
+        set("theme", "");
+        assert!(rows().contains(&"darkTheme".to_owned()));
+        let usual = tracker().theme;
+        set("darkTheme", &id);
+        set("lightTheme", &id);
+        assert_eq!((tracker().theme.light, tracker().theme.dark.as_str(), tracker().theme_override), (usual.light, id.as_str(), None), "it is a dark one");
+        assert!(uses_theme(tracker(), id.clone()));
         core.remove_theme(id).unwrap();
-        assert_eq!(tracker().theme_override, None);
+        assert_eq!((tracker().theme_override, tracker().theme.dark), (None, usual.dark));
     }
 }

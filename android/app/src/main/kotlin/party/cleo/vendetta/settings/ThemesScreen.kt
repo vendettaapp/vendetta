@@ -26,27 +26,29 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import party.cleo.vendetta.R
 import party.cleo.vendetta.app.Browser
-import party.cleo.vendetta.app.LocalPerform
+import party.cleo.vendetta.app.LocalActionHandler
 import party.cleo.vendetta.app.Place
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.app
-import party.cleo.vendetta.app.attempt
-import party.cleo.vendetta.app.quietly
+import party.cleo.vendetta.app.logErrors
+import party.cleo.vendetta.app.showErrors
 import party.cleo.vendetta.browse.id
 import party.cleo.vendetta.core.CoreException
-import party.cleo.vendetta.core.SettingEffect
+import party.cleo.vendetta.core.SettingChangeEffect
 import party.cleo.vendetta.core.ThemeVariant
 import party.cleo.vendetta.core.Tracker
-import party.cleo.vendetta.core.readTheme
-import party.cleo.vendetta.core.themePicture
+import party.cleo.vendetta.core.exportTheme
+import party.cleo.vendetta.core.parseTheme
+import party.cleo.vendetta.core.themeIllustration
 import party.cleo.vendetta.core.themeTemplates
-import party.cleo.vendetta.core.themeText
+import party.cleo.vendetta.core.usesTheme
 import party.cleo.vendetta.design.ButtonRow
-import party.cleo.vendetta.design.Confirm
+import party.cleo.vendetta.design.ConfirmDialog
 import party.cleo.vendetta.design.ErrorDialog
 import party.cleo.vendetta.design.Fonts
-import party.cleo.vendetta.design.FormLine
-import party.cleo.vendetta.design.HoldMenu
+import party.cleo.vendetta.design.FormRowLayout
+import party.cleo.vendetta.design.LabelAndValue
+import party.cleo.vendetta.design.LongPressMenu
 import party.cleo.vendetta.design.Screen
 import party.cleo.vendetta.design.Segments
 import party.cleo.vendetta.design.Symbol
@@ -54,34 +56,32 @@ import party.cleo.vendetta.design.Text
 import party.cleo.vendetta.design.group
 import party.cleo.vendetta.design.palette
 import party.cleo.vendetta.design.pressable
-import party.cleo.vendetta.reader.name
 
-/** Themes that the reader made. */
+/** Themes that the user made. */
 // parity: app.own-themes
 @Composable
 fun ThemesScreen(tracker: Tracker) {
     val app = app
     val context = LocalContext.current
-    val perform = LocalPerform.current
+    val perform = LocalActionHandler.current
     var error by remember { mutableStateOf<CoreException?>(null) }
     var removing by remember { mutableStateOf<ThemeVariant?>(null) }
     val startsDark = isSystemInDarkTheme()
     var isDark by rememberSaveable { mutableStateOf(startsDark) }
-    val own = remember(AppSettings.changes) { app.core.quietly { ownThemes() }.orEmpty() }
+    val own = remember(AppSettings.revision) { app.core.logErrors { customThemes() }.orEmpty() }
     val edit = { theme: ThemeVariant -> perform.open(Place.Own { ThemeEditor(theme, tracker) }) }
     Screen(T.theme.yourThemes) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding + PaddingValues(bottom = 24.dp)) {
             if (own.isNotEmpty()) group {
                 own.forEach { theme ->
                     row {
-                        HoldMenu(menu = {
-                            Item(T.theme.shareTheme, R.drawable.ic_share) { Browser.share(context, themeText(theme)) }
+                        LongPressMenu(menu = {
+                            Item(T.theme.shareTheme, R.drawable.ic_share) { Browser.share(context, exportTheme(theme)) }
                             Item(T.common.delete, R.drawable.ic_delete, destructive = true) { removing = theme }
                         }) { hold ->
-                            FormLine(onHold = hold, onClick = { edit(theme) }) {
-                                PictureView(themePicture(theme), 64.dp)
-                                Text(theme.name, Modifier.weight(1f))
-                                if (app.trackers.any { it.id == tracker.id && it.themeOverride == theme.id }) Text(T.theme.inUse, style = Fonts.subheadline, color = palette.muted)
+                            FormRowLayout(onHold = hold, onClick = { edit(theme) }) {
+                                IllustrationView(themeIllustration(theme), 64.dp)
+                                LabelAndValue(theme.name, if (app.trackers.any { it.id == tracker.id && usesTheme(it, theme.id) }) T.theme.inUse else "", Modifier.weight(1f), style = Fonts.subheadline)
                                 Symbol(R.drawable.ic_chevron_right, size = 20.dp, tint = palette.muted)
                             }
                         }
@@ -91,14 +91,14 @@ fun ThemesScreen(tracker: Tracker) {
             group(T.theme.templates) {
                 row {
                     Segments(listOf(false to T.everything.light, true to T.everything.dark), isDark, Modifier.padding(horizontal = 16.dp).padding(top = 14.dp)) { isDark = it }
-                    Templates(tracker, isDark, edit)
+                    ThemeTemplates(tracker, isDark, edit)
                 }
             }
             group(footer = T.theme.theyCanBeChosenFor) {
                 row {
                     ButtonRow(T.theme.pasteATheme, R.drawable.ic_content_paste) {
                         val text = context.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.coerceToText(context)
-                        try { edit(readTheme(text?.toString().orEmpty())) } catch (e: CoreException) { error = e }
+                        try { edit(parseTheme(text?.toString().orEmpty())) } catch (e: CoreException) { error = e }
                     }
                 }
             }
@@ -108,9 +108,9 @@ fun ThemesScreen(tracker: Tracker) {
     ErrorDialog(error) { error = null }
 }
 
-/** What the tracker looks like, and well-known colour schemes. */
+/** What the tracker looks like, and well-known color schemes. */
 @Composable
-private fun Templates(tracker: Tracker, isDark: Boolean, pick: (ThemeVariant) -> Unit) {
+private fun ThemeTemplates(tracker: Tracker, isDark: Boolean, pick: (ThemeVariant) -> Unit) {
     val own = tracker.theme.variants.filter { it.dark == isDark && !it.id.startsWith("own:") }
     val all = remember(own, isDark) { own + themeTemplates(isDark) }
     Column(Modifier.padding(horizontal = 8.dp, vertical = 10.dp)) {
@@ -121,7 +121,7 @@ private fun Templates(tracker: Tracker, isDark: Boolean, pick: (ThemeVariant) ->
                         Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).pressable { pick(if (theme.id.isEmpty()) theme else theme.copy(id = "", name = T.theme.myTheme)) }.padding(vertical = 9.dp, horizontal = 4.dp),
                         Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally,
                     ) {
-                        PictureView(themePicture(theme), 130.dp)
+                        IllustrationView(themeIllustration(theme), 130.dp)
                         Text(theme.name, style = Fonts.caption, textAlign = TextAlign.Center, maxLines = 2)
                     }
                 }
@@ -134,9 +134,9 @@ private fun Templates(tracker: Tracker, isDark: Boolean, pick: (ThemeVariant) ->
 @Composable
 fun RemoveTheme(theme: ThemeVariant, onRemoved: () -> Unit = {}, onClosed: () -> Unit) {
     val app = app
-    Confirm(T.theme.deleteTheme(theme.name), T.theme.trackersGoBack, T.common.delete, onClosed = onClosed) {
-        app.core.attempt { removeTheme(theme.id) }
-        app.changed(SettingEffect.TRACKERS)
+    ConfirmDialog(T.theme.deleteTheme(theme.name), T.theme.trackersGoBack, T.common.delete, onClosed = onClosed) {
+        app.core.showErrors { removeTheme(theme.id) }
+        app.applySettingChange(SettingChangeEffect.TRACKERS)
         AppSettings.reload()
         onRemoved()
     }

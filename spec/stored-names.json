@@ -1,0 +1,2418 @@
+{
+  "Account": [
+    "avatar",
+    "id",
+    "name"
+  ],
+  "Action": [
+    "addTracker",
+    "chooseCommentSeries",
+    "chooseCommentSeries.provider",
+    "chooseCommentSeries.series",
+    "openPage",
+    "openPage.page",
+    "openSearch",
+    "openSearch.filters",
+    "openSearch.query",
+    "openSeries",
+    "openSeries.id",
+    "openSources",
+    "openUrl",
+    "openUrl.url",
+    "share",
+    "share.url",
+    "tag type"
+  ],
+  "ActionButton": [
+    "action",
+    "icon",
+    "prominent",
+    "title"
+  ],
+  "AfterReading": [
+    "keep",
+    "keep1",
+    "keep3",
+    "keep5",
+    "remove"
+  ],
+  "AppIcon": [
+    "fu",
+    "fuku",
+    "v"
+  ],
+  "AppOptions": [
+    "(chapterList)",
+    "accent",
+    "afterReading",
+    "backupEvery",
+    "backupsKept",
+    "blackBackground",
+    "blursMature",
+    "boldText",
+    "breakDays",
+    "chapterLanguage",
+    "chapterTitles",
+    "checksEvery",
+    "checksExtensions",
+    "checksReleases",
+    "columns",
+    "columnsSideways",
+    "continuesInLibrary",
+    "corners",
+    "coversSwitcher",
+    "dates",
+    "dayEnds",
+    "digestAt",
+    "downloadsAhead",
+    "downloadsCharging",
+    "downloadsLimit",
+    "downloadsOnMobile",
+    "downloadsReady",
+    "eink",
+    "foldedGroups",
+    "fullRefresh",
+    "genreColors",
+    "groupOrder",
+    "groupsHistory",
+    "hiddenGenres",
+    "hiddenKinds",
+    "hiddenShelves",
+    "hiddenSources",
+    "hiddenWords",
+    "hidesLibrary",
+    "hidesMatureReading",
+    "hidesRatings",
+    "isPrivate",
+    "keepsBookmarked",
+    "language",
+    "libraryCovers",
+    "libraryFilters",
+    "libraryFirst",
+    "libraryGrouping",
+    "libraryInLists",
+    "libraryOrders",
+    "libraryReversed",
+    "librarySort",
+    "libraryStatus",
+    "libraryTap",
+    "libraryViews",
+    "linksSources",
+    "lockDelay",
+    "locks",
+    "logServer",
+    "logs",
+    "logsUntil",
+    "marksTracked",
+    "nameLookup",
+    "namesNotifications",
+    "notifiesCaughtUp",
+    "notifiesChapters",
+    "notifiesSequels",
+    "notifiesWhen",
+    "opensLinksInside",
+    "ownLinks",
+    "pageContrast",
+    "pageLimit",
+    "phoneColors",
+    "pinnedSources",
+    "quietFrom",
+    "quietUntil",
+    "refreshesLibrary",
+    "removesReadDownloads",
+    "searchesPinned",
+    "sendsLog",
+    "sendsLogUntil",
+    "showsBadge",
+    "showsGenreColors",
+    "showsGroups",
+    "showsMissing",
+    "showsProgress",
+    "showsTouches",
+    "showsUnread",
+    "sourceLanguages",
+    "start",
+    "style",
+    "swipeLeft",
+    "swipeRight",
+    "textSize",
+    "titlesBelowCovers",
+    "titlesChinese",
+    "titlesJapanese",
+    "titlesKorean",
+    "trackers",
+    "unreadMark",
+    "updatesExtensions",
+    "vibrates"
+  ],
+  "Auth": [
+    "oauth2-implicit",
+    "oauth2-pkce",
+    "password",
+    "reference",
+    "tag type",
+    "token"
+  ],
+  "Author": [
+    "name",
+    "role"
+  ],
+  "AutoDownload": [
+    "all",
+    "next10",
+    "next3",
+    "next5",
+    "off",
+    "usual"
+  ],
+  "AutoStopDelay": [
+    "half",
+    "hour",
+    "never",
+    "quarter",
+    "twoHours"
+  ],
+  "Backup": [
+    "(tables)",
+    "extension_repositories",
+    "extensions",
+    "format",
+    "general",
+    "made_at",
+    "repositories",
+    "settings",
+    "trackers",
+    "version"
+  ],
+  "BackupFailureReason": [
+    "deviceFull",
+    "folderUnavailable",
+    "passwordMissing",
+    "storageFull",
+    "unexpected"
+  ],
+  "BackupInterval": [
+    "day",
+    "never",
+    "week"
+  ],
+  "BackupTables": [
+    "bookmarks",
+    "categories",
+    "choices",
+    "comment_series",
+    "counting",
+    "covers",
+    "favorite_pages",
+    "group_rules",
+    "hidden_pages",
+    "history",
+    "library",
+    "links",
+    "marks",
+    "members",
+    "own_settings",
+    "page_marks",
+    "readings",
+    "series_options",
+    "times",
+    "twins",
+    "unread",
+    "unwanted"
+  ],
+  "Badge": [
+    "accent",
+    "text"
+  ],
+  "Book": [
+    "created",
+    "id",
+    "media",
+    "metadata",
+    "name"
+  ],
+  "BookData": [
+    "number",
+    "releaseDate",
+    "title"
+  ],
+  "BookPage": [
+    "mediaType",
+    "number"
+  ],
+  "BookProgress": [
+    "id",
+    "media",
+    "readProgress"
+  ],
+  "Bookmark": [
+    "added_at",
+    "chapter",
+    "item",
+    "name"
+  ],
+  "BookmarkRow": [
+    "bookmark",
+    "tracker"
+  ],
+  "BooksData": [
+    "authors",
+    "summary"
+  ],
+  "ButtonSet": [
+    "buttons"
+  ],
+  "CachedChapter": [
+    "link",
+    "pages",
+    "source"
+  ],
+  "CachedRecommendations": [
+    "from",
+    "value"
+  ],
+  "CardLook": [
+    "Below",
+    "Boxed",
+    "OnCover"
+  ],
+  "CategoryRow": [
+    "name",
+    "rule",
+    "series",
+    "tracker"
+  ],
+  "CategoryRule": [
+    "hidden",
+    "locked",
+    "shown"
+  ],
+  "ChallengeMethod": [
+    "S256",
+    "plain"
+  ],
+  "Chapter": [
+    "createdUtc",
+    "files",
+    "follows_ignored_gap",
+    "id",
+    "isSpecial",
+    "is_gone",
+    "language",
+    "lastReadingProgressUtc",
+    "minNumber",
+    "name",
+    "number",
+    "original_number",
+    "pages",
+    "pagesRead",
+    "range",
+    "releaseDate",
+    "released_at",
+    "subtitle",
+    "title",
+    "titleName",
+    "uploads",
+    "volume",
+    "volumeId"
+  ],
+  "ChapterData": [
+    "chapter"
+  ],
+  "ChapterEndHashes": [
+    "asked",
+    "chapters"
+  ],
+  "ChapterInfo": [
+    "pages"
+  ],
+  "ChapterListOptions": [
+    "chapterFilter",
+    "chapterSort",
+    "groupsByVolume",
+    "oldestFirst"
+  ],
+  "ChapterMarkRow": [
+    "chapter",
+    "finished",
+    "name",
+    "offset",
+    "page",
+    "pages",
+    "read_at",
+    "series",
+    "tracker",
+    "unread"
+  ],
+  "ChapterMatchRow": [
+    "chapter",
+    "chosen_at",
+    "manga",
+    "picked",
+    "series",
+    "source",
+    "source_number",
+    "tracker",
+    "tracker_number"
+  ],
+  "ChapterOffsetRow": [
+    "ahead",
+    "first_chapter",
+    "series",
+    "tracker"
+  ],
+  "ChapterProgress": [
+    "chapter",
+    "finished",
+    "id",
+    "isRead",
+    "lastPageRead",
+    "lastReadAt",
+    "name",
+    "offset",
+    "page",
+    "pageCount",
+    "pages",
+    "read_at"
+  ],
+  "ChapterQuery": [
+    "language",
+    "number",
+    "title",
+    "volume"
+  ],
+  "ChapterSet": [
+    "languages",
+    "series"
+  ],
+  "ChapterSort": [
+    "date",
+    "number"
+  ],
+  "ChapterSwipe": [
+    "bookmark",
+    "download",
+    "off",
+    "read"
+  ],
+  "ChapterTitles": [
+    "hidden",
+    "shown",
+    "unread"
+  ],
+  "ChapterTransitionStyle": [
+    "card",
+    "line",
+    "off"
+  ],
+  "ChapterUrl": [
+    "manga",
+    "realUrl"
+  ],
+  "ChaptersData": [
+    "fetchMangaAndChapters"
+  ],
+  "ChaptersPayload": [
+    "chapters"
+  ],
+  "Chip": [
+    "accent",
+    "action",
+    "count",
+    "detail",
+    "flag",
+    "icon",
+    "image",
+    "text",
+    "weight"
+  ],
+  "ChipGroup": [
+    "chips",
+    "spoilers",
+    "title"
+  ],
+  "ChipLayout": [
+    "columns",
+    "row",
+    "wrap"
+  ],
+  "ChipSet": [
+    "groups",
+    "layout",
+    "limit"
+  ],
+  "Choice": [
+    "id",
+    "title"
+  ],
+  "Collection": [
+    "accent",
+    "action",
+    "author",
+    "avatar",
+    "covers",
+    "createdAt",
+    "mature",
+    "note",
+    "stats",
+    "subtitle",
+    "text",
+    "title"
+  ],
+  "CollectionLayout": [
+    "grid",
+    "list",
+    "rail",
+    "tiles"
+  ],
+  "CollectionSet": [
+    "items",
+    "layout"
+  ],
+  "ColorInversion": [
+    "all",
+    "off",
+    "white"
+  ],
+  "ComicInfo": [
+    "Day",
+    "Genre",
+    "Manga",
+    "Month",
+    "Number",
+    "Penciller",
+    "Series",
+    "Summary",
+    "Title",
+    "Volume",
+    "Web",
+    "Writer",
+    "Year"
+  ],
+  "Comment": [
+    "author",
+    "avatar",
+    "createdAt",
+    "depth",
+    "downvotes",
+    "images",
+    "likes",
+    "opinion",
+    "opinionText",
+    "parts",
+    "replies",
+    "score",
+    "series",
+    "status",
+    "text",
+    "title",
+    "upvotes"
+  ],
+  "CommentImage": [
+    "aspect",
+    "url"
+  ],
+  "CommentLayout": [
+    "cards",
+    "reviews",
+    "thread",
+    "votes"
+  ],
+  "CommentPage": [
+    "comments",
+    "cursor"
+  ],
+  "CommentSeriesRow": [
+    "item",
+    "provider",
+    "series",
+    "tracker"
+  ],
+  "CommentSet": [
+    "buttons",
+    "heading",
+    "items",
+    "layout",
+    "note",
+    "provider"
+  ],
+  "CommentSettings": [
+    "chapters",
+    "people",
+    "series",
+    "words"
+  ],
+  "CommentTarget": [
+    "chapters",
+    "series"
+  ],
+  "Component": [
+    "buttons",
+    "chapters",
+    "chips",
+    "collections",
+    "comments",
+    "facts",
+    "header",
+    "links",
+    "numbers",
+    "people",
+    "pictures",
+    "series",
+    "tag type",
+    "text",
+    "unsupported",
+    "unsupported.name"
+  ],
+  "ControlLook": [
+    "Capsule",
+    "Square"
+  ],
+  "CoreError": [
+    "cancelled",
+    "challenge",
+    "challenge.url",
+    "http",
+    "http.status",
+    "incompatible",
+    "incompatible.required",
+    "internal",
+    "internal.reason",
+    "loginRequired",
+    "missingPermission",
+    "missingPermission.names",
+    "network",
+    "network.offline",
+    "network.reason",
+    "noSeriesThere",
+    "noSeriesThere.site",
+    "noSources",
+    "noSpace",
+    "plugin",
+    "plugin.reason",
+    "rateLimited",
+    "rateLimited.retry_after",
+    "reading",
+    "reading.at",
+    "reading.fault",
+    "reading.reason",
+    "tag kind"
+  ],
+  "CornerStyle": [
+    "large",
+    "small",
+    "square",
+    "tracker"
+  ],
+  "CorrectedNumber": [
+    "chapter",
+    "number"
+  ],
+  "CoverSize": [
+    "large",
+    "medium",
+    "small"
+  ],
+  "CropStrength": [
+    "light",
+    "medium",
+    "strong"
+  ],
+  "CustomCover": [
+    "cover",
+    "original",
+    "series",
+    "tracker"
+  ],
+  "CustomLink": [
+    "address",
+    "name"
+  ],
+  "CustomSection": [
+    "id",
+    "source",
+    "title"
+  ],
+  "DateStyle": [
+    "date",
+    "relative"
+  ],
+  "Details": [
+    "artist",
+    "author",
+    "description",
+    "genre",
+    "realUrl",
+    "status",
+    "thumbnailUrl",
+    "title"
+  ],
+  "DetailsData": [
+    "fetchMangaAndChapters"
+  ],
+  "DetailsPayload": [
+    "manga"
+  ],
+  "DetailsResponse": [
+    "artist",
+    "author",
+    "description",
+    "genres",
+    "manga",
+    "site",
+    "status"
+  ],
+  "DimmingSchedule": [
+    "always",
+    "darkMode",
+    "night"
+  ],
+  "DnsProvider": [
+    "cloudflare",
+    "google",
+    "quad9",
+    "usual"
+  ],
+  "DownloadRecord": [
+    "by_itself",
+    "chapter",
+    "from",
+    "item",
+    "pages",
+    "size",
+    "tracker"
+  ],
+  "Environment": [
+    "appVersion",
+    "locale",
+    "settings"
+  ],
+  "ExtensionList": [
+    "extensions"
+  ],
+  "ExtensionStore": [
+    "indexUrl",
+    "name"
+  ],
+  "ExtensionsData": [
+    "extensions"
+  ],
+  "FactSet": [
+    "rows"
+  ],
+  "FailedSource": [
+    "id",
+    "name",
+    "place",
+    "site"
+  ],
+  "FavoritePage": [
+    "added_at",
+    "chapter",
+    "id",
+    "item",
+    "middle",
+    "name",
+    "page",
+    "pages",
+    "picture"
+  ],
+  "FavoritePageRow": [
+    "page",
+    "tracker"
+  ],
+  "FetchExtensionsData": [
+    "fetchExtensions"
+  ],
+  "FetchOptions": [
+    "body",
+    "cacheSeconds",
+    "canWait",
+    "headers",
+    "isAwaited",
+    "method",
+    "url"
+  ],
+  "File": [
+    "format"
+  ],
+  "Filter": [
+    "multiSelect",
+    "multiSelect.canExclude",
+    "multiSelect.id",
+    "multiSelect.options",
+    "multiSelect.title",
+    "note",
+    "note.text",
+    "range",
+    "range.id",
+    "range.max",
+    "range.min",
+    "range.step",
+    "range.title",
+    "select",
+    "select.id",
+    "select.options",
+    "select.title",
+    "tag type",
+    "text",
+    "text.id",
+    "text.title",
+    "toggle",
+    "toggle.id",
+    "toggle.title"
+  ],
+  "FilterOption": [
+    "group",
+    "id",
+    "title"
+  ],
+  "FilterValue": [
+    "multiSelect",
+    "multiSelect.exclude",
+    "multiSelect.include",
+    "range",
+    "range.max",
+    "range.min",
+    "select",
+    "select.value",
+    "tag type",
+    "text",
+    "text.value",
+    "toggle",
+    "toggle.value"
+  ],
+  "Flow": [
+    "grid",
+    "rail"
+  ],
+  "FollowedAuthor": [
+    "(works)",
+    "page",
+    "section"
+  ],
+  "FormList": [
+    "count",
+    "status",
+    "title"
+  ],
+  "FormPart": [
+    "accent",
+    "count",
+    "load",
+    "seeAll",
+    "selectors",
+    "shows",
+    "subtitle",
+    "title"
+  ],
+  "FormScore": [
+    "average",
+    "counts",
+    "exact",
+    "note",
+    "value",
+    "votes"
+  ],
+  "FormTab": [
+    "id",
+    "parts",
+    "title"
+  ],
+  "GalleryItem": [
+    "caption",
+    "flag",
+    "full",
+    "image"
+  ],
+  "Genre": [
+    "id",
+    "title"
+  ],
+  "Granted": [
+    "secret"
+  ],
+  "GraphqlError": [
+    "message"
+  ],
+  "GraphqlResponse": [
+    "data",
+    "errors"
+  ],
+  "GroupChoice": [
+    "hide",
+    "prefer",
+    "show"
+  ],
+  "GroupRule": [
+    "choice",
+    "everywhere",
+    "group"
+  ],
+  "GroupRuleRow": [
+    "choice",
+    "group",
+    "series",
+    "tracker"
+  ],
+  "HeaderLook": [
+    "Art",
+    "Beside",
+    "Centered",
+    "Facts",
+    "Overlap"
+  ],
+  "HeaderSet": [
+    "art",
+    "badges",
+    "cover",
+    "details",
+    "facts",
+    "flag",
+    "people",
+    "subtitle",
+    "title",
+    "titles"
+  ],
+  "HeadingLook": [
+    "Large",
+    "Strip",
+    "Usual"
+  ],
+  "HiddenPage": [
+    "look",
+    "picture",
+    "piece"
+  ],
+  "HistoryFilter": [
+    "all",
+    "notInLibrary",
+    "unfinished"
+  ],
+  "HistoryPeriod": [
+    "all",
+    "day",
+    "hour",
+    "week"
+  ],
+  "HistoryRow": [
+    "first_read_at",
+    "item",
+    "reading",
+    "seconds",
+    "tracker"
+  ],
+  "HostRequest": [
+    "search",
+    "search.cursor",
+    "search.filters",
+    "search.query",
+    "section",
+    "section.cursor",
+    "section.page",
+    "section.section",
+    "section.selected",
+    "tag type"
+  ],
+  "IgnoredGap": [
+    "newer",
+    "older"
+  ],
+  "IgnoredSeriesRow": [
+    "added_at",
+    "item",
+    "tracker"
+  ],
+  "ImageHash": [
+    "aspect",
+    "bits"
+  ],
+  "ImageSet": [
+    "items",
+    "layout"
+  ],
+  "InputAction": [
+    "automatic",
+    "back",
+    "close",
+    "closer",
+    "controls",
+    "favoritePage",
+    "forward",
+    "menu",
+    "nextChapter",
+    "nothing",
+    "previousChapter",
+    "zoom"
+  ],
+  "InspectResponse": [
+    "class",
+    "package"
+  ],
+  "InstalledExtension": [
+    "class",
+    "code",
+    "file",
+    "icon",
+    "language",
+    "mature",
+    "name",
+    "package",
+    "sources",
+    "version"
+  ],
+  "InstalledSource": [
+    "id",
+    "language",
+    "latest",
+    "name",
+    "settings"
+  ],
+  "InterruptedChapter": [
+    "chapter",
+    "item",
+    "tracker"
+  ],
+  "LandscapeFit": [
+    "height",
+    "same",
+    "screen",
+    "width"
+  ],
+  "LegacyReadingTimeRow": [
+    "chapters",
+    "hour",
+    "seconds",
+    "series",
+    "tracker"
+  ],
+  "Library": [
+    "id",
+    "name"
+  ],
+  "LibraryEntry": [
+    "addedAt",
+    "before",
+    "item",
+    "readAt",
+    "tracking",
+    "updatedAt"
+  ],
+  "LibraryGrouping": [
+    "category",
+    "off",
+    "source",
+    "status",
+    "type"
+  ],
+  "LibraryInLists": [
+    "hidden",
+    "notDone",
+    "notDropped",
+    "shown"
+  ],
+  "LibraryPage": [
+    "cursor",
+    "entries"
+  ],
+  "LibraryPriority": [
+    "news",
+    "off",
+    "unread"
+  ],
+  "LibraryRailKind": [
+    "history",
+    "leftAlone",
+    "newChapters"
+  ],
+  "LibraryRow": [
+    "base",
+    "entry",
+    "tracker",
+    "waits"
+  ],
+  "LibrarySort": [
+    "added",
+    "own",
+    "read",
+    "released",
+    "score",
+    "title",
+    "unread",
+    "updated"
+  ],
+  "LibraryTap": [
+    "page",
+    "reading"
+  ],
+  "Link": [
+    "label",
+    "url"
+  ],
+  "LinkGroup": [
+    "links",
+    "title"
+  ],
+  "LinkLayout": [
+    "articles",
+    "cards",
+    "list",
+    "slim"
+  ],
+  "LinkRow": [
+    "action",
+    "createdAt",
+    "icon",
+    "image",
+    "link",
+    "mature",
+    "note",
+    "series",
+    "source",
+    "subtitle",
+    "text",
+    "title",
+    "tracker"
+  ],
+  "LinkSet": [
+    "groups",
+    "layout"
+  ],
+  "Listed": [
+    "body",
+    "draft",
+    "html_url",
+    "licence",
+    "names",
+    "prerelease",
+    "tag_name",
+    "text"
+  ],
+  "Lists": [
+    "android",
+    "ios",
+    "texts"
+  ],
+  "LocalMetadata": [
+    "authors",
+    "description",
+    "direction",
+    "genres",
+    "url"
+  ],
+  "LogArea": [
+    "app",
+    "backups",
+    "downloads",
+    "library",
+    "network",
+    "notifications",
+    "reader",
+    "settings",
+    "sources",
+    "trackers"
+  ],
+  "LogOption": [
+    "background",
+    "database",
+    "downloads",
+    "interface",
+    "networkContents",
+    "networkRequests",
+    "reader",
+    "sources",
+    "trackers"
+  ],
+  "LongStripWidePages": [
+    "leftFirst",
+    "rightFirst",
+    "rotate",
+    "whole"
+  ],
+  "Manifest": [
+    "auth",
+    "commentsOn",
+    "description",
+    "formatVersion",
+    "hosts",
+    "id",
+    "kind",
+    "minAppVersion",
+    "name",
+    "rateLimits",
+    "requires",
+    "searchPlaceholder",
+    "seriesAddresses",
+    "seriesOf",
+    "settings",
+    "sortsComments",
+    "tabs",
+    "theme",
+    "tracking",
+    "version"
+  ],
+  "MarginUsage": [
+    "always",
+    "sideways",
+    "upright"
+  ],
+  "Media": [
+    "epubDivinaCompatible",
+    "mediaProfile"
+  ],
+  "MemberRow": [
+    "cluster",
+    "former",
+    "group",
+    "item",
+    "tracker"
+  ],
+  "MetadataRow": [
+    "chips",
+    "label",
+    "value"
+  ],
+  "MoreLook": [
+    "Arrow",
+    "Link"
+  ],
+  "Named": [
+    "name",
+    "title"
+  ],
+  "NewSeries": [
+    "foundAt",
+    "isTold",
+    "item"
+  ],
+  "NewSeriesPlacement": [
+    "ask",
+    "category",
+    "category.name"
+  ],
+  "Nodes": [
+    "nodes"
+  ],
+  "NoticeTone": [
+    "good",
+    "info",
+    "plain",
+    "warning"
+  ],
+  "NotificationNames": [
+    "always",
+    "never",
+    "notMature"
+  ],
+  "NotificationTime": [
+    "always",
+    "daily",
+    "quiet"
+  ],
+  "NumberLayout": [
+    "bars",
+    "boxes",
+    "columns",
+    "sites",
+    "stack",
+    "strip"
+  ],
+  "NumberSet": [
+    "items",
+    "layout"
+  ],
+  "OAuth": [
+    "attachTo",
+    "authorizeUrl",
+    "clientId",
+    "clientSecret",
+    "codeChallengeMethod",
+    "extraParams",
+    "pageUrl",
+    "passwordFormat",
+    "redirectUri",
+    "revokeUrl",
+    "scopes",
+    "tokenAt",
+    "tokenHeader",
+    "tokenUrl"
+  ],
+  "Old": [
+    "all",
+    "byTracker",
+    "kinds",
+    "modes",
+    "own"
+  ],
+  "Opinion": [
+    "negative",
+    "neutral",
+    "positive"
+  ],
+  "Outcome": [
+    "failed",
+    "threw",
+    "value"
+  ],
+  "Page": [
+    "content",
+    "follow",
+    "last",
+    "sections",
+    "tabs",
+    "title"
+  ],
+  "PageChanges": [
+    "code",
+    "order",
+    "own",
+    "shown",
+    "styles"
+  ],
+  "PageCount": [
+    "pagesCount"
+  ],
+  "PageFit": [
+    "height",
+    "original",
+    "screen",
+    "width"
+  ],
+  "PageMark": [
+    "alone",
+    "leftOut"
+  ],
+  "PageMarkRow": [
+    "chapter",
+    "mark",
+    "page",
+    "pages",
+    "series",
+    "tracker"
+  ],
+  "PageRef": [
+    "id",
+    "params",
+    "title"
+  ],
+  "PageTurn": [
+    "cover",
+    "fade",
+    "slide"
+  ],
+  "Pages": [
+    "pages"
+  ],
+  "PagesData": [
+    "fetchChapterPages"
+  ],
+  "PanelLook": [
+    "Filled",
+    "Outlined",
+    "Plain"
+  ],
+  "PartLayout": [
+    "grid",
+    "list",
+    "rail"
+  ],
+  "PasswordFormat": [
+    "form",
+    "json"
+  ],
+  "PeopleSet": [
+    "items",
+    "layout"
+  ],
+  "Person": [
+    "action",
+    "detail",
+    "image",
+    "name",
+    "note"
+  ],
+  "PluginKind": [
+    "comments",
+    "tracker"
+  ],
+  "PluginSettings": [
+    "hidesGroups",
+    "matureContent",
+    "own"
+  ],
+  "Position": [
+    "at",
+    "computer",
+    "url"
+  ],
+  "Preferences": [
+    "preferences"
+  ],
+  "Priority": [
+    "high",
+    "low",
+    "medium"
+  ],
+  "Progress": [
+    "chapter",
+    "completed",
+    "page",
+    "readDate",
+    "score",
+    "status",
+    "total",
+    "updatedAt"
+  ],
+  "ProgressData": [
+    "chapters"
+  ],
+  "ProgressReport": [
+    "link",
+    "place",
+    "source"
+  ],
+  "Publication": [
+    "cancelled",
+    "completed",
+    "hiatus",
+    "releasing",
+    "upcoming"
+  ],
+  "RankLook": [
+    "Corner",
+    "Large"
+  ],
+  "RateLimit": [
+    "host",
+    "perSeconds",
+    "requests"
+  ],
+  "RawChapter": [
+    "chapterNumber",
+    "id",
+    "name",
+    "scanlator",
+    "sourceOrder",
+    "uploadDate"
+  ],
+  "RawExtension": [
+    "hasUpdate",
+    "iconUrl",
+    "isInstalled",
+    "isNsfw",
+    "isObsolete",
+    "lang",
+    "name",
+    "pkgName",
+    "versionName"
+  ],
+  "RawManga": [
+    "id",
+    "thumbnailUrl",
+    "title"
+  ],
+  "RawPreference": [
+    "dialogMessage",
+    "enabled",
+    "entries",
+    "entryValues",
+    "on",
+    "onDefault",
+    "r",
+    "summary",
+    "title",
+    "value",
+    "valueDefault",
+    "values",
+    "valuesDefault",
+    "visible"
+  ],
+  "RawSetting": [
+    "choice",
+    "choices",
+    "enabled",
+    "hint",
+    "on",
+    "options",
+    "position",
+    "summary",
+    "text",
+    "title"
+  ],
+  "RawSource": [
+    "iconUrl",
+    "id",
+    "isConfigurable",
+    "isNsfw",
+    "lang",
+    "name",
+    "supportsLatest"
+  ],
+  "ReadThreshold": [
+    "lastPage",
+    "mostOfIt",
+    "threeBefore"
+  ],
+  "ReaderBackground": [
+    "black",
+    "gray",
+    "page",
+    "system",
+    "white"
+  ],
+  "ReaderButton": [
+    "automatic",
+    "bookmark",
+    "chapters",
+    "comments",
+    "crop",
+    "favoritePage",
+    "mode",
+    "pages",
+    "rotation",
+    "settings",
+    "share",
+    "shiftPairs",
+    "source"
+  ],
+  "ReaderMode": [
+    "automatic",
+    "leftToRight",
+    "rightToLeft",
+    "strip",
+    "stripWithGaps",
+    "vertical"
+  ],
+  "ReaderOptions": [
+    "ahead",
+    "aheadOnMobile",
+    "animatesTurns",
+    "asksAboutRepeats",
+    "backdrop",
+    "brightness",
+    "buttons",
+    "cleansScans",
+    "contrast",
+    "coverAlone",
+    "cropsPages",
+    "cropsStrips",
+    "cutsGaps",
+    "darkenWhen",
+    "dim",
+    "disablesZoomOut",
+    "doubleTapZooms",
+    "fit",
+    "fullSize",
+    "grayscale",
+    "hold",
+    "inverts",
+    "iphoneVolumeKeys",
+    "keepsAwake",
+    "keepsDrawings",
+    "keepsZoom",
+    "landscapeFit",
+    "mode",
+    "nightFrom",
+    "nightTo",
+    "ownBrightness",
+    "padding",
+    "paddingUse",
+    "pageCropStrength",
+    "pageInvert",
+    "pageSeconds",
+    "pageTapSize",
+    "pageTaps",
+    "pageTurn",
+    "pageZones",
+    "readPoint",
+    "readsPanels",
+    "rotation",
+    "rubsErase",
+    "scrollSpeed",
+    "sharpens",
+    "showsBehindCamera",
+    "showsChapter",
+    "showsClock",
+    "showsPageNumber",
+    "showsPercent",
+    "showsProgress",
+    "showsTimeLeft",
+    "showsTurns",
+    "skipsRead",
+    "splitsBackwards",
+    "spread",
+    "stopAfter",
+    "stopsAtBreaks",
+    "stripCropStrength",
+    "stripGap",
+    "stripInvert",
+    "stripTapSize",
+    "stripTaps",
+    "stripWide",
+    "stripZones",
+    "swipeCloses",
+    "tapScroll",
+    "twoFingers",
+    "volumeKeys",
+    "warmth",
+    "wide"
+  ],
+  "ReaderRotation": [
+    "free",
+    "landscape",
+    "portrait"
+  ],
+  "ReaderSettingsPage": [
+    "chapters",
+    "colours",
+    "erasing",
+    "main",
+    "pages",
+    "quick",
+    "screen",
+    "strips",
+    "taps"
+  ],
+  "ReadingDirection": [
+    "leftToRight",
+    "rightToLeft",
+    "vertical"
+  ],
+  "ReadingRow": [
+    "chapter",
+    "chapters",
+    "continued",
+    "ended_at",
+    "finished",
+    "id",
+    "name",
+    "offset",
+    "page",
+    "pages",
+    "seconds",
+    "series",
+    "started_at",
+    "tracker"
+  ],
+  "RecentSearch": [
+    "detail",
+    "filters",
+    "query",
+    "title"
+  ],
+  "RefusedEdit": [
+    "at",
+    "base",
+    "desired",
+    "reason"
+  ],
+  "RelationKind": [
+    "adaptation",
+    "alternative",
+    "other",
+    "parent",
+    "prequel",
+    "sequel",
+    "sideStory",
+    "spinOff"
+  ],
+  "ReleaseGroup": [
+    "name",
+    "page"
+  ],
+  "RemoteProgress": [
+    "at",
+    "finished",
+    "page",
+    "pages"
+  ],
+  "RepositoriesData": [
+    "extensionStores"
+  ],
+  "RepositoryIndex": [
+    "formatVersion",
+    "name",
+    "plugins",
+    "publicKey"
+  ],
+  "RepositoryPlugin": [
+    "description",
+    "icon",
+    "id",
+    "kind",
+    "name",
+    "versions"
+  ],
+  "RepositoryRow": [
+    "key",
+    "url"
+  ],
+  "RepositoryVersion": [
+    "minAppVersion",
+    "sha256",
+    "signature",
+    "url",
+    "version"
+  ],
+  "ResultsResponse": [
+    "items",
+    "more"
+  ],
+  "ReviewPart": [
+    "label",
+    "value"
+  ],
+  "RuntimeError": [
+    "check",
+    "kind",
+    "reason",
+    "status"
+  ],
+  "RuntimeErrorKind": [
+    "blocked",
+    "broken",
+    "memory",
+    "silent"
+  ],
+  "SavedCheck": [
+    "at",
+    "found",
+    "problem",
+    "tracker"
+  ],
+  "SavedLibraryFilter": [
+    "filters",
+    "name"
+  ],
+  "SavedSearch": [
+    "filters",
+    "name",
+    "notifiesNew",
+    "query"
+  ],
+  "Scope": [
+    "id",
+    "name"
+  ],
+  "ScoreCount": [
+    "count",
+    "label"
+  ],
+  "ScoreScale": [
+    "max",
+    "min",
+    "step"
+  ],
+  "Scores": [
+    "average",
+    "counts",
+    "main",
+    "note"
+  ],
+  "ScreenTimeout": [
+    "always",
+    "minutes15",
+    "minutes30",
+    "minutes5",
+    "off"
+  ],
+  "SearchHistory": [
+    "recent",
+    "saved",
+    "start"
+  ],
+  "SearchLayout": [
+    "covers",
+    "grid",
+    "list",
+    "ranked"
+  ],
+  "SearchResults": [
+    "cursor",
+    "items",
+    "note",
+    "wanted_check"
+  ],
+  "Section": [
+    "accent",
+    "code",
+    "component",
+    "count",
+    "endless",
+    "id",
+    "optional",
+    "placeholder",
+    "seeAll",
+    "selectors",
+    "style",
+    "subtitle",
+    "tab",
+    "title"
+  ],
+  "SectionCode": [
+    "section",
+    "text"
+  ],
+  "SectionContent": [
+    "component",
+    "cursor"
+  ],
+  "SectionSource": [
+    "borrowed",
+    "borrowed.page",
+    "borrowed.section",
+    "library",
+    "library.show",
+    "list",
+    "list.page",
+    "list.section",
+    "search",
+    "search.filters",
+    "search.layout",
+    "search.query",
+    "tag type"
+  ],
+  "Selector": [
+    "id",
+    "options",
+    "selected",
+    "style"
+  ],
+  "SelectorLook": [
+    "Folder",
+    "Joined",
+    "Slider",
+    "Underline"
+  ],
+  "SelectorStyle": [
+    "chips",
+    "heading",
+    "menu",
+    "search",
+    "tabs"
+  ],
+  "Series": [
+    "booksMetadata",
+    "format",
+    "id",
+    "libraryId",
+    "metadata",
+    "name"
+  ],
+  "SeriesAnswer": [
+    "Form",
+    "Page"
+  ],
+  "SeriesCategory": [
+    "name",
+    "rule",
+    "series"
+  ],
+  "SeriesCover": [
+    "image",
+    "label",
+    "thumbnail"
+  ],
+  "SeriesData": [
+    "fetchSourceManga",
+    "genres",
+    "links",
+    "readingDirection",
+    "status",
+    "summary",
+    "title"
+  ],
+  "SeriesForm": [
+    "(info)",
+    "above",
+    "alike",
+    "art",
+    "artists",
+    "audience",
+    "buttons",
+    "chapterCount",
+    "chapters",
+    "characters",
+    "description",
+    "details",
+    "ended",
+    "extras",
+    "finalChapter",
+    "finalVolume",
+    "flag",
+    "genreLinks",
+    "highlights",
+    "kind",
+    "language",
+    "licensed",
+    "linkGroups",
+    "links",
+    "lists",
+    "names",
+    "numbers",
+    "otherTitle",
+    "parts",
+    "published",
+    "rank",
+    "ratings",
+    "readers",
+    "recommended",
+    "related",
+    "reviews",
+    "samples",
+    "score",
+    "spoilerTags",
+    "started",
+    "status",
+    "statusText",
+    "tabs",
+    "tagGroups",
+    "tags",
+    "volumeCount",
+    "warning",
+    "writers"
+  ],
+  "SeriesGroup": [
+    "items",
+    "subtitle",
+    "title"
+  ],
+  "SeriesInfo": [
+    "altTitles",
+    "authors",
+    "country",
+    "cover",
+    "genres",
+    "id",
+    "latestChapter",
+    "mature",
+    "reading",
+    "title",
+    "titles",
+    "url"
+  ],
+  "SeriesItem": [
+    "authors",
+    "badges",
+    "by",
+    "change",
+    "chapter",
+    "country",
+    "cover",
+    "description",
+    "facets",
+    "genres",
+    "id",
+    "kind",
+    "mature",
+    "note",
+    "originalTitle",
+    "otherTitles",
+    "progress",
+    "rank",
+    "relation",
+    "relationKind",
+    "score",
+    "stats",
+    "status",
+    "subtitle",
+    "tags",
+    "title",
+    "titles",
+    "updatedAt",
+    "votes"
+  ],
+  "SeriesKind": [
+    "comic",
+    "manga",
+    "manhua",
+    "manhwa"
+  ],
+  "SeriesLayout": [
+    "columns",
+    "compact",
+    "focus",
+    "full",
+    "grid",
+    "large",
+    "rail",
+    "ranking",
+    "rows",
+    "updates"
+  ],
+  "SeriesMetadata": [
+    "genres",
+    "pencillers",
+    "publicationStatus",
+    "summary",
+    "webLinks",
+    "writers"
+  ],
+  "SeriesOptions": [
+    "ahead",
+    "chapterLanguage",
+    "chapterList",
+    "correctedNumbers",
+    "firstChapter",
+    "ignoredGaps",
+    "isPinned",
+    "isPrivate",
+    "isQuiet",
+    "knownGap",
+    "note",
+    "notifiesAfter",
+    "ready",
+    "setAsideAt",
+    "staysOff",
+    "staysOut",
+    "title",
+    "unsureOn"
+  ],
+  "SeriesOptionsRow": [
+    "options",
+    "series",
+    "tracker"
+  ],
+  "SeriesPage": [
+    "hasNextPage",
+    "info",
+    "mangas",
+    "page"
+  ],
+  "SeriesSet": [
+    "days",
+    "groups",
+    "items",
+    "layout",
+    "library",
+    "ranked",
+    "rows",
+    "size"
+  ],
+  "SeriesUrl": [
+    "realUrl"
+  ],
+  "ServerKind": [
+    "kavita",
+    "komga",
+    "suwayomi"
+  ],
+  "SettingChoice": [
+    "id",
+    "title"
+  ],
+  "SettingGroup": [
+    "footer",
+    "rows",
+    "title"
+  ],
+  "SettingRow": [
+    "key",
+    "series",
+    "tracker",
+    "value"
+  ],
+  "SettingsData": [
+    "source",
+    "updateSourcePreference"
+  ],
+  "SettingsScreen": [
+    "about",
+    "appearance",
+    "backup",
+    "comments",
+    "debug",
+    "downloads",
+    "general",
+    "library",
+    "notifications",
+    "privacy",
+    "reader",
+    "sources",
+    "storage",
+    "tracker"
+  ],
+  "ShelfOrder": [
+    "isReversed",
+    "sort"
+  ],
+  "SortState": [
+    "ascending",
+    "index"
+  ],
+  "SourceBackend": [
+    "device",
+    "files",
+    "komga",
+    "server"
+  ],
+  "SourceChapter": [
+    "detail",
+    "group",
+    "id",
+    "name",
+    "number",
+    "released_at",
+    "volume"
+  ],
+  "SourceFault": [
+    "blocked",
+    "down",
+    "gone",
+    "networkClosed",
+    "noPages",
+    "noServer",
+    "notInstalled",
+    "outdated",
+    "own",
+    "refused",
+    "serverDown",
+    "serverLogin",
+    "signIn",
+    "tooLarge"
+  ],
+  "SourceFilter": [
+    "CheckBox",
+    "CheckBox.name",
+    "CheckBox.state",
+    "Group",
+    "Group.filters",
+    "Group.name",
+    "Header",
+    "Header.name",
+    "Select",
+    "Select.name",
+    "Select.state",
+    "Select.values",
+    "Separator",
+    "Sort",
+    "Sort.name",
+    "Sort.state",
+    "Sort.values",
+    "Text",
+    "Text.name",
+    "TriState",
+    "TriState.name",
+    "tag type"
+  ],
+  "SourceLink": [
+    "cover",
+    "detail",
+    "manga",
+    "place",
+    "source",
+    "source_name",
+    "title"
+  ],
+  "SourceSearchJob": [
+    "item",
+    "link"
+  ],
+  "SourceServer": [
+    "away",
+    "gates",
+    "id",
+    "is_gone",
+    "kind",
+    "url",
+    "user"
+  ],
+  "SourceSettingOption": [
+    "title",
+    "value"
+  ],
+  "SourcesData": [
+    "sources"
+  ],
+  "StartTab": [
+    "first",
+    "library",
+    "search"
+  ],
+  "Stat": [
+    "accent",
+    "action",
+    "amount",
+    "change",
+    "growth",
+    "icon",
+    "image",
+    "label",
+    "note",
+    "scores",
+    "site",
+    "value"
+  ],
+  "StatisticsPeriod": [
+    "all",
+    "month",
+    "week",
+    "year"
+  ],
+  "StoredBackupFailure": [
+    "reason",
+    "since"
+  ],
+  "StoredGroup": [
+    "Name",
+    "Whole",
+    "Whole.name",
+    "Whole.page"
+  ],
+  "StoredLocalChapter": [
+    "about",
+    "added_at",
+    "cover",
+    "file",
+    "folder",
+    "id",
+    "name",
+    "number",
+    "released_at",
+    "series",
+    "size",
+    "title",
+    "volume"
+  ],
+  "StoredLocalSeries": [
+    "id",
+    "names",
+    "was"
+  ],
+  "StoredProblem": [
+    "error",
+    "since"
+  ],
+  "StoredSearch": [
+    "Search",
+    "Words"
+  ],
+  "SyncResult": [
+    "at",
+    "problem"
+  ],
+  "TabOrder": [
+    "order",
+    "shown"
+  ],
+  "TapInversion": [
+    "both",
+    "horizontal",
+    "none",
+    "vertical"
+  ],
+  "TapSize": [
+    "large",
+    "medium",
+    "small"
+  ],
+  "TapZones": [
+    "automatic",
+    "edges",
+    "kindle",
+    "lShape",
+    "off",
+    "own",
+    "sides"
+  ],
+  "TextLayout": [
+    "box",
+    "intro",
+    "page",
+    "plain"
+  ],
+  "TextSet": [
+    "button",
+    "buttons",
+    "by",
+    "icon",
+    "image",
+    "layout",
+    "mature",
+    "note",
+    "text",
+    "title",
+    "tone",
+    "updatedAt"
+  ],
+  "Theme": [
+    "cornerRadius",
+    "coverAspect",
+    "dark",
+    "light",
+    "style",
+    "variants"
+  ],
+  "ThemeVariant": [
+    "colors",
+    "dark",
+    "id",
+    "name"
+  ],
+  "Thread": [
+    "count",
+    "id",
+    "newest",
+    "url"
+  ],
+  "TileLook": [
+    "Boxed",
+    "Slanted"
+  ],
+  "TitleLanguage": [
+    "english",
+    "original",
+    "romanized",
+    "site"
+  ],
+  "Titles": [
+    "english",
+    "original",
+    "romanized",
+    "site"
+  ],
+  "TokenResponse": [
+    "access_token",
+    "expires_at",
+    "expires_in",
+    "refresh_token",
+    "scope"
+  ],
+  "Tokens": [
+    "access",
+    "expires_at",
+    "refresh"
+  ],
+  "TrackerOptions": [
+    "addsWhenReading",
+    "bar",
+    "changesStatus",
+    "fillsDates",
+    "linksNew",
+    "newSeries",
+    "updatesTracker"
+  ],
+  "TrackerRow": [
+    "id",
+    "repository"
+  ],
+  "TrackerSetting": [
+    "id",
+    "options",
+    "title",
+    "usual"
+  ],
+  "TrackerTab": [
+    "icon",
+    "id",
+    "optional",
+    "page",
+    "title"
+  ],
+  "Tracking": [
+    "chapter",
+    "finishedAt",
+    "lists",
+    "note",
+    "priority",
+    "private",
+    "rereads",
+    "score",
+    "startedAt",
+    "status",
+    "volume"
+  ],
+  "TrackingField": [
+    "finishedAt",
+    "lists",
+    "note",
+    "priority",
+    "private",
+    "rereads",
+    "startedAt"
+  ],
+  "TrackingOptions": [
+    "keeps",
+    "oneList",
+    "openNotes",
+    "score",
+    "statuses",
+    "volumes"
+  ],
+  "TrackingStatus": [
+    "completed",
+    "dropped",
+    "onHold",
+    "planned",
+    "reading",
+    "rereading"
+  ],
+  "TwoPageMode": [
+    "always",
+    "landscape",
+    "never"
+  ],
+  "UnreadMark": [
+    "dot",
+    "number",
+    "off"
+  ],
+  "UnreadRow": [
+    "chapter",
+    "marked_at",
+    "series",
+    "tracker"
+  ],
+  "UpdatePolicy": [
+    "always",
+    "ask",
+    "never"
+  ],
+  "Upload": [
+    "groups",
+    "id",
+    "number",
+    "official",
+    "releasedAt",
+    "source",
+    "stats",
+    "title",
+    "url",
+    "volume"
+  ],
+  "Uploads": [
+    "implausibleNumber",
+    "ofSource",
+    "uploads",
+    "volumesRestart"
+  ],
+  "ViewedSeries": [
+    "item",
+    "viewed_at"
+  ],
+  "Volume": [
+    "chapters",
+    "minNumber"
+  ],
+  "VolumeKeys": [
+    "off",
+    "on",
+    "reversed"
+  ],
+  "WantedCheck": [
+    "sources",
+    "url"
+  ],
+  "WatchedList": [
+    "askedAt",
+    "known",
+    "new"
+  ],
+  "WidePages": [
+    "halves",
+    "rotate",
+    "split",
+    "whole",
+    "zoom"
+  ]
+}

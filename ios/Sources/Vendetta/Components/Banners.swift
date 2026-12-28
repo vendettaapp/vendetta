@@ -43,7 +43,7 @@ struct SlimBanners: View {
         Sideways {
             LazyHStack(spacing: 12) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                    Opens(action: item.action) {
+                    ActionLink(action: item.action) {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.title).font(.subheadline.bold()).foregroundStyle(palette.text).lineLimit(1)

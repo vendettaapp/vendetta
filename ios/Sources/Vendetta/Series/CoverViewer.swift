@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 import UIKit
 import VendettaCore
@@ -14,9 +15,10 @@ struct CoverViewer: View {
 
     @State private var covers: [SeriesCover] = []
     @State private var selected = ""
-    @State private var own: String?
-    @State private var shared: SharedPicture?
+    @State private var customCover: String?
+    @State private var sharedImage: SharedImage?
     @State private var error: CoreError?
+    @State private var pickedPhoto: PhotosPickerItem?
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var app
 
@@ -33,19 +35,22 @@ struct CoverViewer: View {
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(T.common.close, systemImage: "xmark") { dismiss() } }
+                // parity: series.photo-cover
+                ToolbarItem(placement: .primaryAction) { PhotosPicker(selection: $pickedPhoto, matching: .images) { Label(T.covers.choosePhoto, systemImage: "photo") } }
                 ToolbarItem(placement: .primaryAction) { Button(T.covers.shareOrSave, systemImage: "square.and.arrow.up") { Task { await share() } } }
             }
         }
         .preferredColorScheme(.dark)
         .tint(.white)
-        .sheet(item: $shared) { ShareSheet(file: $0.file).presentationDetents([.medium, .large]) }
+        .sheet(item: $sharedImage) { ShareSheet(files: [$0.file]).presentationDetents([.medium, .large]) }
         .alert(for: $error)
         .task { await load() }
+        .onChange(of: pickedPhoto) { if let pickedPhoto { Task { await useImage(pickedPhoto) } } }
     }
 
     private var shown: SeriesCover? { covers.first { $0.image == selected } }
     private func isUsed(_ cover: SeriesCover) -> Bool {
-        let used = own ?? current
+        let used = customCover ?? current
         return used == cover.thumbnail ?? cover.image || used == cover.image
     }
 
@@ -90,17 +95,17 @@ struct CoverViewer: View {
         Button {
             use(used ? nil : cover.thumbnail ?? cover.image)
         } label: {
-            Text(!used ? T.covers.useAsCover : own == nil ? T.covers.inUse : T.covers.backToTheUsualCover)
+            Text(!used ? T.covers.useAsCover : customCover == nil ? T.covers.inUse : T.covers.backToTheUsualCover)
                 .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44).pill(prominent: false, palette: Palette()).contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .disabled(used && own == nil)
+        .disabled(used && customCover == nil)
     }
 
     private func use(_ cover: String?) {
         do {
-            try app.core.setOwnCover(tracker: tracker.id, series: series, cover: cover)
-            own = cover
+            try app.core.setCustomCover(tracker: tracker.id, series: series, cover: cover)
+            customCover = cover
             app.coversChanged()
             changed()
             // A picture of their own is gone once another one is used.
@@ -108,11 +113,33 @@ struct CoverViewer: View {
         } catch { self.error = error.core }
     }
 
-    private func load() async {
-        own = try? app.core.ownCover(tracker: tracker.id, series: series)
-        if let current { show([SeriesCover(image: current, thumbnail: nil, label: nil)]) }
+    private func useImage(_ picked: PhotosPickerItem) async {
+        pickedPhoto = nil
+        let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
         do {
-            let all = try await app.core.covers(tracker: tracker.id, series: series)
+            guard let data = try await picked.loadTransferable(type: Data.self) else { return }
+            try await Self.write(data, to: file)
+            let (tracker, series, picture) = (tracker.id, series, try await PageLoader.cover(file, 0.5))
+            customCover = try await app.core.runInBackground { core in
+                try core.setCustomCoverImage(tracker: tracker, series: series, picture: picture)
+                return try core.customCover(tracker: tracker, series: series)
+            }
+            app.coversChanged()
+            changed()
+            // The list of all covers can take a while, or not come at all.
+            if let customCover { show([SeriesCover(image: customCover, thumbnail: nil, label: nil)] + covers.filter { !$0.image.hasPrefix("file:") }) }
+            await load()
+        } catch { self.error = error.core }
+    }
+
+    @concurrent private nonisolated static func write(_ data: Data, to file: URL) async throws { try data.write(to: file) }
+
+    private func load() async {
+        customCover = app.core.logErrors { try $0.customCover(tracker: tracker.id, series: series) }
+        if covers.isEmpty, let current { show([SeriesCover(image: current, thumbnail: nil, label: nil)]) }
+        do {
+            let all = try await app.core.fetchCovers(tracker: tracker.id, series: series)
             if !all.isEmpty { show(all) }
         } catch {
             // The one it had is still there to look at.
@@ -128,7 +155,7 @@ struct CoverViewer: View {
         guard let shown, let url = URL(string: shown.image) else { return }
         do {
             let data = try await ImageLoader.shared.data(url)
-            shared = try await SharedPicture.make(data, name: [title, shown.label].compactMap(\.self).joined(separator: " "))
+            sharedImage = try await SharedImage.writeFile(data, name: [title, shown.label].compactMap(\.self).joined(separator: " "))
         } catch { self.error = error.core }
     }
 }

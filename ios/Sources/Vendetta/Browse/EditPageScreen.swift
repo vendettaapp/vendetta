@@ -14,6 +14,24 @@ struct PagesScreen: View {
     }
 }
 
+/// A hidden part of a page, which comes back with a tap.
+struct AddPartRow: View {
+    let title: String
+    let add: () -> Void
+
+    var body: some View {
+        Button(action: add) {
+            HStack(spacing: 14) {
+                Image(systemName: "plus.circle.fill").symbolRenderingMode(.multicolor).font(.title3)
+                Text(title).foregroundStyle(Color.primary).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(T.common.addNamed(name: title))
+    }
+}
+
 /// Which sections a page has and in what order. Each opens for more.
 // parity: page.edit
 struct EditPageScreen: View {
@@ -21,23 +39,23 @@ struct EditPageScreen: View {
     let ref: PageRef
     var isSheet = false
     @State private var error: CoreError?
-    @State private var known = Remembered<Int, [PagePart]>()
+    @State private var cachedSections = Memoized<Int, [EditableSection]>()
     @State private var isAdding = false
-    /// How often a row came in.
-    @State private var additions = 0
-    @State private var editing: PagePart?
-    @State private var asks = false
+    /// How often a section was added to the page.
+    @State private var additionCount = 0
+    @State private var editing: EditableSection?
+    @State private var confirmsReset = false
     @State private var isLoading = true
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let parts = known.value(for: app.pageChanges) { (try? app.core.pageParts(tracker: tracker.id, page: ref)) ?? [] }
-        let (shown, hidden) = (parts.filter(\.isShown), parts.filter { !$0.isShown })
+        let parts = cachedSections.value(for: app.pageRevision) { app.core.logErrors { try $0.editableSections(tracker: tracker.id, page: ref) } ?? [] }
+        let (shown, hidden) = (parts.filter(\.isVisible), parts.filter { !$0.isVisible })
         return ThemedList {
             SwiftUI.Section {
-                // Rows that come in later don't get their handles without a new name.
-                ForEach(shown, id: \.id) { part in row(part).id("\(part.id) \(additions)").moveDisabled(part.isEndless).deleteDisabled(shown.count == 1) }
+                // Rows that are added later only get their handles with a new id.
+                ForEach(shown, id: \.id) { part in row(part).id("\(part.id) \(additionCount)").moveDisabled(part.isEndless).deleteDisabled(shown.count == 1) }
                     .onMove { from, to in
                         var ids = shown.map(\.id)
                         ids.move(fromOffsets: from, toOffset: to)
@@ -54,17 +72,9 @@ struct EditPageScreen: View {
                 SwiftUI.Section(T.pageEditor.moreFrom(tracker: tracker.site)) {
                     ForEach(hidden, id: \.id) { part in
                         HStack(spacing: 14) {
-                            Button { set(shown.map(\.id) + [part.id]) } label: {
-                                HStack(spacing: 14) {
-                                    Image(systemName: "plus.circle.fill").symbolRenderingMode(.multicolor).font(.title3)
-                                    Text(part.title).foregroundStyle(Color.primary).frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                                .contentShape(.rect)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(T.common.addNamed(name: part.title))
-                            if part.isOwn {
-                                Button(T.common.delete, systemImage: "trash", role: .destructive) { attempt { try app.core.removeSection(tracker: tracker.id, page: ref, section: part.id) } }
+                            AddPartRow(title: part.title) { set(shown.map(\.id) + [part.id]) }
+                            if part.isCustom {
+                                RemoveButton(T.common.delete) { update { try app.core.removeSection(tracker: tracker.id, page: ref, section: part.id) } }
                                     .labelStyle(.iconOnly).buttonStyle(.borderless).tint(.red)
                             }
                         }
@@ -75,14 +85,14 @@ struct EditPageScreen: View {
                 Button(T.pageEditor.addASection) { isAdding = true }
             } footer: { Text(T.pageEditor.aSearchSomethingFromAnother) }
             SwiftUI.Section {
-                Button(T.pageEditor.resetPage, role: .destructive) { asks = true }
-                    .confirmationDialog(T.pageEditor.resetThisPage, isPresented: $asks, titleVisibility: .visible) {
-                        Button(T.pageEditor.resetPage, role: .destructive) { attempt { try app.core.resetPage(tracker: tracker.id, page: ref) } }
+                Button(T.pageEditor.resetPage, role: .destructive) { confirmsReset = true }
+                    .confirmationDialog(T.pageEditor.resetThisPage, isPresented: $confirmsReset, titleVisibility: .visible) {
+                        Button(T.pageEditor.resetPage, role: .destructive) { update { try app.core.resetPage(tracker: tracker.id, page: ref) } }
                     } message: { Text(T.pageEditor.becomes(tracker: tracker.site)) }
             }
         }
         .environment(\.editMode, .constant(.active))
-        .onChange(of: shown.count) { old, new in if new > old { additions += 1 } }
+        .onChange(of: shown.count) { old, new in if new > old { additionCount += 1 } }
         .overlay { if parts.isEmpty, isLoading { ProgressView() } }
         .navigationTitle(ref.title.map { T.pageEditor.editNamed(page: $0) } ?? T.pageEditor.editPage2)
         .navigationBarTitleDisplayMode(.inline)
@@ -92,21 +102,24 @@ struct EditPageScreen: View {
         .alert(for: $error)
         .task {
             // It may never have been opened.
-            if parts.isEmpty, (try? await app.core.page(tracker: tracker.id, page: ref)) != nil { app.pageChanged() }
+            if parts.isEmpty, (try? await app.core.fetchPage(tracker: tracker.id, page: ref)) != nil { app.pageChanged() }
             isLoading = false
         }
     }
 
-    private func row(_ part: PagePart) -> some View {
+    private func row(_ part: EditableSection) -> some View {
         HStack {
-            Text(part.title).lineLimit(1)
+            VStack(alignment: .leading, spacing: Sizes.lines) {
+                Text(part.title).lineLimit(1)
+                if part.isEmpty { Text(T.library.nothingHereYet).font(.footnote).foregroundStyle(.secondary) }
+            }
             Spacer()
             Button(T.pageEditor.editNamed(page: part.title), systemImage: "pencil") { editing = part }
                 .labelStyle(.iconOnly).buttonStyle(.borderless).frame(minWidth: 32, minHeight: 32).contentShape(.rect)
         }
     }
-    private func set(_ ids: [String]) { attempt { try app.core.setPageParts(tracker: tracker.id, page: ref, shown: ids) } }
-    private func attempt(_ change: () throws -> Void) {
+    private func set(_ ids: [String]) { update { try app.core.setVisibleSections(tracker: tracker.id, page: ref, shown: ids) } }
+    private func update(_ change: () throws -> Void) {
         do { try change() } catch { self.error = error.core }
         withAnimation { app.pageChanged() }
     }

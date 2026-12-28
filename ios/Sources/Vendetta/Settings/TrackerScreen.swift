@@ -1,7 +1,7 @@
 import SwiftUI
 import VendettaCore
 
-/// One tracker: who is signed in, everything that is only for it, and leaving it.
+/// One tracker: the signed-in account, its own settings, and signing out.
 // parity: trackers.page
 struct TrackerScreen: View {
     let id: String
@@ -9,7 +9,7 @@ struct TrackerScreen: View {
     var row: String?
     let done: () -> Void
     /// Stays there while the settings close.
-    @State private var isOther = false
+    @State private var isOtherTracker = false
     @State private var isRemoving = false
     @State private var error: CoreError?
     @Environment(AppModel.self) private var app
@@ -18,7 +18,7 @@ struct TrackerScreen: View {
     var body: some View {
         if let tracker = app.trackers.first(where: { $0.id == id }) {
             SettingsForm(kind: .page(.tracker), tracker: tracker, row: row) {
-                if isOther {
+                if isOtherTracker {
                     SwiftUI.Section {
                         Button(T.trackers.use(tracker: tracker.name)) {
                             app.select(tracker)
@@ -41,10 +41,10 @@ struct TrackerScreen: View {
                             Button(T.common.remove, role: .destructive) {
                                 Task { do { try await app.remove(id); dismiss() } catch { self.error = error.core } }
                             }
-                        } message: { Text(tracker.removal) }
+                        } message: { Text(tracker.removalWarning) }
                 } }
             }
-            .onAppear { isOther = id != app.tracker?.id }
+            .onAppear { isOtherTracker = id != app.tracker?.id }
             .navigationTitle(tracker.name)
             .navigationBarTitleDisplayMode(.inline)
             .alert(for: $error)
@@ -54,7 +54,7 @@ struct TrackerScreen: View {
 
 private extension Tracker {
     /// What to know before removing it.
-    var removal: String { account == nil ? T.trackers.youCanAddItAgain : T.trackers.signsOutToo(tracker: name) }
+    var removalWarning: String { account == nil ? T.trackers.youCanAddItAgain : T.trackers.signsOutToo(tracker: name) }
 }
 
 extension Tracker {

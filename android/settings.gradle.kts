@@ -10,7 +10,7 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        // Only for the JavaScript engine that extensions use.
+        // Only for the QuickJS library that extensions use.
         maven("https://jitpack.io") { content { includeGroup("com.github.zhanghai.quickjs-java") } }
     }
 }

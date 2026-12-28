@@ -1,16 +1,16 @@
-//! The bar at the bottom: which tabs a tracker has, which of them show, and in what order.
+//! The tab bar: the tabs of a tracker, their order and which of them are visible.
 
 use crate::model::PageRef;
 use crate::settings::app::{AppOptions, TabOrder};
 use crate::t;
 use crate::{CoreError, Result, Tracker, Vendetta};
 
-/// More don't fit next to each other on a phone.
-const MOST: usize = 5;
+/// No more fit on a phone.
+const MAX_TABS: usize = 5;
 
 #[derive(Debug, Clone, PartialEq, uniffi::Enum)]
 pub enum TabContent {
-    /// One of the tracker's own pages.
+    /// A page of the tracker.
     Page { page: PageRef },
     Library,
     Search,
@@ -19,31 +19,31 @@ pub enum TabContent {
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
-pub struct BarTab {
+pub struct TabBarItem {
     pub id: String,
     pub title: String,
-    /// One of the plugin SDK's names.
+    /// The name of an icon in the plugin SDK.
     pub icon: String,
     pub content: TabContent,
-    pub is_shown: bool,
-    /// Its page is called the same, rather than by a name of the tracker.
-    pub names_page: bool,
+    pub is_visible: bool,
+    /// Whether the page has the same title as the tab.
+    pub is_page_title: bool,
 }
 
-/// `first`, with what only `second` has put behind whatever comes before it there.
-pub(crate) fn merged(first: Vec<String>, second: &[String]) -> Vec<String> {
+/// Returns `first` with the missing items of `second`, each inserted after the item that precedes it in `second`.
+pub(crate) fn merge_order(first: Vec<String>, second: &[String]) -> Vec<String> {
     let mut all = first;
     for (index, id) in second.iter().enumerate() {
         if !all.contains(id) {
-            let place = second[..index].iter().rev().find_map(|b| all.iter().position(|a| a == b)).map_or(0, |p| p + 1);
-            all.insert(place, id.clone());
+            let index = second[..index].iter().rev().find_map(|b| all.iter().position(|a| a == b)).map_or(0, |p| p + 1);
+            all.insert(index, id.clone());
         }
     }
     all
 }
 
-/// Trackers in another language have these too, and next to the app's own tabs they have to be in its language.
-fn usual_name(id: &str) -> Option<&'static str> {
+/// Translates the titles of common tabs, because a tracker's titles can be in another language than the app's own tabs.
+fn standard_title(id: &str) -> Option<&'static str> {
     Some(match id {
         "home" => t::tab_bar::HOME.get(),
         "browse" => t::tab_bar::BROWSE.get(),
@@ -54,11 +54,11 @@ fn usual_name(id: &str) -> Option<&'static str> {
     })
 }
 
-pub(crate) fn bar(options: &AppOptions, tracker: &Tracker) -> Vec<BarTab> {
-    let own = |id: &str, title: &str, icon: &str, content, is_shown| BarTab { id: id.into(), title: title.into(), icon: icon.into(), content, is_shown, names_page: false };
-    let mut tabs: Vec<_> = tracker.tabs.iter().map(|t| BarTab {
-        names_page: t.page.title.as_ref() == Some(&t.title),
-        ..own(&t.id, usual_name(&t.id).unwrap_or(&t.title), &t.icon, TabContent::Page { page: t.page.clone() }, !t.optional)
+pub(crate) fn bar(options: &AppOptions, tracker: &Tracker) -> Vec<TabBarItem> {
+    let own = |id: &str, title: &str, icon: &str, content, is_shown| TabBarItem { id: id.into(), title: title.into(), icon: icon.into(), content, is_visible: is_shown, is_page_title: false };
+    let mut tabs: Vec<_> = tracker.tabs.iter().map(|t| TabBarItem {
+        is_page_title: t.page.title.as_ref() == Some(&t.title),
+        ..own(&t.id, standard_title(&t.id).unwrap_or(&t.title), &t.icon, TabContent::Page { page: t.page.clone() }, !t.optional)
     }).collect();
     if tracker.tracking.is_some() {
         tabs.push(own("app library", t::tab_bar::LIBRARY.get(), "library", TabContent::Library, true));
@@ -67,19 +67,19 @@ pub(crate) fn bar(options: &AppOptions, tracker: &Tracker) -> Vec<BarTab> {
     tabs.push(own("app downloads", t::tab_bar::DOWNLOADS.get(), "download", TabContent::Downloads, false));
     tabs.push(own("app search", t::tab_bar::SEARCH.get(), "search", TabContent::Search, true));
     let usual: Vec<_> = tabs.iter().map(|t| t.id.clone()).collect();
-    let chosen = options.of(&tracker.id).bar.unwrap_or_default();
-    let order = merged(chosen.order, &usual);
+    let chosen = options.for_tracker(&tracker.id).tab_order.unwrap_or_default();
+    let order = merge_order(chosen.order, &usual);
     tabs.sort_by_key(|t| order.iter().position(|id| *id == t.id));
     for tab in &mut tabs {
-        tab.is_shown = chosen.shown.get(&tab.id).copied().unwrap_or(tab.is_shown);
+        tab.is_visible = chosen.visibility.get(&tab.id).copied().unwrap_or(tab.is_visible);
     }
-    // An update of the tracker can take away what was left.
-    if !tabs.iter().any(|t| t.is_shown) {
-        tabs[0].is_shown = true;
+    // An update of the tracker can remove the last visible tab.
+    if !tabs.iter().any(|t| t.is_visible) {
+        tabs[0].is_visible = true;
     }
-    let mut room = MOST;
-    for tab in tabs.iter_mut().filter(|t| t.is_shown) {
-        tab.is_shown = room > 0;
+    let mut room = MAX_TABS;
+    for tab in tabs.iter_mut().filter(|t| t.is_visible) {
+        tab.is_visible = room > 0;
         room = room.saturating_sub(1);
     }
     tabs
@@ -87,25 +87,25 @@ pub(crate) fn bar(options: &AppOptions, tracker: &Tracker) -> Vec<BarTab> {
 
 #[uniffi::export]
 impl Vendetta {
-    /// All there are, with the ones that don't show too.
-    pub fn tab_bar(&self, tracker: String) -> Result<Vec<BarTab>> {
+    /// All tabs, including hidden ones.
+    pub fn tab_bar(&self, tracker: String) -> Result<Vec<TabBarItem>> {
         let options = self.app_options()?;
         Ok(self.trackers()?.iter().find(|t| t.id == tracker).map(|t| bar(&options, t)).unwrap_or_default())
     }
-    /// The ones to show, in order.
+    /// Sets the visible tabs, in order.
     pub fn set_tab_bar(&self, tracker: String, shown: Vec<String>) -> Result<()> {
         if shown.is_empty() {
             return Err(CoreError::internal(t::tab_bar::AT_LEAST_ONE_TAB_HAS_TO.get()));
         }
-        if shown.len() > MOST {
-            return Err(CoreError::internal(t::tab_bar::no_room(MOST as u64)));
+        if shown.len() > MAX_TABS {
+            return Err(CoreError::internal(t::tab_bar::no_room(MAX_TABS as u64)));
         }
         let here: Vec<_> = self.tab_bar(tracker.clone())?.into_iter().map(|t| t.id).collect();
-        let bar = TabOrder { shown: here.iter().map(|id| (id.clone(), shown.contains(id))).collect(), order: merged(shown, &here) };
-        self.change_tracker_options(&tracker, |o| o.bar = Some(bar))
+        let bar = TabOrder { visibility: here.iter().map(|id| (id.clone(), shown.contains(id))).collect(), order: merge_order(shown, &here) };
+        self.update_tracker_options(&tracker, |o| o.tab_order = Some(bar))
     }
     pub fn reset_tab_bar(&self, tracker: String) -> Result<()> {
-        self.change_tracker_options(&tracker, |o| o.bar = None)
+        self.update_tracker_options(&tracker, |o| o.tab_order = None)
     }
 }
 
@@ -119,7 +119,7 @@ mod tests {
         let fixture = Fixture::new();
         let core = fixture.open();
         let sources = || crate::all_sources::BUILT_IN.to_owned();
-        let shown = || core.tab_bar(sources()).unwrap().into_iter().filter(|t| t.is_shown).map(|t| t.id).collect::<Vec<_>>();
+        let shown = || core.tab_bar(sources()).unwrap().into_iter().filter(|t| t.is_visible).map(|t| t.id).collect::<Vec<_>>();
         assert_eq!(shown(), ["home", "app library", "app search"]);
         core.set_tab_bar(sources(), ["app library", "app history", "home"].map(str::to_owned).into()).unwrap();
         assert_eq!(shown(), ["app library", "app history", "home"]);
@@ -132,7 +132,7 @@ mod tests {
     #[test]
     fn what_is_new_goes_where_it_belongs() {
         let list = |text: &str| text.split(' ').map(str::to_owned).collect::<Vec<_>>();
-        assert_eq!(merged(list("c a"), &list("a b c")), list("c a b"));
-        assert_eq!(merged(list("b"), &list("a b c")), list("a b c"));
+        assert_eq!(merge_order(list("c a"), &list("a b c")), list("c a b"));
+        assert_eq!(merge_order(list("b"), &list("a b c")), list("a b c"));
     }
 }

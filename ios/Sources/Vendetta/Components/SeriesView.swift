@@ -10,7 +10,7 @@ struct SeriesView: View {
 
     var body: some View {
         if set.groups.isEmpty {
-            list(set.library.map { app.library?.rail($0) ?? [] } ?? app.wanted(set.items), in: section)
+            list(set.library.map { app.library?.rail($0) ?? [] } ?? app.withoutHidden(set.items), in: section)
         } else {
             VStack(alignment: .leading, spacing: 20) {
                 ForEach(Array(set.groups.enumerated()), id: \.offset) { index, group in
@@ -21,7 +21,7 @@ struct SeriesView: View {
                             VStack { Divider().overlay(palette.border) }
                         }
                         .padding(.horizontal, Sizes.margin)
-                        list(app.wanted(group.items), in: "\(section)\(index)")
+                        list(app.withoutHidden(group.items), in: "\(section)\(index)")
                     }
                 }
             }

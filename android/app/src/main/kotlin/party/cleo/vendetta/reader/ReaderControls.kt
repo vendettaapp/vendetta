@@ -3,6 +3,8 @@ package party.cleo.vendetta.reader
 import android.os.BatteryManager
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -20,8 +23,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -32,8 +35,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -53,21 +58,29 @@ import kotlinx.coroutines.delay
 import party.cleo.vendetta.R
 import party.cleo.vendetta.app.Dates
 import party.cleo.vendetta.app.T
+import party.cleo.vendetta.core.pageNumberText
 import party.cleo.vendetta.core.ReaderMode
 import party.cleo.vendetta.core.ReaderOptions
+import party.cleo.vendetta.core.StatusLineInfo
 import party.cleo.vendetta.design.Fonts
+import party.cleo.vendetta.design.OnPicture
 import party.cleo.vendetta.design.SelectionFeedback
 import party.cleo.vendetta.design.Sizes
 import party.cleo.vendetta.design.Symbol
 import party.cleo.vendetta.design.Text
+import party.cleo.vendetta.design.ValueSlider
 import party.cleo.vendetta.design.digits
+import party.cleo.vendetta.design.available
+import party.cleo.vendetta.design.edged
+import party.cleo.vendetta.design.faded
+import party.cleo.vendetta.design.isEink
 import party.cleo.vendetta.design.palette
 import party.cleo.vendetta.design.semibold
 
-/** The page, the time and the battery. */
-// parity: reader.clock
+/** The line with the page number, the time and the battery. */
+// parity: reader.clock, reader.line
 @Composable
-fun Status(model: ReaderModel, options: ReaderOptions, modifier: Modifier) {
+fun StatusLine(model: ReaderModel, options: ReaderOptions, modifier: Modifier) {
     val context = LocalContext.current
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
@@ -75,47 +88,60 @@ fun Status(model: ReaderModel, options: ReaderOptions, modifier: Modifier) {
             value = System.currentTimeMillis()
         }
     }
-    val page = "${model.page + 1} / ${model.current.pages.size}".takeIf { options.showsPageNumber && !model.isAtTurn && model.current.isReady }
-    val clock = remember(now, options.showsClock) {
-        if (!options.showsClock) return@remember emptyList()
-        val battery = context.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
-        listOfNotNull(Dates.time(now / 1000), "$battery%".takeIf { battery in 1..100 })
+    val battery = remember(now) { context.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) }
+    val pages = if (model.isAtTransition || !model.current.isReady) 0 else model.current.pages.size
+    val text = remember(now, options, model.page, model.lastPage, pages, model.current) {
+        options.statusLine(StatusLineInfo(model.page.toUInt(), model.lastPage.toUInt(), pages.toUInt(), model.current.chapter.name, if (options.showsTimeLeft) model.secondsPerPage else null, Dates.time(now / 1000), battery.takeIf { it in 1..100 }?.toUInt()))
     }
-    val text = (listOfNotNull(page) + clock).joinToString("  ·  ")
     if (text.isNotEmpty()) Text(
-        text, modifier.padding(bottom = 4.dp).background(Color.Black.copy(alpha = 0.45f), CircleShape).padding(horizontal = 8.dp, vertical = 3.dp).clearAndSetSemantics {},
-        style = Fonts.caption2.semibold.digits, color = Color.White,
+        text, modifier.padding(horizontal = Sizes.margin).padding(bottom = 4.dp).background(if (isEink) Color.White else Color.Black.copy(alpha = 0.45f), CircleShape).padding(horizontal = 8.dp, vertical = 3.dp).clearAndSetSemantics {},
+        style = Fonts.caption2.semibold.digits, color = if (isEink) Color.Black else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
+}
+
+// parity: reader.progress-line
+@Composable
+fun ProgressLine(model: ReaderModel, modifier: Modifier) {
+    val progress by animateFloatAsState((model.lastPage + 1f) / model.current.pages.size.coerceAtLeast(1))
+    val isMirrored = model.mode == ReaderMode.RIGHT_TO_LEFT
+    Canvas(modifier.fillMaxWidth().height(2.5.dp)) {
+        drawRect(if (isEink) Color.White else Color.Black.copy(alpha = 0.4f))
+        drawRect(if (isEink) Color.Black else Color.White, Offset(if (isMirrored) size.width * (1 - progress) else 0f, 0f), Size(size.width * progress, size.height))
+    }
 }
 
 @Composable
 fun Controls(model: ReaderModel, close: () -> Unit, open: (ReaderSheet) -> Unit) {
-    val shade = Color.Black.copy(alpha = 0.75f)
-    CompositionLocalProvider(LocalContentColor provides Color.White) {
+    CompositionLocalProvider(LocalContentColor provides OnPicture) {
         Column(Modifier.fillMaxSize()) {
             Row(
-                Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(shade, Color.Transparent))).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                    .padding(horizontal = Sizes.margin).padding(top = 8.dp, bottom = 32.dp),
+                Modifier.fillMaxWidth().shade(isAtTop = true).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .padding(horizontal = Sizes.margin).padding(top = 8.dp, bottom = if (isEink) 8.dp else 32.dp),
                 Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
             ) {
-                Round(T.common.close, R.drawable.ic_close, onClick = close)
+                RoundButton(T.common.close, R.drawable.ic_close, onClick = close)
                 Box(Modifier.weight(1f), Alignment.Center) {
                     Column(
-                        Modifier.clip(CircleShape).background(Glass).clickable(onClickLabel = T.android.showAllChapters) { open(ReaderSheet.CHAPTERS) }
+                        Modifier.clip(CircleShape).background(ControlBackground).edged(CircleShape).clickable(onClickLabel = T.android.showAllChapters) { open(ReaderSheet.CHAPTERS) }
                             .heightIn(min = 44.dp).padding(horizontal = Sizes.margin),
                         Arrangement.Center, Alignment.CenterHorizontally,
                     ) {
-                        Text(model.current.chapter.name, style = Fonts.subheadline.semibold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(model.item.title, Modifier.alpha(0.75f), style = Fonts.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            // parity: reader.private-sign
+                            if (model.isPrivate) Symbol(R.drawable.ic_visibility_off, T.reader.privateReading, size = 14.dp)
+                            Text(model.current.chapter.name, style = Fonts.subheadline.semibold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(model.item.title, Modifier.faded(0.75f), style = Fonts.caption, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 ReaderMenu(model, open)
             }
             Box(Modifier.weight(1f))
-            if (model.current.isReady) Bottom(
+            if (model.current.isReady) BottomControls(
                 model, open,
-                Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, shade))).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                    .padding(top = 32.dp, bottom = 8.dp),
+                // Stays dark behind the page numbers of the thumbnails.
+                Modifier.fillMaxWidth().shade(isAtTop = false, if (model.isScrubbing) 0.4f else 1f).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                    .padding(top = if (isEink) 8.dp else 32.dp, bottom = 8.dp),
             )
         }
     }
@@ -123,66 +149,77 @@ fun Controls(model: ReaderModel, close: () -> Unit, open: (ReaderSheet) -> Unit)
 
 // parity: reader.slider
 @Composable
-private fun Bottom(model: ReaderModel, open: (ReaderSheet) -> Unit, modifier: Modifier) {
-    /** The slider's own value while a finger is on it. */
-    var sliding by remember { mutableStateOf<Int?>(null) }
+private fun BottomControls(model: ReaderModel, open: (ReaderSheet) -> Unit, modifier: Modifier) {
+    /** The value of the slider while it is dragged. */
+    var draggedValue by remember { mutableStateOf<Int?>(null) }
     val pages = model.current.pages.size
-    val shown = (sliding ?: model.page).coerceIn(0, pages - 1)
+    // The slider has to reach its end when the last two pages are side by side.
+    val shownPage = (draggedValue ?: model.lastPage).coerceIn(0, pages - 1)
+    val firstPage = (draggedValue ?: model.page).coerceIn(0, shownPage)
     val next = model.next(model.current.chapter)
     val previous = model.previous(model.current.chapter)
     val isMirrored = model.mode == ReaderMode.RIGHT_TO_LEFT
-    SelectionFeedback(sliding)
+    SelectionFeedback(draggedValue)
     Column(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
         BackToPage(model)
-        // Forward is to the left, so the whole bar is.
+        // Mirrors the bar for right to left.
         CompositionLocalProvider(LocalLayoutDirection provides if (isMirrored) LayoutDirection.Rtl else LayoutDirection.Ltr) {
-            AnimatedVisibility(model.isScrubbing) { PageStrip(model, shown) }
+            AnimatedVisibility(model.isScrubbing) { ThumbnailStrip(model, shownPage) }
             Row(Modifier.padding(horizontal = Sizes.margin), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Round(T.reader.previousChapter, R.drawable.ic_skip_previous_fill, previous != null, isMirrored) { previous?.let(model::open) }
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Slider(
-                        shown.toFloat(), { value ->
+                RoundButton(T.reader.previousChapter, R.drawable.ic_skip_previous_fill, previous != null, isMirrored) { previous?.let(model::open) }
+                // Without a background, the slider would be invisible on white pages.
+                Column(Modifier.weight(1f).background(ControlBackground, RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    ValueSlider(
+                        shownPage.toFloat(), { value ->
                             val index = value.roundToInt()
-                            if (index != shown) {
-                                sliding = index
+                            if (index != shownPage) {
+                                draggedValue = index
                                 model.isScrubbing = true
-                                model.skim(index)
+                                model.scrubTo(index)
                             }
                         },
                         Modifier.semantics {
                             contentDescription = T.reader.page2
-                            stateDescription = T.counts.of(number = shown + 1, total = pages)
+                            stateDescription = T.counts.of(number = shownPage + 1, total = pages)
                         },
-                        enabled = pages > 1, valueRange = 0f..(pages - 1).coerceAtLeast(1).toFloat(), onValueChangeFinished = { sliding = null },
-                        colors = SliderDefaults.colors(Color.White, Color.White, Color.White, Color.White.copy(alpha = 0.3f), Color.White.copy(alpha = 0.3f)),
+                        enabled = pages > 1, valueRange = 0f..(pages - 1).coerceAtLeast(1).toFloat(), onValueChangeFinished = { draggedValue = null },
+                        colors = SliderDefaults.colors(OnPicture, OnPicture, OnPicture, OnPicture.copy(alpha = 0.3f), OnPicture.copy(alpha = 0.3f)),
                     )
-                    Text(T.counts.of(number = shown + 1, total = pages), style = Fonts.caption.semibold.digits.copy(textDirection = TextDirection.Ltr))
+                    // In the same format as the status line.
+                    Text(pageNumberText(firstPage.toUInt(), shownPage.toUInt(), pages.toUInt()), Modifier.clearAndSetSemantics {}, style = Fonts.caption.semibold.digits.copy(textDirection = TextDirection.Ltr))
                 }
-                Round(T.reader.nextChapter, R.drawable.ic_skip_next_fill, next != null, isMirrored) { next?.let(model::open) }
+                RoundButton(T.reader.nextChapter, R.drawable.ic_skip_next_fill, next != null, isMirrored) { next?.let(model::open) }
             }
         }
         ReaderButtons(model, open)
     }
 }
 
-/** The way back after a jump. */
+/** The button that returns to the position before a jump. */
 @Composable
 private fun BackToPage(model: ReaderModel) {
-    val origin = model.origin ?: return
-    if (model.isAtOrigin) return
-    val isHere = origin.chapter.id == model.current.id
+    val position = model.returnPosition ?: return
+    if (model.isAtReturnPosition) return
+    val isSameChapter = position.chapter.id == model.current.id
     Row(
-        Modifier.clip(CircleShape).background(Glass).clickable(onClick = model::goBack).heightIn(min = Sizes.chip).padding(horizontal = 14.dp),
+        Modifier.clip(CircleShape).background(ControlBackground).edged(CircleShape).clickable(onClick = model::goBack).heightIn(min = Sizes.chip).padding(horizontal = 14.dp),
         Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
     ) {
         Symbol(R.drawable.ic_undo, size = 16.dp)
-        Text(if (isHere) T.reader.backToPage(origin.page + 1) else T.reader.backTo(origin.chapter.name), style = Fonts.footnote.semibold.digits, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(if (isSameChapter) T.reader.backToPage(position.page + 1) else T.reader.backTo(position.chapter.name), style = Fonts.footnote.semibold.digits, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
-val Glass = Color(0xff2c2c2e).copy(alpha = 0.85f)
+val ControlBackground get() = if (isEink) Color.White else Color(0xff2c2c2e).copy(alpha = 0.85f)
+
+/** Behind the controls at an edge, so that they can be read on any page. */
+private fun Modifier.shade(isAtTop: Boolean, darkAt: Float = 1f): Modifier {
+    val dark = Color.Black.copy(alpha = 0.75f)
+    return if (!isEink) background(if (isAtTop) Brush.verticalGradient(listOf(dark, Color.Transparent)) else Brush.verticalGradient(0f to Color.Transparent, darkAt to dark))
+    else background(Color.White).drawBehind { drawRect(Color.Black, Offset(0f, if (isAtTop) size.height - 2.dp.toPx() else 0f), Size(size.width, 2.dp.toPx())) }
+}
 
 @Composable
-fun Round(name: String, @DrawableRes icon: Int, enabled: Boolean = true, isMirrored: Boolean = false, isOn: Boolean? = null, onClick: () -> Unit) = Box(
-    Modifier.size(44.dp).clip(CircleShape).background(Glass).clickable(enabled, onClick = onClick).alpha(if (enabled) 1f else 0.4f).semantics { if (isOn != null) selected = isOn }, Alignment.Center,
-) { Symbol(icon, name, Modifier.graphicsLayer { scaleX = if (isMirrored) -1f else 1f }, 22.dp, if (isOn == true) Color.Yellow else palette.text) }
+fun RoundButton(name: String, @DrawableRes icon: Int, enabled: Boolean = true, isMirrored: Boolean = false, isOn: Boolean? = null, onClick: () -> Unit) = Box(
+    (if (isEink) Modifier.available(enabled, 0f, isSymbol = true) else Modifier).size(44.dp).clip(CircleShape).background(if (isOn == true && isEink) OnPicture else ControlBackground).edged(CircleShape).clickable(enabled, onClick = onClick).available(enabled, 0.4f).semantics { if (isOn != null) selected = isOn }, Alignment.Center,
+) { Symbol(icon, name, Modifier.graphicsLayer { scaleX = if (isMirrored) -1f else 1f }, 22.dp, if (isOn == true) (if (isEink) ControlBackground else Color.Yellow) else palette.text) }

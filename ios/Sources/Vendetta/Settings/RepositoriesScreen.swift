@@ -53,8 +53,7 @@ struct RepositoriesScreen: View {
         } message: {
             Text(T.trackers.enterTheRepositorysWebAddress)
         }
-        .confirmationDialog(T.trackers.trustTheNewKey, isPresented: Binding(get: { trusting != nil }, set: { if !$0 { trusting = nil } }),
-                            titleVisibility: .visible, presenting: trusting) { repository in
+        .alert(T.trackers.trustTheNewKey, isPresented: Binding(get: { trusting != nil }, set: { if !$0 { trusting = nil } }), presenting: trusting) { repository in
             Button(T.trackers.trustNewKey) {
                 Task {
                     await work {
@@ -63,10 +62,11 @@ struct RepositoriesScreen: View {
                     }
                 }
             }
+            Button(T.common.cancel, role: .cancel) {}
         } message: { repository in
             Text(T.trackers.newSigner(repository: repository.name))
         }
-        .asking($removing, { T.common.removeQuestion(name: $0.name) }, button: T.common.remove) { repository in attempt { try app.core.removeRepository(url: repository.url) } }
+        .confirmation($removing, { T.common.removeQuestion(name: $0.name) }, button: T.common.remove) { repository in update { try app.core.removeRepository(url: repository.url) } }
         .alert(for: $error)
     }
 
@@ -75,12 +75,12 @@ struct RepositoriesScreen: View {
             Text(repository.name).font(.headline)
             Text(repository.url).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             HStack(spacing: 10) {
-                Text(T.counts.trackers(repository.trackers))
-                if repository.keyChanged {
+                Text(T.counts.trackers(repository.trackerCount))
+                if repository.hasChangedKey {
                     Button(T.trackers.signingKeyChanged, systemImage: "exclamationmark.triangle.fill") { trusting = repository }
                         .buttonStyle(.borderless).foregroundStyle(.orange)
                 } else {
-                    Label(repository.signed ? T.trackers.signed : T.trackers.notSigned, systemImage: repository.signed ? "checkmark.seal" : "seal")
+                    Label(repository.isSigned ? T.trackers.signed : T.trackers.notSigned, systemImage: repository.isSigned ? "checkmark.seal" : "seal")
                 }
             }
             .font(.caption).foregroundStyle(.secondary)
@@ -88,9 +88,9 @@ struct RepositoriesScreen: View {
         .padding(.vertical, 2)
     }
 
-    private func reload() { attempt { repositories = try app.core.repositories() } }
+    private func reload() { update { repositories = try app.core.repositories() } }
 
-    private func attempt(_ action: () throws -> Void) {
+    private func update(_ action: () throws -> Void) {
         do {
             try action()
             repositories = try app.core.repositories()

@@ -14,9 +14,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import party.cleo.vendetta.design.faded
 import party.cleo.vendetta.design.palette
 
-/** A small coloured square for every genre that has a colour, always in the same corner of a cover. */
+/** A small colored square for every genre that has a color, always in the same corner of a cover. */
 // parity: page.genre-squares
 @Composable
 fun GenreSquares(genres: List<String>, modifier: Modifier = Modifier, /** As many as fit next to each other. */ limit: Int = 6) {
@@ -27,8 +28,8 @@ fun GenreSquares(genres: List<String>, modifier: Modifier = Modifier, /** As man
 @Composable
 fun GenreSquare(color: Color, size: Dp = 10.dp) {
     val shape = RoundedCornerShape(size * 0.3f)
-    Box(Modifier.size(size).background(color, shape).border(0.5.dp, Color.Black.copy(alpha = 0.35f), shape))
+    Box(Modifier.size(size).background(color, shape).border(0.5.dp, Color.Black.faded(0.35f), shape))
 }
 
-/** The genres of the series on this screen, whose chips can get a colour. */
+/** The genres of the series on this screen, whose chips can get a color. */
 val LocalGenres = staticCompositionLocalOf { emptyList<String>() }

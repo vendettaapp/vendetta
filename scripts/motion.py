@@ -1,103 +1,114 @@
 #!/usr/bin/env python3
-"""Looks for glitches in a recording of the screen: python3 scripts/motion.py VIDEO [--sheets FOLDER]
+"""Finds possible animation glitches in a screen recording: python3 scripts/motion.py VIDEO [--sheets FOLDER]
 
-Splits the recording into the times when something moves, and reports in each:
-  back    something went away and returned to where it was, such as a row that collapses and comes back
-  jump    a large part changed from one frame to the next, with nothing before or after it
-  stall   it stood still in the middle of moving
+Splits the recording into animations and reports in each:
+  back    part of the screen changed and then returned to its first state, such as a row that collapses and reappears
+  jump    a large part of the screen changed within one or two frames, without an animation
+  stall   the animation stopped for a few frames before it continued
 
-It can't know what was meant. A sheet of frames beside each finding shows what happened, and a person decides. Record at
-60 frames a second, and keep fingers still for a second between steps. Needs ffmpeg, numpy and Pillow.
+The script can't know which changes are intended. With --sheets it saves a contact sheet of frames for each finding, so that
+you can check it. Record at 60 frames per second and wait a second between taps. Requires ffmpeg, numpy and Pillow.
 """
 import argparse, json, pathlib, subprocess, sys
 import numpy as np
 from PIL import Image, ImageDraw
 
-RATE, WIDTH, TILE = 60, 180, 6
-SAME = 6         # Two tiles this alike, of 255, look the same.
-QUIET = 0.004    # Less than this part of the screen changing is rest: clocks, spinners, the compression.
-LARGE = 0.06     # A finding has to cover this part of the screen.
-REST = 9         # Frames without movement that end one.
+FRAME_RATE = 60
+FRAME_WIDTH = 180           # The recording is scaled down to this width, in pixels.
+TILE_SIZE = 6               # Frames are compared by the average colour of tiles of this size, in pixels.
+COLOR_TOLERANCE = 6         # Tiles count as equal up to this difference in each colour channel, of 255.
+MOTION_THRESHOLD = 0.004    # Changes in a smaller fraction of the screen are ignored: clocks, spinners, compression noise.
+FINDING_THRESHOLD = 0.06    # A finding must cover at least this fraction of the screen.
+STILL_FRAMES = 9            # An animation ends after this many frames without motion.
 
-def read(video):
-    size = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:stream_side_data=rotation", "-of", "json", video]))["streams"][0]
-    w, h = size["width"], size["height"]
-    if any(abs(s.get("rotation", 0)) == 90 for s in size.get("side_data_list", [])): w, h = h, w
-    height = round(WIDTH * h / w / TILE) * TILE
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-i", video, "-vf", f"fps={RATE},scale={WIDTH}:{height}:flags=area", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE, check=True).stdout
-    return np.frombuffer(raw, np.uint8).reshape(-1, height, WIDTH, 3)
+def read_frames(video):
+    probe = ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height:stream_side_data=rotation", "-of", "json", video]
+    size = json.loads(subprocess.check_output(probe))["streams"][0]
+    width, height = size["width"], size["height"]
+    if any(abs(data.get("rotation", 0)) == 90 for data in size.get("side_data_list", [])): width, height = height, width
+    scaled_height = round(FRAME_WIDTH * height / width / TILE_SIZE) * TILE_SIZE
+    filters = f"fps={FRAME_RATE},scale={FRAME_WIDTH}:{scaled_height}:flags=area"
+    decode = ["ffmpeg", "-v", "error", "-i", video, "-vf", filters, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+    raw = subprocess.run(decode, stdout=subprocess.PIPE, check=True).stdout
+    return np.frombuffer(raw, np.uint8).reshape(-1, scaled_height, FRAME_WIDTH, 3)
 
-def tiles(frames):
-    n, h, w, _ = frames.shape
-    # The clock and the battery are at the top.
-    small = frames.astype(np.float32).reshape(n, h // TILE, TILE, w // TILE, TILE, 3).mean((2, 4))
-    return small[:, round(h // TILE * 0.06):]
+def average_tiles(frames):
+    count, height, width, _ = frames.shape
+    rows, columns = height // TILE_SIZE, width // TILE_SIZE
+    tiles = frames.astype(np.float32).reshape(count, rows, TILE_SIZE, columns, TILE_SIZE, 3).mean((2, 4))
+    # The status bar at the top is left out, because its clock and battery level change.
+    return tiles[:, round(rows * 0.06):]
 
-def share(a, b): return float((np.abs(a - b).max(-1) > SAME).mean())
+def color_difference(a, b): return np.abs(a - b).max(-1)
 
-def movements(t):
-    moving = np.array([0.0] + [share(t[i - 1], t[i]) for i in range(1, len(t))])
-    found, start, still = [], None, 0
-    for i, m in enumerate(moving):
-        if m > QUIET:
-            start, still = i if start is None else start, 0
+def changed_fraction(a, b): return float((color_difference(a, b) > COLOR_TOLERANCE).mean())
+
+def find_animations(tiles):
+    """Returns how much of the screen changed in each frame, and the first and last frame of each animation."""
+    changes = np.array([0.0] + [changed_fraction(tiles[i - 1], tiles[i]) for i in range(1, len(tiles))])
+    animations, start, still_frames = [], None, 0
+    for i, change in enumerate(changes):
+        if change > MOTION_THRESHOLD:
+            start, still_frames = i if start is None else start, 0
         elif start is not None:
-            still += 1
-            if still >= REST:
-                found.append((start, i - still))
+            still_frames += 1
+            if still_frames >= STILL_FRAMES:
+                animations.append((start, i - still_frames))
                 start = None
-    if start is not None: found.append((start, len(t) - 1))
-    return moving, found
+    if start is not None: animations.append((start, len(tiles) - 1))
+    return changes, animations
 
-def look(t):
-    moving, parts = movements(t)
+def find_glitches(tiles):
+    changes, animations = find_animations(tiles)
     findings = []
-    for start, end in parts:
-        before, after = t[start - 1], t[end]
-        inside = t[start:end + 1]
-        # Away and back: tiles that end as they began, but were something else for a while.
-        returned = np.abs(before - after).max(-1) <= SAME
-        away = np.abs(inside - before).max(-1) > 4 * SAME
-        gone = (away & returned).mean((1, 2))
-        if gone.max() > LARGE: findings.append(("back", start, end, float(gone.max())))
-        if end - start <= 1 and moving[start:end + 1].max() > LARGE: findings.append(("jump", start, end, float(moving[start:end + 1].max())))
-        run = 0
+    for start, end in animations:
+        before, after = tiles[start - 1], tiles[end]
+        has_returned = color_difference(before, after) <= COLOR_TOLERANCE
+        has_changed = color_difference(tiles[start:end + 1], before) > 4 * COLOR_TOLERANCE
+        returned_fraction = (has_changed & has_returned).mean((1, 2)).max()
+        if returned_fraction > FINDING_THRESHOLD: findings.append(("back", start, end, float(returned_fraction)))
+        largest_change = changes[start:end + 1].max()
+        if end - start <= 1 and largest_change > FINDING_THRESHOLD: findings.append(("jump", start, end, float(largest_change)))
+        still_frames = 0
         for i in range(start, end + 1):
-            run = run + 1 if moving[i] <= QUIET / 4 else 0
-            # Only in the thick of it: the end of a movement is slow on purpose.
-            if run == 4 and moving[max(start, i - 7):i - 3].max() > LARGE and moving[i + 1:i + 5].max(initial=0) > LARGE: findings.append(("stall", i - 3, i, float(moving[i + 1:i + 5].max())))
-    # The same, but it rested in between.
-    for (a, b), (c, d) in zip(parts, parts[1:]):
-        if c - b > RATE * 0.75: continue
-        first, middle, last = t[a - 1], t[b], t[d]
-        returned = (np.abs(first - last).max(-1) <= SAME) & (np.abs(first - middle).max(-1) > 4 * SAME)
-        if returned.mean() > LARGE: findings.append(("back", a, d, float(returned.mean())))
-    return parts, sorted(findings, key=lambda f: f[1])
+            still_frames = still_frames + 1 if changes[i] <= MOTION_THRESHOLD / 4 else 0
+            # Large changes are required before and after the stall, because animations slow down at the end on purpose.
+            next_change = changes[i + 1:i + 5].max(initial=0)
+            if still_frames == 4 and changes[max(start, i - 7):i - 3].max() > FINDING_THRESHOLD and next_change > FINDING_THRESHOLD:
+                findings.append(("stall", i - 3, i, float(next_change)))
+    # The change and the return can also be two animations with a short pause between them.
+    for (first_start, first_end), (second_start, second_end) in zip(animations, animations[1:]):
+        if second_start - first_end > FRAME_RATE * 0.75: continue
+        before, between, after = tiles[first_start - 1], tiles[first_end], tiles[second_end]
+        has_returned = (color_difference(before, after) <= COLOR_TOLERANCE) & (color_difference(before, between) > 4 * COLOR_TOLERANCE)
+        if has_returned.mean() > FINDING_THRESHOLD: findings.append(("back", first_start, second_end, float(has_returned.mean())))
+    return animations, sorted(findings, key=lambda finding: finding[1])
 
-def sheet(frames, start, end, path):
+def save_contact_sheet(frames, start, end, path):
+    """Saves an image with up to 24 frames from shortly before `start` until shortly after `end`."""
     first, last = max(0, start - 3), min(len(frames) - 1, end + 6)
-    picked = np.unique(np.linspace(first, last, 24).round().astype(int))
-    h = frames.shape[1]
-    out = Image.new("RGB", (12 * (WIDTH + 4), -(-len(picked) // 12) * (h + 16)))
-    draw = ImageDraw.Draw(out)
-    for n, i in enumerate(picked):
-        x, y = n % 12 * (WIDTH + 4), n // 12 * (h + 16)
-        out.paste(Image.fromarray(frames[i]), (x, y + 14))
-        draw.text((x + 2, y + 1), f"{i / RATE:.2f} s", fill="white")
-    out.save(path)
+    selected = np.unique(np.linspace(first, last, 24).round().astype(int))
+    height = frames.shape[1]
+    sheet = Image.new("RGB", (12 * (FRAME_WIDTH + 4), -(-len(selected) // 12) * (height + 16)))
+    draw = ImageDraw.Draw(sheet)
+    for position, index in enumerate(selected):
+        x, y = position % 12 * (FRAME_WIDTH + 4), position // 12 * (height + 16)
+        sheet.paste(Image.fromarray(frames[index]), (x, y + 14))
+        draw.text((x + 2, y + 1), f"{index / FRAME_RATE:.2f} s", fill="white")
+    sheet.save(path)
 
 def main():
-    options = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    options.add_argument("video"); options.add_argument("--sheets", type=pathlib.Path)
-    given = options.parse_args()
-    frames = read(given.video)
-    parts, findings = look(tiles(frames))
-    print(f"{given.video}: {len(frames) / RATE:.1f} s, {len(parts)} movements, {len(findings)} to look at")
-    for n, (kind, start, end, part) in enumerate(findings):
-        print(f"  {kind:5} {start / RATE:6.2f}–{end / RATE:.2f} s, {part:.0%} of the screen")
-        if given.sheets:
-            given.sheets.mkdir(parents=True, exist_ok=True)
-            sheet(frames, start, end, given.sheets / f"{pathlib.Path(given.video).stem[-24:]}-{n + 1}-{kind}.png")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("video"); parser.add_argument("--sheets", type=pathlib.Path)
+    arguments = parser.parse_args()
+    frames = read_frames(arguments.video)
+    animations, findings = find_glitches(average_tiles(frames))
+    print(f"{arguments.video}: {len(frames) / FRAME_RATE:.1f} s, {len(animations)} animations, {len(findings)} possible glitches")
+    for number, (kind, start, end, fraction) in enumerate(findings, 1):
+        print(f"  {kind:5} {start / FRAME_RATE:6.2f}–{end / FRAME_RATE:.2f} s, {fraction:.0%} of the screen")
+        if arguments.sheets:
+            arguments.sheets.mkdir(parents=True, exist_ok=True)
+            save_contact_sheet(frames, start, end, arguments.sheets / f"{pathlib.Path(arguments.video).stem[-24:]}-{number}-{kind}.png")
     sys.exit(1 if findings else 0)
 
 if __name__ == "__main__": main()

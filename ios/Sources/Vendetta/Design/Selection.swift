@@ -14,6 +14,9 @@ struct SelectionLabel: View {
             // Some languages need two lines.
             Text(text).font(.caption2.weight(.medium)).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
         }
+        // As in the system's own bars, which show a button in large when it is held.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .accessibilityShowsLargeContentViewer()
         .opacity(isEnabled ? 1 : 0.35)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .top)
         .contentShape(.rect)
@@ -46,6 +49,7 @@ struct SelectionMark: ViewModifier {
                     .foregroundStyle(isOn ? palette.onPrimary : .white, palette.primary)
                     .background(.black.opacity(isOn ? 0 : 0.35), in: .circle)
                     .padding(5)
+                    .accessibilityHidden(true)
             }
         }
     }

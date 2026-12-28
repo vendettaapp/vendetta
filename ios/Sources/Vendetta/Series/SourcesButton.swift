@@ -4,41 +4,42 @@ import VendettaCore
 /// The logos of the sources a series is read with, or the way to link one.
 // parity: series.source-button
 struct SourcesButton: View {
-    let links: [SourceLink]
-    let link: () -> Void
-    let prefer: (SourceLink) -> Void
-    let unlink: (SourceLink) -> Void
+    let model: SourceLinks
     /// By place and source.
     @State private var icons: [String: String] = [:]
     @Environment(AppModel.self) private var app
 
+    private var links: [SourceLink] { model.all }
+
     var body: some View {
         if let current = links.first {
             Menu {
-                Picker(T.linking.readWith, selection: Binding(get: { current }, set: prefer)) {
+                // In a picker, the two texts of a source would be two choices.
+                SwiftUI.Section(T.linking.readWith) {
                     ForEach(links, id: \.self) { link in
-                        Text(link.sourceName)
-                        Text(link.title)
+                        Toggle(isOn: Binding(get: { link == current }, set: { _ in model.link(link) })) {
+                            Text(link.sourceName)
+                            Text(link.title)
+                        }
                     }
                 }
-                .pickerStyle(.inline)
-                Button(T.linking.linkAnotherSource, systemImage: "plus", action: link)
+                Button(T.linking.linkAnotherSource, systemImage: "plus") { model.isLinking = true }
                 Menu(T.linking.unlink, systemImage: "minus.circle") {
-                    ForEach(links, id: \.self) { link in Button(link.sourceName, role: .destructive) { unlink(link) } }
+                    ForEach(links, id: \.self) { link in Button(link.sourceName, role: .destructive) { model.unlink(link) } }
                 }
             } label: {
-                SourceLogos(links: links, icons: links.map { icons[key($0.place, $0.source)] })
+                SourceLogos(links: links, icons: links.map { icons[key($0.backend, $0.source)] })
             }
             .accessibilityLabel(T.linking.readsWith(names: Texts.list(links.map(\.sourceName))))
             .task(id: links) { await loadIcons() }
         } else {
-            Button(T.linking.linkSource, systemImage: "link", action: link)
+            Button(T.linking.linkSource, systemImage: "link") { model.isLinking = true }
         }
     }
 
-    private func key(_ place: SourcePlace, _ source: String) -> String { "\(place) \(source)" }
+    private func key(_ place: SourceBackend, _ source: String) -> String { "\(place) \(source)" }
     private func loadIcons() async {
-        for place in Set(links.map(\.place)) {
+        for place in Set(links.map(\.backend)) {
             // Without them there are still the initials.
             for source in (try? await app.core.readingSources(place: place)) ?? [] { icons[key(place, source.id)] = source.icon }
         }
@@ -72,7 +73,7 @@ private struct SourceLogos: View {
 
     private func logo(_ index: Int) -> some View {
         ZStack {
-            let isOwn = links[index].place == .files
+            let isOwn = links[index].backend == .localFiles
             Circle().fill(isOwn ? .blue : .gray)
             if isOwn {
                 Image(systemName: "folder.fill").font(.system(size: size * 0.42, weight: .medium)).foregroundStyle(.white)

@@ -1,6 +1,6 @@
 package android.graphics;
 
-/** Moves, scales and turns. Perspective isn't there. */
+/** An affine transformation. Perspective isn't supported. */
 public class Matrix {
     /** x' = a x + c y + e, y' = b x + d y + f */
     double a = 1, b, c, d = 1, e, f;
@@ -22,8 +22,8 @@ public class Matrix {
     public void reset() { set(1, 0, 0, 1, 0, 0); }
     public boolean isIdentity() { return a == 1 && b == 0 && c == 0 && d == 1 && e == 0 && f == 0; }
 
-    /** What {@code first} does, then what {@code second} does. */
-    private static Matrix joined(Matrix first, Matrix second) {
+    /** Returns the matrix that applies {@code first} and then {@code second}. */
+    private static Matrix multiply(Matrix first, Matrix second) {
         Matrix m = new Matrix();
         m.set(second.a * first.a + second.c * first.b, second.b * first.a + second.d * first.b,
               second.a * first.c + second.c * first.d, second.b * first.c + second.d * first.d,
@@ -41,7 +41,7 @@ public class Matrix {
         return m;
     }
     private static Matrix rotation(double degrees, double px, double py) {
-        // Exact for quarter turns, so that tiles land on whole pixels.
+        // Exact for multiples of 90°, so that tiles are aligned with whole pixels.
         double quarter = degrees / 90;
         boolean isQuarter = quarter == Math.rint(quarter);
         double sin = isQuarter ? new double[] {0, 1, 0, -1}[Math.floorMod((long) quarter, 4)] : Math.sin(Math.toRadians(degrees));
@@ -51,9 +51,9 @@ public class Matrix {
         return m;
     }
 
-    public boolean preConcat(Matrix other) { set(joined(other, this)); return true; }
-    public boolean postConcat(Matrix other) { set(joined(this, other)); return true; }
-    public boolean setConcat(Matrix a, Matrix b) { set(joined(b, a)); return true; }
+    public boolean preConcat(Matrix other) { set(multiply(other, this)); return true; }
+    public boolean postConcat(Matrix other) { set(multiply(this, other)); return true; }
+    public boolean setConcat(Matrix a, Matrix b) { set(multiply(b, a)); return true; }
     public void setTranslate(float x, float y) { set(translation(x, y)); }
     public boolean preTranslate(float x, float y) { return preConcat(translation(x, y)); }
     public boolean postTranslate(float x, float y) { return postConcat(translation(x, y)); }
@@ -70,10 +70,10 @@ public class Matrix {
     public boolean postRotate(float degrees) { return postConcat(rotation(degrees, 0, 0)); }
     public boolean postRotate(float degrees, float px, float py) { return postConcat(rotation(degrees, px, py)); }
 
-    public boolean invert(Matrix into) {
-        double size = a * d - b * c;
-        if (Math.abs(size) < 1e-12) return false;
-        into.set(d / size, -b / size, -c / size, a / size, (c * f - d * e) / size, (b * e - a * f) / size);
+    public boolean invert(Matrix inverse) {
+        double determinant = a * d - b * c;
+        if (Math.abs(determinant) < 1e-12) return false;
+        inverse.set(d / determinant, -b / determinant, -c / determinant, a / determinant, (c * f - d * e) / determinant, (b * e - a * f) / determinant);
         return true;
     }
     public void mapPoints(float[] points) {

@@ -1,5 +1,6 @@
 package party.cleo.vendetta.settings
 
+import android.os.Build
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -10,12 +11,14 @@ import kotlinx.coroutines.launch
 import party.cleo.vendetta.app.AppModel
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.app
-import party.cleo.vendetta.app.attempt
 import party.cleo.vendetta.app.failure
+import party.cleo.vendetta.app.showErrors
 import party.cleo.vendetta.core.CoreException
 import party.cleo.vendetta.core.FormSection
 import party.cleo.vendetta.core.FormValue
 import party.cleo.vendetta.core.ReaderMode
+import party.cleo.vendetta.core.ReaderScope
+import party.cleo.vendetta.core.ReaderSettingsPage
 import party.cleo.vendetta.core.SettingsPage
 import party.cleo.vendetta.core.Tracker
 
@@ -23,28 +26,31 @@ import party.cleo.vendetta.core.Tracker
 // parity: settings.general, settings.appearance, settings.library
 sealed interface FormKind {
     data class Page(val page: SettingsPage, /** Whose settings they are, unless it is the one in use. */ val tracker: String? = null) : FormKind
-    /** All series without one. `usual` is what Automatic stands for. */
-    data class Reader(val series: String?, val usual: ReaderMode) : FormKind
+    /** `usual` is what Automatic stands for, and `reading` the series on the screen. */
+    data class Reader(val scope: ReaderScope, val usual: ReaderMode, val part: ReaderSettingsPage, val reading: ReaderScope? = null) : FormKind
 }
 
-class FormModel(private val kind: FormKind, private val app: AppModel) {
+class FormModel(val kind: FormKind, private val app: AppModel) {
     var error by mutableStateOf<CoreException?>(null)
 
     val tracker get() = (kind as? FormKind.Page)?.tracker?.let { id -> app.trackers.firstOrNull { it.id == id } } ?: app.tracker
 
     /** The form comes from the core, which can't say when it changes. */
-    private data class State(val tracker: Tracker, val settings: Int, val library: Int?)
-    private var known: Pair<State, List<FormSection>>? = null
+    private data class LoadedForm(val tracker: Tracker, val settings: Int, val library: Int?)
+    private var cachedForm: Pair<LoadedForm, List<FormSection>>? = null
     val sections: List<FormSection>
         get() {
-            val state = State(tracker, AppSettings.changes, app.library(tracker)?.changes)
-            known?.let { (at, sections) -> if (at == state) return sections }
-            return app.core.attempt {
+            val state = LoadedForm(tracker, AppSettings.revision, app.library(tracker)?.revision)
+            cachedForm?.let { (at, sections) -> if (at == state) return sections }
+            return app.core.showErrors {
                 when (kind) {
-                    is FormKind.Page -> settingsForm(kind.page, tracker.id, AppLock.method)
-                    is FormKind.Reader -> readerForm(kind.series, kind.usual)
+                    is FormKind.Page -> settingsForm(kind.page, tracker.id, AppLock.authenticationName)
+                    is FormKind.Reader -> readerForm(kind.scope, kind.usual, kind.part, kind.reading)
                 }
-            }.orEmpty().also { known = state to it }
+            }.orEmpty().map { section ->
+                // Older phones have none.
+                if (Build.VERSION.SDK_INT >= 31) section else section.copy(rows = section.rows.filter { it.id != "phoneColors" })
+            }.also { cachedForm = state to it }
         }
 
     /** Where a row is in the list that `form` makes: every group has a title and may have a footer. */
@@ -59,16 +65,16 @@ class FormModel(private val kind: FormKind, private val app: AppModel) {
     }
 
     fun change(id: String, value: FormValue) {
-        val isOn = value == FormValue.On(true)
+        val isOn = value == FormValue.Toggle(true)
         when {
             kind is FormKind.Page && id == "notifiesChapters" && isOn -> app.scope.launch {
                 error = failure {
-                    Notifications.ask()
+                    Notifications.requestPermission()
                     apply(id, value)
                 }
             }
-            // Turning it off is what somebody else would try.
-            kind is FormKind.Page && id == "locks" -> app.scope.launch { if (AppLock.ask(if (isOn) T.settings.turnOnTheLock else T.settings.turnOffTheLock)) apply(id, value) }
+            // Turning it off is what another user would try.
+            kind is FormKind.Page && id == "locks" -> app.scope.launch { if (AppLock.authenticate(if (isOn) T.settings.turnOnTheLock else T.settings.turnOffTheLock)) apply(id, value) }
             else -> apply(id, value)
         }
     }
@@ -76,8 +82,8 @@ class FormModel(private val kind: FormKind, private val app: AppModel) {
     private fun apply(id: String, value: FormValue) {
         try {
             when (kind) {
-                is FormKind.Page -> app.changed(app.core.changeSetting(id, value, tracker.id))
-                is FormKind.Reader -> app.core.changeReader(kind.series, id, value)
+                is FormKind.Page -> app.applySettingChange(app.core.changeSetting(id, value, tracker.id))
+                is FormKind.Reader -> app.core.changeReader(kind.scope, id, value)
             }
         } catch (e: CoreException) { error = e }
         AppSettings.reload()

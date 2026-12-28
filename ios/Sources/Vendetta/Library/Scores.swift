@@ -24,12 +24,13 @@ extension TrackingStatus {
         }
     }
     func color(_ palette: Palette) -> Color {
-        switch self {
-        case .reading, .rereading: palette.named("reading") ?? palette.link
-        case .completed: palette.named("completed") ?? palette.named("positive") ?? .green
-        case .onHold: palette.named("onHold") ?? palette.star
-        case .dropped: palette.named("dropped") ?? palette.named("destructive") ?? .red
-        case .planned: palette.named("planned") ?? palette.muted
+        let name = switch self {
+        case .reading, .rereading: "reading"
+        case .completed: "completed"
+        case .onHold: "onHold"
+        case .dropped: "dropped"
+        case .planned: "planned"
         }
+        return palette.colorNamed(name) ?? palette.link
     }
 }

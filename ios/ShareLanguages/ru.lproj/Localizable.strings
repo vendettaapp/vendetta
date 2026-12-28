@@ -1,0 +1,4 @@
+/* Made by scripts/texts.ts from texts/*.toml. Don't edit it. */
+open_yourself = "Не удалось открыть Vendetta отсюда. Скопируйте это, откройте Vendetta и вставьте в поиск.";
+copy = "Скопировать";
+close = "Закрыть";

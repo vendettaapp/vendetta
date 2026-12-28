@@ -1,45 +1,62 @@
 package party.cleo.vendetta.reader
 
+import android.content.res.Configuration
+import android.os.SystemClock
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import java.time.LocalTime
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import party.cleo.vendetta.app.AppModel
 import party.cleo.vendetta.app.Logbook
+import party.cleo.vendetta.app.VendettaApp
 import party.cleo.vendetta.app.app
-import party.cleo.vendetta.app.attempt
 import party.cleo.vendetta.app.detail
+import party.cleo.vendetta.app.failure
+import party.cleo.vendetta.app.logText
+import party.cleo.vendetta.app.showErrors
 import party.cleo.vendetta.core.Bookmark
 import party.cleo.vendetta.core.Chapter
 import party.cleo.vendetta.core.CoreException
-import party.cleo.vendetta.core.FormValue
-import party.cleo.vendetta.core.LeafPart
+import party.cleo.vendetta.core.FavoritePage
+import party.cleo.vendetta.core.Illustration as Drawing
+import party.cleo.vendetta.core.ImageHash
+import party.cleo.vendetta.core.InputAction
+import party.cleo.vendetta.core.LogArea
+import party.cleo.vendetta.core.LogLevel
 import party.cleo.vendetta.core.PageRef
-import party.cleo.vendetta.core.ReaderBackdrop
+import party.cleo.vendetta.core.PageRegion
 import party.cleo.vendetta.core.ReaderMode
+import party.cleo.vendetta.core.ReaderNotice
 import party.cleo.vendetta.core.ReaderOptions
 import party.cleo.vendetta.core.ReaderRotation
-import party.cleo.vendetta.core.Reading
+import party.cleo.vendetta.core.ReaderScope
+import party.cleo.vendetta.core.ReaderState
 import party.cleo.vendetta.core.ReadingDirection
+import party.cleo.vendetta.core.ReadingPosition
+import party.cleo.vendetta.core.ReadingSession
 import party.cleo.vendetta.core.SeriesItem
+import party.cleo.vendetta.core.SessionConditions
 import party.cleo.vendetta.core.SourceLink
 import party.cleo.vendetta.core.Tracking
-import party.cleo.vendetta.core.usualMode
+import party.cleo.vendetta.core.favoriteCropCenter
+import party.cleo.vendetta.core.findFavoritePage
+import party.cleo.vendetta.core.searchChapters
+import party.cleo.vendetta.design.isEink
 import party.cleo.vendetta.settings.AppSettings
 
-/** Where to go in a chapter, as it is remembered. */
-class ReadingPlace(val page: Int, val pages: Int, val offset: Double)
+/** The position before a jump. */
+data class ReturnPosition(val chapter: Chapter, val page: Int, /** The position in the pages of the source, as it is stored. */ val sourceIndex: Int, val sourcePageCount: Int, val offset: Double)
 
-/** Where reading was before a jump. */
-data class ReaderOrigin(val chapter: Chapter, val page: Int, /** The same as it is remembered. */ val place: Int, val total: Int, val offset: Double)
-
-/** One sitting: it starts at a chapter from the tracker's list and goes on to the ones around it. */
+/** The state of an open reader. It starts at a chapter from the tracker's list and continues with the ones around it. */
 // parity: reader.continuous, reader.position, reader.progress, reader.source
 class ReaderModel(
     val app: AppModel,
@@ -47,232 +64,361 @@ class ReaderModel(
     val item: SeriesItem,
     private val isMature: Boolean,
     private val direction: ReadingDirection?,
-    /** Newest first. */
-    val chapters: List<Chapter>,
+    chapters: List<Chapter>,
     links: List<SourceLink>,
     chapter: Chapter,
-    /** Whatever the settings say. */
-    private val asksPrivacy: Boolean = false,
+    /** Private, no matter what the settings say. */
+    private val isAlwaysPrivate: Boolean = false,
 ) {
-    /** In reading order, without holes. */
-    var opened by mutableStateOf(listOf(ReaderChapter(chapter)))
-    var current by mutableStateOf(opened.first())
-    /** From 0. */
-    var page by mutableIntStateOf(0)
-    /** Between two chapters. */
-    var isAtTurn by mutableStateOf(false)
-    /** Changes when the pages start over at another place. */
-    var visit by mutableIntStateOf(0)
-    var showsControls by mutableStateOf(true)
-    /** The chapter whose counterpart is being picked. */
-    var choosing by mutableStateOf<ReaderChapter?>(null)
-    /** The page whose menu is open. */
-    var menu by mutableStateOf<ReaderPage?>(null)
-    /** The comments that are open. */
-    var commented by mutableStateOf<PageRef?>(null)
-    var wantsClose by mutableStateOf(false)
-    var isAutomatic by mutableStateOf(false)
-    /** Moving by itself, but not right now. */
-    var isHeld by mutableStateOf(false)
+    /** Newest first. */
+    var chapters by mutableStateOf(chapters)
         private set
-    val isRunning get() = isAutomatic && !isHeld
-    /** It stopped because its time was over, so the screen may go dark. */
-    var isAsleep by mutableStateOf(false)
-    private var stopping: Job? = null
-    /** Counts from when it starts or goes on. */
+    /** In reading order. Each is the next one of the chapter before it. */
+    var openChapters by mutableStateOf(listOf(ReaderChapter(chapter)))
+    var current by mutableStateOf(openChapters.first())
+    /** Counts from 0, without hidden pages. */
+    var page by mutableIntStateOf(0)
+    /** The page next to `page` if two are side by side, otherwise the same. */
+    var lastPage by mutableIntStateOf(0)
+    /** Whether the reader is between two chapters. */
+    var isAtTransition by mutableStateOf(false)
+    /** Changes when the viewer has to start again at another position. */
+    var reloadToken by mutableIntStateOf(0)
+    var showsControls by mutableStateOf(true)
+    /** When scrolling or a page turn last hid the controls. */
+    private var controlsHiddenAt = -10_000L
+    // parity: reader.late-taps
+    fun hideControls() {
+        showsControls = false
+        controlsHiddenAt = SystemClock.elapsedRealtime()
+    }
+    /** Whether a held finger magnifies the page. `magnifierPoint` is a part of the screen, from 0 to 1. */
+    var isMagnifying by mutableStateOf(false)
+    var magnifierPoint by mutableStateOf(Offset(0.5f, 0.5f))
+    /** The chapter for which the user is picking the right chapter of a source. */
+    var chapterToMatch by mutableStateOf<ReaderChapter?>(null)
+    /** The page with an open menu. */
+    var menuPage by mutableStateOf<ReaderPage?>(null)
+    /** The selection of what to hide everywhere. */
+    var eraseDraft by mutableStateOf<EraseDraft?>(null)
+    var pageCrop by mutableStateOf<PageCrop?>(null)
+    /** Only the first one is visible. The others wait. */
+    var notices by mutableStateOf(emptyList<ReaderNotice>())
+    /** The picture of the tap zones, in the user's first chapter. */
+    var tapZonesTutorial by mutableStateOf<Drawing?>(null)
+    /** What was hidden everywhere at the last lookup. */
+    var hiddenHashes = emptyList<ImageHash>()
+    /** Whether inpainting was possible at the last lookup. */
+    var canInpaint = false
+    /** The chapter with open comments. */
+    var openComments by mutableStateOf<PageRef?>(null)
+    /** The last chapter of the series, if the user can mark the series as completed after it. */
+    var completionChapter by mutableStateOf<Chapter?>(null)
+    var wantsClose by mutableStateOf(false)
+    /** Whether the reader was opened from the series page. */
+    var isFromSeries = true
+    // parity: reader.series-page
+    fun showSeries() { if (isFromSeries) wantsClose = true else app.show(item.id, tracker) }
+    var isAutomatic by mutableStateOf(false)
+    /** Whether automatic reading is on, but paused. */
+    var isAutomaticPaused by mutableStateOf(false)
+        private set
+    val isRunning get() = isAutomatic && !isAutomaticPaused
+    /** Whether nothing was touched for so long that the screen may turn off. */
+    var isIdle by mutableStateOf(false)
+    val keepsAwake get() = options.screenTimeout.seconds() != 0u && !isIdle
+    /** When the user last touched or pressed something. */
+    private var lastInteraction = SystemClock.elapsedRealtime()
+    fun recordInteraction() {
+        lastInteraction = SystemClock.elapsedRealtime()
+        isIdle = false
+    }
+    // parity: reader.stays-on
+    suspend fun waitForIdle() {
+        val seconds = options.screenTimeout.seconds()?.toLong() ?: return
+        while (keepsAwake) {
+            if (isRunning) lastInteraction = SystemClock.elapsedRealtime()
+            val left = seconds * 1000 + lastInteraction - SystemClock.elapsedRealtime()
+            if (left <= 0) isIdle = true else delay(left)
+        }
+    }
+    private var automaticStop: Job? = null
+    /** The time counts from the start of automatic reading, or from when it continues. */
     // parity: reader.stop-after
-    fun stopLater() {
-        stopping?.cancel()
-        stopping = null
-        isAsleep = false
-        val seconds = if (isRunning) options.stopAfter.seconds() else null
-        if (seconds != null) stopping = app.scope.launch {
+    fun scheduleAutomaticStop() {
+        automaticStop?.cancel()
+        automaticStop = null
+        isIdle = false
+        val seconds = if (isRunning) options.autoStopDelay.seconds() else null
+        if (seconds != null) automaticStop = readerScope.launch {
             delay(seconds.toLong() * 1000)
             isAutomatic = false
-            isAsleep = true
+            isIdle = true
         }
     }
-    /** Goes up when the reader did something about it. */
-    var touches by mutableIntStateOf(0)
+    /** Goes up when the user starts, pauses or adjusts automatic reading. */
+    var automaticChangeCount by mutableIntStateOf(0)
         private set
-    /** Pages that stand alone although they would fit next to another. */
-    var alone by mutableStateOf(emptySet<ReaderPage>())
-    /** Two pages are next to each other somewhere. */
+    /** Pages that are shown alone although they would fit next to another. */
+    var unpairedPages by mutableStateOf(emptySet<ReaderPage>())
+    /** Whether any two pages are shown next to each other. */
     var hasPairs by mutableStateOf(false)
-    /** What the current page has around its edge. */
-    var paper by mutableStateOf<Color?>(null)
-    /** Tried in this order. */
+    /** The color of the paper at the edges of the current page. */
+    var paperColor by mutableStateOf<Color?>(null)
+    /** `paperColor` with the color filters applied. */
+    val displayedPaperColor get() = if (options.invertsAll()) paperColor?.inverted else paperColor
+    /** The sources of the series, in the order in which they are tried. */
     var links by mutableStateOf(links)
-    /** From the menu, so downloads from elsewhere aren't wanted. */
-    var chosen: SourceLink? = null
-    /** The chapter whose followers were asked for. */
-    var ahead: String? = null
-    var history by mutableStateOf(emptyMap<String, Reading>())
-    /** Marked so, whatever the tracker's number says. */
-    var unread = emptySet<String>()
+    /** The source that the series uses by default. */
+    var preferredLink = links.firstOrNull()
+    /** The source that the user picked in the reader. It is preferred over a download from another source. */
+    var pickedLink: SourceLink? = null
     var bookmarks by mutableStateOf(emptySet<String>())
         private set
-    /** Tall pages say strip when the tracker doesn't know. */
-    private var tallest by mutableStateOf<Double?>(null)
-    /** Whether the last move was made by hand. Opening a chapter and jumping to a page isn't reading. */
+    private var favorites by mutableStateOf(emptyList<FavoritePage>())
+    /** Whether the user made the last move. Opening a chapter and jumping to a page don't count. */
     var isReading by mutableStateOf(false)
-    /** Chapters that were read in and not just opened. Only these are saved. */
-    val begun = mutableSetOf<String>()
-    var origin by mutableStateOf<ReaderOrigin?>(null)
-    /** The strip of pages is open. */
+    /** Decides what counts as read, what to save and what to load. */
+    val session = ReadingSession(
+        chapters, logErrors { app.core.seriesHistory(tracker, item.id) }.orEmpty(), logErrors { app.core.chaptersMarkedUnread(tracker, item.id) }.orEmpty(), direction,
+        wasLongStrip = logErrors { app.core.wasLongStrip(tracker, item.id) } ?: false,
+    )
+    /** The conditions that the session was told last. */
+    var sessionConditions: SessionConditions? = null
+    /** The mode that "Automatic" stands for in this series. */
+    var defaultMode by mutableStateOf(session.defaultMode())
+        private set
+    /** The average reading time of a page in this series. */
+    val secondsPerPage by lazy { logErrors { app.core.averageSecondsPerPage(tracker, item.id) } }
+    /** The group of the chapter that was read before this one. */
+    var lastGroup: String? = null
+    /** Whether the current chapter already has progress. The session needs no more reports from within a page then. */
+    var hasCountedProgress = false
+    var returnPosition by mutableStateOf<ReturnPosition?>(null)
+    /** Whether the thumbnails are open. */
     var isScrubbing by mutableStateOf(false)
-    /** Saves nothing and tells no tracker. */
+    /** Whether nothing is saved and no tracker is updated. */
     val isPrivate by derivedStateOf {
-        AppSettings.changes
-        asksPrivacy || quietly { app.core.readsPrivately(tracker, item.id, isMature) } ?: AppSettings.options.isPrivate
+        AppSettings.revision
+        isAlwaysPrivate || logErrors { app.core.isReadingPrivate(tracker, item.id, isMature) } ?: AppSettings.options.isPrivate
     }
 
-    /** The chapter on the website of the source it is read from, or on the tracker's when the source has none. */
-    val address get() = current.address
+    /** The chapter on the website of its source, or on the tracker's if the source has none. */
+    val chapterUrl get() = current.url
 
-    val store = PageStore()
-    var pager: ReaderPager? = null
-    /** How far down the page the middle of the screen is. */
+    val loader = PageLoader()
+    /** Runs `work` until the reader is closed. */
+    val readerScope = MainScope()
+    var viewer: ReaderViewer? = null
+    /** The point of the page in the middle of the screen, from 0 to 1. */
     var offset = 0.0
-    var since = System.currentTimeMillis()
-    /** Where to start instead of where the chapter was left. */
-    var place: ReadingPlace? = null
+    /** Where to start, if not at the saved position of the chapter. */
+    var startPosition: ReadingPosition? = null
 
     init {
-        history = quietly { app.core.seriesHistory(tracker, item.id) }.orEmpty().associateBy { it.chapter }
-        unread = quietly { app.core.markedUnread(tracker, item.id) }.orEmpty().toSet()
-        bookmarks = quietly { app.core.bookmarks(tracker, item.id) }.orEmpty().mapTo(mutableSetOf()) { it.chapter }
-        store.measured = { page ->
-            val shape = page.shape?.toDouble()
-            if (direction == null && shape != null && shape > (tallest ?: 0.0)) tallest = shape
-            pager?.measured(page)
+        bookmarks = logErrors { app.core.bookmarks(tracker, item.id) }.orEmpty().mapTo(mutableSetOf()) { it.chapter }
+        loadFavorites()
+        loader.onSizeChanged = { page ->
+            val heightRatio = page.heightRatio?.toDouble()
+            if (heightRatio != null && session.recordPageSize(page.chapter, page.sourceIndex.toUInt(), (chapter(page.chapter)?.sourcePageCount ?: 0).toUInt(), heightRatio)) {
+                defaultMode = session.defaultMode()
+                if (!isPrivate) logErrors { app.core.cacheLongStrip(tracker, item.id, defaultMode.isLongStrip()) }
+                if (options.mode == ReaderMode.AUTOMATIC) session.modeNotice()?.let(::showNotice)
+            }
+            viewer?.pageSizeChanged(page)
         }
-        store.hidden = quietly { app.core.hiddenPages() }.orEmpty().map { it.look }
-        store.foundHidden = ::drop
+        loader.onErased = ::pageErased
+        loader.onPartialMatch = ::shareNeighborMatch
+        loader.onUrlsExpired = { id -> chapter(id)?.let { readerScope.launch { refreshPageUrls(it) } } }
+        updateHiddenParts()
         load(current)
     }
-    /** Reading goes on without these. */
-    fun <T> quietly(work: () -> T): T? = try { work() } catch (e: CoreException) {
-        Logbook.add("reader: ${e.detail}")
+    /** Replaces the cached chapter list with the current one. */
+    fun updateChapters(chapters: List<Chapter>) {
+        if (chapters.none { it.id == current.id }) return
+        this.chapters = chapters
+        session.updateChapters(chapters)
+    }
+    /** Runs work that the reader can do without, and logs its errors. */
+    fun <T> logErrors(work: () -> T): T? = try { work() } catch (e: CoreException) {
+        if (e !is CoreException.Cancelled) Logbook.add(LogLevel.WARNING, LogArea.READER, "Something didn't work: ${e.logText}")
         null
     }
 
-    var known: Pair<Int, ReaderOptions>? = null
-    /** The core can't say when they change, so they are asked for after every change of a setting. */
+    /** Settings that are changed in the reader only apply to this series. */
+    val scope get() = ReaderScope.Series(tracker, item.id)
+    /** The type of the series, which can have its own settings. Null if it is unknown. */
+    val seriesKind by lazy { logErrors { app.core.seriesKind(tracker, item.id) } }
+    /** Whether the device is in dark mode, and the hour. Some options only apply at night. */
+    // parity: reader.at-night
+    var darkModeAndHour by mutableStateOf((VendettaApp.context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES) to LocalTime.now().hour)
+    private var cachedOptions: Triple<Int, Pair<Boolean, Int>, ReaderOptions>? = null
+    /** The reader options, read again after every change of a setting. */
     val options: ReaderOptions
         get() {
-            val changes = AppSettings.changes
-            val last = known
-            if (last?.first == changes) return last.second
-            // Reading goes on with those it had. Without any there would be nothing to go by.
-            val options = if (last == null) app.core.readerOptions(item.id) else quietly { app.core.readerOptions(item.id) } ?: last.second
-            known = changes to options
-            return options
+            val changes = AppSettings.revision
+            val cached = cachedOptions
+            val darkModeAndHour = darkModeAndHour
+            if (cached?.first == changes && cached.second == darkModeAndHour) return cached.third
+            // After an error the last options stay in use. The first time there are none.
+            val options = if (cached == null) app.core.readerOptions(scope) else logErrors { app.core.readerOptions(scope) } ?: cached.third
+            return options.effectiveAt(darkModeAndHour.first, darkModeAndHour.second.toUInt()).let { if (isEink) it.onEink(AppSettings.options.pageContrast) else it }.also { cachedOptions = Triple(changes, darkModeAndHour, it) }
         }
-    val mode get() = options.mode.let { if (it == ReaderMode.AUTOMATIC) usual else it }
-    /** What "Automatic" comes down to. */
-    val usual by derivedStateOf { usualMode(direction, tallest) }
-    fun change(mode: ReaderMode) {
-        quietly { app.core.setReaderMode(item.id, if (mode == usual) ReaderMode.AUTOMATIC else mode) }
+    val mode get() = options.mode.let { if (it == ReaderMode.AUTOMATIC) defaultMode else it }
+    fun setMode(mode: ReaderMode) {
+        logErrors { app.core.setReaderMode(scope, if (mode == defaultMode) ReaderMode.AUTOMATIC else mode) }
         AppSettings.reload()
     }
-    /** For this series. */
-    fun rotate(rotation: ReaderRotation) {
-        quietly { app.core.setReaderRotation(item.id, rotation) }
+    fun setRotation(rotation: ReaderRotation) {
+        logErrors { app.core.setReaderRotation(scope, rotation) }
         AppSettings.reload()
     }
-    val isCropped get() = options.let { if (mode.isStrip()) it.cropsStrips else it.cropsPages }
-    fun crop(isOn: Boolean) {
-        quietly { app.core.setReaderCrop(item.id, mode, isOn) }
+    val isCropped get() = options.let { if (mode.isLongStrip()) it.cropsLongStrips else it.cropsPages }
+    fun setCrop(isOn: Boolean) {
+        logErrors { app.core.setReaderCrop(scope, mode, isOn) }
         AppSettings.reload()
     }
-    fun treatment(part: LeafPart = LeafPart.WHOLE) =
-        options.let { Treatment(part, isCropped, it.sharpens, it.fullSize, cuts = mode.isStrip() && it.cutsGaps, findsPaper = it.backdrop == ReaderBackdrop.PAGE) }
+    private val pageProcessing by derivedStateOf { options.pageProcessing(mode) }
+    fun renderOptions(region: PageRegion = PageRegion.WHOLE) =
+        RenderOptions(region, pageProcessing, options.sharpensImages, options.fullSize)
 
-    fun bookmark(chapter: Chapter) {
+    fun toggleBookmark(chapter: Chapter) {
         val isNew = chapter.id !in bookmarks
-        app.core.attempt {
+        app.core.showErrors {
             if (isNew) addBookmark(tracker, Bookmark(item, chapter.id, chapter.name, 0)) else removeBookmark(tracker, item.id, chapter.id)
             bookmarks = if (isNew) bookmarks + chapter.id else bookmarks - chapter.id
         }
     }
 
-    /** In the library, which is where a score goes. */
+    /** The series in the library, with its score. */
     // parity: reader.score
-    val entry get() = if (app.tracker.id == tracker) app.library?.entry(item.id) else null
+    val libraryEntry get() = if (app.tracker.id == tracker) app.library?.entry(item.id) else null
     val tracking get() = app.tracker.tracking
-    fun change(tracking: Tracking) { entry?.let { app.library?.set(listOf(it.item to tracking), quietly = true) } }
+    fun updateTracking(tracking: Tracking) {
+        libraryEntry?.let { app.library?.set(tracking, it.item) }
+        updateHistory()
+    }
 
-    /** What stopped one page usually stopped its neighbours, so they all try again together. */
+    /** Whether the end of a chapter offers to add the series to the library. */
+    // parity: reader.add-at-end
+    val canBeAdded get() = libraryEntry == null && app.tracker.id == tracker && app.library != null && !isPrivate
+    fun addToLibrary(chapter: Chapter) { app.library?.readUpTo(chapter, item) }
+    /** The title of a chapter, unless the settings hide it as a spoiler. */
+    // parity: reader.hidden-titles
+    fun title(chapter: Chapter) = chapter.subtitle?.takeIf { AppSettings.options.chapterTitles.showsTitle(isRead(chapter)) }
+
+    /** Searches by number or title. Hidden titles aren't searched. */
+    fun chapters(text: String): List<Chapter> {
+        if (text.isBlank()) return chapters
+        val chaptersById = chapters.associateBy { it.id }
+        return searchChapters(chapters.map { it.copy(subtitle = title(it)) }, text).mapNotNull(chaptersById::get)
+    }
+    /** The file name for a shared page. */
+    fun fileName(page: ReaderPage) = listOfNotNull(item.title, chapter(page.chapter)?.chapter?.name, "${page.sourceIndex + 1}").joinToString(" ")
+
+    /** The favorite page that the visible part of `page` belongs to. */
+    fun favorite(page: ReaderPage) = findFavoritePage(favorites, page.chapter, page.sourceIndex.toUInt(), visibleCenter(page))
+    /** Adds the visible part to the favorite pages, or removes it. */
+    // parity: reader.favorite-pages
+    suspend fun toggleFavorite(page: ReaderPage) {
+        val favorite = favorite(page)
+        val error = failure {
+            if (favorite != null) {
+                app.core.removeFavoritePages(listOf(favorite.id))
+                showNotice(ReaderNotice.FavoriteRemoved)
+            } else {
+                val centerY = visibleCenter(page)
+                val image = loader.favoriteImage(page, centerY)
+                val chapter = chapter(page.chapter)
+                val newFavorite = FavoritePage("", item, page.chapter, chapter?.chapter?.name.orEmpty(), page.sourceIndex.toUInt(), (chapter?.sourcePageCount ?: 0).toUInt(), favoriteCropCenter((page.heightRatio ?: 1f).toDouble(), centerY), null, 0)
+                showNotice(ReaderNotice.FavoriteAdded(app.runInBackground { addFavoritePage(tracker, newFavorite, image) }))
+            }
+            loadFavorites()
+        }
+        if (error != null) app.startError = error
+    }
+    fun loadFavorites() { favorites = logErrors { app.core.favoritePages(tracker, item.id, "") }.orEmpty().flatMap { it.pages } }
+
+    /** Retries what failed without a connection. */
     // parity: reader.retry-all
-    val retries = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    fun loadFailedPages() { retries.tryEmit(Unit) }
+    fun connectionRestored() {
+        loader.retryAll()
+        openChapters.filter { (it.state as? ReaderChapter.State.Failed)?.error is CoreException.Network }.forEach(::retry)
+    }
 
     // parity: reader.cover
     suspend fun useAsCover(page: ReaderPage) {
-        val picture = store.cover(page, middle(page))
-        app.ask { setOwnPicture(tracker, item.id, picture) }
+        val image = loader.cover(page, visibleCenter(page))
+        showNotice(app.runInBackground { usePageAsCover(tracker, item.id, image) })
         app.coversChanged()
     }
 
-    fun automate(isOn: Boolean) {
+    fun switchAutomatic(isOn: Boolean) {
         isAutomatic = isOn
-        // Its buttons are there for a moment, to find them.
-        hold(false)
-        if (isOn) goesOn()
+        // Shows the buttons for a moment, so that the user finds them.
+        pauseAutomatic(false)
+        if (isOn) continueReading()
     }
-    fun hold(isOn: Boolean) {
-        isHeld = isOn
-        touches += 1
-        stopLater()
+    fun pauseAutomatic(isPaused: Boolean) {
+        isAutomaticPaused = isPaused
+        automaticChangeCount += 1
+        scheduleAutomaticStop()
     }
     // parity: reader.auto-speed
-    fun changeSpeed(step: Int) {
-        touches += 1
-        val (id, value) = if (mode.isStrip()) "scrollSpeed" to (options.scrollSpeed + step * 10).coerceIn(20.0, 400.0) else "pageSeconds" to (options.pageSeconds - step).coerceIn(2.0, 60.0)
-        quietly { app.core.changeReader(item.id, id, FormValue.Number(value)) }
+    fun changeSpeed(raisesNumber: Boolean) {
+        automaticChangeCount += 1
+        logErrors { app.core.changeSpeed(mode, raisesNumber) }
         AppSettings.reload()
     }
-    /** The page in front leaves its neighbour, so all after it change partners. */
-    // parity: reader.shift-pairs
-    fun shiftPairs() {
-        val page = current.pages.getOrNull(page) ?: return
-        alone = if (page in alone) alone - page else alone + page
-    }
-    fun loadAgain(page: ReaderPage) {
-        store.forget(page)
-        pager?.measured(page)
-        look(listOf(page))
+    fun reloadPage(page: ReaderPage) {
+        loader.reload(page)
+        viewer?.pageSizeChanged(page)
+        loadAround(listOf(page))
     }
 
     fun close() {
-        remember()
-        opened.forEach { it.work?.cancel() }
+        Logbook.add(LogLevel.NORMAL, LogArea.READER, "The reader is closed on page ${page + 1} of ${current.pages.size}")
+        saveProgress()
+        openChapters.forEach { it.loadTask?.cancel() }
+        readerScope.cancel()
         isAutomatic = false
-        stopLater()
-        store.close()
-        val limit = AppSettings.options.pageLimit.toLong()
+        scheduleAutomaticStop()
+        loader.close(openChapters.flatMap { it.allPages })
+        val limit = AppSettings.options.pageCacheLimitBytes.toLong()
         app.scope.launch {
-            // Behind the last write.
-            launch(writer) {}.join()
+            // Waits for the last write.
+            launch(writeDispatcher) {}.join()
             app.historyChanged()
-            app.downloads.tidy(tracker, item.id)
-            app.downloads.keepReady(tracker)
+            app.downloads.cleanUpAfterReading(tracker, item.id)
+            app.downloads.queueAutoDownloads(tracker)
             PageFiles.trim(limit)
         }
     }
 
-    /** Forward, back, or 0 for the controls. `x` and `y` go from 0 to 1. */
-    fun step(x: Double, y: Double): Int {
-        val mode = mode
-        return options.step(mode, x, y)
+    /** Whether a view covers the pages. */
+    val hasOverlay get() = tapZonesTutorial != null || eraseDraft != null || pageCrop != null
+    fun closeOverlay() {
+        tapZonesTutorial = null
+        eraseDraft = null
+        pageCrop = null
     }
-    fun tap(x: Double, y: Double) {
-        val step = step(x, y)
-        if (isScrubbing) isScrubbing = false else if (isAutomatic) hold(!isHeld) else if (showsControls || step == 0) showsControls = !showsControls else turn(step)
+    val state get() = ReaderState(mode, showsControls, isAutomatic, viewer?.isZoomed == true, hasJustHiddenControls = SystemClock.elapsedRealtime() - controlsHiddenAt < 800)
+    /** Runs an action. Those that need a point on a page are handled by the gestures. */
+    fun perform(action: InputAction) {
+        recordInteraction()
+        when (action) {
+            InputAction.TOGGLE_CONTROLS -> showsControls = !showsControls
+            InputAction.FORWARD -> turn(1)
+            InputAction.BACK -> turn(-1)
+            InputAction.NEXT_CHAPTER -> next(current.chapter)?.let(::open)
+            InputAction.PREVIOUS_CHAPTER -> previous(current.chapter)?.let(::open)
+            InputAction.TOGGLE_AUTOMATIC_READING -> if (isAutomatic) pauseAutomatic(!isAutomaticPaused) else switchAutomatic(true)
+            InputAction.CLOSE -> wantsClose = true
+            InputAction.MENU, InputAction.TOGGLE_FAVORITE_PAGE, InputAction.ZOOM, InputAction.MAGNIFY, InputAction.NOTHING -> {}
+        }
     }
     fun turn(step: Int) {
-        goesOn()
-        pager?.turn(step)
+        continueReading()
+        viewer?.turn(step)
     }
 }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What someone wrote about a series, for themselves.
+/// The user's private notes about a series.
 // parity: series.note
 struct NoteBox: View {
     let note: String
@@ -51,7 +51,7 @@ struct NoteEditor: View {
                 ToolbarItem(placement: .confirmationAction) { Button(T.common.done) { save(text) }.disabled(text == note) }
             }
         }
-        .solidSheet()
+        .opaqueSheet()
         .interactiveDismissDisabled(text != note)
         .onAppear { isFocused = true }
     }

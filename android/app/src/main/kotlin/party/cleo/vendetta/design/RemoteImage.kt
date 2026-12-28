@@ -31,7 +31,7 @@ import party.cleo.vendetta.settings.AppSettings
 fun RemoteImage(
     url: String?, modifier: Modifier = Modifier, /** The longest side, when that isn't what is shown. */ pixels: Int? = null, isBlurred: Boolean = false, /** Stands in for a picture that isn't there. */ @DrawableRes icon: Int = R.drawable.ic_book,
     alignment: Alignment = Alignment.Center, /** One that is here already, until this one is. */ meanwhile: String? = null, /** Over something else, which shows until then. */ isClear: Boolean = false,
-    /** Of a series for adults only, which the reader may want to have blurred. */ isMature: Boolean = false,
+    /** Of a series for adults only, which the user may want to have blurred. */ isMature: Boolean = false,
 ) {
     val back = if (isClear) modifier else modifier.background(palette.fill)
     if (LocalIsLoading.current) return Box(back)
@@ -44,10 +44,14 @@ fun RemoteImage(
     }.build()
     val model = remember(url, pixels, isBlurred, isHidden) { request(url) }
     var failed by remember(url) { mutableStateOf(url == null) }
+    @Composable
+    fun Shown(modifier: Modifier) = AsyncImage(model, null, modifier.fillMaxSize(), onState = { if (it is AsyncImagePainter.State.Error) failed = true }, alignment = alignment, contentScale = ContentScale.Crop)
+    // Lists have many of these, so the usual one is a single thing to measure and draw.
+    if (!failed && (meanwhile == null || meanwhile == url)) return Shown(back)
     Box(back, Alignment.Center) {
         if (meanwhile != null && meanwhile != url) AsyncImage(remember(meanwhile, pixels, isBlurred, isHidden) { request(meanwhile) }, null, Modifier.fillMaxSize(), alignment = alignment, contentScale = ContentScale.Crop)
-        else if (failed && !isClear) Symbol(icon, tint = palette.muted)
-        if (!failed) AsyncImage(model, null, Modifier.fillMaxSize(), onState = { if (it is AsyncImagePainter.State.Error) failed = true }, alignment = alignment, contentScale = ContentScale.Crop)
+        else if (!isClear) Symbol(icon, tint = palette.muted)
+        if (!failed) Shown(Modifier)
     }
 }
 
@@ -65,7 +69,7 @@ private object Blur : Transformation() {
         return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
     }
 
-    /** Each pixel becomes the average of its neighbours in the row. Rows come back as columns. */
+    /** Each pixel becomes the average of its neighbors in the row. Rows come back as columns. */
     private fun spread(pixels: IntArray, width: Int, height: Int): IntArray {
         val result = IntArray(pixels.size)
         for (y in 0 until height) for (x in 0 until width) {

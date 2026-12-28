@@ -1,0 +1,5 @@
+/* Made by scripts/texts.ts from texts/*.toml. Don't edit it. */
+reading = "Weiterlesen";
+new = "Neue Kapitel";
+open_app = "Öffne Vendetta, um dieses Widget zu füllen.";
+not_shared = "Widgets funktionieren nicht, so wie Vendetta installiert wurde.";

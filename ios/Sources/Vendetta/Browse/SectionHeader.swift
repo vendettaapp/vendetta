@@ -6,7 +6,7 @@ struct SectionHeader: View {
     @Bindable var model: SectionModel
     @Environment(\.palette) private var palette
     @Environment(\.perform) private var perform
-    @Environment(\.editPage) private var editPage
+    @Environment(\.pageEditing) private var pageEditing
 
     var body: some View {
         let tabs = model.section.selectors.filter { $0.style == .tabs && isWide($0) }
@@ -21,8 +21,8 @@ struct SectionHeader: View {
             VStack(alignment: .leading, spacing: isStrip && palette.style.selector == .folder && !tabs.isEmpty ? 0 : 10) {
                 if isStrip {
                     title.padding(.horizontal, Sizes.margin).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
-                        .background(palette.card.overlay(palette.color(model.section.accent)?.opacity(0.12) ?? .clear))
-                        .overlay(alignment: .leading) { if let accent = palette.color(model.section.accent) { accent.frame(width: 5) } }
+                        .background(palette.card.overlay(palette.colorNamed(model.section.accent)?.opacity(0.12) ?? .clear))
+                        .overlay(alignment: .leading) { if let accent = palette.colorNamed(model.section.accent) { accent.frame(width: 5) } }
                 } else if hasTitle {
                     if small.isEmpty || !tabs.isEmpty { title.padding(.horizontal, Sizes.margin) } else {
                         ViewThatFits(in: .horizontal) {
@@ -39,10 +39,10 @@ struct SectionHeader: View {
                         }
                     }
                 }
-                ForEach(tabs, id: \.id) { bar($0) }
+                ForEach(tabs, id: \.id) { barSelector($0) }
             }
             if !small.isEmpty, isStrip || !hasTitle || !tabs.isEmpty { Sideways { row(small) } }
-            ForEach(model.section.selectors.filter { $0.style == .chips }, id: \.id) { chips($0) }
+            ForEach(model.section.selectors.filter { $0.style == .chips }, id: \.id) { chipSelector($0) }
         }
     }
 
@@ -57,7 +57,7 @@ struct SectionHeader: View {
         if hasTitle {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    if let heading { headings(heading) } else { name }
+                    if let heading { headingSelector(heading) } else { name }
                     if palette.style.more == .link, !hasChoices, let action = model.section.seeAll {
                         Spacer(minLength: 0)
                         Button { perform(action) } label: {
@@ -77,7 +77,7 @@ struct SectionHeader: View {
             .font(palette.heading)
             .foregroundStyle(palette.text)
             .accessibilityAddTraits(.isHeader)
-            .contextMenu { if let editPage { SectionMenu(section: model.section, page: editPage) } }
+            .contextMenu { if let pageEditing { SectionMenu(section: model.section, page: pageEditing) } }
         }
     }
 
@@ -102,7 +102,7 @@ struct SectionHeader: View {
     }
 
     /// Two or more headings, one of which counts.
-    private func headings(_ s: VendettaCore.Selector) -> some View {
+    private func headingSelector(_ s: VendettaCore.Selector) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             ForEach(s.options, id: \.id) { option in
                 let on = model.selected[s.id] == option.id
@@ -114,7 +114,7 @@ struct SectionHeader: View {
         .selectionFeedback(model.selected)
     }
 
-    private func chips(_ s: VendettaCore.Selector) -> some View {
+    private func chipSelector(_ s: VendettaCore.Selector) -> some View {
         Sideways {
             HStack(spacing: Sizes.chipGap) {
                 ForEach(s.options.dropFirst(), id: \.id) { option in
@@ -129,7 +129,7 @@ struct SectionHeader: View {
         .selectionFeedback(model.selected)
     }
 
-    private func bar(_ s: VendettaCore.Selector) -> some View {
+    private func barSelector(_ s: VendettaCore.Selector) -> some View {
         let look = palette.style.selector, margin = look == .folder ? 0 : Sizes.margin
         let selected = Binding(get: { model.selected[s.id] ?? "" }, set: { model.selected[s.id] = $0 })
         return ViewThatFits(in: .horizontal) {

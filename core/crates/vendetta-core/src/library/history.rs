@@ -1,249 +1,351 @@
-//! What was read on this device, whether or not a tracker knows.
+//! The reading history of this device, which doesn't depend on any tracker.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
 use crate::all_sources::{BUILT_IN, listed_item};
+use crate::library::days::{UtcOffsetChange, DAY_SECONDS};
 use crate::library::undo::Undo;
 use crate::model::SeriesItem;
 use crate::series::chapters::Chapter;
 use crate::settings::options::choices;
-use crate::store::now;
+use crate::store::{begin_action, now};
 use crate::t;
-use crate::{CoreError, Result, Vendetta};
+use crate::{Result, Vendetta};
 
 choices! {
     /// How much of the history to clear.
     HistoryPeriod { Hour = t::history_period::HOUR, Day = t::history_period::DAY, Week = t::history_period::WEEK, #[default] All = t::history_period::ALL }
 }
 
-/// How far one chapter was read.
+/// The reading progress of one chapter.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
-pub struct Reading {
-    /// The tracker's chapter.
+pub struct ChapterProgress {
+    /// The chapter's id on the tracker.
     pub chapter: String,
     pub name: String,
-    /// From 0.
+    /// The page index, from 0.
     pub page: u32,
-    /// How far down that page, from 0 to 1.
-    pub offset: f64,
-    /// 0 when it was marked as read without opening it.
-    pub pages: u32,
-    /// Stays set when the chapter is opened again.
-    pub finished: bool,
-    /// Seconds since 1970. Set when recorded.
+    /// The scroll position on the page, from 0 to 1.
+    #[serde(rename = "offset")]
+    pub page_offset: f64,
+    /// 0 if the chapter was marked as read without being opened.
+    #[serde(rename = "pages")]
+    pub page_count: u32,
+    /// Stays `true` when the chapter is opened again.
+    #[serde(rename = "finished")]
+    pub is_finished: bool,
+    /// Seconds since 1970, set by the core when the progress is recorded.
     pub read_at: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct HistoryEntry {
+    /// A chapter that was read twice has two entries with different ids.
+    pub id: i64,
     pub item: SeriesItem,
-    pub reading: Reading,
+    pub progress: ChapterProgress,
+}
+
+choices! {
+    /// Which chapters the history shows.
+    HistoryFilter { #[default] All = t::history_filter::ALL, Unfinished = t::history_filter::UNFINISHED, NotInLibrary = t::history_filter::NOT_IN_LIBRARY }
+}
+
+/// Selects the entries of the history to load.
+#[derive(Default)]
+pub struct HistoryQuery<'a> {
+    /// A part of the title, or empty for all series.
+    pub title: &'a str,
+    /// Only the last chapter of each series.
+    pub latest_only: bool,
+    pub unfinished_only: bool,
+    /// The numbers of series to leave out.
+    pub excluded_series: HashSet<i64>,
+}
+
+/// The history of one day.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct HistoryDay {
+    /// Seconds since 1970, with the user's local time read as UTC.
+    pub starts_at: i64,
+    /// "Today" or "Yesterday". `None` for other days, which the apps show by date.
+    pub name: Option<String>,
+    pub groups: Vec<HistoryGroup>,
+}
+
+/// The chapters of one series that were read on one day.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct HistoryGroup {
+    /// The entry that was read last.
+    pub latest: HistoryEntry,
+    /// The other entries, newest first.
+    pub earlier: Vec<HistoryEntry>,
+    /// Whether nothing of the series was read later, so that the user continues reading from here.
+    pub is_latest: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ReadingTotals {
-    pub chapters: u32,
-    pub series: u32,
+    pub chapter_count: u32,
+    pub series_count: u32,
     pub seconds: i64,
 }
 
 #[uniffi::export]
 impl Vendetta {
-    /// `seconds` is the time spent since the last call for this chapter.
-    pub fn record_reading(&self, tracker: String, item: SeriesItem, reading: Reading, seconds: u32) -> Result<()> {
-        let (tracker, item) = self.real_item(tracker, item);
-        self.store.record(&tracker, &self.undressed(&tracker, item)?, &Reading { read_at: now(), ..reading }, seconds)
+    /// Saves the progress of a chapter. `seconds` is the reading time since the last call for this chapter.
+    pub fn record_reading(&self, tracker: String, item: SeriesItem, reading: ChapterProgress, seconds: u32) -> Result<()> {
+        let (tracker, item) = self.resolve_item(tracker, item);
+        let reading = ChapterProgress { read_at: now(), ..reading };
+        self.queue_progress_report(&tracker, &item.id, &reading)?;
+        self.store.record_reading(&tracker, &self.with_original_details(&tracker, item)?, &reading, seconds)
     }
-    /// For chapters that were read elsewhere.
-    pub fn mark_read(&self, tracker: String, item: SeriesItem, chapters: Vec<Reading>) -> Result<()> {
-        let (tracker, item) = self.real_item(tracker, item);
-        let chapters: Vec<_> = chapters.into_iter().map(|r| Reading { read_at: now(), ..r }).collect();
-        self.store.mark_read(&tracker, &self.undressed(&tracker, item)?, &chapters)
+    /// Marks chapters as read that were read elsewhere.
+    pub fn mark_chapters_read(&self, tracker: String, item: SeriesItem, chapters: Vec<ChapterProgress>) -> Result<Arc<Undo>> {
+        let (tracker, item) = self.resolve_item(tracker, item);
+        let chapters: Vec<_> = chapters.into_iter().map(|r| ChapterProgress { read_at: now(), ..r }).collect();
+        let action = begin_action()?;
+        self.store.mark_chapters_read(&tracker, &self.with_original_details(&tracker, item)?, &chapters)?;
+        Ok(Undo::for_action(&action, t::undo::marked_read(chapters.len() as u64)))
     }
-    /// To read them again. Only on this device: trackers keep one number, which stays as it is.
-    pub fn mark_unread(&self, tracker: String, series: String, chapters: Vec<String>) -> Result<()> {
-        let (tracker, series) = self.real(tracker, series);
-        self.store.mark_unread(&tracker, &series, &chapters)
+    /// Marks chapters as unread on this device only. A tracker stores a single chapter number, which doesn't change.
+    pub fn mark_chapters_unread(&self, tracker: String, series: String, chapters: Vec<String>) -> Result<Arc<Undo>> {
+        let (tracker, series) = self.resolve_series(tracker, series);
+        let action = begin_action()?;
+        self.store.mark_chapters_unread(&tracker, &series, &chapters)?;
+        Ok(Undo::for_action(&action, t::undo::marked_unread(chapters.len() as u64)))
     }
-    /// Says how far the reader is, so chapters marked as unread before that no longer count.
-    pub fn read_up_to(&self, tracker: String, item: SeriesItem, chapter: Chapter) -> Result<()> {
-        let (tracker, item) = self.real_item(tracker, item);
-        let tracking = self.store.library(&tracker)?.into_iter().find(|e| e.item.id == item.id).map(|e| e.tracking);
-        self.store.forget_unread(&tracker, Some(&item.id))?;
-        self.set_tracking(tracker, item, Some(chapter.progress(tracking)))
+    /// Sets the progress to `chapter` and clears the unread marks of the chapters up to it.
+    pub fn mark_read_up_to(&self, tracker: String, item: SeriesItem, chapter: Chapter) -> Result<()> {
+        let (requested_tracker, requested_id) = (tracker.clone(), item.id.clone());
+        let (tracker, item) = self.resolve_item(tracker, item);
+        let _action = begin_action()?;
+        let entry = self.store.entry(&tracker, &item.id)?;
+        // During a reread, the chapters after this one stay unread.
+        self.store.clear_unread_marks(&tracker, &item.id, entry.as_ref().is_none_or(|e| e.previous_tracking.is_none()))?;
+        let tracking = entry.map(|e| e.tracking);
+        let is_new = tracking.is_none();
+        self.set_tracking(tracker, item, Some(chapter.progress(tracking)))?;
+        if is_new { self.apply_new_series_placement(&requested_tracker, &requested_id) } else { Ok(()) }
     }
-    /// The reader got to the end of a chapter. Says so on the trackers that want to know, and returns whether anything changed there.
-    pub fn finish_chapter(&self, tracker: String, item: SeriesItem, chapter: Chapter) -> Result<bool> {
-        let (tracker, item) = self.real_item(tracker, item);
-        let options = self.app_options()?;
-        if !options.updates(&tracker) || chapter.number.as_deref().is_none_or(|n| n.parse::<f64>().is_err()) {
-            return Ok(false);
+    /// The history of one series, newest first, without the progress of chapters that were marked as unread since.
+    pub fn series_history(&self, tracker: String, series: String) -> Result<Vec<ChapterProgress>> {
+        let (tracker, series) = self.resolve_series(tracker, series);
+        Ok(self.store.chapter_marks(&tracker, &series)?.0)
+    }
+    /// Chapters that the user marked as unread, whatever number the tracker has.
+    pub fn chapters_marked_unread(&self, tracker: String, series: String) -> Result<Vec<String>> {
+        let (tracker, series) = self.resolve_series(tracker, series);
+        Ok(self.store.chapter_marks(&tracker, &series)?.1.into_iter().collect())
+    }
+    /// Newest first, with only the last entry of each series if the user chose that. `title` can be a part of the title, or empty for all series.
+    pub fn history(&self, tracker: String, title: String, filter: HistoryFilter, skip: u32, limit: u32) -> Result<Vec<HistoryEntry>> {
+        let mut excluded_series = self.restricted_series()?.locked_series_numbers;
+        if filter == HistoryFilter::NotInLibrary {
+            let (series_numbers, library) = (self.store.series_numbers()?, self.library(tracker.clone())?);
+            let ids = library.into_iter().flat_map(|e| e.other_ids.into_iter().chain([e.item.id]));
+            excluded_series.extend(ids.filter_map(|id| series_numbers.get(&self.resolve_series(tracker.clone(), id))));
         }
-        // Where it isn't in the library, another tracker that has the series may have it in its own.
-        let twins = self.store.twins(&tracker, &item.id)?.into_iter().map(|t| (t.tracker, t.item)).filter(|(t, _)| options.updates(t));
-        let mut known = None;
-        for (place, item) in std::iter::once((tracker.clone(), item.clone())).chain(twins) {
-            known = self.tracking_of(&place, &item.id)?.map(|now| (place, item, now));
-            if known.is_some() {
-                break;
+        self.load_history(&tracker, &HistoryQuery { title: title.trim(), latest_only: self.app_options()?.groups_history, unfinished_only: filter == HistoryFilter::Unfinished, excluded_series }, skip, limit)
+    }
+    /// Groups entries of `history` by day, and those of one day by series.
+    pub fn history_days(&self, entries: Vec<HistoryEntry>, clock: Vec<UtcOffsetChange>) -> Result<Vec<HistoryDay>> {
+        let local_days = self.local_days(clock)?;
+        let today = local_days.today();
+        let (mut days, mut seen_series) = (Vec::<HistoryDay>::new(), HashSet::new());
+        for entry in entries {
+            let day = local_days.day_of(entry.progress.read_at);
+            let starts_at = day * DAY_SECONDS;
+            let is_latest = seen_series.insert(entry.item.id.clone());
+            // When the clock is set back past the end of a day, the entries of that day aren't consecutive.
+            let index = days.iter().rposition(|d| d.starts_at == starts_at).unwrap_or_else(|| {
+                let name = match today - day {
+                    // The time of an entry can be slightly in the future, because clocks differ.
+                    ..=0 => Some(t::lists::TODAY.get().to_owned()),
+                    1 => Some(t::lists::YESTERDAY.get().to_owned()),
+                    _ => None,
+                };
+                days.push(HistoryDay { starts_at, name, groups: vec![] });
+                days.len() - 1
+            });
+            let groups = &mut days[index].groups;
+            match groups.iter_mut().find(|g| g.latest.item.id == entry.item.id) {
+                Some(group) => group.earlier.push(entry),
+                None => groups.push(HistoryGroup { latest: entry, earlier: vec![], is_latest }),
             }
         }
-        // Whoever isn't signed in has no library that this could go to.
-        let has_library = || Ok::<_, CoreError>(tracker == BUILT_IN || self.store.account(&tracker)?.is_some());
-        let (place, item, now) = match known {
-            Some((place, item, now)) => (place, item, Some(now)),
-            None if options.adds(&tracker) && has_library()? => (tracker, item, None),
-            None => return Ok(false),
+        Ok(days)
+    }
+    /// Clears all entries of a series if `chapters` is empty, and the whole history without a series. Chapters stay marked as read, and
+    /// reading times stay in the statistics.
+    pub fn clear_history(&self, tracker: String, series: Option<String>, chapters: Vec<String>) -> Result<Arc<Undo>> {
+        self.clear_history_since(tracker, series, &chapters, 0)
+    }
+    /// Clears the entries of the last hour, day or week, or all of them.
+    pub fn clear_recent_history(&self, tracker: String, period: HistoryPeriod) -> Result<()> {
+        let since = match period {
+            HistoryPeriod::Hour => now() - 3600,
+            HistoryPeriod::Day => now() - 24 * 3600,
+            HistoryPeriod::Week => now() - 7 * 24 * 3600,
+            HistoryPeriod::All => 0,
         };
-        if chapter.is_before(now.as_ref()) {
-            return Ok(false);
-        }
-        self.track(place, item, Some(chapter.progress(now)), |t| options.updates(t))?;
-        Ok(true)
-    }
-    /// Newest first, without what was read before a chapter was marked as unread.
-    pub fn series_history(&self, tracker: String, series: String) -> Result<Vec<Reading>> {
-        let (tracker, series) = self.real(tracker, series);
-        let unread = self.store.unread(&tracker, &series)?;
-        let all = self.store.history(&tracker, Some(&series), "", false, 0, u32::MAX)?.into_iter().map(|e| e.reading);
-        Ok(all.filter_map(|r| match unread.get(&r.chapter) {
-            Some(since) if r.read_at <= *since => None,
-            _ => Some(r),
-        }).collect())
-    }
-    /// Chapters to read again, whatever the tracker's number says.
-    pub fn marked_unread(&self, tracker: String, series: String) -> Result<Vec<String>> {
-        let (tracker, series) = self.real(tracker, series);
-        Ok(self.store.unread(&tracker, &series)?.into_keys().collect())
-    }
-    /// Newest first, and with only the last one of each series if the reader wants that. `title` can be part of one, or empty for everything.
-    pub fn history(&self, tracker: String, title: String, skip: u32, limit: u32) -> Result<Vec<HistoryEntry>> {
-        let (latest, apart) = (self.app_options()?.groups_history, self.apart()?);
-        if apart.has_locked() {
-            // Pages count what is shown.
-            let all = self.whole_history(&tracker, title.trim(), latest, 0, u32::MAX)?;
-            return Ok(all.into_iter().filter(|e| !self.is_locked(&apart, &tracker, &e.item.id)).skip(skip as usize).take(limit as usize).collect());
-        }
-        self.whole_history(&tracker, title.trim(), latest, skip, limit)
-    }
-    /// Without a chapter the whole series, and without a series everything.
-    pub fn forget_history(&self, tracker: String, series: Option<String>, chapter: Option<String>) -> Result<Arc<Undo>> {
-        let undo = self.undo_history(&tracker, series.as_deref(), chapter.as_deref())?;
-        // Clearing a list that goes across trackers clears all of it.
-        if let (BUILT_IN, None) = (tracker.as_str(), &series) {
-            for tracker in self.all_trackers()? {
-                self.store.forget_unread(&tracker, None)?;
-                self.store.forget_history(&tracker, None, None)?;
-            }
-            return Ok(undo);
-        }
-        let (tracker, series) = self.maybe_real(tracker, series);
-        if chapter.is_none() {
-            self.store.forget_unread(&tracker, series.as_deref())?;
-        }
-        self.store.forget_history(&tracker, series.as_deref(), chapter.as_deref())?;
-        Ok(undo)
-    }
-    /// What was read lately. Those chapters then count as not read, unless the tracker's number says otherwise.
-    pub fn forget_recent_history(&self, tracker: String, period: HistoryPeriod) -> Result<()> {
-        let seconds = match period {
-            HistoryPeriod::Hour => 3600,
-            HistoryPeriod::Day => 24 * 3600,
-            HistoryPeriod::Week => 7 * 24 * 3600,
-            HistoryPeriod::All => return self.forget_history(tracker, None, None).map(drop),
-        };
-        for tracker in if tracker == BUILT_IN { self.all_trackers()? } else { vec![tracker] } {
-            self.store.forget_history_since(&tracker, now() - seconds)?;
-        }
-        Ok(())
+        self.clear_history_since(tracker, None, &[], since).map(drop)
     }
     pub fn reading_totals(&self, tracker: String) -> Result<ReadingTotals> {
-        let trackers = if tracker == BUILT_IN { self.all_trackers()? } else { vec![tracker] };
-        let mut sum = ReadingTotals { chapters: 0, series: 0, seconds: 0 };
-        for tracker in trackers {
-            let t = self.store.reading_totals(&tracker)?;
-            sum = ReadingTotals { chapters: sum.chapters + t.chapters, series: sum.series + t.series, seconds: sum.seconds + t.seconds };
-        }
-        Ok(sum)
+        self.store.reading_totals(&self.trackers_in(tracker)?, &self.restricted_series()?.locked_series_numbers)
     }
 }
 
 impl Vendetta {
-    /// Also what is locked away.
-    fn whole_history(&self, tracker: &str, title: &str, latest: bool, skip: u32, limit: u32) -> Result<Vec<HistoryEntry>> {
-        if tracker != BUILT_IN {
-            return self.dressed(tracker, self.store.history(tracker, None, title, latest, skip, limit)?);
-        }
-        let mut all = vec![];
-        for tracker in self.all_trackers()? {
-            // Any of them could have the whole page.
-            let some = self.dressed(&tracker, self.store.history(&tracker, None, title, latest, 0, skip.saturating_add(limit))?)?;
-            all.extend(some.into_iter().map(|e| HistoryEntry { item: listed_item(&tracker, e.item), ..e }));
-        }
-        all.sort_by_key(|e| std::cmp::Reverse(e.reading.read_at));
-        Ok(all.into_iter().skip(skip as usize).take(limit as usize).collect())
+    /// The trackers whose series the lists of `tracker` contain: all of them for the built-in one.
+    pub(crate) fn trackers_in(&self, tracker: String) -> Result<Vec<String>> {
+        if tracker == BUILT_IN { self.library_tracker_ids() } else { Ok(vec![tracker]) }
+    }
+    fn clear_history_since(&self, tracker: String, series: Option<String>, chapters: &[String], since: i64) -> Result<Arc<Undo>> {
+        let trackers = self.trackers_in(tracker.clone())?;
+        let (tracker, series) = self.resolve_optional_series(tracker, series);
+        let cleared = self.store.clear_history(&trackers, series.as_deref().map(|id| (tracker.as_str(), id)), chapters, since)?;
+        Ok(Undo::for_removed_history(cleared))
+    }
+    /// Also the entries of restricted series.
+    pub(crate) fn history_with_locked(&self, tracker: &str, title: &str, latest_only: bool, skip: u32, limit: u32) -> Result<Vec<HistoryEntry>> {
+        self.load_history(tracker, &HistoryQuery { title, latest_only, ..Default::default() }, skip, limit)
+    }
+    fn load_history(&self, tracker: &str, query: &HistoryQuery, skip: u32, limit: u32) -> Result<Vec<HistoryEntry>> {
+        let entries = self.store.history(&self.trackers_in(tracker.to_owned())?, query, skip, limit)?;
+        let (items, readings): (Vec<_>, Vec<_>) = entries.into_iter().map(|r| ((r.tracker, r.item), (r.id, r.reading))).unzip();
+        let items = self.with_display_details_for_all(items)?.into_iter().map(|(owner, item)| if tracker == BUILT_IN { listed_item(&owner, item) } else { item });
+        Ok(items.zip(readings).map(|(item, (id, reading))| HistoryEntry { id, item, progress: reading }).collect())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tests::Fixture as Device;
+
+    #[test]
+    fn history_groups_series_by_day() {
+        let (device, t) = (Device::new(), || "t".to_owned());
+        let core = device.open();
+        let day = 86_400;
+        for (id, chapter, read_at, finished) in [("a", "1", day, true), ("a", "2", 2 * day + 10, true), ("b", "1", 2 * day + 20, false), ("a", "3", 2 * day + 30, true), ("a", "4", 2 * day + 40, false)] {
+            core.store.record_reading("t", &item(id), &ChapterProgress { is_finished: finished, ..reading(chapter, 1, 9, read_at) }, 0).unwrap();
+        }
+        let history = |filter| core.history(t(), String::new(), filter, 0, 10).unwrap();
+        let summary = |days: &[HistoryDay]| days.iter().map(|d| (d.starts_at / day, d.groups.iter().map(|g| format!("{}{}+{}{}", g.latest.item.id, g.latest.progress.chapter, g.earlier.len(), if g.is_latest { "!" } else { "" })).collect::<Vec<_>>())).collect::<Vec<_>>();
+        let by_day = |offset| core.history_days(history(HistoryFilter::All), vec![UtcOffsetChange { starts_at: 0, offset_seconds: offset }]).unwrap();
+        let days = by_day(0);
+        assert_eq!(summary(&days), [(2, vec!["a4+2!".to_owned(), "b1+0!".into()]), (1, vec!["a1+0".into()])]);
+        assert_eq!(summary(&by_day(-15)), [(2, vec!["a4+1!".to_owned(), "b1+0!".into()]), (1, vec!["a2+0".into()]), (0, vec!["a1+0".into()])]);
+        let series_and_chapters = |filter| history(filter).iter().map(|e| e.item.id.clone() + &e.progress.chapter).collect::<Vec<_>>();
+        assert_eq!(series_and_chapters(HistoryFilter::Unfinished), ["a4", "b1"]);
+        let tracking = serde_json::from_value(serde_json::json!({ "status": "reading" })).unwrap();
+        core.set_tracking(t(), item("a"), Some(tracking)).unwrap();
+        assert_eq!(series_and_chapters(HistoryFilter::NotInLibrary), ["b1"]);
+        // `skip` counts filtered entries only.
+        assert_eq!(core.history(t(), String::new(), HistoryFilter::Unfinished, 1, 1).unwrap()[0].item.id, "b");
+        core.add_category(t(), "Mine".into()).unwrap();
+        core.set_category_membership(t(), "Mine".into(), vec!["b".into()], true).unwrap();
+        core.set_category_rule(t(), "Mine".into(), crate::CategoryRule::Locked).unwrap();
+        assert_eq!((series_and_chapters(HistoryFilter::NotInLibrary).len(), series_and_chapters(HistoryFilter::Unfinished)), (0, vec!["a4".to_owned()]));
+    }
+
+    #[test]
+    fn history_days_use_the_offset_of_their_time() {
+        let (device, t) = (Device::new(), || "t".to_owned());
+        let core = device.open();
+        let midnight = now().div_euclid(86_400) * 86_400;
+        // Half past midnight in summer time and in winter time.
+        let read_times = [midnight - 200 * 86_400 - 90 * 60, midnight - 86_400 - 30 * 60];
+        for (n, at) in read_times.iter().enumerate() {
+            core.store.record_reading("t", &item("a"), &reading(&n.to_string(), 1, 9, *at), 0).unwrap();
+        }
+        let days = |offsets: &[(i64, i32)]| {
+            let offsets = offsets.iter().map(|&(since, offset)| UtcOffsetChange { starts_at: since, offset_seconds: offset }).collect();
+            core.history_days(core.history(t(), String::new(), HistoryFilter::All, 0, 10).unwrap(), offsets).unwrap()
+        };
+        let two_offsets = days(&[(0, 7200), (midnight - 100 * 86_400, 3600)]);
+        assert_eq!(two_offsets.iter().map(|d| d.starts_at - midnight).collect::<Vec<_>>(), [-86_400, -200 * 86_400]);
+        assert_eq!(days(&[(0, 3600)])[1].starts_at - midnight, -201 * 86_400);
+        // A chapter read just now belongs to today, whatever hour the day ends at.
+        for (id, at) in [("b", now()), ("c", now() - 86_400)] {
+            core.store.record_reading("t", &item(id), &reading("9", 1, 9, at), 0).unwrap();
+        }
+        for day_ends in [0, 4] {
+            core.set_app_options(crate::AppOptions { day_end_hour: day_ends, ..core.app_options().unwrap() }).unwrap();
+            for hour in 0..24 {
+                let names: Vec<_> = days(&[(0, hour * 3600)]).into_iter().map(|d| d.name).collect();
+                assert_eq!(names[..2], [Some("Today".to_owned()), Some("Yesterday".into())], "{day_ends} {hour}");
+                assert_eq!(names.last(), Some(&None));
+            }
+        }
+    }
+
+    #[test]
+    fn repeated_day_is_listed_once() {
+        let (device, t) = (Device::new(), || "t".to_owned());
+        let core = device.open();
+        core.set_app_options(crate::AppOptions { day_end_hour: 3, ..core.app_options().unwrap() }).unwrap();
+        // On the Chatham Islands clocks go from 3:45 back to 2:45, so the day ends twice at 3:00.
+        let (clock_change, minute) = (100 * 86_400 - 9 * 3600, 60);
+        let offsets = vec![UtcOffsetChange { starts_at: 0, offset_seconds: 12 * 3600 + 2700 }, UtcOffsetChange { starts_at: clock_change, offset_seconds: 11 * 3600 + 2700 }];
+        assert_eq!((clock_change + 12 * 3600 + 2700) % 86_400, 3 * 3600 + 2700);
+        for (n, minutes) in [-50, -20, 10, 20].iter().enumerate() {
+            core.store.record_reading("t", &item("a"), &reading(&n.to_string(), 1, 9, clock_change + minutes * minute), 0).unwrap();
+        }
+        let days = core.history_days(core.history(t(), String::new(), HistoryFilter::All, 0, 10).unwrap(), offsets).unwrap();
+        let chapters = |l: &HistoryGroup| std::iter::once(&l.latest).chain(&l.earlier).map(|e| e.progress.chapter.clone()).collect::<String>();
+        assert_eq!(days.iter().map(|d| (d.starts_at / 86_400, d.groups.len(), chapters(&d.groups[0]))).collect::<Vec<_>>(), [(100, 1, "31".into()), (99, 1, "20".into())]);
+    }
     use crate::store::Store;
 
-    fn reading(chapter: &str, page: u32, pages: u32, read_at: i64) -> Reading {
-        Reading { chapter: chapter.into(), name: format!("Chapter {chapter}"), page, offset: 0.25, pages, finished: false, read_at }
+    fn reading(chapter: &str, page: u32, pages: u32, read_at: i64) -> ChapterProgress {
+        ChapterProgress { chapter: chapter.into(), name: format!("Chapter {chapter}"), page, page_offset: 0.25, page_count: pages, is_finished: false, read_at }
     }
     fn item(id: &str) -> SeriesItem {
         serde_json::from_str(&format!(r#"{{"id":"{id}","title":"Series {id}"}}"#)).unwrap()
     }
 
     #[test]
-    fn reading_again_keeps_a_chapter_finished() {
-        let store = Store::open(":memory:".as_ref()).unwrap();
-        store.record("t", &item("a"), &Reading { finished: true, ..reading("c1", 9, 10, 100) }, 60).unwrap();
-        store.record("t", &item("a"), &reading("c1", 2, 10, 200), 30).unwrap();
-        let all = store.history("t", Some("a"), "", false, 0, 10).unwrap();
-        assert_eq!(all[0].reading, Reading { finished: true, ..reading("c1", 2, 10, 200) });
-        assert_eq!(store.reading_totals("t").unwrap(), ReadingTotals { chapters: 1, series: 1, seconds: 90 });
-    }
-
-    #[test]
-    fn marked_chapters_stay_out_of_the_list_of_all() {
-        let store = Store::open(":memory:".as_ref()).unwrap();
-        store.record("t", &item("a"), &reading("c1", 4, 10, 100), 5).unwrap();
-        store.record("t", &item("b"), &reading("c1", 0, 10, 300), 5).unwrap();
-        store.mark_read("t", &item("a"), &[reading("c1", 0, 0, 400), reading("c2", 0, 0, 400)]).unwrap();
-        let names = |title, skip| store.history("t", None, title, false, skip, 10).unwrap().iter().map(|e| e.item.id.clone()).collect::<Vec<_>>();
+    fn history_excludes_chapters_marked_read() {
+        let (store, trackers) = (Store::open(":memory:".as_ref()).unwrap(), ["t".to_owned()]);
+        store.record_reading("t", &item("a"), &reading("c1", 4, 10, 100), 5).unwrap();
+        store.record_reading("t", &item("b"), &reading("c1", 0, 10, 300), 5).unwrap();
+        store.mark_chapters_read("t", &item("a"), &[reading("c1", 0, 0, 400), reading("c2", 0, 0, 400)]).unwrap();
+        let query = |title, latest_only| HistoryQuery { title, latest_only, ..Default::default() };
+        let names = |title, skip| store.history(&trackers, &query(title, false), skip, 10).unwrap().iter().map(|e| e.item.id.clone()).collect::<Vec<_>>();
         assert_eq!(names("", 0), ["b", "a"]);
         assert_eq!(names("", 1), ["a"]);
         assert_eq!(names("RIES A", 0), ["a"]);
-        store.record("t", &item("a"), &reading("c3", 0, 10, 500), 5).unwrap();
-        let last = store.history("t", None, "", true, 0, 10).unwrap();
+        store.record_reading("t", &item("a"), &reading("c3", 0, 10, 500), 5).unwrap();
+        let last = store.history(&trackers, &query("", true), 0, 10).unwrap();
         assert_eq!(last.iter().map(|e| (e.item.id.as_str(), e.reading.chapter.as_str())).collect::<Vec<_>>(), [("a", "c3"), ("b", "c1")]);
-        store.forget_history_since("t", 500).unwrap();
+        store.clear_history(&trackers, None, &[], 500).unwrap();
         assert_eq!(names("", 0), ["b", "a"]);
-        let one = store.history("t", Some("a"), "", false, 0, 10).unwrap();
-        assert!(one.len() == 2 && one.iter().all(|e| e.reading.finished));
-        assert_eq!(one.iter().find(|e| e.reading.chapter == "c1").unwrap().reading.page, 4);
+        let marks = store.chapter_marks("t", "a").unwrap().0;
+        assert_eq!(marks.iter().map(|r| (r.chapter.as_str(), r.is_finished, r.page)).collect::<Vec<_>>(), [("c3", false, 0), ("c1", true, 4), ("c2", true, 0)]);
 
-        store.forget_history("t", Some("a"), Some("c1")).unwrap();
-        assert_eq!(store.history("t", Some("a"), "", false, 0, 10).unwrap().len(), 1);
-        store.forget_history("t", None, None).unwrap();
-        assert_eq!(store.reading_totals("t").unwrap().series, 0);
+        store.clear_history(&trackers, Some(("t", "a")), &["c1".into()], 0).unwrap();
+        assert_eq!(names("", 0), ["b"]);
+        store.clear_history(&trackers, None, &[], 0).unwrap();
+        assert!(names("", 0).is_empty());
+        assert_eq!(store.reading_totals(&trackers, &HashSet::new()).unwrap(), ReadingTotals { chapter_count: 2, series_count: 2, seconds: 15 });
     }
 
     #[test]
-    fn review_reading_immediately_after_mark_unread_hides_progress() {
+    fn reading_after_mark_unread_keeps_progress() {
         let fixture = crate::tests::Fixture::new();
         let core = fixture.open();
         let t = || "test".to_owned();
         let s = || "a".to_owned();
-        core.record_reading(t(), item("a"), Reading { finished: true, ..reading("c3", 9, 10, 0) }, 60).unwrap();
-        core.mark_unread(t(), s(), vec!["c3".into()]).unwrap();
-        // Reader immediately opens chapter 3 and reads to page 5 within the same second.
-        core.record_reading(t(), item("a"), Reading { finished: false, ..reading("c3", 4, 10, 0) }, 10).unwrap();
+        core.record_reading(t(), item("a"), ChapterProgress { is_finished: true, ..reading("c3", 9, 10, 0) }, 60).unwrap();
+        core.mark_chapters_unread(t(), s(), vec!["c3".into()]).unwrap();
+        // The user opens chapter 3 within the same second and reads to page 5.
+        core.record_reading(t(), item("a"), ChapterProgress { is_finished: false, ..reading("c3", 4, 10, 0) }, 10).unwrap();
         let history = core.series_history(t(), s()).unwrap();
         assert_eq!(history.len(), 1, "new in-progress reading after mark_unread was hidden");
         assert_eq!(history[0].page, 4);

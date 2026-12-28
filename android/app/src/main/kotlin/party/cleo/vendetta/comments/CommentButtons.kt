@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import party.cleo.vendetta.R
@@ -48,9 +46,9 @@ fun CommentPills(open: (CommentsProvider) -> Unit) {
     val sites = app.chapterComments
     if (sites.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         sites.forEach { site ->
-            val label = Modifier.semantics { contentDescription = T.comments.onProvider(site.name) }
-            if (sites.size == 1) Pill(T.reader.comments, label, icon = R.drawable.ic_chat_bubble, end = { ProviderIcon(site, 20.dp) }) { open(site) }
-            else Pill(site.name, label, start = { ProviderIcon(site, 20.dp) }) { open(site) }
+            val label = T.comments.onProvider(site.name)
+            if (sites.size == 1) Pill(T.reader.comments, name = label, icon = R.drawable.ic_chat_bubble, end = { ProviderIcon(site, 20.dp) }) { open(site) }
+            else Pill(site.name, name = label, start = { ProviderIcon(site, 20.dp) }) { open(site) }
         }
     }
 }

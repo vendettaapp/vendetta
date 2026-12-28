@@ -49,10 +49,11 @@ import party.cleo.vendetta.design.Symbol
 import party.cleo.vendetta.design.Text
 import party.cleo.vendetta.design.bold
 import party.cleo.vendetta.design.digits
+import party.cleo.vendetta.design.faded
 import party.cleo.vendetta.design.hiddenWhileLoading
+import party.cleo.vendetta.design.lines
 import party.cleo.vendetta.design.palette
 import party.cleo.vendetta.design.semibold
-import party.cleo.vendetta.reader.Picture
 import party.cleo.vendetta.settings.AppSettings
 
 /** A series as a cover with its title, wherever there are several next to each other. The style says what goes where. */
@@ -65,21 +66,23 @@ fun SeriesCard(
     val style = palette.style
     val hasText = width != null || AppSettings.options.titlesBelowCovers
     // The note stands above the cover where facts are on it.
-    val line = caption ?: item.caption(style.showsFacts)
+    val line = caption ?: if (style.showsFacts) item.caption.besideFacts else item.caption.defaultText
     val note = item.note.takeIf { style.showsFacts && item.kind != null }
+    // A reason such as "Because you read…" names the series at its end.
+    val noteLines = if (caption == null && item.note != null) 2 else 1
     val size = if (width == null) Modifier.fillMaxWidth() else Modifier.width(width)
-    val named = if (hasText) Modifier else Modifier.semantics { contentDescription = item.title }
+    val titleSemantics = if (hasText) Modifier else Modifier.semantics { contentDescription = item.title }
     @Composable
     fun Note(modifier: Modifier) {
-        if (note != null) Text(note, modifier.fillMaxWidth(), style = Fonts.caption2.semibold, color = palette.muted, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (note != null) Text(note, modifier.fillMaxWidth(), style = Fonts.caption2.semibold, color = palette.muted, textAlign = TextAlign.Center, maxLines = noteLines, overflow = TextOverflow.Ellipsis)
     }
     @Composable
-    fun Picture(isBare: Boolean, more: @Composable BoxScope.() -> Unit = {}) = Cover(item.cover, width, isBare = isBare, isMature = item.mature) {
+    fun CardCover(isBare: Boolean, more: @Composable BoxScope.() -> Unit = {}) = Cover(item.cover, width, isUnclipped = isBare, isMature = item.mature) {
         more()
         if (style.showsFacts) FactStrip(item, Modifier.align(Alignment.BottomStart).hiddenWhileLoading().padding(6.dp))
         val score = item.score
         if (style.showsScore && score != null) Row(
-            Modifier.align(Alignment.BottomEnd).padding(4.dp).background(Color.Black.copy(alpha = 0.55f), CircleShape).heightIn(min = 20.dp).padding(horizontal = 6.dp).clearAndSetSemantics { contentDescription = T.lists.score(score) },
+            Modifier.align(Alignment.BottomEnd).padding(4.dp).background(Color.Black.faded(0.55f), CircleShape).heightIn(min = 20.dp).padding(horizontal = 6.dp).clearAndSetSemantics { contentDescription = T.lists.score(score) },
             Arrangement.spacedBy(2.dp), Alignment.CenterVertically,
         ) {
             Symbol(R.drawable.ic_star_fill, size = 10.dp, tint = Color.White)
@@ -88,31 +91,31 @@ fun SeriesCard(
         marks()
         if (rank != null && style.rank == RankLook.CORNER) RankBadge(rank, Modifier.align(Alignment.TopStart))
     }
-    Numbered(rank.takeIf { style.rank == RankLook.LARGE }) {
+    RankedCover(rank.takeIf { style.rank == RankLook.LARGE }) {
         when (style.card) {
-            CardLook.BELOW -> Column(size.then(named), Arrangement.spacedBy(6.dp)) {
+            CardLook.BELOW -> Column(size.then(titleSemantics), Arrangement.spacedBy(6.dp)) {
                 Note(Modifier)
-                Picture(false)
-                if (hasText) CoverText(item.title, line)
+                CardCover(false)
+                if (hasText) CoverText(item.title, line, noteLines)
             }
             CardLook.BOXED -> {
                 val shape = RoundedCornerShape(palette.cornerRadius)
-                Column(size.then(named).clip(shape).background(palette.card).then(if (style.isOutlined) Modifier.border(1.dp, palette.border, shape) else Modifier)) {
+                Column(size.then(titleSemantics).clip(shape).background(palette.card).then(if (style.isOutlined) Modifier.border(1.dp, palette.border, shape) else Modifier)) {
                     Note(Modifier.padding(vertical = 6.dp))
-                    Picture(true)
+                    CardCover(true)
                     // In a row, all boxes are as high as each other.
-                    if (hasText) Box(Modifier.padding(horizontal = 9.dp, vertical = 8.dp)) { CoverText(item.title, line, isEven = true) }
+                    if (hasText) Box(Modifier.padding(horizontal = 9.dp, vertical = 8.dp)) { CoverText(item.title, line, noteLines, isEven = true) }
                 }
             }
-            CardLook.ON_COVER -> Box(size.then(named)) {
-                Picture(false) {
-                    val shade = if (LocalIsLoading.current) Modifier else Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
+            CardLook.ON_COVER -> Box(size.then(titleSemantics)) {
+                CardCover(false) {
+                    val textScrim = if (LocalIsLoading.current) Modifier else Modifier.background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))))
                     if (hasText) Column(
-                        Modifier.align(Alignment.BottomStart).fillMaxWidth().then(shade).padding(start = 9.dp, end = 9.dp, top = 45.dp, bottom = 9.dp),
+                        Modifier.align(Alignment.BottomStart).fillMaxWidth().then(textScrim).padding(start = 9.dp, end = 9.dp, top = 45.dp, bottom = 9.dp),
                         Arrangement.spacedBy(2.dp),
                     ) {
                         Text(item.title, style = Fonts.footnote.bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (line != null) Text(line, style = Fonts.caption2.copy(fontWeight = FontWeight.Medium), color = Color.White.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (line != null) Text(line, style = Fonts.caption2.copy(fontWeight = FontWeight.Medium), color = Color.White.faded(0.8f), maxLines = noteLines, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -122,14 +125,14 @@ fun SeriesCard(
 
 /** Large numbers stand behind the cover. */
 @Composable
-private fun Numbered(rank: Int?, card: @Composable () -> Unit) {
+private fun RankedCover(rank: Int?, card: @Composable () -> Unit) {
     if (rank == null) return card()
     val palette = palette
     Row(horizontalArrangement = Arrangement.spacedBy((-10).dp), verticalAlignment = Alignment.Bottom) {
         val size = with(LocalDensity.current) { 76.dp.toSp() }
         Text(
             "$rank", Modifier.offset(y = 12.dp).semantics { contentDescription = T.lists.rank(rank) }, style = TextStyle(fontSize = size, lineHeight = size, fontWeight = FontWeight.Black, letterSpacing = (-0.08).em).digits,
-            color = if (rank <= 3) palette.rank(rank) else palette.muted.copy(alpha = 0.55f), softWrap = false,
+            color = if (rank <= 3) palette.rank(rank) else palette.muted.faded(0.55f), softWrap = false,
         )
         // Sets it apart from the number.
         Box(Modifier.drawBehind {
@@ -141,9 +144,9 @@ private fun Numbered(rank: Int?, card: @Composable () -> Unit) {
 
 /** What stands below a cover. */
 @Composable
-private fun CoverText(title: String, subtitle: String?, /** Always takes two lines. */ isEven: Boolean = false) {
+private fun CoverText(title: String, subtitle: String?, subtitleLines: Int, /** Always takes two lines. */ isEven: Boolean = false) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(title, style = Fonts.footnote.semibold, minLines = if (isEven) 2 else 1, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (subtitle != null) Text(subtitle, style = Fonts.caption, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (subtitle != null) Text(subtitle, style = Fonts.caption, color = palette.muted, minLines = if (isEven) subtitleLines else 1, maxLines = lines(subtitleLines), overflow = TextOverflow.Ellipsis)
     }
 }

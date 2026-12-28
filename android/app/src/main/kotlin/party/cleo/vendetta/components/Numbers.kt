@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -50,15 +51,18 @@ import party.cleo.vendetta.design.Symbol
 import party.cleo.vendetta.design.Text
 import party.cleo.vendetta.design.bold
 import party.cleo.vendetta.design.digits
+import party.cleo.vendetta.design.edged
+import party.cleo.vendetta.design.faded
+import party.cleo.vendetta.design.isEink
 import party.cleo.vendetta.design.palette
 import party.cleo.vendetta.design.panel
+import party.cleo.vendetta.design.scaledWithText
 import party.cleo.vendetta.design.semibold
 import party.cleo.vendetta.design.symbol
-import party.cleo.vendetta.design.withText
 import party.cleo.vendetta.library.symbol
 
-fun LazyListScope.numbers(set: NumberSet, id: String, look: ListLook) {
-    fun single(content: @Composable () -> Unit) = item(id, set.layout) { Drawn(look) { content() } }
+fun LazyListScope.numbers(set: NumberSet, id: String, look: ListStyle) {
+    fun single(content: @Composable () -> Unit) = item(id, set.layout) { ComponentContent(look) { content() } }
     when (set.layout) {
         NumberLayout.STRIP -> single { StatStrip(set.items) }
         NumberLayout.SITES -> single { RatingsRow(set.items) }
@@ -76,7 +80,7 @@ val Stat.text get() = value.ifEmpty { Texts.short(height) }
 val Stat.height get() = amount ?: 0.0
 
 @Composable
-private fun Stat.color() = palette.color(accent) ?: palette.primary
+private fun Stat.color() = palette.colorNamed(accent) ?: palette.primary
 
 /** Two numbers next to each other. */
 @Composable
@@ -92,7 +96,7 @@ private fun NumberBox(item: Stat, modifier: Modifier) = Column(modifier.panel(pa
         Text(item.text, Modifier.weight(1f, fill = false).alignByBaseline(), autoSize = TextAutoSize.StepBased(15.sp, Fonts.title2.fontSize), style = Fonts.title2.bold.digits, maxLines = 1, overflow = TextOverflow.Ellipsis)
         item.growth?.let {
             // The sign says which way it went.
-            val color = if (it.startsWith("+")) palette.named("positive") else if (it.startsWith("-") || it.startsWith("−")) palette.named("destructive") else null
+            val color = if (it.startsWith("+")) palette.colorNamed("positive") else if (it.startsWith("-") || it.startsWith("−")) palette.colorNamed("destructive") else null
             Text(it, Modifier.alignByBaseline(), style = Fonts.caption.semibold.digits, color = color ?: palette.muted, maxLines = 1)
         }
         ChangeMark(item.change, Modifier.align(Alignment.CenterVertically))
@@ -106,6 +110,7 @@ private fun BarColumns(items: List<Stat>) {
     val most = max(items.maxOfOrNull { it.height } ?: 1.0, Double.MIN_VALUE)
     var picked by remember(items) { mutableStateOf<Int?>(null) }
     val named = picked ?: items.indexOfFirst { it.height == most }
+    val bar = RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)
     Row(Modifier.fillMaxWidth().heightIn(min = 136.dp).padding(horizontal = Sizes.margin), Arrangement.spacedBy(4.dp), Alignment.Bottom) {
         items.forEachIndexed { index, item ->
             val isNamed = index == named
@@ -115,7 +120,7 @@ private fun BarColumns(items: List<Stat>) {
             ) {
                 // Wider than its bar, over those next to it.
                 Text(if (isNamed) item.text else " ", Modifier.wrapContentWidth(unbounded = true), style = Fonts.caption2.semibold.digits, maxLines = 1, softWrap = false)
-                Box(Modifier.fillMaxWidth().height((96.dp * (item.height / most).toFloat()).coerceAtLeast(2.dp)).background(item.color().copy(alpha = if (isNamed) 1f else 0.7f), RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)))
+                Box(Modifier.fillMaxWidth().height((96.dp * (item.height / most).toFloat()).coerceAtLeast(2.dp)).background(if (isEink && !isNamed) Color.Transparent else item.color().faded(if (isNamed) 1f else 0.7f), bar).edged(bar))
                 Text(item.label.orEmpty(), autoSize = TextAutoSize.StepBased(7.sp, Fonts.caption2.fontSize), style = Fonts.caption2.digits, color = palette.muted, maxLines = 1, softWrap = false)
             }
         }
@@ -126,7 +131,7 @@ private fun BarColumns(items: List<Stat>) {
 @Composable
 private fun BarStack(items: List<Stat>) = BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Sizes.margin)) {
     val colors = items.map { it.color() }
-    val columns = ((maxWidth + 20.dp) / (140.dp.withText + 20.dp)).toInt().coerceAtLeast(1)
+    val columns = ((maxWidth + 20.dp) / (140.dp.scaledWithText + 20.dp)).toInt().coerceAtLeast(1)
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Canvas(Modifier.fillMaxWidth().height(12.dp).clip(CircleShape)) {
             val gap = 2.dp.toPx()
@@ -145,7 +150,7 @@ private fun BarStack(items: List<Stat>) = BoxWithConstraints(Modifier.fillMaxWid
             items.chunked(columns).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     row.forEach { item ->
-                        Opens(item.action, Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+                        ActionLink(item.action, Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(8.dp).background(item.color(), CircleShape))
                                 Text(item.label.orEmpty(), Modifier.weight(1f), style = Fonts.footnote, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -168,7 +173,7 @@ private fun BarRows(items: List<Stat>) {
     val palette = palette
     Layout({
         items.forEach { item ->
-            Opens(item.action) {
+            ActionLink(item.action) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     symbol(item.icon)?.let { Symbol(it, size = 16.dp, tint = palette.muted) }
                     Text(item.label.orEmpty(), style = Fonts.footnote.semibold, maxLines = 1, overflow = TextOverflow.Ellipsis)

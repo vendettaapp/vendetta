@@ -16,8 +16,12 @@ enum Sizes {
     static let lines: CGFloat = 4
     static let chip: CGFloat = 34
     static let chipGap: CGFloat = 8
-    /// The coloured square behind a symbol.
+    /// The colored square behind a symbol.
     static let tile: CGFloat = 29
+    /// The widest that lines of text and forms get, on an iPad.
+    static let readable: CGFloat = 640
+    /// From this on, a second row of a list stands beside the first.
+    static let rowMinimum: CGFloat = 380
 
     static let rowPadding = EdgeInsets(top: row, leading: margin, bottom: row, trailing: margin)
     /// Where a row's text starts, and with it the line below.

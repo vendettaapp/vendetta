@@ -9,16 +9,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.VendettaApp
-import party.cleo.vendetta.app.kept
-import party.cleo.vendetta.core.SourceChapter
-import party.cleo.vendetta.core.SourceLink
-import party.cleo.vendetta.core.SourcePlace
 
-/** Pages on disk. */
+/** The page cache on disk. */
 object PageFiles {
-    /** The same in every language, unlike what people see. */
+    /** Never translated, unlike the texts of the app. */
     private val folder by lazy { File(VendettaApp.context.cacheDir, "Pages") }
     fun path(name: String) = File(folder, name)
+    /** The path for a copy without hidden parts. Downloaded pages aren't changed themselves. For them, [file] is a path. */
+    fun erasedCopyPath(file: String, name: String) = path((if ('/' in file) sha(file) else file) + "-$name")
+    private fun sha(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
     fun write(data: ByteArray, to: File) {
         folder.mkdirs()
@@ -27,20 +26,11 @@ object PageFiles {
         if (!part.renameTo(to)) throw IOException(T.android.thePageCantBeSaved)
     }
 
-    /** Different for every version of every chapter. */
-    fun name(link: SourceLink, chapter: SourceChapter, page: Int, count: Int): String {
-        val place = when (link.place) {
-            SourcePlace.DEVICE -> "device"
-            SourcePlace.SERVER -> "server"
-            SourcePlace.FILES -> "files"
-            SourcePlace.KOMGA -> "komga"
-        }
-        val parts = listOf(place, link.source, link.manga, chapter.id, chapter.name, chapter.releasedAt ?: 0, page, count)
-        return MessageDigest.getInstance("SHA-256").digest(parts.joinToString("\n").toByteArray()).joinToString("") { "%02x".format(it) }
-    }
+    /** Marks files as just used, as `trim` deletes the oldest first. */
+    suspend fun markAsUsed(files: List<String>) = withContext(Dispatchers.IO) { files.forEach { path(it).setLastModified(System.currentTimeMillis()) } }
 
-    /** In bytes. */
-    suspend fun kept(): Long = withContext(Dispatchers.IO) { files().sumOf { it.length() } }
+    /** The size of the cache in bytes. */
+    suspend fun cacheSize(): Long = withContext(Dispatchers.IO) { files().sumOf { it.length() } }
 
     suspend fun trim(limit: Long) = withContext(Dispatchers.IO) {
         var total = 0L

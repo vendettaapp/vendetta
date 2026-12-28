@@ -28,8 +28,8 @@ import kotlinx.serialization.json.put
 import okhttp3.Call
 
 /**
- * What the app asks extensions for, in JSON. iPhone and Android share this folder. How an extension is loaded, and how its
- * preferences are kept, is up to each.
+ * Answers the app's requests to extensions, in JSON. iPhone and Android share this code. Each platform loads the extensions and stores
+ * their preferences in its own way.
  */
 internal object Requests {
     suspend fun answer(sources: Map<Long, Source>, request: JsonObject): ByteArray {
@@ -37,38 +37,39 @@ internal object Requests {
         fun catalogue() = source() as? CatalogueSource ?: error("This source has no lists.")
         fun web() = source() as? HttpSource ?: error("This source has no website.")
 
-        return when (val what = request.text("do")) {
-            "sources" -> buildJsonArray { sources.values.forEach { add(describe(it)) } }
-            "popular" -> results(catalogue().getPopularManga(request.page()))
-            "latest" -> results(catalogue().getLatestUpdates(request.page()))
+        return when (val action = request.text("do")) {
+            "sources" -> buildJsonArray { sources.values.forEach { add(toJson(it)) } }
+            "popular" -> pageToJson(catalogue().getPopularManga(request.page()))
+            "latest" -> pageToJson(catalogue().getLatestUpdates(request.page()))
             "search" -> search(catalogue(), request.text("query"), request["filters"]?.jsonArray.orEmpty(), request.page())
-            "filters" -> filters(catalogue().getFilterList())
-            "details" -> details(source(), manga(request["manga"]!!.jsonObject))
-            "chapters" -> chapters(source(), manga(request["manga"]!!.jsonObject))
-            "pages" -> pages(source(), chapter(request["chapter"]!!.jsonObject))
-            "site" -> site(web(), chapter(request["chapter"]!!.jsonObject), manga(request["manga"]!!.jsonObject))
-            "settings" -> settings(source())
-            "change" -> change(source(), request["position"]!!.jsonPrimitive.int, request["value"]!!)
-            "page" -> return roomy { page(web(), request["page"]!!.jsonObject) }
-            "cover" -> return web().run { client.newCall(GET(request.text("url"), headers)).image() }
-            else -> error("Unknown request $what")
+            "filters" -> filtersToJson(catalogue().getFilterList())
+            "details" -> details(source(), parseManga(request["manga"]!!.jsonObject))
+            "chapters" -> chapters(source(), parseManga(request["manga"]!!.jsonObject))
+            "pages" -> pages(source(), parseChapter(request["chapter"]!!.jsonObject))
+            "site" -> websiteUrl(web(), parseChapter(request["chapter"]!!.jsonObject), parseManga(request["manga"]!!.jsonObject))
+            "home" -> JsonPrimitive((source() as? HttpSource)?.baseUrl)
+            "settings" -> settingsToJson(source())
+            "change" -> changeSetting(source(), request["position"]!!.jsonPrimitive.int, request["value"]!!)
+            "page" -> return withMemoryRetry { page(web(), request["page"]!!.jsonObject) }
+            "cover" -> return web().run { client.newCall(GET(request.text("url"), headers)).fetchImage() }
+            else -> error("Unknown request $action")
         }.toString().encodeToByteArray()
     }
 
-    /** Makes what the classes in [names] bring. */
-    fun sources(loader: ClassLoader, names: String): Map<Long, Source> =
-        names.split(';').map { it.trim() }.filter { it.isNotEmpty() }
+    /** Creates the sources of an extension by their IDs. [classNames] has the names of its source classes or factories, separated by semicolons. */
+    fun sources(loader: ClassLoader, classNames: String): Map<Long, Source> =
+        classNames.split(';').map { it.trim() }.filter { it.isNotEmpty() }
             .flatMap { name ->
-                when (val made = loader.loadClass(name).getDeclaredConstructor().newInstance()) {
-                    is SourceFactory -> made.createSources()
-                    is Source -> listOf(made)
+                when (val instance = loader.loadClass(name).getDeclaredConstructor().newInstance()) {
+                    is SourceFactory -> instance.createSources()
+                    is Source -> listOf(instance)
                     else -> error("This isn't a manga source.")
                 }
             }.associateBy { it.id }
 
-    private fun describe(source: Source) =
+    private fun toJson(source: Source) =
         buildJsonObject {
-            // As text, because JSON readers round numbers this large.
+            // A string, because JSON parsers round numbers this large.
             put("id", source.id.toString())
             put("name", source.name)
             put("language", source.lang)
@@ -76,36 +77,34 @@ internal object Requests {
             put("latest", source is CatalogueSource && source.supportsLatest)
         }
 
-    // Reading
-
-    private fun results(found: MangasPage) =
+    private fun pageToJson(page: MangasPage) =
         buildJsonObject {
-            put("more", found.hasNextPage)
-            put("items", buildJsonArray { found.mangas.forEach { add(describe(it)) } })
+            put("more", page.hasNextPage)
+            put("items", buildJsonArray { page.mangas.forEach { add(toJson(it)) } })
         }
 
     private suspend fun search(source: CatalogueSource, query: String, changes: List<JsonElement>, page: Int): JsonElement {
         val filters = source.getFilterList()
-        choose(filters, changes)
-        return results(source.getSearchManga(page, query, filters))
+        applyChanges(filters, changes)
+        return pageToJson(source.getSearchManga(page, query, filters))
     }
 
     private suspend fun details(source: Source, manga: SManga): JsonElement {
-        val found = source.getMangaUpdate(manga, emptyList(), fetchDetails = true, fetchChapters = false).manga()
-        // Extensions leave out what the lists said already.
-        fun missing(read: () -> String?) = try { read().isNullOrEmpty() } catch (_: UninitializedPropertyAccessException) { true }
-        if (missing { found.url }) found.url = manga.url
-        if (missing { found.title }) found.title = manga.title
-        if (missing { found.thumbnail_url }) found.thumbnail_url = manga.thumbnail_url
+        val result = source.getMangaUpdate(manga, emptyList(), fetchDetails = true, fetchChapters = false).manga()
+        // Extensions may leave out fields that the lists already contained.
+        fun isMissing(read: () -> String?) = try { read().isNullOrEmpty() } catch (_: UninitializedPropertyAccessException) { true }
+        if (isMissing { result.url }) result.url = manga.url
+        if (isMissing { result.title }) result.title = manga.title
+        if (isMissing { result.thumbnail_url }) result.thumbnail_url = manga.thumbnail_url
         return buildJsonObject {
-            put("manga", describe(found))
-            put("author", found.author)
-            put("artist", found.artist)
-            put("description", found.description)
-            val genres = try { found.genres } catch (_: AbstractMethodError) { emptyList() }
-            put("genres", buildJsonArray { genres.ifEmpty { found.genre?.split(",").orEmpty() }.forEach { add(it.trim()) } })
-            put("status", found.status)
-            put("site", (source as? HttpSource)?.let { web -> runCatching { web.getMangaUrl(found) }.getOrNull() })
+            put("manga", toJson(result))
+            put("author", result.author)
+            put("artist", result.artist)
+            put("description", result.description)
+            val genres = try { result.genres } catch (_: AbstractMethodError) { emptyList() }
+            put("genres", buildJsonArray { genres.ifEmpty { result.genre?.split(",").orEmpty() }.forEach { add(it.trim()) } })
+            put("status", result.status)
+            put("site", (source as? HttpSource)?.let { web -> runCatching { web.getMangaUrl(result) }.getOrNull() })
         }
     }
 
@@ -114,14 +113,14 @@ internal object Requests {
         return buildJsonArray {
             for (chapter in chapters) {
                 if (source is HttpSource) source.prepareNewChapter(chapter, manga)
-                chapter.name = tidy(chapter.name, manga.title)
-                add(describe(chapter, ChapterNumber.find(manga.title, chapter.name, chapter.chapter_number.toDouble())))
+                chapter.name = removeTitle(chapter.name, manga.title)
+                add(toJson(chapter, ChapterNumber.find(manga.title, chapter.name, chapter.chapter_number.toDouble())))
             }
         }
     }
 
-    /** As Mihon does before it keeps a chapter. Some extensions read the name again later and count on it. */
-    private fun tidy(name: String, title: String) =
+    /** Removes the series title from a chapter name, as Mihon does before it saves a chapter. Some extensions rely on that when they get the name back. */
+    private fun removeTitle(name: String, title: String) =
         name.trim().removePrefix(title).trim { it.isWhitespace() || it in "-_,:" }.ifEmpty { name.trim() }
 
     private suspend fun pages(source: Source, chapter: SChapter): JsonElement =
@@ -135,38 +134,38 @@ internal object Requests {
             }
         }
 
-    /** Where the chapter is on the website, or at least its series. Extensions that can't tell fail. */
-    private fun site(source: HttpSource, chapter: SChapter, manga: SManga): JsonElement {
-        fun address(read: () -> String) = runCatching(read).getOrNull()?.takeIf { it.startsWith("http") }
-        return JsonPrimitive(address { source.getChapterUrl(chapter) } ?: address { source.getMangaUrl(manga) })
+    /** The URL of the chapter on the website, or else of its series. Extensions without such URLs throw an exception. */
+    private fun websiteUrl(source: HttpSource, chapter: SChapter, manga: SManga): JsonElement {
+        fun urlOrNull(read: () -> String) = runCatching(read).getOrNull()?.takeIf { it.startsWith("http") }
+        return JsonPrimitive(urlOrNull { source.getChapterUrl(chapter) } ?: urlOrNull { source.getMangaUrl(manga) })
     }
 
-    /** Pages that an extension puts together take a lot of memory. When several don't fit, they go one by one. */
-    private suspend fun <T> roomy(work: suspend () -> T): T =
+    /** Runs [work] again on its own when memory runs out. Extensions that assemble pages from tiles need a lot of it, and several requests run at once. */
+    private suspend fun <T> withMemoryRetry(work: suspend () -> T): T =
         try {
             work()
         } catch (e: Throwable) {
             if (generateSequence(e) { it.cause }.take(20).none { it is OutOfMemoryError }) throw e
-            alone.withLock {
+            memoryRetryLock.withLock {
                 System.gc()
                 work()
             }
         }
-    private val alone = Mutex()
+    private val memoryRetryLock = Mutex()
 
     private suspend fun page(source: HttpSource, page: JsonObject): ByteArray {
-        val wanted = Page(page["index"]!!.jsonPrimitive.int, page.text("url"), page["image"]?.jsonPrimitive?.contentOrNull)
-        if (wanted.imageUrl.isNullOrEmpty()) wanted.imageUrl = source.getImageUrl(wanted)
-        return source.client.newCall(source.imageRequest(wanted)).image()
+        val imagePage = Page(page["index"]!!.jsonPrimitive.int, page.text("url"), page["image"]?.jsonPrimitive?.contentOrNull)
+        if (imagePage.imageUrl.isNullOrEmpty()) imagePage.imageUrl = source.getImageUrl(imagePage)
+        return source.client.newCall(source.imageRequest(imagePage)).fetchImage()
     }
 
-    /** On this thread, because OkHttp's own ones only take five requests to a site at a time. Ends when nobody waits anymore. */
-    private suspend fun Call.image(): ByteArray =
-        suspendCancellableCoroutine { waiting ->
-            waiting.invokeOnCancellation { cancel() }
-            waiting.resumeWith(runCatching {
+    /** Runs on the current thread, because OkHttp's dispatcher is limited to five requests per host. Cancelling the coroutine cancels the call. */
+    private suspend fun Call.fetchImage(): ByteArray =
+        suspendCancellableCoroutine { continuation ->
+            continuation.invokeOnCancellation { cancel() }
+            continuation.resumeWith(runCatching {
                 execute().use {
-                    if (!it.isSuccessful) error("The site answered with status ${it.code}.")
+                    if (!it.isSuccessful) error("HTTP error ${it.code}")
                     it.body.bytes()
                 }
             })

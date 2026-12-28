@@ -1,6 +1,6 @@
 package java.util.logging;
 
-/** The phone's Java has only the base module. OkHttp logs through this package, so a silent version of it goes along. */
+/** Part of a replacement for {@code java.util.logging} that logs nothing. OkHttp needs the package, and the bundled Java only has the base module. */
 public class Level implements java.io.Serializable {
     public static final Level OFF = new Level("OFF", Integer.MAX_VALUE);
     public static final Level SEVERE = new Level("SEVERE", 1000);

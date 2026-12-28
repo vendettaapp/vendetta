@@ -2,3 +2,4 @@
 NSLocalNetworkUsageDescription = "Vendetta verbindet sich mit deinem Server für Quellen, wenn er in deinem Netzwerk ist.";
 NSPhotoLibraryAddUsageDescription = "Vendetta speichert Seiten, die du auswählst, in deinen Fotos.";
 NSFaceIDUsageDescription = "Vendetta wird mit deinem Gesicht entsperrt, wenn du die Sperre einschaltest.";
+NSCameraUsageDescription = "Vendetta scannt den Code auf einem anderen Gerät, um die beiden zu verknüpfen.";

@@ -8,10 +8,10 @@ extension View {
             .lineLimit(1)
             .padding(.horizontal, 12)
             .frame(minHeight: Sizes.chip)
-            .foregroundStyle(on ? palette.onChosen : palette.text)
-            .background(on ? palette.chosen : palette.style.isOutlined ? palette.card : palette.fill.opacity(0.6), in: palette.control)
+            .foregroundStyle(on ? palette.onSelected : palette.text)
+            .background(on ? palette.selected : palette.style.isOutlined ? palette.card : palette.fill.opacity(0.6), in: palette.control)
             .overlay { if on ? palette.style.isTinted : palette.style.isOutlined { palette.control.stroke(on ? palette.primary.opacity(0.4) : palette.border, lineWidth: 1) } }
-            .contentShape(palette.control)
+            .expandHitArea(Sizes.chip)
     }
 
     /// Every other row, in styles that have no lines between them.
@@ -56,9 +56,9 @@ extension View {
 
     /// For white controls over the pages of a chapter. Many pages are white, on which clear glass can't be read.
     @ViewBuilder
-    func pillOverPage() -> some View {
+    func pillOverPage(isInteractive: Bool = true) -> some View {
         if #available(iOS 26, *) {
-            glassEffect(.regular.tint(.black.opacity(0.5)).interactive(), in: .capsule)
+            glassEffect(.regular.tint(.black.opacity(0.5)).interactive(isInteractive), in: .capsule)
         } else {
             background(.black.opacity(0.55), in: .capsule)
         }
@@ -66,10 +66,16 @@ extension View {
 
     /// For what opens over a page or a list. Glass is for buttons and bars; text on it is hard to read here.
     // parity: app.solid-sheets
-    func solidSheet(_ heights: Set<PresentationDetent> = [.medium, .large]) -> some View {
+    func opaqueSheet(_ heights: Set<PresentationDetent> = [.medium, .large]) -> some View {
         environment(\.isInSheet, true).presentationDetents(heights).modifier(SheetColor())
             // Scrolling first makes the sheet as tall as it gets.
             .presentationContentInteraction(.resizes)
+    }
+
+    /// Something that stays below the title bar. The page fades out under both, or ends there on older systems.
+    @ViewBuilder
+    func topBar(@ViewBuilder _ content: () -> some View) -> some View {
+        if #available(iOS 26, *) { safeAreaBar(edge: .top, spacing: 0, content: content) } else { safeAreaInset(edge: .top, spacing: 0) { content().modifier(PageColor()) } }
     }
 
     @ViewBuilder
@@ -92,6 +98,10 @@ extension View {
     }
 }
 
+private struct PageColor: ViewModifier {
+    @Environment(\.palette) private var palette
+    func body(content: Content) -> some View { content.background(palette.background) }
+}
 private struct SheetColor: ViewModifier {
     @Environment(\.palette) private var palette
     func body(content: Content) -> some View { content.presentationBackground(palette.background) }

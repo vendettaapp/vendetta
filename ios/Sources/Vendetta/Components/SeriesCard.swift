@@ -19,7 +19,7 @@ struct SeriesCard<Marks: View>: View {
     var body: some View {
         switch palette.style.card {
         case .below:
-            numbered {
+            rankedCover {
                 VStack(alignment: .leading, spacing: 6) {
                     note(isBox: false)
                     cover(isBare: false).modifier(ZoomSource(id: zoom))
@@ -27,7 +27,7 @@ struct SeriesCard<Marks: View>: View {
                 }
             }
         case .boxed:
-            numbered {
+            rankedCover {
                 let shape = RoundedRectangle(cornerRadius: palette.cornerRadius, style: .continuous)
                 VStack(alignment: .leading, spacing: 0) {
                     note(isBox: true)
@@ -40,13 +40,13 @@ struct SeriesCard<Marks: View>: View {
                 .modifier(ZoomSource(id: zoom))
             }
         case .onCover:
-            numbered {
+            rankedCover {
                 cover(isBare: false)
                     .overlay(alignment: .bottomLeading) {
                         if hasText {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.title).font(.footnote.weight(.bold)).foregroundStyle(.white).lineLimit(2)
-                                if let line { Text(line).font(.caption2.weight(.medium)).foregroundStyle(.white.opacity(0.8)).lineLimit(1) }
+                                if let line { Text(line).font(.caption2.weight(.medium)).foregroundStyle(.white.opacity(0.8)).lineLimit(noteLines) }
                             }
                             .multilineTextAlignment(.leading)
                             .padding(9)
@@ -62,25 +62,27 @@ struct SeriesCard<Marks: View>: View {
 
     private var hasText: Bool { width != nil || settings.titlesBelowCovers }
     /// The note stands above the cover where facts are on it.
-    private var line: String? { caption ?? item.caption(showsFacts: palette.style.showsFacts) }
+    private var line: String? { caption ?? (palette.style.showsFacts ? item.caption.besideFacts : item.caption.defaultText) }
+
+    private var noteLines: Int { caption == nil && item.note != nil ? 2 : 1 }
 
     @ViewBuilder private var text: some View {
         if hasText {
             // In a row, all boxes are as high as each other.
-            CoverText(title: item.title, subtitle: line, isEven: palette.style.card == .boxed)
+            CoverText(title: item.title, subtitle: line, subtitleLines: noteLines, isEven: width != nil || palette.style.card == .boxed)
         } else {
             Color.clear.frame(height: 0).accessibilityElement().accessibilityLabel(item.title)
         }
     }
     @ViewBuilder private func note(isBox: Bool) -> some View {
         if palette.style.showsFacts, item.kind != nil, let note = item.note {
-            Text(note).font(.caption2.weight(.semibold)).foregroundStyle(palette.muted).lineLimit(1)
+            Text(note).font(.caption2.weight(.semibold)).foregroundStyle(palette.muted).lineLimit(noteLines).multilineTextAlignment(.center)
                 .padding(.vertical, isBox ? 6 : 0).frame(maxWidth: .infinity)
         }
     }
 
     private func cover(isBare: Bool) -> some View {
-        Cover(url: item.cover, width: width, isBare: isBare, isMature: item.mature)
+        Cover(url: item.cover, width: width, isUnclipped: isBare, isMature: item.mature)
             .overlay(alignment: .bottomLeading) { if palette.style.showsFacts { FactStrip(item: item).hiddenWhileLoading().padding(6) } }
             .overlay(alignment: .bottomTrailing) {
                 if palette.style.showsScore, let score = item.score {
@@ -95,7 +97,7 @@ struct SeriesCard<Marks: View>: View {
     }
 
     /// Large numbers stand behind the cover.
-    @ViewBuilder private func numbered(@ViewBuilder _ card: () -> some View) -> some View {
+    @ViewBuilder private func rankedCover(@ViewBuilder _ card: () -> some View) -> some View {
         if let rank, palette.style.rank == .large {
             HStack(alignment: .bottom, spacing: -10) {
                 Text("\(rank)").font(.system(size: 76, weight: .black, design: .rounded)).monospacedDigit().tracking(-6)

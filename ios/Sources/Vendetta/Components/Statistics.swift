@@ -6,9 +6,8 @@ struct StatStrip: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            ForEach(Array(stats.enumerated()), id: \.offset) { index, stat in
-                if index > 0 { Rectangle().fill(palette.border).frame(width: 1, height: 34) }
+        StatCells(count: stats.count, most: stats.count, line: 34) {
+            ForEach(Array(stats.enumerated()), id: \.offset) { _, stat in
                 VStack(spacing: 3) {
                     HStack(spacing: 4) {
                         if stat.icon == "star" { Image(systemName: "star.fill").font(.caption).foregroundStyle(palette.star) }
@@ -22,7 +21,7 @@ struct StatStrip: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .padding(.horizontal, 4)
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .accessibilityElement(children: .combine)
             }
         }
@@ -40,21 +39,17 @@ struct StatRow: View {
 
     var body: some View {
         // The same columns as the card with the user's own progress below.
-        VStack(spacing: 12) {
-            ForEach(Array(stride(from: 0, to: stats.count, by: 4)), id: \.self) { start in
-                HStack(spacing: 0) {
-                    ForEach(start..<min(start + 4, stats.count), id: \.self) { index in
-                        if index > start { Divider().frame(height: 28) }
-                        if stats[index].scores != nil {
-                            Button { isOpen = true } label: { cell(stats[index]) }.buttonStyle(PressStyle()).accessibilityHint(T.series.showsHowItWasRated)
-                        } else {
-                            cell(stats[index])
-                        }
-                    }
+        StatCells(count: stats.count) {
+            ForEach(Array(stats.enumerated()), id: \.offset) { _, stat in
+                if stat.scores != nil {
+                    Button { isOpen = true } label: { cell(stat) }.buttonStyle(PressStyle()).accessibilityHint(T.series.showsHowItWasRated)
+                } else {
+                    cell(stat)
                 }
             }
         }
         .padding(.horizontal, Sizes.margin)
+        .reportsOpenSheet(while: isOpen)
         .sheet(isPresented: $isOpen) {
             if let scores = stats.lazy.compactMap(\.scores).first { ScoresSheet(scores: scores).environment(\.palette, palette) }
         }
@@ -77,7 +72,7 @@ struct StatLine: View {
 
     var body: some View {
         if !stats.isEmpty {
-            HStack(spacing: 12) {
+            LabelValueLayout(spacing: 12) {
                 ForEach(Array(stats.enumerated()), id: \.offset) { _, stat in
                     HStack(spacing: 3) {
                         if let icon = symbol(stat.icon) {

@@ -19,28 +19,28 @@ struct Sideways<Content: View>: View {
 struct RefreshingScroll<Content: View>: View {
     let refresh: @Sendable () async -> Void
     @ViewBuilder let content: Content
-    @State private var spinner = Spinner()
+    @State private var spinner = RefreshController()
     @Environment(\.isInSheet) private var isInSheet
 
     var body: some View {
         // Pulling at a sheet moves the sheet, which a scroll view that refreshes keeps from happening.
         if isInSheet { ScrollView { content.withoutRefresh() } } else {
-            ScrollView { content.withoutRefresh().background(alignment: .top) { ScrollFinder(spinner: spinner).frame(width: 0, height: 0) } }
+            ScrollView { content.withoutRefresh().background(alignment: .top) { ScrollViewFinder(spinner: spinner).frame(width: 0, height: 0) } }
                 .refreshable {
                     await refresh()
-                    Task { await spinner.settle() }
+                    Task { await spinner.endRefreshing() }
                 }
         }
     }
 }
 
 /// What the system leaves to do around the spinner of a page that is pulled.
-private final class Spinner {
+private final class RefreshController {
     private weak var scroll: UIScrollView?
     private var watch: NSKeyValueObservation?
     private var waiting: Set<ObjectIdentifier> = []
 
-    func found(_ view: UIView) {
+    func attach(_ view: UIView) {
         var above: UIView? = view
         while let current = above, !(current is UIScrollView) { above = current.superview }
         guard let found = above as? UIScrollView, found !== scroll else { return }
@@ -53,7 +53,7 @@ private final class Spinner {
         Task { [weak self] in
             for wait in [0, 0.4, 1] {
                 try? await Task.sleep(for: .seconds(wait))
-                self?.keepPage()
+                self?.keepOffset()
             }
         }
     }
@@ -62,7 +62,7 @@ private final class Spinner {
     /// first. Without this gesture, swiping from the side would stop working as well.
     /// UIKit has `interactiveDismissShouldBegin` for this, but SwiftUI's zoom, which these pages use, doesn't hand it on, so the gesture
     /// has to be found by its name. Should iOS rename it, a pull at the top closes the page again and nothing else happens.
-    private func keepPage() {
+    private func keepOffset() {
         guard let scroll else { return }
         var above: UIView? = scroll
         while let current = above {
@@ -75,7 +75,7 @@ private final class Spinner {
     }
 
     /// iOS takes the spinner's space away without moving the page back when the content changes at the same time.
-    func settle() async {
+    func endRefreshing() async {
         try? await Task.sleep(for: .milliseconds(350))
         guard let scroll, !scroll.isTracking, scroll.refreshControl?.isRefreshing != true else { return }
         let top = -scroll.adjustedContentInset.top
@@ -83,23 +83,23 @@ private final class Spinner {
     }
 }
 
-private struct ScrollFinder: UIViewRepresentable {
-    let spinner: Spinner
+private struct ScrollViewFinder: UIViewRepresentable {
+    let spinner: RefreshController
 
-    final class Finder: UIView {
-        var spinner: Spinner?
+    final class FinderView: UIView {
+        var spinner: RefreshController?
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            if window != nil { spinner?.found(self) }
+            if window != nil { spinner?.attach(self) }
         }
     }
-    func makeUIView(context: Context) -> Finder {
-        let view = Finder()
+    func makeUIView(context: Context) -> FinderView {
+        let view = FinderView()
         view.isUserInteractionEnabled = false
         view.spinner = spinner
         return view
     }
-    func updateUIView(_ view: Finder, context: Context) {}
+    func updateUIView(_ view: FinderView, context: Context) {}
 }
 
 extension EnvironmentValues {

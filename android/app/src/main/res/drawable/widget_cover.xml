@@ -1,0 +1,6 @@
+<!-- For a cover that isn't there. White, so that the theme can color it. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="#fff" />
+    <corners android:radius="8dp" />
+    <size android:width="80dp" android:height="120dp" />
+</shape>

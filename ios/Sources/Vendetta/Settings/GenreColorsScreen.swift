@@ -1,7 +1,7 @@
 import SwiftUI
 import VendettaCore
 
-/// Gives genres their colours, or hides them.
+/// Gives genres their colors, or hides them.
 struct GenreColorsScreen: View {
     let tracker: Tracker
     @State private var genres: [FilterOption]?
@@ -18,21 +18,21 @@ struct GenreColorsScreen: View {
         @Bindable var settings = settings
         ThemedList {
             SwiftUI.Section {
-                Toggle(T.genres.coloursOnCovers, isOn: $settings.options.showsGenreColors)
+                Toggle(T.genres.colorsOnCovers, isOn: $settings.options.showsGenreColors)
             } footer: {
-                Text(T.genres.aGenreWithAColour)
+                Text(T.genres.aGenreWithAColor)
             }
             if let genres {
                 let found = genres.filter { query.isEmpty || $0.title.localizedStandardContains(query) }
                 let hidden = found.filter { isHidden($0.title) }
                 let colored = found.filter { chosen[$0.title] != nil && !isHidden($0.title) }
                 if !hidden.isEmpty { SwiftUI.Section(T.genres.hidden) { ForEach(hidden, id: \.id, content: row) } }
-                if !colored.isEmpty { SwiftUI.Section(T.genres.withAColour) { ForEach(colored, id: \.id, content: row) } }
-                SwiftUI.Section(colored.isEmpty && hidden.isEmpty ? T.genres.genres : T.genres.others) {
-                    ForEach(found.filter { chosen[$0.title] == nil && !isHidden($0.title) }, id: \.id, content: row)
-                }
+                if !colored.isEmpty { SwiftUI.Section(T.genres.withAColor) { ForEach(colored, id: \.id, content: row) } }
+                let others = found.filter { chosen[$0.title] == nil && !isHidden($0.title) }
+                if !others.isEmpty { SwiftUI.Section(colored.isEmpty && hidden.isEmpty ? T.genres.genres : T.genres.others) { ForEach(others, id: \.id, content: row) } }
+                if found.isEmpty, !query.isEmpty { ContentUnavailableView.search(text: query) }
                 if !chosen.isEmpty {
-                    SwiftUI.Section { Button(T.genres.removeAllColours, role: .destructive) { settings.genreColors[tracker.id] = nil } }
+                    SwiftUI.Section { Button(T.genres.removeAllColors, role: .destructive) { settings.genreColors[tracker.id] = nil } }
                 }
             } else if let error {
                 ErrorView(error: error, compact: true) { await load() }
@@ -40,8 +40,8 @@ struct GenreColorsScreen: View {
                 ProgressView().frame(maxWidth: .infinity)
             }
         }
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: T.genres.searchGenres)
-        .navigationTitle(T.genres.genres)
+        .searchable($query, prompt: T.genres.searchGenres, isShown: genres?.isEmpty != true)
+        .navigationTitle(T.settings.genreMarkers)
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
     }
@@ -64,13 +64,13 @@ struct GenreColorsScreen: View {
             }
             .contentShape(.rect)
         }
-        .accessibilityValue(isHidden(genre.title) ? T.genres.isHidden : genrePalette().first { $0.hex == chosen[genre.title] }?.name ?? T.genres.noColour)
+        .accessibilityValue(isHidden(genre.title) ? T.genres.isHidden : genrePalette().first { $0.hex == chosen[genre.title] }?.name ?? T.genres.noColor)
     }
 
     private func load() async {
         error = nil
         do {
-            let filters = try await app.core.searchFilters(tracker: tracker.id, chosen: [:])
+            let filters = try await app.core.fetchSearchFilters(tracker: tracker.id, chosen: [:])
             genres = filters.lazy.compactMap { filter -> [FilterOption]? in
                 if case .multiSelect("genres", _, let options, _) = filter { options } else { nil }
             }.first?.sorted { $0.title.localizedCompare($1.title) == .orderedAscending } ?? []

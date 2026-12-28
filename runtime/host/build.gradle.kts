@@ -16,7 +16,7 @@ dependencies {
     runtimeOnly(libs.slf4jsimple)
 }
 
-// What tries the host inside the app. In a file of its own, which only the app for developing gets.
+// SelfCheck, which tests the host inside the app. A separate JAR, because only debug builds of the app include it.
 val check: SourceSet by sourceSets.creating {
     kotlin.srcDir("src/check")
     compileClasspath += sourceSets.main.get().output + sourceSets.main.get().compileClasspath
@@ -32,7 +32,7 @@ tasks.jar {
     destinationDirectory = rootDir.resolve("out")
 }
 
-// Everything the host needs, in one file. The host itself stays apart and goes first, because it replaces an OkHttp class.
+// The dependencies of the host in one JAR. The host has its own JAR, which comes first in the class path because it replaces a class of OkHttp.
 tasks.register<ShadowJar>("libraries") {
     archiveFileName = "libraries.jar"
     destinationDirectory = rootDir.resolve("out")

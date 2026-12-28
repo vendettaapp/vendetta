@@ -1,19 +1,16 @@
-//! The component schema: what plugins return and what native UIs draw.
-//!
-//! Fields are only ever added, and always optional, so older plugins keep working. `plugins/sdk/vendetta.d.ts` is the
-//! same schema for plugin authors; keep the two in step.
+//! The components and other data that plugins return and the apps draw.
 
 pub(crate) mod component;
 pub(crate) mod layouts;
-pub(crate) mod older;
+pub(crate) mod legacy_components;
 pub(crate) mod page;
 pub(crate) mod parts;
 pub(crate) mod series;
-pub(crate) mod shapes;
+pub(crate) mod placeholders;
 
 pub use self::component::*;
 pub use self::layouts::*;
-use self::older::renewed;
+use self::legacy_components::upgrade_component;
 
 pub use self::page::*;
 pub use self::parts::*;
@@ -24,13 +21,12 @@ use std::collections::HashMap;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
-
-/// What a newer plugin may name before the app knows it counts as missing, and doesn't cost the whole answer.
-fn known<'de, D: Deserializer<'de>, T: serde::de::DeserializeOwned + Default>(d: D) -> Result<T, D::Error> {
+/// Values that the app doesn't know yet, such as those of a newer plugin, become the default instead of making the whole response unreadable.
+pub(crate) fn default_if_unknown<'de, D: Deserializer<'de>, T: serde::de::DeserializeOwned + Default>(d: D) -> Result<T, D::Error> {
     Ok(serde_json::from_value(Value::deserialize(d)?).unwrap_or_default())
 }
 
-/// What happens on a tap.
+/// What happens when the user taps something.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Enum)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Action {
@@ -44,11 +40,16 @@ pub enum Action {
     },
     OpenUrl { url: String },
     Share { url: String },
-    /// The app's list of trackers to add.
+    // The following actions are listed in `APP_ONLY`.
+    /// Opens the app's list of trackers that can be added.
     AddTracker,
-    /// The app's settings for reading sources.
+    /// Opens the app's settings for reading sources.
     OpenSources,
-    /// Which series it is where the comments come from.
+    /// Lets the user choose which series on the provider's site the comments come from.
     ChooseCommentSeries { provider: String, series: String },
+}
+impl Action {
+    /// Actions that plugins may not use. They are deserialized like the others because the app stores its own pages too.
+    pub(crate) const APP_ONLY: [&str; 3] = ["addTracker", "openSources", "chooseCommentSeries"];
 }
 

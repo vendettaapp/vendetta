@@ -1,36 +1,29 @@
-//! Reads from a Komga server, which keeps the reader's own comics. Uses its REST API as of version 1.19.
+//! The source for a Komga media server. Uses its REST API as of version 1.19.
 
 use std::collections::HashMap;
-use std::sync::Arc;
 
 use serde::Deserialize;
-use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::error::{CoreError, Result};
 use crate::model::ReadingDirection;
-use crate::net::{HttpRequest, Platform};
-use crate::sources::catalogue::{FilterChange, FilterState, Listing, RawFilter, SortState, SourceDetails};
-use crate::sources::matching::SourceChapter;
-use crate::sources::names::{label, named};
+use crate::sources::catalog::{FilterChange, FilterState, SourceListing, SourceFilter, SortState, SourceDetails};
+use crate::sources::chapter_matching::SourceChapter;
+use crate::sources::file_names::{chapter_label, parse_file_name};
+use crate::sources::progress::RemoteProgress;
+use crate::sources::servers::{ServerAccess, validate_id, server_filters};
 use crate::{dates, t};
 use super::*;
 
-/// The source's id. There is only one server.
-const KOMGA: &str = "komga";
 const PER_PAGE: u32 = 40;
 
 const STATUSES: [&str; 4] = ["ONGOING", "ENDED", "HIATUS", "ABANDONED"];
-fn statuses() -> [&'static str; 4] {
-    [t::filters::ONGOING.get(), t::filters::COMPLETED.get(), t::filters::ON_HIATUS.get(), t::filters::CANCELLED.get()]
+fn status_names() -> [&'static str; 4] {
+    [t::filters::ONGOING.get(), t::filters::COMPLETED.get(), t::filters::ON_HIATUS.get(), t::filters::CANCELED.get()]
 }
-const ORDERS: [&str; 3] = ["metadata.titleSort", "lastModified", "created"];
+const SORT_FIELDS: [&str; 3] = ["metadata.titleSort", "lastModified", "created"];
 
-pub struct Komga {
-    platform: Arc<dyn Platform>,
-    url: String,
-    authorization: Option<String>,
-}
+pub(crate) struct Komga(pub ServerAccess);
 
 #[derive(Deserialize)]
 struct Page<T> {
@@ -57,6 +50,13 @@ struct SeriesData {
     summary: String,
     reading_direction: String,
     genres: Vec<String>,
+    #[serde(default)]
+    links: Vec<Link>,
+}
+#[derive(Deserialize)]
+struct Link {
+    label: String,
+    url: String,
 }
 #[derive(Deserialize)]
 struct BooksData {
@@ -91,6 +91,27 @@ struct BookData {
     number: String,
     release_date: Option<String>,
 }
+/// A book with its reading progress.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BookProgress {
+    id: String,
+    media: PageCount,
+    read_progress: Option<Progress>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PageCount {
+    pages_count: u32,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Progress {
+    /// Starts at 1.
+    page: u32,
+    completed: bool,
+    read_date: String,
+}
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct BookPage {
@@ -99,131 +120,88 @@ struct BookPage {
 }
 
 impl Komga {
-    pub fn new(platform: Arc<dyn Platform>, server: &SourceServer, password: Option<&str>) -> Self {
-        Self { platform, url: server.url.clone(), authorization: server.authorization(password) }
-    }
-
-    /// With a `body`, it is sent.
-    async fn ask<T: DeserializeOwned>(&self, path: &str, body: Option<Value>) -> Result<T> {
-        let mut headers = HashMap::from([("content-type".to_owned(), "application/json".to_owned()), ("accept".to_owned(), "application/json".to_owned())]);
-        headers.extend(self.authorization.iter().map(|a| ("authorization".to_owned(), a.clone())));
-        let url = format!("{}/api/{path}", self.url);
-        let request = HttpRequest {
-            url: url.clone(),
-            method: if body.is_some() { "POST" } else { "GET" }.into(),
-            headers,
-            body: body.map(|b| b.to_string().into_bytes()),
-            allowed_hosts: vec![],
-            cookies: false,
-            timeout_seconds: 30,
-        };
-        let response = self.platform.http(request).await?;
-        if matches!(response.status, 401 | 403) {
-            return Err(refused(self.authorization.is_some()));
-        }
-        serde_json::from_slice(&response.check(&url)?.body).map_err(|e| CoreError::plugin(t::servers::odd_answer(e)))
-    }
-    async fn series(&self, condition: Vec<Value>, query: &str, order: &str, page: u32) -> Result<SourceResults> {
-        let all: Vec<_> = condition.into_iter().chain([json!({ "deleted": { "operator": "isFalse" } })]).collect();
-        let mut search = json!({ "condition": { "allOf": all } });
-        // Without an order, what fits best comes first.
+    async fn search_series(&self, condition: Vec<Value>, query: &str, order: &str, page: u32) -> Result<SourceResults> {
+        let conditions: Vec<_> = condition.into_iter().chain([json!({ "deleted": { "operator": "isFalse" } })]).collect();
+        let mut search = json!({ "condition": { "allOf": conditions } });
+        // Without a sort order, the best matches come first.
         let sort = if query.is_empty() { format!("&sort={order}") } else { String::new() };
         if !query.is_empty() {
             search["fullTextSearch"] = json!(query);
         }
-        let found: Page<Series> = self.ask(&format!("v1/series/list?page={}&size={PER_PAGE}{sort}", page.max(1) - 1), Some(search)).await?;
-        let items = found.content.into_iter().map(|s| SourceManga { cover: Some(self.cover(&s.id)), id: s.id, title: s.metadata.title, detail: None }).collect();
+        let found: Page<Series> = self.0.fetch_json(&format!("/api/v1/series/list?page={}&size={PER_PAGE}{sort}", page.max(1) - 1), Some(search)).await?;
+        let items = found.content.into_iter().map(|s| SourceManga { cover: Some(self.cover_url(&s.id)), id: s.id, title: s.metadata.title, detail: None }).collect();
         Ok(SourceResults { items, has_more: !found.last })
     }
-    fn cover(&self, series: &str) -> String {
-        format!("{}/api/v1/series/{series}/thumbnail", self.url)
+    fn cover_url(&self, series: &str) -> String {
+        self.0.image_url(&format!("/api/v1/series/{series}/thumbnail"))
     }
 }
 
-/// Ids become part of addresses, and links can come from anywhere.
-fn checked(id: &str) -> Result<&str> {
-    let is_id = !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'));
-    if is_id { Ok(id) } else { Err(CoreError::plugin(t::sources::THIS_LINK_BELONGS_TO_ANOTHER_KIND.get())) }
-}
-
-fn chapter(b: Book) -> SourceChapter {
-    let file = named(&b.name);
-    // Komga counts the files, so a volume would look like a chapter.
+fn to_source_chapter(b: Book) -> SourceChapter {
+    let file = parse_file_name(&b.name);
+    // Komga numbers all files, so a volume would look like a chapter.
     let is_volume = file.volume.is_some() && file.number.is_none();
-    let number = Some(b.metadata.number).filter(|n| !is_volume && n.parse::<f64>().is_ok()).map(|n| crate::series::chapters::plain_number(&n));
+    let number = Some(b.metadata.number).filter(|n| !is_volume && n.parse::<f64>().is_ok()).map(|n| crate::series::chapters::normalize_number(&n));
     let title = if b.metadata.title == b.name { file.title } else { b.metadata.title };
-    let name = label(file.volume.as_deref(), number.as_deref(), &title);
-    let day = b.metadata.release_date.as_deref().or(b.created.get(..10)).and_then(dates::read_day);
+    let name = chapter_label(file.volume.as_deref(), number.as_deref(), &title);
+    let release_day = b.metadata.release_date.as_deref().or(b.created.get(..10)).and_then(dates::parse_day);
     SourceChapter {
         id: b.id,
         name: if name.is_empty() { b.name } else { name },
         number,
         volume: file.volume,
         group: None,
-        released_at: day.map(|d| d * 24 * 3600),
+        released_at: release_day.map(|d| d * 24 * 3600),
         detail: None,
     }
 }
 
 #[async_trait::async_trait]
 impl SourceProvider for Komga {
-    async fn check(&self) -> Result<()> {
-        // Needs the login, and the way of asking that everything else here uses.
-        match self.series(vec![], "", ORDERS[0], 1).await {
+    async fn check_connection(&self) -> Result<()> {
+        // Uses the login and the request that all other functions depend on.
+        match self.search_series(vec![], "", SORT_FIELDS[0], 1).await {
             Err(CoreError::Http { status: 404 | 405 }) => Err(CoreError::plugin(t::servers::NO_KOMGA.get())),
             other => other.map(drop),
         }
     }
     async fn sources(&self) -> Result<Vec<ReadingSource>> {
         Ok(vec![ReadingSource {
-            place: SourcePlace::Komga, id: KOMGA.into(), name: t::servers::KOMGA.get().into(), language: "all".into(),
-            icon: Some(format!("{}/apple-touch-icon.png", self.url)), has_settings: false, mature: false, has_latest: true,
+            backend: SourceBackend::MediaServer, id: self.0.server.id.clone(), name: self.0.server.name.clone(), language: "all".into(),
+            icon: Some(self.0.image_url("/apple-touch-icon.png")), has_settings: false, is_mature: false, has_latest: true,
         }])
     }
 
-    async fn find(&self, _: &str, query: &str, filters: &[FilterChange], page: u32) -> Result<SourceResults> {
-        let is = |what: &str, value: &str| json!({ what: { "operator": "is", "value": value } });
-        let (mut condition, mut order) = (vec![], format!("{},asc", ORDERS[0]));
+    async fn search_with_filters(&self, _: &str, query: &str, filters: &[FilterChange], page: u32) -> Result<SourceResults> {
+        let equals = |what: &str, value: &str| json!({ what: { "operator": "is", "value": value } });
+        let (mut condition, mut order) = (vec![], format!("{},asc", SORT_FIELDS[0]));
         for f in filters {
             match (f.path.as_slice(), &f.state) {
                 ([0], FilterState::Sort(SortState { index, ascending })) => {
-                    order = format!("{},{}", ORDERS.get(*index).unwrap_or(&ORDERS[0]), if *ascending { "asc" } else { "desc" });
+                    order = format!("{},{}", SORT_FIELDS.get(*index).unwrap_or(&SORT_FIELDS[0]), if *ascending { "asc" } else { "desc" });
                 }
-                ([1], FilterState::Select(i)) if *i > 0 => condition.extend(STATUSES.get(i - 1).map(|s| is("seriesStatus", s))),
-                ([2], FilterState::Select(i)) if *i > 0 => condition.extend(self.libraries().await?.get(i - 1).map(|l| is("libraryId", &l.id))),
-                ([3, i], FilterState::TriState(way)) if *way > 0 => {
-                    let genre = self.genres().await?.into_iter().nth(*i);
-                    condition.extend(genre.map(|g| json!({ "genre": { "operator": if *way == 1 { "is" } else { "isNot" }, "value": g } })));
+                ([1], FilterState::Select(i)) if *i > 0 => condition.extend(STATUSES.get(i - 1).map(|s| equals("seriesStatus", s))),
+                ([2], FilterState::Select(i)) if *i > 0 => condition.extend(self.fetch_libraries().await?.get(i - 1).map(|l| equals("libraryId", &l.id))),
+                ([3, i], FilterState::TriState(state)) if *state > 0 => {
+                    let genre = self.fetch_genres().await?.into_iter().nth(*i);
+                    condition.extend(genre.map(|g| json!({ "genre": { "operator": if *state == 1 { "is" } else { "isNot" }, "value": g } })));
                 }
                 _ => {}
             }
         }
-        self.series(condition, query, &order, page).await
+        self.search_series(condition, query, &order, page).await
     }
-    async fn list(&self, _: &str, listing: Listing, page: u32) -> Result<SourceResults> {
-        let order = if listing == Listing::Latest { "lastModified,desc" } else { "metadata.titleSort,asc" };
-        self.series(vec![], "", order, page).await
+    async fn fetch_listing(&self, _: &str, listing: SourceListing, page: u32) -> Result<SourceResults> {
+        let order = if listing == SourceListing::Latest { "lastModified,desc" } else { "metadata.titleSort,asc" };
+        self.search_series(vec![], "", order, page).await
     }
-    async fn filters(&self, _: &str) -> Result<Vec<RawFilter>> {
-        let (libraries, genres) = (self.libraries().await?, self.genres().await?);
-        let any = |values: Vec<String>| [t::filters::ANY.get().to_owned()].into_iter().chain(values).collect::<Vec<_>>();
-        let mut filters = vec![
-            RawFilter::Sort {
-                name: t::library::SORT_BY.get().into(),
-                values: [t::library_sort::TITLE, t::library_sort::UPDATED, t::library_sort::ADDED].map(|x| x.get().to_owned()).into(),
-                state: Some(SortState { index: 0, ascending: true }),
-            },
-            RawFilter::Select { name: t::everything::STATUS.get().into(), values: any(statuses().map(str::to_owned).into()), state: 0 },
-            RawFilter::Select { name: t::servers::LIBRARY.get().into(), values: any(libraries.into_iter().map(|l| l.name).collect()), state: 0 },
-        ];
-        if !genres.is_empty() {
-            filters.push(RawFilter::Group { name: t::library::GENRES.get().into(), filters: genres.into_iter().map(|name| RawFilter::TriState { name }).collect() });
-        }
-        Ok(filters)
+    async fn fetch_filters(&self, _: &str) -> Result<Vec<SourceFilter>> {
+        let (libraries, genres) = (self.fetch_libraries().await?, self.fetch_genres().await?);
+        Ok(server_filters(&status_names(), libraries.into_iter().map(|l| l.name).collect(), genres))
     }
 
-    async fn details(&self, link: &SourceLink) -> Result<SourceDetails> {
-        let s: Series = self.ask(&format!("v1/series/{}", checked(&link.manga)?), None).await?;
+    async fn fetch_details(&self, link: &SourceLink) -> Result<SourceDetails> {
+        let s: Series = self.0.fetch_json(&format!("/api/v1/series/{}", validate_id(&link.manga)?), None).await?;
         let mut authors: Vec<String> = vec![];
         for a in s.books_metadata.authors.into_iter().filter(|a| matches!(a.role.as_str(), "writer" | "penciller")) {
             if !authors.contains(&a.name) {
@@ -231,12 +209,13 @@ impl SourceProvider for Komga {
             }
         }
         Ok(SourceDetails {
-            link: SourceLink { title: s.metadata.title, cover: Some(self.cover(&s.id)), ..link.clone() },
+            link: SourceLink { title: s.metadata.title, cover: Some(self.cover_url(&s.id)), ..link.clone() },
             authors,
             description: [s.metadata.summary, s.books_metadata.summary].into_iter().find(|d| !d.trim().is_empty()),
             genres: s.metadata.genres,
-            status: STATUSES.iter().position(|x| *x == s.metadata.status).map(|i| statuses()[i]),
-            url: Some(format!("{}/series/{}", self.url, s.id)),
+            status: STATUSES.iter().position(|x| *x == s.metadata.status).map(|i| status_names()[i]),
+            url: Some(format!("{}/series/{}", self.0.server.url, s.id)),
+            links: s.metadata.links.into_iter().map(|l| (l.label, l.url)).collect(),
             direction: match s.metadata.reading_direction.as_str() {
                 "RIGHT_TO_LEFT" => Some(ReadingDirection::RightToLeft),
                 "LEFT_TO_RIGHT" => Some(ReadingDirection::LeftToRight),
@@ -245,34 +224,46 @@ impl SourceProvider for Komga {
             },
         })
     }
-    async fn chapters(&self, link: &SourceLink) -> Result<Vec<SourceChapter>> {
+    async fn fetch_chapters(&self, link: &SourceLink) -> Result<Vec<SourceChapter>> {
         let condition = json!({ "allOf": [
-            { "seriesId": { "operator": "is", "value": checked(&link.manga)? } }, { "deleted": { "operator": "isFalse" } }, { "mediaStatus": { "operator": "is", "value": "READY" } },
+            { "seriesId": { "operator": "is", "value": validate_id(&link.manga)? } }, { "deleted": { "operator": "isFalse" } }, { "mediaStatus": { "operator": "is", "value": "READY" } },
         ] });
-        let books: Page<Book> = self.ask("v1/books/list?unpaged=true&sort=metadata.numberSort,desc", Some(json!({ "condition": condition }))).await?;
-        // Books of text have no pages here.
-        Ok(books.content.into_iter().filter(|b| b.media.media_profile.as_deref() != Some("EPUB") || b.media.epub_divina_compatible).map(chapter).collect())
+        let books: Page<Book> = self.0.fetch_json("/api/v1/books/list?unpaged=true&sort=metadata.numberSort,desc", Some(json!({ "condition": condition }))).await?;
+        // Text books have no page images.
+        Ok(books.content.into_iter().filter(|b| b.media.media_profile.as_deref() != Some("EPUB") || b.media.epub_divina_compatible).map(to_source_chapter).collect())
     }
-    async fn pages(&self, _: &str, chapter: &SourceChapter) -> Result<Vec<String>> {
-        let id = checked(&chapter.id)?;
-        let pages: Vec<BookPage> = self.ask(&format!("v1/books/{id}/pages"), None).await?;
+    async fn fetch_pages(&self, _: &str, chapter: &SourceChapter) -> Result<Vec<String>> {
+        let id = validate_id(&chapter.id)?;
+        let pages: Vec<BookPage> = self.0.fetch_json(&format!("/api/v1/books/{id}/pages"), None).await?;
         Ok(pages.into_iter().map(|p| {
-            // Not every phone knows the others.
+            // Not every phone supports other formats.
             let convert = if matches!(p.media_type.as_str(), "image/jpeg" | "image/png" | "image/webp" | "image/gif") { "" } else { "?convert=jpeg" };
-            format!("{}/api/v1/books/{id}/pages/{}{convert}", self.url, p.number)
+            self.0.image_url(&format!("/api/v1/books/{id}/pages/{}{convert}", p.number))
         }).collect())
     }
-    async fn site(&self, _: &SourceLink, chapter: &SourceChapter) -> Result<Option<String>> {
-        Ok(Some(format!("{}/book/{}", self.url, checked(&chapter.id)?)))
+    async fn chapter_url(&self, _: &SourceLink, chapter: &SourceChapter) -> Result<Option<String>> {
+        Ok(Some(format!("{}/book/{}", self.0.server.url, validate_id(&chapter.id)?)))
+    }
+    async fn fetch_progress(&self, link: &SourceLink) -> Result<HashMap<String, RemoteProgress>> {
+        let condition = json!({ "allOf": [{ "seriesId": { "operator": "is", "value": validate_id(&link.manga)? } }, { "readStatus": { "operator": "isNot", "value": "UNREAD" } }] });
+        let books: Page<BookProgress> = self.0.fetch_json("/api/v1/books/list?unpaged=true", Some(json!({ "condition": condition }))).await?;
+        Ok(books.content.into_iter().filter_map(|b| {
+            let p = b.read_progress?;
+            Some((b.id, RemoteProgress { page: p.page.max(1) - 1, page_count: b.media.pages_count, is_finished: p.completed, read_at: dates::parse_timestamp(&p.read_date).unwrap_or(0) }))
+        }).collect())
+    }
+    async fn save_progress(&self, _: &SourceLink, chapter: &SourceChapter, progress: &RemoteProgress) -> Result<()> {
+        let body = if progress.is_finished { json!({ "completed": true }) } else { json!({ "page": progress.page + 1, "completed": false }) };
+        self.0.send_update("PATCH", &format!("/api/v1/books/{}/read-progress", validate_id(&chapter.id)?), body).await
     }
 }
 
 impl Komga {
-    async fn libraries(&self) -> Result<Vec<Library>> {
-        self.ask("v1/libraries", None).await
+    async fn fetch_libraries(&self) -> Result<Vec<Library>> {
+        self.0.fetch_json("/api/v1/libraries", None).await
     }
-    async fn genres(&self) -> Result<Vec<String>> {
-        Ok(self.ask::<Page<String>>("v2/genres?unpaged=true", None).await?.content)
+    async fn fetch_genres(&self) -> Result<Vec<String>> {
+        Ok(self.0.fetch_json::<Page<String>>("/api/v2/genres?unpaged=true", None).await?.content)
     }
 }
 
@@ -282,14 +273,14 @@ mod tests {
 
     #[test]
     fn books_become_chapters() {
-        let one = |name: &str, title: &str, number: &str| {
+        let convert = |name: &str, title: &str, number: &str| {
             let book = json!({ "id": "a", "name": name, "created": "2026-12-24T18:01:04Z", "media": { "mediaProfile": "DIVINA" }, "metadata": { "title": title, "number": number, "releaseDate": null } });
-            let c = chapter(serde_json::from_value(book).unwrap());
+            let c = to_source_chapter(serde_json::from_value(book).unwrap());
             (c.name, c.volume.unwrap_or_default(), c.number.unwrap_or_default())
         };
-        assert_eq!(one("The Lamp v02 (2003)", "The Lamp v02 (2003)", "2"), ("Vol.2".into(), "2".into(), "".into()));
-        assert_eq!(one("Paper Boats c005", "Rain", "5"), ("Ch.5 - Rain".into(), "".into(), "5".into()));
-        assert_eq!(one("Paper Boats", "Paper Boats", "1"), ("Ch.1".into(), "".into(), "1".into()));
-        assert!(checked("../../users").is_err());
+        assert_eq!(convert("The Lamp v02 (2003)", "The Lamp v02 (2003)", "2"), ("Vol.2".into(), "2".into(), "".into()));
+        assert_eq!(convert("Paper Boats c005", "Rain", "5"), ("Ch.5 - Rain".into(), "".into(), "5".into()));
+        assert_eq!(convert("Paper Boats", "Paper Boats", "1"), ("Ch.1".into(), "".into(), "1".into()));
+        assert!(validate_id("../../users").is_err());
     }
 }

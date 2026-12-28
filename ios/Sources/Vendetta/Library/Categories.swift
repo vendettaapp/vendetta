@@ -16,7 +16,7 @@ struct CategoryPicker: View {
             ThemedList {
                 ForEach(library.categories, id: \.name) { category in
                     let count = series.count { category.series.contains($0) }
-                    Button { library.categorize(series, category.name, member: count < series.count) } label: {
+                    Button { library.setCategoryMembership(series, category.name, member: count < series.count) } label: {
                         HStack {
                             Text(category.name).foregroundStyle(palette.text)
                             Spacer()
@@ -33,22 +33,25 @@ struct CategoryPicker: View {
             .navigationTitle(series.count == 1 ? T.categories.categories : T.categories.ofSeries(series.count))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(T.common.done) { dismiss() } } }
-            .naming(T.categories.newCategory2, isPresented: $isNaming, name: $name) {
+            .namePrompt(T.categories.newCategory2, isPresented: $isNaming, name: $name) {
                 library.addCategory($0)
-                library.categorize(series, $0, member: true)
+                library.setCategoryMembership(series, $0, member: true)
             }
         }
         .tint(palette.link)
-        .solidSheet()
+        .opaqueSheet()
     }
 }
 
-/// Adds, renames, sorts and removes categories.
-// parity: library.categories
+/// Adds, renames, sorts and removes categories, and chooses which shelves the library shows.
+// parity: library.categories, library.shelf-choice
 struct CategoriesScreen: View {
     let library: LibraryModel
     @State private var name = ""
     @State private var isNaming = false
+    @State private var shelves: [ShelfSetting] = []
+    @Environment(AppModel.self) private var app
+    @Environment(AppSettings.self) private var settings
 
     var body: some View {
         ThemedList {
@@ -57,7 +60,7 @@ struct CategoriesScreen: View {
                     NavigationLink { CategoryScreen(library: library, category: category) } label: {
                         LabeledContent {
                             HStack(spacing: 8) {
-                                if let symbol = category.rule.symbol { Image(systemName: symbol).imageScale(.small).accessibilityLabel(Texts.said(category.rule.label())) }
+                                if let symbol = category.rule.symbol { Image(systemName: symbol).imageScale(.small).accessibilityLabel(Texts.observed(category.rule.label())) }
                                 Text(Texts.number(category.series.count))
                             }
                         } label: { Text(category.name) }
@@ -66,24 +69,35 @@ struct CategoriesScreen: View {
                 .onMove { from, to in
                     var names = library.categories.map(\.name)
                     names.move(fromOffsets: from, toOffset: to)
-                    library.arrangeCategories(names)
+                    library.reorderCategories(names)
                 }
                 .onDelete { places in
                     let picked = places.map { library.categories[$0] }
-                    Task { for category in picked where await category.opens(T.lock.changeCategory) { library.removeCategory(category.name) } }
+                    Task { for category in picked where await category.authenticateIfLocked(T.lock.changeCategory) { library.removeCategory(category.name) } }
                 }
                 Button(T.categories.newCategory, systemImage: "plus") {
                     name = ""
                     isNaming = true
                 }
-            } footer: {
+            } header: { Text(T.categories.categories) } footer: {
                 Text(T.categories.categoriesStayOnThisDevice)
             }
+            if !shelves.isEmpty {
+                SwiftUI.Section {
+                    ForEach(shelves, id: \.shelf) { one in Toggle(one.title, isOn: Binding(get: { one.isVisible }, set: { show(one.shelf, $0) })) }
+                } header: { Text(T.categories.shownShelves) } footer: { Text(T.categories.shownShelvesText) }
+            }
         }
-        .navigationTitle(T.categories.categories)
+        .task(id: "\(library.revision) \(settings.revision)") { shelves = app.core.logErrors { try $0.shelfSettings(tracker: library.tracker) } ?? [] }
+        .navigationTitle(T.categories.categoriesAndShelves)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { EditButton().disabled(library.categories.isEmpty) }
-        .naming(T.categories.newCategory2, isPresented: $isNaming, name: $name, done: library.addCategory)
+        .toolbar { if !library.categories.isEmpty { EditButton() } }
+        .namePrompt(T.categories.newCategory2, isPresented: $isNaming, name: $name, done: library.addCategory)
+    }
+
+    private func show(_ shelf: LibraryShelf, _ isVisible: Bool) {
+        app.core.showErrors { try $0.setShelfVisible(tracker: library.tracker, shelf: shelf, isVisible: isVisible) }
+        settings.reload()
     }
 }
 
@@ -98,7 +112,7 @@ extension CategoryRule {
 }
 extension SeriesCategory {
     /// A locked one asks first.
-    func opens(_ reason: (String) -> String) async -> Bool { rule == .locked ? await AppLock.shared.ask(reason(name)) : true }
+    func authenticateIfLocked(_ reason: (String) -> String) async -> Bool { rule == .locked ? await AppLock.shared.authenticate(reason(name)) : true }
 }
 
 /// The name of a category, and where its series can be seen.
@@ -120,7 +134,7 @@ private struct CategoryScreen: View {
             SwiftUI.Section(T.categories.name) { TextField(T.categories.name, text: $name).onSubmit(rename).submitLabel(.done) }
             SwiftUI.Section {
                 Picker(T.categories.showSeries, selection: Binding(get: { category.rule }, set: change)) {
-                    ForEach(CategoryRule.allCases, id: \.self) { Text(Texts.said($0.label())) }
+                    ForEach(CategoryRule.allCases, id: \.self) { Text(Texts.observed($0.label())) }
                 }
                 .pickerStyle(.inline).labelsHidden()
             } header: { Text(T.categories.showSeries) } footer: { Text(T.categories.rulesText) }
@@ -132,7 +146,7 @@ private struct CategoryScreen: View {
 
     private func change(_ rule: CategoryRule) {
         Task {
-            guard await category.opens(T.lock.changeCategory) else { return }
+            guard await category.authenticateIfLocked(T.lock.changeCategory) else { return }
             library.setRule(rule, of: category.name)
             category.rule = rule
         }

@@ -1,16 +1,27 @@
 package party.cleo.vendetta.reader
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import party.cleo.vendetta.app.Place
+import party.cleo.vendetta.app.Route
+import party.cleo.vendetta.app.Stack
 import party.cleo.vendetta.app.T
+import party.cleo.vendetta.app.Texts
 import party.cleo.vendetta.components.rememberChoice
-import party.cleo.vendetta.design.BarButton
+import party.cleo.vendetta.core.ReaderSettingsPage
+import party.cleo.vendetta.core.ReaderScope
+import party.cleo.vendetta.design.BarTextButton
 import party.cleo.vendetta.design.ErrorDialog
 import party.cleo.vendetta.design.Segments
 import party.cleo.vendetta.design.Sheet
@@ -20,14 +31,36 @@ import party.cleo.vendetta.settings.FormKind
 import party.cleo.vendetta.settings.form
 import party.cleo.vendetta.settings.rememberForm
 
-/** Every change shows right away behind it. */
-// parity: reader.series-settings
+/** The settings sheet of the reader. Changes are visible behind it at once. */
+// parity: reader.series-settings, reader.kind-settings
 @Composable
-fun SettingsForReader(model: ReaderModel, onClosed: () -> Unit) = Sheet(onClosed, isHalf = true) { close ->
-    var isForSeries by rememberChoice("reader settings of series")
-    val form = rememberForm(if (isForSeries) FormKind.Reader(model.item.id, model.usual) else FormKind.Reader(null, model.mode))
-    SheetBar(T.reader.reader, trailing = { BarButton(T.common.done, onClick = close) })
-    Segments(listOf(false to T.reader.allSeries, true to T.reader.thisSeries), isForSeries, Modifier.padding(horizontal = Sizes.margin)) { isForSeries = it }
+fun ReaderSettingsSheet(model: ReaderModel, onClosed: () -> Unit) = Sheet(onClosed, isHalf = true) { close ->
+    val routes = remember { mutableStateListOf(Route(Place.Own { SettingsList(model, close) })) }
+    Box(Modifier.fillMaxSize()) { Stack(routes, close) { place -> (place as? Place.Own)?.content() } }
+}
+
+@Composable
+private fun SettingsList(model: ReaderModel, close: () -> Unit) = Column {
+    var showsAll by rememberChoice("reader settings of all")
+    var showsKind by rememberChoice("reader settings of kind")
+    // Selects the tab whose settings apply to this series.
+    remember {
+        val scope = model.logErrors { model.app.core.customReaderScope(model.scope) }
+        if (scope != null) {
+            showsAll = false
+            showsKind = scope is ReaderScope.Kind
+        }
+    }
+    val allForm = FormKind.Reader(ReaderScope.All, model.mode, ReaderSettingsPage.QUICK, model.scope)
+    val kindForm = model.seriesKind?.let { FormKind.Reader(ReaderScope.Kind(it), model.mode, ReaderSettingsPage.QUICK, model.scope) to Texts.observed(it.label()) }
+    val seriesForm = FormKind.Reader(model.scope, model.defaultMode, ReaderSettingsPage.QUICK)
+    val selectedForm = if (showsAll) allForm else kindForm?.first?.takeIf { showsKind } ?: seriesForm
+    val form = rememberForm(selectedForm)
+    SheetBar(T.reader.reader, trailing = { BarTextButton(T.common.done, onClick = close) })
+    Segments(listOfNotNull(allForm to T.reader.allSeries, kindForm, seriesForm to T.reader.thisSeries), selectedForm, Modifier.padding(horizontal = Sizes.margin)) {
+        showsAll = it == allForm
+        showsKind = it == kindForm?.first
+    }
     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) { form(form) }
     ErrorDialog(form.error) { form.error = null }
 }

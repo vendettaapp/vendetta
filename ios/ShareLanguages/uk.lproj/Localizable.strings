@@ -1,0 +1,4 @@
+/* Made by scripts/texts.ts from texts/*.toml. Don't edit it. */
+open_yourself = "Не вдалося відкрити Vendetta звідси. Скопіюйте це, відкрийте Vendetta та вставте в пошук.";
+copy = "Скопіювати";
+close = "Закрити";

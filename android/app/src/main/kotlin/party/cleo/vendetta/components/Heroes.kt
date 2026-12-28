@@ -43,16 +43,19 @@ import party.cleo.vendetta.design.Sizes
 import party.cleo.vendetta.design.Text
 import party.cleo.vendetta.design.bold
 import party.cleo.vendetta.design.digits
+import party.cleo.vendetta.design.faded
 import party.cleo.vendetta.design.hiddenWhileLoading
+import party.cleo.vendetta.design.isEink
+import party.cleo.vendetta.design.onPicture
 import party.cleo.vendetta.design.palette
 import party.cleo.vendetta.design.semibold
-import party.cleo.vendetta.reader.Picture
+import party.cleo.vendetta.design.shaded
 
 /** One picture after the other, as wide as the page. */
 @Composable
 fun HeroCarousel(items: List<SeriesItem>) = Rail {
     itemsIndexed(items) { _, item ->
-        SeriesButton(item) { Picture(item.cover, item.title, item.subtitle, Modifier.fillParentMaxWidth().height(260.dp), palette.cornerRadius * 2, isLarge = true, isMature = item.mature) }
+        SeriesButton(item) { BannerImage(item.cover, item.title, item.subtitle, Modifier.fillParentMaxWidth().height(260.dp), palette.cornerRadius * 2, isLarge = true, isMature = item.mature) }
     }
 }
 
@@ -66,8 +69,8 @@ fun FullHero(items: List<SeriesItem>) = Box {
         SeriesButton(item) {
             Box(Modifier.fillMaxWidth().height(380.dp), Alignment.BottomStart) {
                 RemoteImage(item.cover, Modifier.fillMaxSize(), isMature = item.mature)
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to palette.background.copy(alpha = 0f), 0.8f to palette.background.copy(alpha = 0.85f), 1f to palette.background)))
-                Column(Modifier.padding(start = Sizes.margin, end = 72.dp, bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.fillMaxSize().shaded(Brush.verticalGradient(0.45f to palette.background.copy(alpha = 0f), 0.8f to palette.background.copy(alpha = 0.85f), 1f to palette.background)))
+                Column(Modifier.onPicture().padding(start = Sizes.margin, end = 72.dp, bottom = 10.dp), Arrangement.spacedBy(6.dp)) {
                     if (item.badges.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { item.badges.forEach { BadgeView(it) } }
                     Text(item.title, style = Fonts.title1.bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     (item.note ?: item.subtitle)?.let { Text(it, style = Fonts.subheadline, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -77,7 +80,7 @@ fun FullHero(items: List<SeriesItem>) = Box {
     }
     Text(
         "${pager.currentPage + 1} / ${items.size}",
-        Modifier.align(Alignment.BottomEnd).hiddenWhileLoading().padding(Sizes.margin).background(Color.Black.copy(alpha = 0.6f), palette.control).padding(horizontal = 9.dp, vertical = 4.dp).clearAndSetSemantics {},
+        Modifier.align(Alignment.BottomEnd).hiddenWhileLoading().padding(Sizes.margin).background(Color.Black.faded(0.6f), palette.control).padding(horizontal = 9.dp, vertical = 4.dp).clearAndSetSemantics {},
         style = Fonts.caption.semibold.digits, color = Color.White,
     )
 }
@@ -109,7 +112,7 @@ fun FocusHero(items: List<SeriesItem>) = Column(verticalArrangement = Arrangemen
                     val away = distance(index)
                     scaleX = 1 - 0.16f * away
                     scaleY = scaleX
-                    alpha = 1 - 0.45f * away
+                    if (!isEink) alpha = 1 - 0.45f * away
                 }) { Cover(item.cover, width, isMature = item.mature) { if (palette.style.showsFacts) FactStrip(item, Modifier.align(Alignment.BottomStart).hiddenWhileLoading().padding(8.dp)) } }
             }
         }
@@ -124,6 +127,6 @@ fun FocusHero(items: List<SeriesItem>) = Column(verticalArrangement = Arrangemen
 
 /** Words in the corner of a picture. */
 @Composable
-fun Note(text: String, modifier: Modifier) = Text(
-    text, modifier.padding(8.dp).background(Color.Black.copy(alpha = 0.72f), palette.control).padding(horizontal = 7.dp, vertical = 4.dp), style = Fonts.caption2.bold, color = Color.White, maxLines = 1,
+fun HeroCaption(text: String, modifier: Modifier) = Text(
+    text, modifier.padding(8.dp).background(Color.Black.faded(0.72f), palette.control).padding(horizontal = 7.dp, vertical = 4.dp), style = Fonts.caption2.bold, color = Color.White, maxLines = 1,
 )

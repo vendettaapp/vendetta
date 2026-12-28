@@ -1,0 +1,4 @@
+/* Made by scripts/texts.ts from texts/*.toml. Don't edit it. */
+open_yourself = "Non è stato possibile aprire Vendetta da qui. Copia questo contenuto, apri Vendetta e incollalo nella ricerca.";
+copy = "Copia";
+close = "Chiudi";

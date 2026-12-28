@@ -15,35 +15,43 @@ required-features = ["bindgen-cli"]
 bindgen-cli = ["uniffi/cli"]
 
 [dependencies]
+argon2 = { version = "0.6", default-features = false, features = ["alloc", "zeroize"] }
 async-lock = "3"
 async-trait = "0.1"
 base64 = "0.22"
-ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
+chacha20poly1305 = "0.11"
+ed25519-dalek = "3"
 flate2 = "1"
 futures-channel = "0.3"
 futures-executor = "0.3"
 futures-timer = "3"
-getrandom = "0.3"
+getrandom = "0.4"
 quick-xml = { version = "0.42", features = ["serialize"] }
 prost = { version = "0.13", default-features = false, features = ["std", "derive"] }
 rquickjs = { version = "0.15", features = ["bindgen", "futures", "parallel"] }
-rusqlite = "0.44"
+rusqlite = { version = "0.44", features = ["functions", "hooks", "trace"] }
 semver = { version = "1", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sha2 = "0.10"
+sha2 = "0.11"
 thiserror = "2"
 uniffi = "0.33"
 unicode-normalization = "0.1"
 url = "2"
+zeroize = "1"
 zip = { version = "2", default-features = false, features = ["deflate"] }
+rar-reader = "0.1"
+sevenz-rust2 = { version = "0.30", default-features = false }
+tar = { version = "0.4", default-features = false }
+percent-encoding = "2"
 plist = { version = "1.11.0", default-features = false, features = ["serde"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
 
-# Android has no SQLite that apps may link against.
+# Android doesn't let apps link against the system's SQLite.
 [target.'cfg(target_os = "android")'.dependencies]
-rusqlite = { version = "0.44", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled", "functions", "hooks", "trace"] }
 
 [dev-dependencies]
 futures = "0.3"
+sevenz-rust2 = { version = "0.30", default-features = false, features = ["compress"] }
 tempfile = "3"

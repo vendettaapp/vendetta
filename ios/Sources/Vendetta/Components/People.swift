@@ -18,7 +18,7 @@ struct PeopleView: View {
     }
 
     private var people: some View {
-        ForEach(items.named { [$0.name, $0.detail, $0.image] }) { row in
+        ForEach(items.withStableKeys { [$0.name, $0.detail, $0.image] }) { row in
             let person = row.value
             if let action = person.action {
                 Button { perform(action) } label: { card(person) }.buttonStyle(PressStyle()).accessibilityElement(children: .combine)

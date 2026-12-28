@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.dp
 import party.cleo.vendetta.R
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.components.text
-import party.cleo.vendetta.design.BarButton
+import party.cleo.vendetta.design.BarTextButton
 import party.cleo.vendetta.design.ButtonRow
 import party.cleo.vendetta.design.Fonts
 import party.cleo.vendetta.design.Sheet
@@ -45,7 +45,7 @@ import party.cleo.vendetta.design.palette
 import party.cleo.vendetta.design.panel
 import party.cleo.vendetta.settings.color
 
-/** What someone wrote about a series, for themselves. */
+/** The user's private notes about a series. */
 // parity: series.note
 @Composable
 fun NoteBox(note: String, modifier: Modifier = Modifier, edit: () -> Unit) = Row(
@@ -62,27 +62,30 @@ fun NoteEditor(note: String, save: (String) -> Unit, onClosed: () -> Unit) {
     val focus = remember { FocusRequester() }
     val isChanged = text.text != note
     // What was written isn't lost to a careless swipe.
-    Sheet(onClosed, isHeld = isChanged) { close ->
+    Sheet(onClosed, preventsDismissal = isChanged) { close ->
         val finish = { new: String ->
             save(new.trim())
             close()
         }
-        SheetBar(T.notes.note, { BarButton(T.common.cancel, onClick = close) }, { BarButton(T.common.done, isChanged) { finish(text.text) } })
+        SheetBar(T.notes.note, { BarTextButton(T.common.cancel, onClick = close) }, { BarTextButton(T.common.done, isChanged) { finish(text.text) } })
         LazyColumn(Modifier.imePadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
             group(footer = T.notes.onlyForYouItStays) {
                 row {
-                    Box {
-                        BasicTextField(
-                            text, { text = it }, Modifier.fillMaxWidth().focusRequester(focus).padding(16.dp).semantics { contentDescription = T.notes.note },
-                            textStyle = Fonts.body.copy(color = palette.text), cursorBrush = SolidColor(palette.link), minLines = 6,
-                            keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
-                        )
-                        if (text.text.isEmpty()) Text(T.notes.note, Modifier.padding(16.dp).clearAndSetSemantics {}, color = palette.muted)
-                    }
+                    NoteField(text, T.notes.note, Modifier.focusRequester(focus), minLines = 6) { text = it }
                     LaunchedEffect(Unit) { focus.requestFocus() }
                 }
             }
             if (note.isNotEmpty()) group { row { ButtonRow(T.notes.deleteNote, destructive = true) { finish("") } } }
         }
     }
+}
+
+@Composable
+fun NoteField(text: TextFieldValue, label: String, modifier: Modifier = Modifier, minLines: Int = 3, change: (TextFieldValue) -> Unit) = Box {
+    BasicTextField(
+        text, change, modifier.fillMaxWidth().padding(16.dp).semantics { contentDescription = label },
+        textStyle = Fonts.body.copy(color = palette.text), cursorBrush = SolidColor(palette.link), minLines = minLines,
+        keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences),
+    )
+    if (text.text.isEmpty()) Text(label, Modifier.padding(16.dp).clearAndSetSemantics {}, color = palette.muted)
 }

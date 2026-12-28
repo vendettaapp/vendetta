@@ -8,7 +8,10 @@ struct Route: Hashable {
         case series(id: String, preview: SeriesItem?, source: String?)
         case page(PageRef)
         case search(query: String, filters: [String: FilterValue])
+        /// The series that a list leaves out.
+        case hidden([SeriesItem])
         case history
+        case releases
     }
     let id = UUID()
     let screen: Screen
@@ -18,7 +21,7 @@ struct Route: Hashable {
 }
 
 /// Carries out what plugins describe as data.
-struct Performer {
+struct ActionHandler {
     var open: (Route.Screen) -> Void = { _ in }
     var openURL: (URL) -> Void = { _ in }
     var openSheet: (AppSheet) -> Void = { _ in }
@@ -43,12 +46,12 @@ struct Performer {
 
 extension EnvironmentValues {
     private struct PerformKey: EnvironmentKey {
-        nonisolated(unsafe) static let defaultValue = MainActor.assumeIsolated { Performer() }
+        nonisolated(unsafe) static let defaultValue = MainActor.assumeIsolated { ActionHandler() }
     }
     private struct ZoomKey: EnvironmentKey {
         nonisolated static let defaultValue: Namespace.ID? = nil
     }
-    var perform: Performer {
+    var perform: ActionHandler {
         get { self[PerformKey.self] }
         set { self[PerformKey.self] = newValue }
     }
@@ -60,16 +63,26 @@ extension EnvironmentValues {
 }
 
 enum AppSheet: Hashable, Identifiable {
-    case trackers, sources
+    case trackers, backup, downloads, sources
+    /// The user's own.
+    case files
+    /// The settings of one, by its id.
+    case server(String)
+    /// The log for a computer with this address, which a link gave.
+    case logServer(String)
     /// Which one a series is where the comments come from.
     case commentSeries(provider: String, series: String)
     var id: Self { self }
 }
 
+enum SearchRole { case hasField, opensResults, not }
+
 struct Stack<Root: View>: View {
     let tracker: Tracker
     /// A series to open from outside.
-    var asked: Binding<String?> = .constant(nil)
+    var requestedSeries: Binding<String?> = .constant(nil)
+    /// What this one does when something outside asks to look for a title.
+    var searching = SearchRole.not
     @ViewBuilder let root: Root
     @State private var path: [Route] = []
     @Namespace private var zoom
@@ -81,21 +94,40 @@ struct Stack<Root: View>: View {
             root.navigationDestination(for: Route.self) { route in
                 switch route.screen {
                 case .series(let id, let preview, let source):
-                    SeriesScreen(tracker: tracker, id: id, preview: preview).modifier(ZoomTarget(id: source, namespace: zoom))
+                    SeriesScreen(tracker: tracker, id: id, preview: preview, app: app).modifier(ZoomTarget(id: source, namespace: zoom))
                 case .history: HistoryScreen(tracker: tracker)
+                case .releases: ReleasesScreen(tracker: tracker)
                 case .page(let ref): PageScreen(tracker: tracker, ref: ref)
                 case .search(let query, let filters):
                     ResultsScreen(tracker: tracker, query: query, filters: filters)
+                case .hidden(let items): HiddenInListScreen(tracker: tracker, items: items)
                 }
             }
         }
-        .onChange(of: asked.wrappedValue, initial: true) {
-            guard let series = asked.wrappedValue else { return }
+        .onChange(of: requestedSeries.wrappedValue, initial: true) {
+            guard let series = requestedSeries.wrappedValue else { return }
             path = [Route(screen: .series(id: series, preview: nil, source: nil))]
-            asked.wrappedValue = nil
+            requestedSeries.wrappedValue = nil
         }
-        .environment(\.perform, Performer(open: { path.append(Route(screen: $0)) }, openURL: { openURL($0) }, openSheet: { app.sheet = $0 }))
+        .onChange(of: app.requestedQuery, initial: true) { _, query in
+            guard let query else { return }
+            switch searching {
+            // It takes the query itself, but has to be in front.
+            case .hasField: path = []
+            case .opensResults:
+                path.append(Route(screen: .search(query: query, filters: [:])))
+                app.requestedQuery = nil
+            case .not: break
+            }
+        }
+        .environment(\.perform, ActionHandler(open: push, openURL: { openURL($0) }, openSheet: { app.sheet = $0 }))
         .environment(\.zoom, zoom)
+    }
+
+    private func push(_ screen: Route.Screen) {
+        // A text field that still has the focus would bring the keyboard back on return.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        path.append(Route(screen: screen))
     }
 }
 

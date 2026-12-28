@@ -10,10 +10,12 @@ struct FilterBar: View {
     /// Shows a saved search, where there are any.
     let open: ((SavedSearch) -> Void)?
     let edit: () -> Void
-    @State private var saved: [SavedSearch] = []
+    @State private var searches = SearchHistory(recent: [], saved: [], defaultName: nil)
+    private var saved: [SavedSearch] { searches.saved }
     @State private var isNaming = false
     @State private var name = ""
     @Environment(AppModel.self) private var app
+    @Environment(AppSettings.self) private var settings
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -40,7 +42,7 @@ struct FilterBar: View {
                         }
                     }
                 }
-                ForEach(chosenFilters(available: available, values: filters), id: \.self) { entry in
+                ForEach(activeFilters(available: available, values: filters), id: \.self) { entry in
                     Button { filters = withoutFilter(values: filters, chosen: entry) } label: {
                         chip(on: true) {
                             Text(entry.text)
@@ -54,13 +56,13 @@ struct FilterBar: View {
         }
         .padding(.vertical, 8)
         .onAppear(perform: reload)
-        .naming(T.filters.saveSearch, isPresented: $isNaming, name: $name) { name in
-            app.core.attempt { try $0.saveSearch(tracker: tracker.id, search: SavedSearch(name: name, query: query, filters: filters)) }
+        .namePrompt(T.filters.saveSearch, isPresented: $isNaming, name: $name) { name in
+            app.core.showErrors { try $0.saveSearch(tracker: tracker.id, search: SavedSearch(name: name, query: query, filters: filters)) }
             reload()
         }
     }
 
-    private func reload() { saved = (try? app.core.searches(tracker: tracker.id).saved) ?? [] }
+    private func reload() { if let known = app.core.logErrors({ try $0.searchHistory(tracker: tracker.id) }) { searches = known } }
 
     /// Searches that were kept, with everything that was chosen.
     // parity: search.saved
@@ -74,10 +76,30 @@ struct FilterBar: View {
             }
             .disabled(query.isEmpty && filters.isEmpty)
             if !saved.isEmpty {
+                // parity: search.start
+                Picker(T.filters.openSearchWith, systemImage: "star", selection: Binding(get: { searches.defaultSearch()?.name }, set: { name in
+                    app.core.showErrors { try $0.setDefaultSearch(tracker: tracker.id, name: name) }
+                    reload()
+                })) {
+                    Text(T.filters.nothing).tag(String?.none)
+                    ForEach(saved, id: \.name) { Text($0.name).tag(String?.some($0.name)) }
+                }
+                .pickerStyle(.menu)
+                // parity: search.notify
+                if settings.notifiesNewChapters, !tracker.isBuiltIn {
+                    Menu(T.filters.notifyAboutNew, systemImage: "bell") {
+                        ForEach(saved, id: \.name) { search in
+                            Toggle(search.name, isOn: Binding(get: { search.notifiesNewSeries }, set: { isOn in
+                                app.core.showErrors { try $0.setSearchNotifications(tracker: tracker.id, name: search.name, isOn: isOn) }
+                                reload()
+                            }))
+                        }
+                    }
+                }
                 Menu(T.common.remove, systemImage: "trash") {
                     ForEach(saved, id: \.name) { search in
                         Button(search.name, role: .destructive) {
-                            app.core.attempt { try $0.removeSavedSearch(tracker: tracker.id, name: search.name) }
+                            app.core.showErrors { try $0.removeSavedSearch(tracker: tracker.id, name: search.name) }
                             reload()
                         }
                     }

@@ -1,12 +1,12 @@
 import SwiftUI
 import VendettaCore
 
-/// One tracker, with the bar that the reader arranged.
+/// One tracker, with the bar that the user arranged.
 // parity: app.tabs, app.start, app.tab-bar
 struct TrackerView: View {
     let tracker: Tracker
     @State private var tab: String
-    @State private var known = Remembered<TabsKey, [BarTab]>()
+    @State private var cachedTabs = Memoized<TabsKey, [TabBarItem]>()
     @Environment(\.palette) private var palette
     @Environment(AppModel.self) private var app
     @Environment(AppSettings.self) private var settings
@@ -14,7 +14,7 @@ struct TrackerView: View {
     init(tracker: Tracker) {
         self.tracker = tracker
         let tabs = Self.tabs(tracker, AppModel.shared?.core)
-        let start: BarTab? = switch AppSettings.shared.start {
+        let start: TabBarItem? = switch AppSettings.shared.startTab {
         case .library: tabs.first { $0.content == .library }
         case .search: tabs.first { $0.content == .search }
         case .first: nil
@@ -27,68 +27,63 @@ struct TrackerView: View {
         let tracker: Tracker
         let settings, generation: Int
     }
-    private static func tabs(_ tracker: Tracker, _ core: Vendetta?) -> [BarTab] {
-        ((try? core?.tabBar(tracker: tracker.id)) ?? []).filter(\.isShown)
+    private static func tabs(_ tracker: Tracker, _ core: Vendetta?) -> [TabBarItem] {
+        ((try? core?.tabBar(tracker: tracker.id)) ?? []).filter(\.isVisible)
     }
 
     var body: some View {
         @Bindable var app = app
-        let tabs = known.value(for: TabsKey(tracker: tracker, settings: settings.changes, generation: app.generation)) { Self.tabs(tracker, app.core) }
+        let tabs = cachedTabs.value(for: TabsKey(tracker: tracker, settings: settings.revision, generation: app.contentRevision)) { Self.tabs(tracker, app.core) }
         // Where series from outside open.
         let door = (tabs.first { $0.content == .library } ?? tabs.first)?.id
-        bar(tabs, door: door)
+        tabBar(tabs, door: door)
             // When tabs trade places, the system mixes up their icons.
             .id(tabs.map(\.id))
-            .fullScreenCover(item: $app.reading) { ReaderScreen(model: $0) }
+            .fullScreenCover(item: $app.activeReader) { ReaderScreen(model: $0) }
             .overlay {
-                if app.starting != nil {
+                if app.openingItem != nil {
                     ProgressView().controlSize(.large).padding(24).background(.regularMaterial, in: .rect(cornerRadius: 20, style: .continuous)).transition(.opacity)
                 }
             }
-            .animation(.snappy, value: app.starting)
+            .animation(.snappy, value: app.openingItem)
             .modifier(SeriesMenuSheets())
             .modifier(UndoBar(bottom: 62))
             // The library may have taken the series and cleared `asked` by the time this runs.
-            .onChange(of: app.asked, initial: true) { _, series in if series != nil, let door { tab = door } }
+            .onChange(of: app.requestedSeries, initial: true) { _, series in if series != nil, let door { tab = door } }
             .onChange(of: tabs.map(\.id)) { _, ids in if !ids.contains(tab), let first = ids.first { tab = first } }
             .alert(for: $app.startError)
-            // parity: app.shortcuts
-            .onChange(of: app.shortcut, initial: true) {
-                guard let shortcut = app.shortcut else { return }
-                app.shortcut = nil
-                switch shortcut {
-                case .search: if let search = tabs.first(where: { $0.content == .search }) { tab = search.id }
-                case .library: if let door { tab = door }
-                case .resume:
-                    guard let last = (try? app.core.history(tracker: tracker.id, title: "", skip: 0, limit: 1))?.first else { return }
-                    Task { if await !app.continueReading(last.item) { app.asked = last.item.id } }
-                }
+            .onChange(of: app.requestedTab, initial: true) {
+                guard let asked = app.requestedTab else { return }
+                app.requestedTab = nil
+                if let found = tabs.first(where: { $0.content == asked })?.id ?? door { tab = found }
             }
     }
 
-    @ViewBuilder private func bar(_ tabs: [BarTab], door: String?) -> some View {
+    @ViewBuilder private func tabBar(_ tabs: [TabBarItem], door: String?) -> some View {
         if #available(iOS 18, *) {
             TabView(selection: $tab) {
                 ForEach(tabs, id: \.id) { tab in
                     // The system sets search apart at the end of the bar, on iOS 26 as a button of its own. That is only right when it is the last one.
-                    Tab(tab.title, systemImage: symbol(tab.icon) ?? "square", value: tab.id, role: tab.content == .search && tab == tabs.last ? .apart : nil) { stack(tab, door) }
+                    Tab(tab.title, systemImage: symbol(tab.icon) ?? "square", value: tab.id, role: tab.content == .search && tab == tabs.last ? .separateRole : nil) { tabStack(tab, door, tabs) }
                 }
             }
-            .modifier(SmallWhileReading())
+            .modifier(MinimizesWhileScrolling())
         } else {
             TabView(selection: $tab) {
                 ForEach(tabs, id: \.id) { tab in
-                    stack(tab, door).tabItem { Label(tab.title, systemImage: symbol(tab.icon) ?? "square") }.tag(tab.id)
+                    tabStack(tab, door, tabs).tabItem { Label(tab.title, systemImage: symbol(tab.icon) ?? "square") }.tag(tab.id)
                 }
             }
         }
     }
 
-    private func stack(_ tab: BarTab, _ door: String?) -> some View {
+    private func tabStack(_ tab: TabBarItem, _ door: String?, _ tabs: [TabBarItem]) -> some View {
         @Bindable var app = app
-        return Stack(tracker: tracker, asked: tab.id == door ? $app.asked : .constant(nil)) {
+        // Search can be left out of the bar. What it finds still has a place then.
+        let searching: SearchRole = tab.content == .search ? .hasField : tab.id == door && !tabs.contains { $0.content == .search } ? .opensResults : .not
+        return Stack(tracker: tracker, requestedSeries: tab.id == door ? $app.requestedSeries : .constant(nil), searching: searching) {
             switch tab.content {
-            case .page(let page): PageScreen(tracker: tracker, ref: page, isRoot: true, name: tab.namesPage ? tab.title : nil)
+            case .page(let page): PageScreen(tracker: tracker, ref: page, isRoot: true, name: tab.isPageTitle ? tab.title : nil)
             case .library: LibraryScreen(tracker: tracker)
             case .search: SearchScreen(tracker: tracker)
             case .history: HistoryScreen(tracker: tracker, isRoot: true)
@@ -101,11 +96,11 @@ struct TrackerView: View {
 @available(iOS 18, *)
 private extension TabRole {
     /// From iOS 27 on, search only stands apart where choosing it also opens the keyboard.
-    static var apart: TabRole { if #available(iOS 27, *) { .prominent } else { .search } }
+    static var separateRole: TabRole { if #available(iOS 27, *) { .prominent } else { .search } }
 }
 
 /// The bar makes room when the page goes down, and comes back when it goes up.
-private struct SmallWhileReading: ViewModifier {
+private struct MinimizesWhileScrolling: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26, *) { content.tabBarMinimizeBehavior(.onScrollDown) } else { content }
     }

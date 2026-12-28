@@ -2,19 +2,19 @@ import SwiftUI
 import VendettaCore
 
 extension AppModel {
-    /// Where series of this one can be tracked too. Those from sources can also be linked without an account.
-    func others(than tracker: Tracker) -> [Tracker] {
+    /// The trackers that series of this tracker can be linked to. Those of the built-in tracker can also be linked without an account.
+    func linkedTrackers(of tracker: Tracker) -> [Tracker] {
         trackers.filter { !$0.isBuiltIn && $0.id != tracker.id && (tracker.isBuiltIn || $0.account != nil) }
     }
 }
 
 /// Which other trackers a series is on. A change to one goes to all of them.
 // parity: trackers.several
-struct OtherTrackersScreen: View {
+struct LinkedTrackersScreen: View {
     let tracker: Tracker
     let item: SeriesItem
 
-    @State private var others: [OtherTracker] = []
+    @State private var linkedTrackers: [OtherTracker] = []
     @State private var error: CoreError?
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -23,9 +23,9 @@ struct OtherTrackersScreen: View {
         NavigationStack {
             ThemedList {
                 SwiftUI.Section {
-                    ForEach(others, id: \.id) { other in
+                    ForEach(linkedTrackers, id: \.id) { other in
                         NavigationLink {
-                            OtherTrackerChoice(tracker: tracker, item: item, other: other) { change(other, $0) }
+                            TrackerMatchPicker(tracker: tracker, item: item, other: other) { change(other, $0) }
                         } label: { row(other) }
                     }
                 } footer: {
@@ -53,24 +53,49 @@ struct OtherTrackersScreen: View {
     }
 
     private func reload() {
-        do { others = try app.core.otherTrackers(tracker: tracker.id, series: item.id) } catch { self.error = error.core }
+        do { linkedTrackers = try app.core.otherTrackers(tracker: tracker.id, series: item.id) } catch { self.error = error.core }
     }
     private func change(_ other: OtherTracker, _ twin: SeriesItem?) {
         do {
             if let twin {
-                try app.core.trackTogether(tracker: tracker.id, item: item, other: other.id, twin: twin)
+                try app.core.linkTrackerSeries(tracker: tracker.id, item: item, other: other.id, linked: twin)
             } else {
-                try app.core.stopTrackingTogether(tracker: tracker.id, series: item.id, other: other.id)
+                try app.core.unlinkTrackerSeries(tracker: tracker.id, series: item.id, other: other.id)
             }
-            app.librariesEdited()
+            app.librariesChanged()
             app.linksChanged()
         } catch { self.error = error.core }
         reload()
     }
 }
 
-/// Finds the series on the other tracker and lets the reader say which one it is.
-private struct OtherTrackerChoice: View {
+/// On the page of a series that could be one of several there.
+struct TrackerMatchPrompt: View {
+    let other: OtherTracker
+    let chooseMatch: () -> Void
+    let dismissMatch: () -> Void
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                TrackerIcon(path: other.iconPath, size: 24)
+                Text(T.trackers.whichOneOn(name: other.name)).font(.subheadline)
+            }
+            HStack(spacing: 10) {
+                PillButton(title: T.trackers.choose, action: chooseMatch)
+                PillButton(title: T.trackers.dontAskAgain, action: dismissMatch)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(palette.inset(14))
+        .panel(palette)
+        .padding(.horizontal, Sizes.margin)
+    }
+}
+
+/// Finds the series on the other tracker and lets the user say which one it is.
+private struct TrackerMatchPicker: View {
     let tracker: Tracker
     let item: SeriesItem
     let other: OtherTracker
@@ -87,7 +112,7 @@ private struct OtherTrackerChoice: View {
                 MatchChoice(
                     row: MatchRow(id: item.id, title: item.title, cover: item.cover, detail: item.subtitle ?? ""),
                     from: tracker.name, to: other.name, options: options, removal: T.trackers.stopTrackingTogether,
-                    search: { try await app.core.searchForImport(tracker: other.id, query: $0).map(option) },
+                    search: { try await app.core.searchImportCandidates(tracker: other.id, query: $0).map(option) },
                     pick: Binding(get: { other.item.map(option) }, set: { picked($0?.value) })
                 )
             } else if let error {
@@ -113,7 +138,7 @@ private struct OtherTrackerChoice: View {
 }
 
 /// Several series at once, for when a tracker comes later than the library.
-struct LinkReview: View {
+struct TrackerMatchReview: View {
     let tracker: Tracker
     let other: Tracker
     let entries: [LibraryEntry]
@@ -123,19 +148,19 @@ struct LinkReview: View {
         // In the list across all trackers, some are on that one already.
         let items = Dictionary(entries.map(\.item).filter { !$0.id.hasPrefix("@\(other.id)/") }.map { ($0.id, $0) }) { a, _ in a }
         MatchReview(
-            title: T.trackers.linkTo(name: other.name), verb: T.trackers.link, question: { T.trackers.linkQuestion($0) }, from: tracker.name, to: other.name,
+            title: T.trackers.linkTo(name: other.name), confirmLabel: T.trackers.link, confirmationText: { T.trackers.linkQuestion($0) }, from: tracker.name, to: other.name,
             rows: items.values.sorted { $0.title < $1.title }.map { MatchRow(id: $0.id, title: $0.title, cover: $0.cover, detail: $0.subtitle ?? "") },
-            look: { series in
+            findMatch: { series in
                 let found = try await app.core.matchOnTracker(tracker: tracker.id, series: series, other: other.id)
-                return MatchAnswer(isCertain: found.isCertain, options: found.candidates.map(option))
+                return MatchResult(isCertain: found.isCertain, options: found.candidates.map(option))
             },
-            search: { try await app.core.searchForImport(tracker: other.id, query: $0).map(option) },
-            note: T.trackers.linkedTakesItAlong
+            search: { try await app.core.searchImportCandidates(tracker: other.id, query: $0).map(option) },
+            warning: T.trackers.linkedTakesItAlong
         ) { picks in
             for (series, twin) in picks {
-                if let item = items[series] { try app.core.trackTogether(tracker: tracker.id, item: item, other: other.id, twin: twin) }
+                if let item = items[series] { try app.core.linkTrackerSeries(tracker: tracker.id, item: item, other: other.id, linked: twin) }
             }
-            app.librariesEdited()
+            app.librariesChanged()
             app.linksChanged()
         }
     }

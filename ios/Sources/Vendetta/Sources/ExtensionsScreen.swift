@@ -3,24 +3,24 @@ import VendettaCore
 
 // parity: sources.extensions
 struct ExtensionsScreen: View {
-    let place: SourcePlace
+    let place: SourceBackend
     @Environment(AppModel.self) private var app
     @State private var extensions: [VendettaCore.Extension]?
-    @State private var busy: Set<String> = []
+    @State private var busyPackages: Set<String> = []
     @State private var removing: VendettaCore.Extension?
     @State private var query = ""
-    @State private var failure: CoreError?
+    @State private var loadError: CoreError?
     @State private var error: CoreError?
 
     var body: some View {
         ThemedList {
             if let extensions {
                 let found = extensions.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
-                let updates = found.filter { $0.installed && $0.hasUpdate }
-                let installed = found.filter { $0.installed && !$0.hasUpdate }
-                let offered = found.filter { !$0.installed && !$0.obsolete && SourceLanguages.shows($0.language) }
+                let updates = found.filter { $0.isInstalled && $0.hasUpdate }
+                let installed = found.filter { $0.isInstalled && !$0.hasUpdate }
+                let offered = found.filter { !$0.isInstalled && !$0.isObsolete && SourceLanguages.shows($0.language) }
                 // Servers also mark sites that have a little of it, so there it only gets a label.
-                let others = offered.filter { place == .server || !$0.mature || app.matureContent }
+                let others = offered.filter { place == .server || !$0.isMature || app.matureContent }
                 if !updates.isEmpty {
                     SwiftUI.Section {
                         ForEach(updates, id: \.id, content: row)
@@ -29,7 +29,7 @@ struct ExtensionsScreen: View {
                             Text(T.sources.updates)
                             Spacer()
                             if updates.count > 1 {
-                                Button(T.sources.updateAll) { updates.filter { !busy.contains($0.id) }.forEach { change($0, .update) } }.font(.footnote.bold()).textCase(nil)
+                                Button(T.sources.updateAll) { updates.filter { !busyPackages.contains($0.id) }.forEach { change($0, .update) } }.font(.footnote.bold()).textCase(nil)
                             }
                         }
                     }
@@ -43,32 +43,30 @@ struct ExtensionsScreen: View {
                 }
                 if extensions.isEmpty {
                     SwiftUI.Section {
-                        NavigationLink(T.sources.addASourceRepository) { ExtensionRepositoriesScreen(place: place) }
+                        NavigationLink(T.sources.addASourceRepository) { ExtensionRepositoriesScreen(place: place, opensAddPrompt: true) }
                     } footer: {
                         Text(T.sources.vendettaComesWithoutAnySources)
                     }
                 } else if found.isEmpty || others.count + updates.count + installed.count == 0 && offered.isEmpty {
-                    ContentUnavailableView.search(text: query)
+                    if query.isEmpty {
+                        // All are in other languages.
+                        NavigationLink { LanguagesScreen(all: Set(extensions.map(\.language)).subtracting(["all"])) } label: { LabeledContent(T.sources.languages, value: T.sources.hiddenCount(extensions.count)) }
+                    } else { ContentUnavailableView.search(text: query) }
                 }
-            } else if let failure {
-                ErrorView(error: failure, compact: true) { await load(refresh: true) }
+            } else if let loadError {
+                ErrorView(error: loadError, compact: true) { await load(refresh: true) }
             } else {
                 ProgressView().frame(maxWidth: .infinity)
             }
         }
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: T.sources.searchSources)
-        .animation(.default, value: extensions?.filter(\.installed).map(\.id))
+        .searchable($query, prompt: T.sources.searchSources, isShown: extensions?.isEmpty != true)
+        .animation(.default, value: extensions?.filter(\.isInstalled).map(\.id))
         .navigationTitle(T.sources.getSources)
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await load(refresh: true) }
         // Coming back from the repositories can bring new ones.
         .onAppear { Task { await load(refresh: false) } }
-        .confirmationDialog(T.common.removeQuestion(name: removing?.name ?? ""), isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                            titleVisibility: .visible, presenting: removing) { item in
-            Button(T.common.remove, role: .destructive) { change(item, .uninstall) }
-        } message: { _ in
-            Text(T.sources.seriesLinkedToItCant)
-        }
+        .confirmation($removing, { T.common.removeQuestion(name: $0.name) }, message: T.sources.seriesLinkedToItCant, button: T.common.remove) { change($0, .uninstall) }
         .alert(for: $error)
     }
 
@@ -87,25 +85,25 @@ struct ExtensionsScreen: View {
                 HStack(spacing: 6) {
                     Text(SourceLanguages.name(item.language))
                     Text(item.version)
-                    if item.mature { Text("18+").foregroundStyle(.red) }
-                    if item.obsolete { Text(T.sources.noLongerOffered).foregroundStyle(.orange) }
+                    if item.isMature { Text("18+").foregroundStyle(.red) }
+                    if item.isObsolete { Text(T.sources.noLongerOffered).foregroundStyle(.orange) }
                 }
                 .font(.caption).foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
-            if busy.contains(item.id) {
+            if busyPackages.contains(item.id) {
                 ProgressView()
             } else if item.hasUpdate {
                 button(T.sources.update, item, .update)
-            } else if !item.installed {
+            } else if !item.isInstalled {
                 button(T.sources.install, item, .install)
             }
         }
         .swipeActions {
-            if item.installed { Button(T.common.remove) { removing = item }.tint(.red) }
+            if item.isInstalled { Button(T.common.remove) { removing = item }.tint(.red) }
         }
         .contextMenu {
-            if item.installed { Button(T.common.remove, systemImage: "trash", role: .destructive) { removing = item } }
+            if item.isInstalled { RemoveButton(T.common.remove) { removing = item } }
         }
     }
 
@@ -115,24 +113,25 @@ struct ExtensionsScreen: View {
     }
 
     private func load(refresh: Bool) async {
-        failure = nil
+        loadError = nil
         do {
             let known = try await app.core.extensions(place: place, refresh: refresh)
             extensions = known.isEmpty && !refresh && place == .server ? try await app.core.extensions(place: place, refresh: true) : known
-            app.found(extensions ?? [], at: place)
+            app.handleExtensionUpdates(extensions ?? [], at: place)
         } catch {
             if error.isCancellation { return }
             // One repository that doesn't answer leaves the others.
             if refresh, let known = try? await app.core.extensions(place: place, refresh: false) { extensions = known }
-            if extensions == nil { failure = error.core } else { self.error = error.core }
+            if extensions == nil { loadError = error.core } else { self.error = error.core }
         }
     }
     private func change(_ item: VendettaCore.Extension, _ kind: ExtensionChange) {
-        busy.insert(item.id)
+        busyPackages.insert(item.id)
         Task {
             do { try await app.core.changeExtension(place: place, id: item.id, change: kind) } catch { self.error = error.core }
+            app.downloads.run("a source was installed or removed")
             await load(refresh: false)
-            busy.remove(item.id)
+            busyPackages.remove(item.id)
         }
     }
 }

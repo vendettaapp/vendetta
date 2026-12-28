@@ -19,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -34,25 +33,25 @@ import party.cleo.vendetta.app.T
 // parity: app.undo
 @Composable
 fun UndoBar(app: AppModel) {
-    val step = app.undoable
+    val step = app.pendingUndo
     val access = LocalAccessibilityManager.current
     LaunchedEffect(step) {
         if (step == null) return@LaunchedEffect
-        // Some people set their device to leave more time for such things.
+        // Some users set their device to leave more time for such things.
         delay(access?.calculateRecommendedTimeoutMillis(6_000, containsText = true, containsControls = true) ?: 6_000)
-        app.undoable = null
+        app.dismissUndo()
     }
     // Above the tabs, which the settings don't have.
-    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(bottom = if (app.sheet == null) 92.dp else 12.dp), Alignment.BottomCenter) {
+    Box(Modifier.fillMaxSize().safeDrawingPadding().padding(bottom = if (app.sheet == null && !isWide) 92.dp else 12.dp), Alignment.BottomCenter) {
         AnimatedContent(step, transitionSpec = { slideInVertically { it / 2 } + fadeIn() togetherWith slideOutVertically { it / 2 } + fadeOut() }, contentAlignment = Alignment.Center) { shown ->
             if (shown == null) return@AnimatedContent
             Row(
-                Modifier.padding(horizontal = Sizes.margin).shadow(6.dp, palette.control).background(palette.sheet, palette.control).border(0.5.dp, palette.border, palette.control)
+                Modifier.padding(horizontal = Sizes.margin).raised(6.dp, palette.control).background(palette.sheet, palette.control).border(0.5.dp, palette.border, palette.control)
                     .heightIn(min = 48.dp).padding(start = 20.dp, end = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(shown.label(), Modifier.weight(1f, fill = false), style = Fonts.subheadline, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                TextButton(app::takeBack) { Text(T.undo.undo, style = Fonts.subheadline.semibold, color = palette.link) }
+                Text(shown.label(), Modifier.weight(1f, fill = false), style = Fonts.subheadline, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                TextButton(app::undoLastChange) { Text(T.undo.undo, style = Fonts.subheadline.semibold, color = palette.link) }
             }
         }
     }

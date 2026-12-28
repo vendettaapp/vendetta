@@ -6,14 +6,14 @@ struct AddSectionScreen: View {
     let tracker: Tracker
     let ref: PageRef
     @State private var error: CoreError?
-    @State private var known = Remembered<Int, [SectionOffer]>()
+    @State private var cachedSuggestions = Memoized<Int, [SectionSuggestion]>()
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let offers = known.value(for: app.pageChanges) { (try? app.core.sectionsToAdd(tracker: tracker.id, page: ref)) ?? [] }
+        let offers = cachedSuggestions.value(for: app.pageRevision) { app.core.logErrors { try $0.suggestedSections(tracker: tracker.id, page: ref) } ?? [] }
         // In the order they come.
-        let places = offers.reduce(into: [String]()) { if !$0.contains($1.place) { $0.append($1.place) } }
+        let places = offers.reduce(into: [String]()) { if !$0.contains($1.origin) { $0.append($1.origin) } }
         return ThemedList {
             SwiftUI.Section {
                 NavigationLink(T.pageEditor.fromASearch) { SearchSectionScreen(tracker: tracker, ref: ref, done: { dismiss() }) }
@@ -21,7 +21,7 @@ struct AddSectionScreen: View {
             }
             ForEach(places, id: \.self) { place in
                 SwiftUI.Section(place) {
-                    ForEach(offers.filter { $0.place == place }, id: \.self) { offer in
+                    ForEach(offers.filter { $0.origin == place }, id: \.self) { offer in
                         if case .search(let query, let filters, _) = offer.source {
                             NavigationLink(offer.title) { SearchSectionScreen(tracker: tracker, ref: ref, title: offer.title, query: query, filters: filters, done: { dismiss() }) }
                         } else {
@@ -44,7 +44,7 @@ struct AddSectionScreen: View {
         .task {
             // What the others have is only known once they were loaded.
             for tab in tracker.tabs where tab.page.id != ref.id && app.core.cachedPage(tracker: tracker.id, page: tab.page) == nil {
-                if (try? await app.core.page(tracker: tracker.id, page: tab.page)) != nil { app.pageChanged() }
+                if (try? await app.core.fetchPage(tracker: tracker.id, page: tab.page)) != nil { app.pageChanged() }
             }
         }
     }
@@ -57,7 +57,7 @@ private struct SearchSectionScreen: View {
     @State var query = ""
     @State var filters: [String: FilterValue] = [:]
     let done: () -> Void
-    @State private var layout = SearchLayout.covers
+    @State private var searchLayout = SearchLayout.covers
     @State private var available: [Filter] = []
     @State private var isFiltering = false
     @State private var error: CoreError?
@@ -76,8 +76,8 @@ private struct SearchSectionScreen: View {
                 .disabled(available.isEmpty)
             }
             SwiftUI.Section {
-                Picker(T.pageEditor.showAs, selection: $layout) { ForEach(SearchLayout.allCases, id: \.self) { Text(Texts.said($0.label())).tag($0) } }
-            } footer: { if layout == .grid { Text(T.pageEditor.itGoesOnForAs) } }
+                Picker(T.pageEditor.showAs, selection: $searchLayout) { ForEach(SearchLayout.allCases, id: \.self) { Text(Texts.observed($0.label())).tag($0) } }
+            } footer: { if searchLayout == .grid { Text(T.pageEditor.itGoesOnForAs) } }
         }
         .navigationTitle(T.pageEditor.fromASearch2)
         .navigationBarTitleDisplayMode(.inline)
@@ -85,7 +85,7 @@ private struct SearchSectionScreen: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button(T.common.add) {
                     do {
-                        try app.core.addSection(tracker: tracker.id, page: ref, title: title, source: .search(query: query, filters: filters, layout: layout))
+                        try app.core.addSection(tracker: tracker.id, page: ref, title: title, source: .search(query: query, filters: filters, layout: searchLayout))
                         app.pageChanged()
                         done()
                     } catch { self.error = error.core }
@@ -95,11 +95,11 @@ private struct SearchSectionScreen: View {
         }
         .sheet(isPresented: $isFiltering) {
             FilterSheet(available: available, filters: $filters, leading: tracker.leadingFilter, load: { chosen in
-                if let more = try? await app.core.searchFilters(tracker: tracker.id, chosen: chosen) { available = more }
+                if let more = try? await app.core.fetchSearchFilters(tracker: tracker.id, chosen: chosen) { available = more }
             })
             .environment(\.palette, palette).tint(palette.link)
         }
-        .task { available = (try? await app.core.searchFilters(tracker: tracker.id, chosen: filters)) ?? [] }
+        .task { available = (try? await app.core.fetchSearchFilters(tracker: tracker.id, chosen: filters)) ?? [] }
         .alert(for: $error)
     }
 }

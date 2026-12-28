@@ -5,8 +5,12 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.ImageDecoder
 import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.drawable.AnimatedImageDrawable
 import android.media.ExifInterface
 import android.os.Build
@@ -16,200 +20,206 @@ import androidx.compose.ui.unit.IntSize
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.VendettaApp
-import party.cleo.vendetta.components.Picture
+import party.cleo.vendetta.core.ColorLevels
 import party.cleo.vendetta.core.CoreException
-import party.cleo.vendetta.core.LeafPart
-import party.cleo.vendetta.core.PageLook
-import party.cleo.vendetta.core.pageLook
+import party.cleo.vendetta.core.PageCropPurpose
+import party.cleo.vendetta.core.PageRegion
+import party.cleo.vendetta.core.pageCropRows
+import party.cleo.vendetta.design.color
 
-/** What the device has to spare for pictures. */
-object Room {
-    /** An app of 32 bits, or 3 GB of memory or less. */
-    val isSmall = !Process.is64Bit() || VendettaApp.context.getSystemService(ActivityManager::class.java).let { manager ->
+/** Limits for the memory of images. */
+object MemoryLimits {
+    /** 3 GB of memory or less, or a 32-bit app. */
+    val isLowMemoryDevice = !Process.is64Bit() || VendettaApp.context.getSystemService(ActivityManager::class.java).let { manager ->
         manager.isLowRamDevice || ActivityManager.MemoryInfo().also(manager::getMemoryInfo).totalMem < 3_300L shl 20
     }
-    val PICTURES = (if (isSmall) 96 else 160) shl 20
-    val THUMBNAILS = (if (isSmall) 16 else 32) shl 20
-    /** Of one page, at 4 bytes each. Longer strips are drawn a little softer. */
-    val PIXELS = (if (isSmall) 16 else 32) shl 20
-    /** GPUs don't take anything wider. */
-    const val WIDTH = 4096
+    val DECODED_PAGE_CACHE_BYTES = (if (isLowMemoryDevice) 96 else 160) shl 20
+    val THUMBNAIL_CACHE_BYTES = (if (isLowMemoryDevice) 16 else 32) shl 20
+    /** For a single page. A pixel takes 4 bytes. Longer strips are decoded at a lower resolution. */
+    val MAX_PAGE_PIXELS = (if (isLowMemoryDevice) 16 else 32) shl 20
+    /** The widest texture that all GPUs support. */
+    const val MAX_TEXTURE_WIDTH = 4096
 }
 
-val tooLarge get() = CoreException.Plugin(T.android.thereIsntEnoughMemory)
-val notAPicture get() = CoreException.Plugin(T.downloads.theSourceSentSomethingThat)
+val outOfMemoryError get() = CoreException.Plugin(T.android.thereIsntEnoughMemory)
+val notAnImageError get() = CoreException.Plugin(T.downloads.theSourceSentSomethingThat)
 
 /** Only reads the start of the file. */
-fun size(file: File): IntSize? {
+fun imageSize(file: File): IntSize? {
     val info = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeFile(file.path, info)
     if (info.outWidth <= 0 || info.outHeight <= 0) return null
-    return if (turn(file) in sideways) IntSize(info.outHeight, info.outWidth) else IntSize(info.outWidth, info.outHeight)
+    return if (exifOrientation(file) in sidewaysOrientations) IntSize(info.outHeight, info.outWidth) else IntSize(info.outWidth, info.outHeight)
 }
 
-/** How the camera or scanner was held. */
-private fun turn(file: File) =
+/** The orientation from the EXIF data, from 1 to 8. */
+private fun exifOrientation(file: File) =
     try { ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1) } catch (_: IOException) { 1 }
 
-private val sideways = 5..8
+private val sidewaysOrientations = 5..8
 
-private fun Bitmap.turned(turn: Int): Bitmap {
-    if (turn !in 2..8) return this
+private fun Bitmap.rotated(orientation: Int): Bitmap {
+    if (orientation !in 2..8) return this
     val matrix = Matrix()
-    if (turn in listOf(2, 4, 5, 7)) matrix.postScale(-1f, 1f)
-    matrix.postRotate(when (turn) { 3, 4 -> 180f; 5, 8 -> 270f; 6, 7 -> 90f; else -> 0f })
+    if (orientation in listOf(2, 4, 5, 7)) matrix.postScale(-1f, 1f)
+    matrix.postRotate(when (orientation) { 3, 4 -> 180f; 5, 8 -> 270f; 6, 7 -> 90f; else -> 0f })
     return Bitmap.createBitmap(this, 0, 0, width, height, matrix, true)
 }
 
-/** How wide it can be drawn, up to this much. */
-fun IntSize.within(width: Int, pixels: Int = Room.PIXELS) =
-    minOf(this.width, width, Room.WIDTH, sqrt(pixels.toDouble() * this.width / height).toInt()).coerceAtLeast(1)
+/** The largest width up to [width] at which an image has at most this many [pixels]. */
+fun IntSize.fittingWidth(width: Int, pixels: Int = MemoryLimits.MAX_PAGE_PIXELS) =
+    minOf(this.width, width, MemoryLimits.MAX_TEXTURE_WIDTH, sqrt(pixels.toDouble() * this.width / height).toInt()).coerceAtLeast(1)
 
-/** Shrunk while it is read, so that a large file doesn't take its full size in memory. */
-fun decode(file: File, size: IntSize, wanted: Int): Bitmap {
-    val width = wanted.coerceAtLeast(1)
-    var part = 1
-    // It is there in whole halves first, and that must fit into memory too.
-    while (size.width / (part * 2) >= width || size.width.toLong() / part * (size.height / part) > Room.PIXELS * 2L) part *= 2
-    val options = BitmapFactory.Options().apply { inSampleSize = part }
-    if (size.width / part > width) {
-        options.inDensity = size.width / part
-        options.inTargetDensity = width
-    }
-    return BitmapFactory.decodeFile(file.path, options)?.apply { density = Bitmap.DENSITY_NONE }?.becomes { turned(turn(file)) } ?: throw notAPicture
+/** Scales the image to [targetWidth] while decoding, so that a large file never takes its full size in memory. */
+fun decode(file: File, size: IntSize, targetWidth: Int): Bitmap {
+    val width = targetWidth.coerceAtLeast(1)
+    var sampleSize = 1
+    // Android first decodes the image at a power of 2, which has to fit into memory, too.
+    while (size.width / (sampleSize * 2) >= width || size.width.toLong() / sampleSize * (size.height / sampleSize) > MemoryLimits.MAX_PAGE_PIXELS * 2L) sampleSize *= 2
+    val image = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sampleSize }) ?: throw notAnImageError
+    val orientation = exifOrientation(file)
+    return image.replacingWith { shrunk(if (orientation in sidewaysOrientations) width * image.width / image.height else width) }.replacingWith { rotated(orientation) }
+}
+
+private fun Bitmap.shrunk(targetWidth: Int): Bitmap {
+    if (width <= targetWidth) return this
+    val result = Bitmap.createBitmap(targetWidth, max(height.toLong() * targetWidth / width, 1).toInt(), Bitmap.Config.ARGB_8888)
+    val target = RectF(0f, 0f, result.width.toFloat(), result.height.toFloat())
+    // Several drawings of a transparent image over each other would be less transparent.
+    if (hasAlpha()) Canvas(result).drawBitmap(this, null, target, Paint(Paint.FILTER_BITMAP_FLAG)) else Canvas(result).drawEvenly(this, target)
+    result.setHasAlpha(hasAlpha())
+    return result
+}
+
+/** Scaled down and cropped for a cover. [centerY] is the center of the crop, from 0 to 1. */
+fun coverImage(file: File, centerY: Double): ByteArray {
+    val size = imageSize(file) ?: throw notAnImageError
+    val image = decode(file, size, size.fittingWidth(1000)).replacingWith { onWhiteBackground() }
+    return image.replacingWith { cropAround(centerY, PageCropPurpose.COVER) }.run { jpegData(85).also { recycle() } }
+}
+
+/** Crops a long page around [centerY]. Other pages stay as they are. */
+fun Bitmap.cropAround(centerY: Double, purpose: PageCropPurpose): Bitmap {
+    val rows = pageCropRows(width.toUInt(), height.toUInt(), centerY, purpose)
+    return cropped(0, rows.start.toInt(), width, (rows.end - rows.start).toInt())
 }
 
 // parity: reader.crop, reader.picture
-fun draw(file: File, treatment: Treatment, widest: Int?, pixels: Int): Picture {
-    val size = size(file) ?: throw notAPicture
-    // Pages of a spread are each as wide as the screen.
-    val limit = size.within(widest?.let { if (size.width > size.height) it * 2 else it } ?: size.width, pixels)
-    // Used pages stay longest.
+fun decodePage(file: File, options: RenderOptions, maxWidth: Int?, maxPixels: Int): DecodedPage {
+    val fileSize = imageSize(file) ?: throw notAnImageError
+    // A wide page can fill two screens side by side.
+    val decodedWidth = fileSize.fittingWidth(maxWidth?.let { if (fileSize.width > fileSize.height) it * 2 else it } ?: fileSize.width, maxPixels)
+    // `trim` deletes the oldest files first.
     file.setLastModified(System.currentTimeMillis())
-    if (Build.VERSION.SDK_INT >= 28 && file.moves()) {
-        val moving = ImageDecoder.decodeDrawable(ImageDecoder.createSource(file)) { decoder, _, _ -> decoder.setTargetSize(limit, size.height * limit / size.width) }
-        if (moving is AnimatedImageDrawable) return Picture(emptyList(), IntSize(moving.intrinsicWidth, moving.intrinsicHeight), animation = moving)
+    if (Build.VERSION.SDK_INT >= 28 && file.isAnimated()) {
+        val animation = ImageDecoder.decodeDrawable(ImageDecoder.createSource(file)) { decoder, _, _ -> decoder.setTargetSize(decodedWidth, fileSize.height * decodedWidth / fileSize.width) }
+        if (animation is AnimatedImageDrawable) return DecodedPage(emptyList(), IntSize(animation.intrinsicWidth, animation.intrinsicHeight), animation = animation, gaps = emptyList())
     }
-    var image = decode(file, size, limit)
-    if (treatment.crops) image = image.becomes { inside() ?: this }
-    if (treatment.cuts) image = image.becomes { shortened() ?: this }
-    if (treatment.sharpens) image = image.becomes { sharpened() }
-    image = image.becomes { onPaper() }
-    val paper = if (treatment.findsPaper) image.paper() else null
-    val page = IntSize(image.width, image.height)
-    val half = image.width / 2
-    image = image.becomes {
-        when (treatment.part) {
-            LeafPart.WHOLE -> this
-            LeafPart.LEFT -> part(0, 0, half, height)
-            LeafPart.RIGHT -> part(half, 0, width - half, height)
-            LeafPart.ROTATED -> Bitmap.createBitmap(this, 0, 0, width, height, Matrix().apply { postRotate(90f) }, false)
+    var image = decode(file, fileSize, decodedWidth)
+    val analysis = if (options.processing.isEmpty()) null else image.analyze(options.processing)
+    analysis?.cropRect?.let { area -> image = image.replacingWith { cropped(area.x.toInt(), area.y.toInt(), area.width.toInt(), area.height.toInt()) } }
+    if (analysis != null && analysis.keptRows.isNotEmpty()) image = image.replacingWith { keepingRows(analysis.keptRows) }
+    analysis?.levels?.let { levels -> image = image.replacingWith { withLevels(levels) } }
+    if (options.sharpensImage) image = image.replacingWith { sharpened() }
+    image = image.replacingWith { onWhiteBackground() }
+    val pageSize = IntSize(image.width, image.height)
+    val halfWidth = image.width / 2
+    image = image.replacingWith {
+        when (options.region) {
+            PageRegion.WHOLE -> this
+            PageRegion.LEFT -> cropped(0, 0, halfWidth, height)
+            PageRegion.RIGHT -> cropped(halfWidth, 0, width - halfWidth, height)
+            PageRegion.STACKED_RIGHT_FIRST, PageRegion.STACKED_LEFT_FIRST -> stacked(options.region == PageRegion.STACKED_RIGHT_FIRST)
+            PageRegion.ROTATED -> Bitmap.createBitmap(this, 0, 0, width, height, Matrix().apply { postRotate(90f) }, false)
         }
     }
-    val whole = IntSize(image.width, image.height)
-    val slices = (0 until whole.height step Picture.SLICE).map { top ->
-        image.part(0, top, whole.width, min(Picture.SLICE, whole.height - top)).onGpu().asImageBitmap()
+    val size = IntSize(image.width, image.height)
+    val slices = (0 until size.height step DecodedPage.SLICE_HEIGHT).map { top ->
+        image.cropped(0, top, size.width, min(DecodedPage.SLICE_HEIGHT, size.height - top)).toHardwareBitmap().asImageBitmap()
     }
     // The slices are copies.
     if (slices.size > 1) image.recycle()
-    return Picture(slices, whole, page, paper = paper)
+    return DecodedPage(slices, size, pageSize, paperColor = analysis?.paperColor?.let(::color), gaps = if (options.processing.detectsGaps) analysis?.gaps.orEmpty() else null, panels = analysis?.panels.orEmpty(), isReduced = decodedWidth < fileSize.fittingWidth(fileSize.width, maxPixels))
 }
 
-/** The one before goes at once. Until Android notices that nobody needs it, several long strips would pile up. */
-inline fun Bitmap.becomes(change: Bitmap.() -> Bitmap): Bitmap = change().also { if (it !== this) recycle() }
+/** Recycles the old bitmap immediately. The garbage collector would be too late for several long strips. */
+inline fun Bitmap.replacingWith(change: Bitmap.() -> Bitmap): Bitmap = change().also { if (it !== this) recycle() }
 
-/** For pictures that leave the paper out. */
-fun Bitmap.onPaper() = if (!hasAlpha()) this else Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+/** The halves of a wide page, one below the other. */
+private fun Bitmap.stacked(isRightAbove: Boolean) = Bitmap.createBitmap(width / 2, height * 2, Bitmap.Config.ARGB_8888).also { result ->
+    val half = result.width
+    val canvas = Canvas(result)
+    for ((top, isRight) in listOf(0 to isRightAbove, height to !isRightAbove)) {
+        val left = if (isRight) width - half else 0
+        canvas.drawBitmap(this, Rect(left, 0, left + half, height), Rect(0, top, half, top + height), null)
+    }
+}
+
+/** Transparent images get a white background. */
+fun Bitmap.onWhiteBackground() = if (!hasAlpha()) this else Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
     Canvas(it).run {
         drawColor(Color.WHITE)
-        drawBitmap(this@onPaper, 0f, 0f, null)
+        drawBitmap(this@onWhiteBackground, 0f, 0f, null)
     }
 }
 
-fun Bitmap.part(left: Int, top: Int, width: Int, height: Int) = Bitmap.createBitmap(this, left, top, width, height)
-fun Bitmap.jpeg(quality: Int): ByteArray = ByteArrayOutputStream().also { compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
-
-/** At 17 by 16 pixels, in grey, each the mean of all that it stands for. */
-fun look(file: File): PageLook? {
-    val size = size(file) ?: return null
-    val image = decode(file, size, if (max(size.width, size.height) <= 1024) size.width else size.width * 1024 / max(size.width, size.height)).becomes { onPaper() }
-    val wide = 17
-    val high = 16
-    val sums = DoubleArray(wide * high)
-    val parts = DoubleArray(wide * high)
-    /** Which cells a pixel falls into, and how much of it into the first. */
-    fun cells(count: Int, into: Int) = Array(count) { at ->
-        val start = at.toDouble() * into / count
-        val end = (at + 1.0) * into / count
-        val border = min(start.toInt() + 1.0, end)
-        doubleArrayOf(start.toInt().toDouble(), (border - start) / (end - start))
+// parity: reader.clean-scans, reader.dark-pages
+private fun Bitmap.withLevels(levels: ColorLevels) = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { result ->
+    val matrix = FloatArray(20)
+    for (i in 0..2) {
+        // Negative if the colors are inverted.
+        val scale = 1 / (levels.white[i] - levels.black[i]).let { if (abs(it) < 0.1) 0.1 else it }
+        matrix[i * 6] = scale.toFloat()
+        matrix[i * 5 + 4] = (-levels.black[i] * scale * 255).toFloat()
     }
-    val source = if (image.width >= wide && image.height >= high) image else Bitmap.createScaledBitmap(image, max(image.width, wide), max(image.height, high), true)
-    val columns = cells(source.width, wide)
-    val rows = cells(source.height, high)
-    val line = IntArray(source.width)
-    for (y in 0 until source.height) {
-        source.getPixels(line, 0, source.width, 0, y, source.width, 1)
-        val row = rows[y]
-        for (x in line.indices) {
-            val grey = Color.red(line[x]) * 0.299 + Color.green(line[x]) * 0.587 + Color.blue(line[x]) * 0.114
-            val column = columns[x]
-            for (down in 0..1) for (across in 0..1) {
-                val part = (if (down == 0) row[1] else 1 - row[1]) * (if (across == 0) column[1] else 1 - column[1])
-                if (part <= 0) continue
-                val cell = min(row[0].toInt() + down, high - 1) * wide + min(column[0].toInt() + across, wide - 1)
-                sums[cell] += grey * part
-                parts[cell] += part
-            }
-        }
-    }
-    val shape = image.width.toDouble() / max(image.height, 1)
-    if (source !== image) source.recycle()
-    image.recycle()
-    return pageLook(ByteArray(wide * high) { (sums[it] / parts[it]).roundToInt().coerceIn(0, 255).toByte() }, shape)
+    matrix[18] = 1f
+    Canvas(result).drawBitmap(this, 0f, 0f, Paint().apply { colorFilter = ColorMatrixColorFilter(matrix) })
 }
 
-/** Whether it is a GIF, or a WebP file that says it moves. */
-private fun File.moves(): Boolean {
+fun Bitmap.cropped(left: Int, top: Int, width: Int, height: Int) = Bitmap.createBitmap(this, left, top, width, height)
+fun Bitmap.jpegData(quality: Int): ByteArray = ByteArrayOutputStream().also { compress(Bitmap.CompressFormat.JPEG, quality, it) }.toByteArray()
+
+/** Whether the file is a GIF or an animated WebP. */
+fun File.isAnimated(): Boolean {
     val start = ByteArray(21)
     if (inputStream().use { it.read(start) } < start.size) return false
-    fun says(at: Int, text: String) = String(start, at, text.length, Charsets.ISO_8859_1) == text
-    return says(0, "GIF8") || says(0, "RIFF") && says(8, "WEBPVP8X") && start[20].toInt() and 2 != 0
+    fun hasText(at: Int, text: String) = String(start, at, text.length, Charsets.ISO_8859_1) == text
+    return hasText(0, "GIF8") || hasText(0, "RIFF") && hasText(8, "WEBPVP8X") && start[20].toInt() and 2 != 0
 }
 
-/** Each pixel is moved away from the mean brightness around it. Goes row by row, because a strip can be very long. */
+/** An unsharp mask on the brightness. Works row by row, as a long strip has too many pixels for a single array. */
 private fun Bitmap.sharpened(): Bitmap {
     val result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     fun row(y: Int, into: IntArray) = into.also { getPixels(it, 0, width, 0, y.coerceIn(0, height - 1), width, 1) }
-    fun light(pixel: Int) = Color.red(pixel) * 54 + Color.green(pixel) * 183 + Color.blue(pixel) * 19 shr 8
+    fun brightness(pixel: Int) = Color.red(pixel) * 54 + Color.green(pixel) * 183 + Color.blue(pixel) * 19 shr 8
     var above = row(-1, IntArray(width))
-    var here = row(0, IntArray(width))
+    var current = row(0, IntArray(width))
     var below = row(1, IntArray(width))
     val out = IntArray(width)
     for (y in 0 until height) {
         for (x in 0 until width) {
             val left = max(x - 1, 0)
             val right = min(x + 1, width - 1)
-            val around = light(above[left]) + 2 * light(above[x]) + light(above[right]) +
-                2 * light(here[left]) + 4 * light(here[x]) + 2 * light(here[right]) +
-                light(below[left]) + 2 * light(below[x]) + light(below[right])
-            val pixel = here[x]
-            val more = light(pixel) - around / 16
+            val blurred = brightness(above[left]) + 2 * brightness(above[x]) + brightness(above[right]) +
+                2 * brightness(current[left]) + 4 * brightness(current[x]) + 2 * brightness(current[right]) +
+                brightness(below[left]) + 2 * brightness(below[x]) + brightness(below[right])
+            val pixel = current[x]
+            val difference = brightness(pixel) - blurred / 16
             out[x] = Color.argb(
-                Color.alpha(pixel), (Color.red(pixel) + more).coerceIn(0, 255), (Color.green(pixel) + more).coerceIn(0, 255), (Color.blue(pixel) + more).coerceIn(0, 255),
+                Color.alpha(pixel), (Color.red(pixel) + difference).coerceIn(0, 255), (Color.green(pixel) + difference).coerceIn(0, 255), (Color.blue(pixel) + difference).coerceIn(0, 255),
             )
         }
         result.setPixels(out, 0, width, 0, y, width, 1)
-        val free = above
-        above = here
-        here = below
-        below = row(y + 2, free)
+        val reused = above
+        above = current
+        current = below
+        below = row(y + 2, reused)
     }
     return result
 }

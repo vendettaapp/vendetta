@@ -23,28 +23,39 @@ class PageModel(private val ref: PageRef, private val tracker: Tracker, private 
         private set
     var error by mutableStateOf<CoreException?>(null)
         private set
-    private var generation = app.generation
+    private var loadedAt: Long? = null
+    private var refreshError by mutableStateOf<Pair<CoreException, Long?>?>(null)
+    /** Why what shows couldn't be made new, and when it came. */
+    val outdatedContent get() = refreshError ?: sections.firstOrNull { it.content != null && it.error != null }?.let { section -> section.error?.let { it to section.loadedAt } }
+    private var revision = app.contentRevision
 
     suspend fun load(force: Boolean = false) {
         // Coming back to a page, everything should be as it was.
-        if (generation != app.generation) {
-            generation = app.generation
+        if (revision != app.contentRevision) {
+            revision = app.contentRevision
             page = null
             sections = emptyList()
             error = null
+            refreshError = null
+            loadedAt = null
         }
-        if (page == null) app.core.cachedPage(tracker.id, ref)?.let { show(it.value) }
+        if (page == null) app.core.cachedPage(tracker.id, ref)?.let {
+            loadedAt = System.currentTimeMillis() - it.ageSeconds.toLong() * 1000
+            show(it.value)
+        }
         val problem = failure {
-            val new = app.ask { page(tracker.id, ref) }
+            val new = app.runInBackground { fetchPage(tracker.id, ref) }
             error = null
+            refreshError = null
+            loadedAt = System.currentTimeMillis()
             if (new != page) show(new)
         }
-        if (page == null) error = problem
+        if (page == null) error = problem else if (problem != null) refreshError = problem to loadedAt
         if (force) coroutineScope { sections.filter { it.content != null || it.error != null }.map { async { it.load(true) } }.awaitAll() }
     }
 
-    /** After the reader changed it. */
-    fun rearrange() {
+    /** After the user changed it. */
+    fun applyLayout() {
         if (page != null) app.core.cachedPage(tracker.id, ref)?.let { if (it.value != page) show(it.value) }
     }
 

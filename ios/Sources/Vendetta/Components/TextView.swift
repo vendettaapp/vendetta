@@ -40,7 +40,7 @@ private struct IntroView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     if let title = set.title { Text(title).font(.title3.bold()).foregroundStyle(palette.text).lineLimit(3).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader) }
                     ForEach(Array(set.by.enumerated()), id: \.offset) { _, person in
-                        Opens(action: person.action) {
+                        ActionLink(action: person.action) {
                             Label(person.text, systemImage: "person.fill").labelStyle(TightLabel()).font(.subheadline.weight(.semibold))
                                 .foregroundStyle(person.action == nil ? palette.muted : palette.link).lineLimit(1).contentShape(.rect)
                         }
@@ -72,7 +72,7 @@ private struct NoticeView: View {
         let tint: Color? = switch tone {
         case .plain: nil
         case .info: palette.link
-        case .good: palette.named("positive") ?? .green
+        case .good: palette.colorNamed("positive") ?? .green
         case .warning: .orange
         }
         HStack(alignment: .top, spacing: 12) {
@@ -81,7 +81,7 @@ private struct NoticeView: View {
                 if let title { Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(palette.text) }
                 Text(text).font(.footnote).foregroundStyle(title == nil ? palette.text : palette.muted)
                 if let button {
-                    Opens(action: button.action) { Text(button.title).font(.footnote.weight(.semibold)).foregroundStyle(palette.link).frame(minHeight: 32).contentShape(.rect) }
+                    ActionLink(action: button.action) { Text(button.title).font(.footnote.weight(.semibold)).foregroundStyle(palette.link).frame(minHeight: 32).contentShape(.rect) }
                 }
             }
             Spacer(minLength: 0)

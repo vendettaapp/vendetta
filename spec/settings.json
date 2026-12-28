@@ -23,7 +23,7 @@
             "choices": [],
             "id": "genreColors",
             "kind": "screen",
-            "label": "Genres",
+            "label": "Genre Markers",
             "only": null,
             "usual": "",
             "when": null
@@ -41,7 +41,7 @@
             "choices": [],
             "id": "pages",
             "kind": "screen",
-            "label": "Pages",
+            "label": "Page Sections",
             "only": null,
             "usual": "",
             "when": null
@@ -50,7 +50,7 @@
         "title": "Appearance"
       },
       {
-        "footer": "Saves your progress on Your Tracker. Series that aren't in your library are only added when you turn that on.",
+        "footer": "Saves your progress on Your Tracker. Series that aren't in your library are only added if you turn that on.",
         "rows": [
           {
             "choices": [],
@@ -62,25 +62,51 @@
             "when": null
           },
           {
-            "choices": [],
+            "choices": [
+              "Ask",
+              "Always",
+              "Never"
+            ],
             "id": "addsWhenReading",
-            "kind": "switch",
-            "label": "Add Series You Read",
+            "kind": "choice",
+            "label": "Add Series You Read to Library",
             "only": null,
-            "usual": "Off",
+            "usual": "Ask",
+            "when": null
+          },
+          {
+            "choices": [
+              "Ask",
+              "Always",
+              "Never"
+            ],
+            "id": "changesStatus",
+            "kind": "choice",
+            "label": "Update Status While Reading",
+            "only": null,
+            "usual": "Ask",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "fillsDates",
+            "kind": "switch",
+            "label": "Fill In Start and Finish Dates",
+            "only": null,
+            "usual": "On",
             "when": null
           }
         ],
         "title": "After Finishing a Chapter"
       },
       {
-        "footer": "Hidden with Hide This Series, in the menu of a cover.",
+        "footer": null,
         "rows": [
           {
             "choices": [],
             "id": "categories",
             "kind": "screen",
-            "label": "Categories",
+            "label": "Categories and Shelves",
             "only": null,
             "usual": "",
             "when": null
@@ -105,6 +131,21 @@
           }
         ],
         "title": "Library and Chapters"
+      },
+      {
+        "footer": "Series that you add or read on your other trackers from now on are added here too, if the match is certain. Otherwise their page asks you.",
+        "rows": [
+          {
+            "choices": [],
+            "id": "linksNew",
+            "kind": "switch",
+            "label": "Add New Series From Other Trackers",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          }
+        ],
+        "title": null
       },
       {
         "footer": null,
@@ -168,7 +209,7 @@
             ],
             "id": "start",
             "kind": "choice",
-            "label": "Open On",
+            "label": "Start Screen",
             "only": null,
             "usual": "The Tracker's First Page",
             "when": null
@@ -186,7 +227,7 @@
             "choices": [],
             "id": "vibrates",
             "kind": "switch",
-            "label": "Vibrations",
+            "label": "Haptic Feedback",
             "only": null,
             "usual": "On",
             "when": null
@@ -195,7 +236,7 @@
         "title": null
       },
       {
-        "footer": "Includes series that trackers rate as erotic or pornographic, or that have a genre such as Adult or Smut.",
+        "footer": null,
         "rows": [
           {
             "choices": [],
@@ -203,7 +244,7 @@
             "kind": "switch",
             "label": "Show Mature Content",
             "only": null,
-            "usual": "On",
+            "usual": "Off",
             "when": null
           },
           {
@@ -213,25 +254,19 @@
             "label": "Blur Mature Covers in Lists",
             "only": null,
             "usual": "Off",
+            "when": "Show Mature Content is on"
+          },
+          {
+            "choices": [],
+            "id": "hidesRatings",
+            "kind": "switch",
+            "label": "Hide Ratings Until Tapped",
+            "only": null,
+            "usual": "Off",
             "when": null
           }
         ],
         "title": "Content"
-      },
-      {
-        "footer": "A made-up library and account, to look around or to show the app to others. Yours stay as they are, and nothing is sent to trackers.",
-        "rows": [
-          {
-            "choices": [],
-            "id": "demo",
-            "kind": "button",
-            "label": "Show the Demo",
-            "only": null,
-            "usual": "",
-            "when": null
-          }
-        ],
-        "title": "Demo"
       }
     ]
   },
@@ -242,6 +277,15 @@
       {
         "footer": null,
         "rows": [
+          {
+            "choices": [],
+            "id": "phoneColors",
+            "kind": "switch",
+            "label": "Use Wallpaper Colors",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          },
           {
             "choices": [],
             "id": "blackBackground",
@@ -255,7 +299,7 @@
             "choices": [],
             "id": "ownAccent",
             "kind": "switch",
-            "label": "Own Accent Colour",
+            "label": "Custom Accent Color",
             "only": null,
             "usual": "Off",
             "when": null
@@ -267,7 +311,7 @@
             "label": "Accent",
             "only": null,
             "usual": "",
-            "when": "Own Accent Colour is on"
+            "when": "Custom Accent Color is on"
           },
           {
             "choices": [],
@@ -279,10 +323,10 @@
             "when": null
           }
         ],
-        "title": "Colours"
+        "title": "Colors"
       },
       {
-        "footer": "How buttons, cards and headings are drawn. Automatic goes by the tracker. Single sections can have their own, see Pages.",
+        "footer": "Changes how buttons, cards and headings look. Automatic follows the tracker. Sections can also have their own style, under Page Sections.",
         "rows": [
           {
             "choices": [
@@ -320,7 +364,7 @@
         "title": "Shapes"
       },
       {
-        "footer": "Columns are how many covers stand next to each other where a page shows a grid.",
+        "footer": "Columns are how many covers fit side by side in grids.",
         "rows": [
           {
             "choices": [
@@ -333,7 +377,7 @@
             ],
             "id": "columns",
             "kind": "choice",
-            "label": "Columns",
+            "label": "Columns in Portrait",
             "only": null,
             "usual": "Automatic",
             "when": null
@@ -355,7 +399,7 @@
             ],
             "id": "columnsSideways",
             "kind": "choice",
-            "label": "Columns Sideways",
+            "label": "Columns in Landscape",
             "only": null,
             "usual": "Automatic",
             "when": null
@@ -382,6 +426,54 @@
         "title": "Covers"
       },
       {
+        "footer": "If a tracker doesn't have the title you want, its default title is used. Custom titles always stay.",
+        "rows": [
+          {
+            "choices": [
+              "Tracker's Default",
+              "English",
+              "Romanized",
+              "Original"
+            ],
+            "id": "titlesJapanese",
+            "kind": "choice",
+            "label": "Japanese Series",
+            "only": null,
+            "usual": "Tracker's Default",
+            "when": null
+          },
+          {
+            "choices": [
+              "Tracker's Default",
+              "English",
+              "Romanized",
+              "Original"
+            ],
+            "id": "titlesKorean",
+            "kind": "choice",
+            "label": "Korean Series",
+            "only": null,
+            "usual": "Tracker's Default",
+            "when": null
+          },
+          {
+            "choices": [
+              "Tracker's Default",
+              "English",
+              "Romanized",
+              "Original"
+            ],
+            "id": "titlesChinese",
+            "kind": "choice",
+            "label": "Chinese Series",
+            "only": null,
+            "usual": "Tracker's Default",
+            "when": null
+          }
+        ],
+        "title": "Titles"
+      },
+      {
         "footer": null,
         "rows": [
           {
@@ -391,7 +483,7 @@
             ],
             "id": "dates",
             "kind": "choice",
-            "label": "Release Dates",
+            "label": "Release Date Format",
             "only": null,
             "usual": "Time Ago",
             "when": null
@@ -401,6 +493,15 @@
             "id": "appIcon",
             "kind": "screen",
             "label": "App Icon",
+            "only": null,
+            "usual": "",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "eink",
+            "kind": "screen",
+            "label": "E-Ink",
             "only": null,
             "usual": "",
             "when": null
@@ -420,18 +521,71 @@
           {
             "choices": [
               "All",
+              "Last Used",
               "Reading",
-              "Rereading",
               "Completed",
-              "On hold",
+              "On Hold",
               "Dropped",
-              "Plan to read"
+              "Plan to Read"
             ],
             "id": "libraryStatus",
             "kind": "choice",
-            "label": "Open On",
+            "label": "Library Opens On",
             "only": null,
             "usual": "All",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "continuesInLibrary",
+            "kind": "switch",
+            "label": "Show Continue Reading Row",
+            "only": null,
+            "usual": "On",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "changes",
+            "kind": "screen",
+            "label": "Recent Changes",
+            "only": null,
+            "usual": "",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "activity",
+            "kind": "screen",
+            "label": "Syncing and Updates",
+            "only": null,
+            "usual": "",
+            "when": null
+          },
+          {
+            "choices": [
+              "Open Series Page",
+              "Continue Reading"
+            ],
+            "id": "libraryTap",
+            "kind": "choice",
+            "label": "Tap on a Series",
+            "only": null,
+            "usual": "Open Series Page",
+            "when": null
+          },
+          {
+            "choices": [
+              "Show All",
+              "Hide Dropped",
+              "Hide Completed and Dropped",
+              "Hide All"
+            ],
+            "id": "libraryInLists",
+            "kind": "choice",
+            "label": "Library Series in Lists",
+            "only": null,
+            "usual": "Show All",
             "when": null
           },
           {
@@ -442,7 +596,7 @@
             ],
             "id": "unreadMark",
             "kind": "choice",
-            "label": "Unread Chapters on Covers",
+            "label": "Unread Badge on Covers",
             "only": null,
             "usual": "Number",
             "when": null
@@ -487,7 +641,7 @@
             "choices": [],
             "id": "showsMissing",
             "kind": "switch",
-            "label": "Mark Missing Chapters",
+            "label": "Show Missing Chapters",
             "only": null,
             "usual": "On",
             "when": null
@@ -513,9 +667,95 @@
             "only": null,
             "usual": "On",
             "when": null
+          },
+          {
+            "choices": [
+              "None",
+              "Mark as Read or Unread",
+              "Bookmark",
+              "Download"
+            ],
+            "id": "swipeLeft",
+            "kind": "choice",
+            "label": "Swipe Chapter Left",
+            "only": null,
+            "usual": "Mark as Read or Unread",
+            "when": null
+          },
+          {
+            "choices": [
+              "None",
+              "Mark as Read or Unread",
+              "Bookmark",
+              "Download"
+            ],
+            "id": "swipeRight",
+            "kind": "choice",
+            "label": "Swipe Chapter Right",
+            "only": null,
+            "usual": "None",
+            "when": null
           }
         ],
         "title": "Chapters"
+      },
+      {
+        "footer": null,
+        "rows": [
+          {
+            "choices": [
+              "Off",
+              "30 days",
+              "60 days",
+              "90 days"
+            ],
+            "id": "breakDays",
+            "kind": "choice",
+            "label": "Suggest Last Chapter Again After a Break",
+            "only": null,
+            "usual": "60 days",
+            "when": null
+          }
+        ],
+        "title": null
+      },
+      {
+        "footer": "Reading after midnight can count towards the previous day in your history and statistics.",
+        "rows": [
+          {
+            "choices": [
+              "0:00",
+              "1:00",
+              "2:00",
+              "3:00",
+              "4:00",
+              "5:00",
+              "6:00"
+            ],
+            "id": "dayEnds",
+            "kind": "choice",
+            "label": "Day Ends At",
+            "only": null,
+            "usual": "0:00",
+            "when": null
+          }
+        ],
+        "title": "History"
+      },
+      {
+        "footer": "These show on the page of every series and search for its title.",
+        "rows": [
+          {
+            "choices": [],
+            "id": "ownLinks",
+            "kind": "screen",
+            "label": "Custom Links",
+            "only": null,
+            "usual": "",
+            "when": null
+          }
+        ],
+        "title": null
       }
     ]
   },
@@ -524,7 +764,7 @@
     "others": [],
     "sections": [
       {
-        "footer": "For all series, except where one has its own. Automatic goes by what the tracker says about a series.",
+        "footer": "Applies to every series that doesn't have its own settings. Automatic chooses a mode for each series from what the tracker says about it.",
         "rows": [
           {
             "choices": [
@@ -549,37 +789,62 @@
         "footer": null,
         "rows": [
           {
+            "choices": [],
+            "id": "reset",
+            "kind": "button",
+            "label": "Reset Reader Settings",
+            "only": null,
+            "usual": "",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "resetSeries",
+            "kind": "button",
+            "label": "Reset Per-Series Settings",
+            "only": null,
+            "usual": "",
+            "when": null
+          }
+        ],
+        "title": null
+      },
+      {
+        "footer": null,
+        "rows": [
+          {
             "choices": [
-              "Whole Page",
-              "Fill Width",
-              "Fill Height",
+              "Fit Screen",
+              "Fit Width",
+              "Fit Height",
               "Original Size"
             ],
             "id": "fit",
             "kind": "choice",
-            "label": "Size",
+            "label": "Page Fit",
             "only": null,
-            "usual": "Whole Page",
+            "usual": "Fit Screen",
             "when": null
           },
           {
             "choices": [
-              "Where Reading Starts",
-              "Left",
-              "Center",
-              "Right"
+              "Same as in Portrait",
+              "Fit Screen",
+              "Fit Width",
+              "Fit Height"
             ],
-            "id": "start",
+            "id": "landscapeFit",
             "kind": "choice",
-            "label": "Start At",
+            "label": "Page Fit in Landscape",
             "only": null,
-            "usual": "Where Reading Starts",
-            "when": "Size isn't “Whole Page”"
+            "usual": "Same as in Portrait",
+            "when": null
           },
           {
             "choices": [
-              "Show Whole",
-              "Fill Height",
+              "Fit Screen",
+              "One Half at a Time",
+              "Fit Height",
               "Split in Two",
               "Rotate"
             ],
@@ -587,14 +852,23 @@
             "kind": "choice",
             "label": "Wide Pages",
             "only": null,
-            "usual": "Show Whole",
+            "usual": "Fit Screen",
             "when": null
+          },
+          {
+            "choices": [],
+            "id": "keepsDrawings",
+            "kind": "switch",
+            "label": "Don't Split Double-Page Art",
+            "only": null,
+            "usual": "Off",
+            "when": "Wide Pages is “Split in Two”"
           },
           {
             "choices": [],
             "id": "splitsBackwards",
             "kind": "switch",
-            "label": "Swap the Halves",
+            "label": "Reverse Split Order",
             "only": null,
             "usual": "Off",
             "when": "Wide Pages is “Split in Two”"
@@ -607,7 +881,7 @@
             ],
             "id": "spread",
             "kind": "choice",
-            "label": "Two Pages",
+            "label": "Two-Page View",
             "only": null,
             "usual": "In Landscape",
             "when": null
@@ -616,7 +890,7 @@
             "choices": [],
             "id": "coverAlone",
             "kind": "switch",
-            "label": "First Page Alone",
+            "label": "Show First Page Alone",
             "only": null,
             "usual": "On",
             "when": null
@@ -631,68 +905,54 @@
             "when": null
           },
           {
-            "choices": [],
-            "id": "swipeCloses",
-            "kind": "switch",
-            "label": "Swipe Down to Close",
-            "only": null,
-            "usual": "On",
-            "when": null
-          }
-        ],
-        "title": "Pages"
-      },
-      {
-        "footer": "Green goes on, orange goes back, and the rest shows the controls.",
-        "rows": [
-          {
             "choices": [
-              "Automatic",
-              "Left and Right",
-              "L Shape",
-              "Kindle",
-              "Edges",
-              "Off"
-            ],
-            "id": "pageTaps",
-            "kind": "choice",
-            "label": "Tap Zones",
-            "only": null,
-            "usual": "Automatic",
-            "when": null
-          },
-          {
-            "choices": [
-              "Small",
+              "Light",
               "Medium",
-              "Large"
+              "Strong"
             ],
-            "id": "pageTapSize",
+            "id": "pageCropStrength",
             "kind": "choice",
-            "label": "Size of the Zones",
+            "label": "Crop Strength",
             "only": null,
             "usual": "Medium",
-            "when": null
+            "when": "Crop Borders is on"
           },
           {
             "choices": [
-              "Off",
-              "Left and Right",
-              "Top and Bottom",
-              "Both"
+              "Slide",
+              "Cover",
+              "Fade"
             ],
-            "id": "pageInvert",
+            "id": "pageTurn",
             "kind": "choice",
-            "label": "Swap Sides",
+            "label": "Page Transition",
+            "only": null,
+            "usual": "Slide",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "readsPanels",
+            "kind": "switch",
+            "label": "Panel by Panel",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "keepsZoom",
+            "kind": "switch",
+            "label": "Keep Zoom Between Pages",
             "only": null,
             "usual": "Off",
             "when": null
           }
         ],
-        "title": "Taps on Pages"
+        "title": "Page Layout"
       },
       {
-        "footer": null,
+        "footer": "Pinching a long strip while you read changes the side margins for that series.",
         "rows": [
           {
             "choices": [],
@@ -706,23 +966,46 @@
           {
             "choices": [
               "Always",
-              "Only Upright",
-              "Only Sideways"
+              "Only in Portrait",
+              "Only in Landscape"
             ],
             "id": "paddingUse",
             "kind": "choice",
-            "label": "Use Them",
+            "label": "Apply Margins",
             "only": null,
             "usual": "Always",
             "when": "Side Margins is in use"
           },
           {
             "choices": [],
+            "id": "disablesZoomOut",
+            "kind": "switch",
+            "label": "Disable Zoom Out",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          },
+          {
+            "choices": [],
             "id": "stripGap",
             "kind": "slider",
-            "label": "Gaps Between Pages",
+            "label": "Gap Between Pages",
             "only": null,
             "usual": "12",
+            "when": null
+          },
+          {
+            "choices": [
+              "Fit Screen",
+              "Right Half First",
+              "Left Half First",
+              "Rotate"
+            ],
+            "id": "stripWide",
+            "kind": "choice",
+            "label": "Wide Pages",
+            "only": null,
+            "usual": "Fit Screen",
             "when": null
           },
           {
@@ -735,27 +1018,100 @@
             "when": null
           },
           {
+            "choices": [
+              "Light",
+              "Medium",
+              "Strong"
+            ],
+            "id": "stripCropStrength",
+            "kind": "choice",
+            "label": "Crop Strength",
+            "only": null,
+            "usual": "Medium",
+            "when": "Crop Borders is on"
+          },
+          {
             "choices": [],
             "id": "cutsGaps",
             "kind": "switch",
-            "label": "Shorten Empty Stretches",
+            "label": "Trim Empty Space",
             "only": null,
             "usual": "Off",
             "when": null
           }
         ],
-        "title": "Strips"
+        "title": "Long Strip Layout"
       },
       {
-        "footer": "Green goes on, orange goes back, and the rest shows the controls.",
+        "footer": "Blue goes to the next page, orange to the previous one. Anywhere else shows or hides the controls.",
         "rows": [
           {
             "choices": [
               "Automatic",
               "Left and Right",
-              "L Shape",
+              "L-Shaped",
               "Kindle",
               "Edges",
+              "Custom",
+              "Off"
+            ],
+            "id": "pageTaps",
+            "kind": "choice",
+            "label": "Tap Zones",
+            "only": null,
+            "usual": "Automatic",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "pageZones",
+            "kind": "screen",
+            "label": "Edit Custom Zones",
+            "only": null,
+            "usual": "",
+            "when": "Tap Zones is “Custom”"
+          },
+          {
+            "choices": [
+              "Small",
+              "Medium",
+              "Large"
+            ],
+            "id": "pageTapSize",
+            "kind": "choice",
+            "label": "Tap Zone Size",
+            "only": null,
+            "usual": "Medium",
+            "when": null
+          },
+          {
+            "choices": [
+              "Off",
+              "Left and Right",
+              "Top and Bottom",
+              "Both"
+            ],
+            "id": "pageInvert",
+            "kind": "choice",
+            "label": "Invert Tap Zones",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          }
+        ],
+        "title": "Taps and Gestures › Taps in Paged Modes"
+      },
+      {
+        "footer": "Blue goes to the next page, orange to the previous one. Anywhere else shows or hides the controls.",
+        "rows": [
+          {
+            "choices": [
+              "Automatic",
+              "Left and Right",
+              "L-Shaped",
+              "Kindle",
+              "Edges",
+              "Custom",
               "Off"
             ],
             "id": "stripTaps",
@@ -766,6 +1122,15 @@
             "when": null
           },
           {
+            "choices": [],
+            "id": "stripZones",
+            "kind": "screen",
+            "label": "Edit Custom Zones",
+            "only": null,
+            "usual": "",
+            "when": "Tap Zones is “Custom”"
+          },
+          {
             "choices": [
               "Small",
               "Medium",
@@ -773,7 +1138,7 @@
             ],
             "id": "stripTapSize",
             "kind": "choice",
-            "label": "Size of the Zones",
+            "label": "Tap Zone Size",
             "only": null,
             "usual": "Medium",
             "when": null
@@ -787,7 +1152,7 @@
             ],
             "id": "stripInvert",
             "kind": "choice",
-            "label": "Swap Sides",
+            "label": "Invert Tap Zones",
             "only": null,
             "usual": "Off",
             "when": null
@@ -796,35 +1161,245 @@
             "choices": [],
             "id": "tapScroll",
             "kind": "slider",
-            "label": "Tap Scrolls",
+            "label": "Scroll Distance per Tap",
             "only": null,
             "usual": "75%",
             "when": null
           }
         ],
-        "title": "Taps on Strips"
+        "title": "Taps and Gestures › Taps in Long Strip"
+      },
+      {
+        "footer": "Double tap only works where a single tap doesn't turn the page.",
+        "rows": [
+          {
+            "choices": [
+              "Page Menu",
+              "Zoom",
+              "Favorite Page",
+              "Show Controls",
+              "Automatic Reading",
+              "Next chapter",
+              "Previous chapter",
+              "Close",
+              "Nothing"
+            ],
+            "id": "doubleTapZooms",
+            "kind": "choice",
+            "label": "Double Tap",
+            "only": null,
+            "usual": "Zoom",
+            "when": null
+          },
+          {
+            "choices": [
+              "Page Menu",
+              "Zoom While Holding",
+              "Zoom",
+              "Favorite Page",
+              "Show Controls",
+              "Automatic Reading",
+              "Next chapter",
+              "Previous chapter",
+              "Close",
+              "Nothing"
+            ],
+            "id": "hold",
+            "kind": "choice",
+            "label": "Touch and Hold",
+            "only": null,
+            "usual": "Page Menu",
+            "when": null
+          },
+          {
+            "choices": [
+              "Page Menu",
+              "Zoom",
+              "Favorite Page",
+              "Show Controls",
+              "Automatic Reading",
+              "Next chapter",
+              "Previous chapter",
+              "Close",
+              "Nothing"
+            ],
+            "id": "twoFingers",
+            "kind": "choice",
+            "label": "Two-Finger Tap",
+            "only": null,
+            "usual": "Nothing",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "swipeCloses",
+            "kind": "switch",
+            "label": "Swipe Down to Close",
+            "only": null,
+            "usual": "On",
+            "when": null
+          },
+          {
+            "choices": [
+              "Turn Pages",
+              "Turn Pages, Reversed",
+              "Change Volume"
+            ],
+            "id": "volumeKeys",
+            "kind": "choice",
+            "label": "Volume Keys",
+            "only": "Android",
+            "usual": "Turn Pages",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "animatesTurns",
+            "kind": "switch",
+            "label": "Animate Page Turns",
+            "only": null,
+            "usual": "On",
+            "when": null
+          }
+        ],
+        "title": "Taps and Gestures › Gestures"
       },
       {
         "footer": null,
         "rows": [
           {
             "choices": [],
-            "id": "pageSeconds",
-            "kind": "slider",
-            "label": "Turn Pages After",
+            "id": "buttons",
+            "kind": "screen",
+            "label": "Reader Buttons",
             "only": null,
-            "usual": "8 s",
+            "usual": "",
+            "when": null
+          }
+        ],
+        "title": "Taps and Gestures"
+      },
+      {
+        "footer": null,
+        "rows": [
+          {
+            "choices": [
+              "Black",
+              "Gray",
+              "White",
+              "Automatic",
+              "Match the Page"
+            ],
+            "id": "backdrop",
+            "kind": "choice",
+            "label": "Background Color",
+            "only": null,
+            "usual": "Black",
+            "when": null
+          },
+          {
+            "choices": [
+              "Follow Device",
+              "Portrait",
+              "Landscape"
+            ],
+            "id": "rotation",
+            "kind": "choice",
+            "label": "Orientation",
+            "only": null,
+            "usual": "Follow Device",
             "when": null
           },
           {
             "choices": [],
-            "id": "scrollSpeed",
-            "kind": "slider",
-            "label": "Scrolling Speed",
+            "id": "showsBehindCamera",
+            "kind": "switch",
+            "label": "Show Pages Behind the Camera",
             "only": null,
-            "usual": "100%",
+            "usual": "On",
             "when": null
           },
+          {
+            "choices": [
+              "Always",
+              "5 Minutes",
+              "15 Minutes",
+              "30 Minutes",
+              "Off"
+            ],
+            "id": "keepsAwake",
+            "kind": "choice",
+            "label": "Keep Screen On",
+            "only": null,
+            "usual": "Always",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "showsProgress",
+            "kind": "switch",
+            "label": "Progress Bar",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          }
+        ],
+        "title": "Display"
+      },
+      {
+        "footer": null,
+        "rows": [
+          {
+            "choices": [],
+            "id": "showsPageNumber",
+            "kind": "switch",
+            "label": "Page Number",
+            "only": null,
+            "usual": "On",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "showsPercent",
+            "kind": "switch",
+            "label": "Progress in Percent",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "showsChapter",
+            "kind": "switch",
+            "label": "Chapter Name",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "showsTimeLeft",
+            "kind": "switch",
+            "label": "Time Left in Chapter",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "showsClock",
+            "kind": "switch",
+            "label": "Clock and Battery",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          }
+        ],
+        "title": "Display › Info at the Bottom"
+      },
+      {
+        "footer": "You can change the speed with the buttons shown while it runs.",
+        "rows": [
           {
             "choices": [
               "Never",
@@ -841,117 +1416,47 @@
             "when": null
           }
         ],
-        "title": "Automatic Reading"
+        "title": "Display › Automatic Reading"
       },
       {
         "footer": null,
         "rows": [
           {
-            "choices": [
-              "Black",
-              "Gray",
-              "White",
-              "Automatic",
-              "Match the Page"
-            ],
-            "id": "backdrop",
-            "kind": "choice",
-            "label": "Background",
-            "only": null,
-            "usual": "Black",
-            "when": null
-          },
-          {
-            "choices": [
-              "Follow the Device",
-              "Portrait",
-              "Landscape"
-            ],
-            "id": "rotation",
-            "kind": "choice",
-            "label": "Orientation",
-            "only": null,
-            "usual": "Follow the Device",
-            "when": null
-          },
-          {
             "choices": [],
-            "id": "showsPageNumber",
+            "id": "ownBrightness",
             "kind": "switch",
-            "label": "Page Number",
-            "only": null,
-            "usual": "On",
-            "when": null
-          },
-          {
-            "choices": [],
-            "id": "showsClock",
-            "kind": "switch",
-            "label": "Clock and Battery",
+            "label": "Custom Brightness",
             "only": null,
             "usual": "Off",
             "when": null
           },
           {
-            "choices": [],
-            "id": "keepsAwake",
-            "kind": "switch",
-            "label": "Keep Screen On",
-            "only": null,
-            "usual": "On",
-            "when": null
-          },
-          {
-            "choices": [],
-            "id": "scrollHides",
-            "kind": "switch",
-            "label": "Hide Controls When Moving",
-            "only": null,
-            "usual": "On",
-            "when": null
-          },
-          {
-            "choices": [],
-            "id": "doubleTapZooms",
-            "kind": "switch",
-            "label": "Double Tap to Zoom",
-            "only": null,
-            "usual": "On",
-            "when": null
-          },
-          {
-            "choices": [],
-            "id": "animatesTurns",
-            "kind": "switch",
-            "label": "Animate Taps",
-            "only": null,
-            "usual": "On",
-            "when": null
-          },
-          {
             "choices": [
-              "Turn Pages",
-              "Turn Pages, Reversed",
-              "Volume"
+              "Always",
+              "In Dark Mode",
+              "At Night"
             ],
-            "id": "volumeKeys",
+            "id": "darkenWhen",
             "kind": "choice",
-            "label": "Volume Keys",
-            "only": "Android",
-            "usual": "Turn Pages",
-            "when": null
-          }
-        ],
-        "title": "Screen"
-      },
-      {
-        "footer": null,
-        "rows": [
+            "label": "When to Apply",
+            "only": null,
+            "usual": "Always",
+            "when": "Custom Brightness is on"
+          },
+          {
+            "choices": [],
+            "id": "brightness",
+            "kind": "slider",
+            "label": "Brightness",
+            "only": null,
+            "usual": "50%",
+            "when": "Custom Brightness is on"
+          },
           {
             "choices": [],
             "id": "dim",
             "kind": "slider",
-            "label": "Dim",
+            "label": "Extra Dim",
             "only": null,
             "usual": "0%",
             "when": null
@@ -978,26 +1483,39 @@
             "choices": [],
             "id": "grayscale",
             "kind": "switch",
-            "label": "Black and White",
+            "label": "Grayscale",
             "only": null,
             "usual": "Off",
             "when": null
           },
           {
-            "choices": [],
+            "choices": [
+              "Off",
+              "All Pages",
+              "White Pages Only"
+            ],
             "id": "inverts",
-            "kind": "switch",
-            "label": "Invert",
+            "kind": "choice",
+            "label": "Invert Colors",
             "only": null,
             "usual": "Off",
             "when": null
           }
         ],
-        "title": "Colours"
+        "title": "Brightness and Colors"
       },
       {
-        "footer": "Very large pages are made smaller to save memory. Full resolution leaves them as they are.",
+        "footer": "Very large pages are scaled down to save memory. Full Resolution turns that off.",
         "rows": [
+          {
+            "choices": [],
+            "id": "cleansScans",
+            "kind": "switch",
+            "label": "Clean Faded Scans",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          },
           {
             "choices": [],
             "id": "sharpens",
@@ -1017,10 +1535,66 @@
             "when": null
           }
         ],
-        "title": "Quality"
+        "title": "Brightness and Colors › Image Quality"
       },
       {
-        "footer": "Without breaks, chapters run into each other unless one is missing.",
+        "footer": "What shows between two chapters. The thin line is only for Long Strip. A missing chapter always shows a card.",
+        "rows": [
+          {
+            "choices": [
+              "Info Card",
+              "Thin Line",
+              "None"
+            ],
+            "id": "showsTurns",
+            "kind": "choice",
+            "label": "Chapter Breaks",
+            "only": null,
+            "usual": "Info Card",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "stopsAtBreaks",
+            "kind": "switch",
+            "label": "Stop at the End of a Chapter",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          }
+        ],
+        "title": "Chapters"
+      },
+      {
+        "footer": null,
+        "rows": [
+          {
+            "choices": [],
+            "id": "skipsRead",
+            "kind": "switch",
+            "label": "Skip Read Chapters",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          },
+          {
+            "choices": [
+              "On the Last Page",
+              "3 Pages Before the End",
+              "At 80%"
+            ],
+            "id": "readPoint",
+            "kind": "choice",
+            "label": "When to Mark as Read",
+            "only": null,
+            "usual": "On the Last Page",
+            "when": null
+          }
+        ],
+        "title": "Chapters"
+      },
+      {
+        "footer": null,
         "rows": [
           {
             "choices": [
@@ -1041,75 +1615,42 @@
             "only": null,
             "usual": "On",
             "when": null
-          },
-          {
-            "choices": [],
-            "id": "loadsNextChapter",
-            "kind": "switch",
-            "label": "Load Next Chapter Early",
-            "only": null,
-            "usual": "On",
-            "when": null
-          },
-          {
-            "choices": [],
-            "id": "showsTurns",
-            "kind": "switch",
-            "label": "Always Show Chapter Breaks",
-            "only": null,
-            "usual": "On",
-            "when": null
-          },
-          {
-            "choices": [],
-            "id": "skipsRead",
-            "kind": "switch",
-            "label": "Skip Read Chapters",
-            "only": null,
-            "usual": "Off",
-            "when": null
           }
         ],
         "title": "Chapters"
       },
       {
-        "footer": null,
+        "footer": "Rub back and forth over an ad or banner to remove it from every chapter. You can also touch and hold a page.",
         "rows": [
           {
             "choices": [],
-            "id": "buttons",
-            "kind": "screen",
-            "label": "Reader Buttons",
+            "id": "rubsErase",
+            "kind": "switch",
+            "label": "Rub to Erase",
             "only": null,
-            "usual": "",
-            "when": null
-          }
-        ],
-        "title": null
-      },
-      {
-        "footer": null,
-        "rows": [
-          {
-            "choices": [],
-            "id": "reset",
-            "kind": "button",
-            "label": "Reset Reader Settings",
-            "only": null,
-            "usual": "",
+            "usual": "On",
             "when": null
           },
           {
             "choices": [],
-            "id": "resetSeries",
-            "kind": "button",
-            "label": "Reset Settings of All Series",
+            "id": "asksAboutRepeats",
+            "kind": "switch",
+            "label": "Offer to Hide Repeated Pages",
+            "only": null,
+            "usual": "On",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "painter",
+            "kind": "screen",
+            "label": "Restore Covered Art",
             "only": null,
             "usual": "",
             "when": null
           }
         ],
-        "title": null
+        "title": "Ads and Banners"
       }
     ]
   },
@@ -1124,8 +1665,7 @@
       "Move Series",
       "Source Updates",
       "Files",
-      "Komga",
-      "Suwayomi Server"
+      "Servers"
     ],
     "sections": []
   },
@@ -1147,7 +1687,53 @@
             "choices": [],
             "id": "downloadsOnMobile",
             "kind": "switch",
-            "label": "Use Mobile Data",
+            "label": "Download on Mobile Data",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "downloadsCharging",
+            "kind": "switch",
+            "label": "Only While Charging",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          },
+          {
+            "choices": [
+              "No Limit",
+              "1 GB",
+              "2 GB",
+              "5 GB",
+              "10 GB",
+              "20 GB"
+            ],
+            "id": "downloadsLimit",
+            "kind": "choice",
+            "label": "Storage Limit",
+            "only": null,
+            "usual": "No Limit",
+            "when": null
+          }
+        ],
+        "title": null
+      },
+      {
+        "footer": null,
+        "rows": [
+          {
+            "choices": [
+              "Off",
+              "Next 3",
+              "Next 5",
+              "Next 10",
+              "All Unread"
+            ],
+            "id": "downloadsReady",
+            "kind": "choice",
+            "label": "Keep Unread Downloaded",
             "only": null,
             "usual": "Off",
             "when": null
@@ -1162,7 +1748,7 @@
             ],
             "id": "downloadsAhead",
             "kind": "choice",
-            "label": "While Reading, Get the Next",
+            "label": "Download Ahead While Reading",
             "only": null,
             "usual": "Off",
             "when": null
@@ -1177,7 +1763,7 @@
             ],
             "id": "afterReading",
             "kind": "choice",
-            "label": "Once a Chapter Is Read",
+            "label": "After Reading a Chapter",
             "only": null,
             "usual": "Keep It",
             "when": null
@@ -1186,10 +1772,10 @@
             "choices": [],
             "id": "keepsBookmarked",
             "kind": "switch",
-            "label": "Always Keep Bookmarked Ones",
+            "label": "Keep Bookmarked Chapters",
             "only": null,
             "usual": "On",
-            "when": "Once a Chapter Is Read isn't “Keep It”"
+            "when": "After Reading a Chapter isn't “Keep It”"
           }
         ],
         "title": null
@@ -1201,7 +1787,7 @@
     "others": [],
     "sections": [
       {
-        "footer": "For series that you're reading. The system decides when the app may look, which is usually a few times a day.",
+        "footer": "For series that you're reading.",
         "rows": [
           {
             "choices": [],
@@ -1213,10 +1799,36 @@
             "when": null
           },
           {
-            "choices": [],
+            "choices": [
+              "Right Away",
+              "Outside Quiet Hours",
+              "Once a Day"
+            ],
+            "id": "notifiesWhen",
+            "kind": "choice",
+            "label": "When to Notify",
+            "only": null,
+            "usual": "Right Away",
+            "when": "New Chapters is on"
+          },
+          {
+            "choices": [
+              "Always",
+              "Not for Mature Series",
+              "Never"
+            ],
             "id": "namesNotifications",
+            "kind": "choice",
+            "label": "Show Series Names",
+            "only": null,
+            "usual": "Always",
+            "when": "New Chapters is on"
+          },
+          {
+            "choices": [],
+            "id": "notifiesSequels",
             "kind": "switch",
-            "label": "Name the Series",
+            "label": "New Sequels of Completed Series",
             "only": null,
             "usual": "On",
             "when": "New Chapters is on"
@@ -1232,6 +1844,53 @@
           }
         ],
         "title": null
+      },
+      {
+        "footer": "While the app is closed. The system can make it less often, for example to save battery.",
+        "rows": [
+          {
+            "choices": [
+              "Automatic",
+              "Every Hour",
+              "Every 2 Hours",
+              "Every 4 Hours",
+              "Every 8 Hours",
+              "Every 12 Hours",
+              "Every 24 Hours"
+            ],
+            "id": "checksEvery",
+            "kind": "choice",
+            "label": "Check for New Chapters",
+            "only": null,
+            "usual": "Automatic",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "lastChecks",
+            "kind": "screen",
+            "label": "Last Checks",
+            "only": null,
+            "usual": "",
+            "when": null
+          }
+        ],
+        "title": null
+      },
+      {
+        "footer": "Shows how many series have new chapters. It works without notifications too.",
+        "rows": [
+          {
+            "choices": [],
+            "id": "showsBadge",
+            "kind": "switch",
+            "label": "App Icon Badge",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          }
+        ],
+        "title": null
       }
     ]
   },
@@ -1240,7 +1899,7 @@
     "others": [],
     "sections": [
       {
-        "footer": null,
+        "footer": "Notifications, widgets and the app icon's menu then don't show what you read.",
         "rows": [
           {
             "choices": [],
@@ -1253,7 +1912,7 @@
           },
           {
             "choices": [
-              "Right Away",
+              "Immediately",
               "1 Minute",
               "5 Minutes",
               "15 Minutes",
@@ -1263,7 +1922,7 @@
             "kind": "choice",
             "label": "Lock After",
             "only": null,
-            "usual": "Right Away",
+            "usual": "Immediately",
             "when": "Lock with Face ID or a passcode is on"
           },
           {
@@ -1279,7 +1938,7 @@
         "title": null
       },
       {
-        "footer": "What you read then leaves no history, and your tracker isn't told.",
+        "footer": "Nothing you read is added to your history or sent to your tracker.",
         "rows": [
           {
             "choices": [],
@@ -1311,11 +1970,12 @@
       "Export a Backup",
       "Restore a Backup",
       "Copy to a Folder",
+      "Backup Password",
       "Import from Another App"
     ],
     "sections": [
       {
-        "footer": "Made when you open the app. They only help while the app is installed, unless copies also go to a folder.",
+        "footer": "Made when you open the app. They are deleted along with the app, so it's best to copy them to a folder too.",
         "rows": [
           {
             "choices": [
@@ -1325,7 +1985,7 @@
             ],
             "id": "backupEvery",
             "kind": "choice",
-            "label": "Make a Backup",
+            "label": "Backup Frequency",
             "only": null,
             "usual": "Every Week",
             "when": null
@@ -1339,7 +1999,7 @@
             ],
             "id": "backupsKept",
             "kind": "choice",
-            "label": "Keep",
+            "label": "Backups to Keep",
             "only": null,
             "usual": "Last 5",
             "when": null
@@ -1355,10 +2015,181 @@
       "Chapter Pages",
       "Covers",
       "Lists and Series",
-      "Keep Pages Up To",
+      "Page Cache Limit",
       "Clear Website Data"
     ],
     "sections": []
+  },
+  {
+    "name": "Debug",
+    "others": [],
+    "sections": [
+      {
+        "footer": "What the app did recently, for when something goes wrong. It has no logins or full addresses in it.",
+        "rows": [
+          {
+            "choices": [],
+            "id": "log",
+            "kind": "screen",
+            "label": "Log",
+            "only": null,
+            "usual": "",
+            "when": null
+          }
+        ],
+        "title": null
+      },
+      {
+        "footer": "Watch the log on a computer while you use the app.",
+        "rows": [
+          {
+            "choices": [],
+            "id": "sendsLog",
+            "kind": "screen",
+            "label": "Send the Log to a Computer",
+            "only": null,
+            "usual": "",
+            "when": null
+          }
+        ],
+        "title": null
+      },
+      {
+        "footer": "Turn on what fits the problem, repeat what went wrong, then share the log. This uses more battery and storage, and turns itself off after a day.",
+        "rows": [
+          {
+            "choices": [],
+            "id": "logs:everything",
+            "kind": "switch",
+            "label": "Log Everything",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "logs:nothing",
+            "kind": "button",
+            "label": "Turn All Off",
+            "only": null,
+            "usual": "",
+            "when": "Log Everything is on"
+          },
+          {
+            "choices": [],
+            "id": "logs:networkRequests",
+            "kind": "switch",
+            "label": "All Network Requests",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "logs:networkContents",
+            "kind": "switch",
+            "label": "Contents of Network Requests",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "logs:trackers",
+            "kind": "switch",
+            "label": "Trackers and Syncing",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "logs:sources",
+            "kind": "switch",
+            "label": "Sources and Plugins",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "logs:downloads",
+            "kind": "switch",
+            "label": "Downloads",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "logs:reader",
+            "kind": "switch",
+            "label": "Reader",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "logs:interface",
+            "kind": "switch",
+            "label": "Screens and Taps",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "logs:database",
+            "kind": "switch",
+            "label": "Database",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "logs:background",
+            "kind": "switch",
+            "label": "Background Work",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          }
+        ],
+        "title": "Detailed Logging"
+      },
+      {
+        "footer": "A made-up library and account, to look around or to show the app to others. Yours stay as they are, and nothing is sent to trackers.",
+        "rows": [
+          {
+            "choices": [],
+            "id": "demo",
+            "kind": "button",
+            "label": "Show the Demo",
+            "only": null,
+            "usual": "",
+            "when": null
+          }
+        ],
+        "title": "Demo"
+      },
+      {
+        "footer": "A dot under each finger, for screenshots and recordings.",
+        "rows": [
+          {
+            "choices": [],
+            "id": "showsTouches",
+            "kind": "switch",
+            "label": "Show Touches",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          }
+        ],
+        "title": null
+      }
+    ]
   },
   {
     "name": "About",
@@ -1367,9 +2198,9 @@
       "Check for Updates",
       "Check When the App Starts",
       "Join the Discord",
-      "Licences",
+      "Licenses",
       "Update Trackers",
-      "Log",
+      "Report a Problem",
       "Reset All Settings"
     ],
     "sections": []

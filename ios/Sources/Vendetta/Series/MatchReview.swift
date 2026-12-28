@@ -15,80 +15,87 @@ struct MatchOption<Value> {
     let detail: String
     let value: Value
 }
-struct MatchAnswer<Value> {
+struct MatchResult<Value> {
     /// The first one is it.
     let isCertain: Bool
     let options: [MatchOption<Value>]
 }
 
-/// Looks up many series, and lets the reader check what isn't certain before anything changes.
+/// Looks up many series, and lets the user check what isn't certain before anything changes.
 struct MatchReview<Value>: View {
     let title: String
     /// "Import" or "Move".
-    let verb: String
+    let confirmLabel: String
     /// Asks whether to do it with this many.
-    let question: (Int) -> String
+    let confirmationText: (Int) -> String
     let from: String
     let to: String
     let rows: [MatchRow]
-    let look: (String) async throws -> MatchAnswer<Value>
+    let findMatch: (String) async throws -> MatchResult<Value>
     let search: (String) async throws -> [MatchOption<Value>]
     /// What to know before agreeing.
-    let note: String
+    let warning: String
     let finish: @MainActor ([String: Value]) async throws -> Void
 
-    @State private var answers: [String: MatchAnswer<Value>] = [:]
+    @State private var results: [String: MatchResult<Value>] = [:]
     /// Without one it stays out.
-    @State private var picks: [String: MatchOption<Value>] = [:]
+    @State private var selections: [String: MatchOption<Value>] = [:]
     @State private var error: CoreError?
-    @State private var attempt = 0
-    @State private var asks = false
+    @State private var retryCount = 0
+    @State private var showsConfirmation = false
     @State private var isFinishing = false
     @State private var failure: CoreError?
     @Environment(\.dismiss) private var dismiss
 
-    private var isLooking: Bool { answers.count < rows.count }
+    private var isSearching: Bool { results.count < rows.count }
+    /// What was picked for more than one of them, which is seldom right.
+    private var duplicates: Set<String?> { Set(Dictionary(grouping: selections.values, by: \.id).filter { $1.count > 1 }.keys) }
 
     var body: some View {
         NavigationStack {
             ThemedList {
-                if isLooking { progress }
-                section(T.matching.checkThese, rows.filter { picks[$0.id] == nil && answers[$0.id]?.options.isEmpty == false })
-                section(T.matching.notFound, rows.filter { picks[$0.id] == nil && answers[$0.id]?.options.isEmpty == true })
-                section(T.matching.found, rows.filter { picks[$0.id] != nil })
+                if isSearching { progress }
+                section(T.matching.checkThese, rows.filter { selections[$0.id] == nil && results[$0.id]?.options.isEmpty == false })
+                section(T.matching.notFound, rows.filter { selections[$0.id] == nil && results[$0.id]?.options.isEmpty == true })
+                let duplicates = duplicates
+                section(T.matching.sameOneTwice, rows.filter { duplicates.contains(selections[$0.id]?.id) })
+                section(T.matching.found, rows.filter { selections[$0.id] != nil && !duplicates.contains(selections[$0.id]?.id) })
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(T.common.cancel) { dismiss() }.disabled(isFinishing) }
                 ToolbarItem(placement: .confirmationAction) {
-                    if isFinishing { ProgressView() } else { Button(verb) { asks = true }.disabled(isLooking || picks.isEmpty) }
+                    if isFinishing { ProgressView() } else { Button(confirmLabel) { showsConfirmation = true }.disabled(isSearching || selections.isEmpty) }
                 }
             }
-            .confirmationDialog(question(picks.count), isPresented: $asks, titleVisibility: .visible) {
-                Button(verb) { agree() }
+            .alert(confirmationText(selections.count), isPresented: $showsConfirmation) {
+                Button(confirmLabel) { confirm() }
+                Button(T.common.cancel, role: .cancel) {}
             } message: {
-                let left = rows.count - picks.count
-                Text(Texts.sentences(left > 0 ? T.matching.stayOut(left) : nil, note))
+                let left = rows.count - selections.count
+                Text(Texts.joinSentences(left > 0 ? T.matching.stayOut(left) : nil, warning))
             }
         }
         .interactiveDismissDisabled()
         .alert(for: $failure)
-        .task(id: attempt) { await lookUp() }
+        .task(id: retryCount) { await findMatches() }
     }
 
     private var progress: some View {
         SwiftUI.Section {
             VStack(alignment: .leading, spacing: 8) {
-                ProgressView(value: Double(answers.count), total: Double(max(rows.count, 1)))
-                Text(T.matching.progress(name: to, number: answers.count, total: rows.count)).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                ProgressView(value: Double(results.count), total: Double(max(rows.count, 1)))
+                Text(T.matching.progress(name: to, number: results.count, total: rows.count)).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
             }
             .padding(.vertical, 4)
             if let error {
-                Text(error.detail).font(.footnote).foregroundStyle(.secondary)
+                Text(error.short).font(.footnote).foregroundStyle(.secondary)
                 Button(error.check == nil ? T.common.tryAgain : T.common.openCheck) {
-                    SiteCheck.shared.allow(error.check)
-                    attempt += 1
+                    Task {
+                        await SiteCheck.shared.open(error.check)
+                        retryCount += 1
+                    }
                 }
             }
         }
@@ -100,10 +107,10 @@ struct MatchReview<Value>: View {
             SwiftUI.Section("\(title) · \(rows.count)") {
                 ForEach(rows, id: \.id) { row in
                     NavigationLink {
-                        MatchChoice(row: row, from: from, to: to, options: answers[row.id]?.options ?? [], search: search,
-                                    pick: Binding(get: { picks[row.id] }, set: { picks[row.id] = $0 }))
+                        MatchChoice(row: row, from: from, to: to, options: results[row.id]?.options ?? [], search: search,
+                                    pick: Binding(get: { selections[row.id] }, set: { selections[row.id] = $0 }))
                     } label: {
-                        let pick = picks[row.id]
+                        let pick = selections[row.id]
                         MatchLine(cover: pick?.cover ?? row.cover, title: pick?.title ?? row.title, detail: row.detail)
                     }
                 }
@@ -111,40 +118,37 @@ struct MatchReview<Value>: View {
         }
     }
 
-    private func lookUp() async {
+    private func findMatches() async {
         error = nil
-        let left = rows.map(\.id).filter { answers[$0] == nil }
+        let left = rows.map(\.id).filter { results[$0] == nil }
         // A few side by side.
-        async let a: Void = lookUp(every: left, from: 0)
-        async let b: Void = lookUp(every: left, from: 1)
-        async let c: Void = lookUp(every: left, from: 2)
+        async let a: Void = findMatches(every: left, from: 0)
+        async let b: Void = findMatches(every: left, from: 1)
+        async let c: Void = findMatches(every: left, from: 2)
         _ = await (a, b, c)
     }
-    private func lookUp(every ids: [String], from start: Int) async {
+    private func findMatches(every ids: [String], from start: Int) async {
         for id in stride(from: start, to: ids.count, by: 3).map({ ids[$0] }) {
             guard error == nil, !Task.isCancelled else { return }
             do {
-                let answer = try await look(id)
+                let answer = try await findMatch(id)
                 withAnimation {
-                    answers[id] = answer
-                    if answer.isCertain { picks[id] = answer.options.first }
+                    results[id] = answer
+                    if answer.isCertain { selections[id] = answer.options.first }
                 }
             } catch {
                 if error.isCancellation { return }
                 // One that can't be looked up shouldn't hold up the others. It can still be searched for.
-                switch error.core {
-                case .Http, .Plugin, .Internal: withAnimation { answers[id] = MatchAnswer(isCertain: false, options: []) }
-                default: self.error = error.core
-                }
+                if describeError(error: error.core).isItemSpecific { withAnimation { results[id] = MatchResult(isCertain: false, options: []) } } else { self.error = error.core }
             }
         }
     }
 
-    private func agree() {
+    private func confirm() {
         isFinishing = true
         Task {
             do {
-                try await finish(picks.mapValues(\.value))
+                try await finish(selections.mapValues(\.value))
                 dismiss()
             } catch { failure = error.core }
             isFinishing = false
@@ -163,16 +167,16 @@ struct MatchChoice<Value>: View {
     @Binding var pick: MatchOption<Value>?
 
     @State private var query = ""
-    @State private var found: [MatchOption<Value>]?
+    @State private var results: [MatchOption<Value>]?
     @State private var error: CoreError?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let shown = found ?? options
+        let shown = results ?? options
         ThemedList {
             SwiftUI.Section(T.matching.inPlace(name: from)) { MatchLine(cover: row.cover, title: row.title, detail: row.detail) }
             SwiftUI.Section(T.matching.onPlace(name: to)) {
-                if let error { Text(error.detail).font(.footnote).foregroundStyle(.secondary) }
+                if let error { Text(error.short).font(.footnote).foregroundStyle(.secondary) }
                 if shown.isEmpty, error == nil { Text(T.matching.nothingFoundSearchForAnother).foregroundStyle(.secondary) }
                 ForEach(shown, id: \.id) { option in
                     Button {
@@ -199,11 +203,11 @@ struct MatchChoice<Value>: View {
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: T.matching.search(name: to))
         .task(id: query) {
-            guard !query.isEmpty else { return found = nil }
+            guard !query.isEmpty else { return results = nil }
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
             do {
-                found = try await search(query)
+                results = try await search(query)
                 error = nil
             } catch { if !error.isCancellation { self.error = error.core } }
         }

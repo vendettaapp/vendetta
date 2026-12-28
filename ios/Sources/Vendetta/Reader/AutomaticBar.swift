@@ -1,21 +1,21 @@
 import SwiftUI
 import VendettaCore
 
-/// For pages that move by themselves: there for a moment, and for as long as they are held.
+/// The buttons of automatic reading. They hide after a moment, unless it is paused.
 struct AutomaticBar: View {
     let model: ReaderModel
     @State private var isShown = true
 
     var body: some View {
-        let options = model.options
+        let labels = model.options.speedButtonLabels(mode: model.mode)
         Group {
-            if isShown || model.isHeld || UIAccessibility.isVoiceOverRunning {
+            if isShown || model.isAutomaticPaused || UIAccessibility.isVoiceOverRunning {
                 HStack(spacing: 4) {
-                    button(T.reader.slower, "minus") { model.changeSpeed(-1) }
-                    Text(model.mode.isStrip() ? "\(Int((options.scrollSpeed / 80 * 100).rounded()))%" : "\(Int(options.pageSeconds)) s")
+                    button(labels[0], "minus") { model.changeSpeed(raisesNumber: false) }
+                    Text(model.options.speedText(mode: model.mode))
                         .font(.footnote.weight(.semibold).monospacedDigit()).frame(minWidth: 44)
-                    button(T.reader.faster, "plus") { model.changeSpeed(1) }
-                    button(model.isHeld ? T.reader.goOn : T.reader.pause, model.isHeld ? "play.fill" : "pause.fill") { model.isHeld.toggle() }
+                    button(labels[1], "plus") { model.changeSpeed(raisesNumber: true) }
+                    button(model.isAutomaticPaused ? T.reader.goOn : T.reader.pause, model.isAutomaticPaused ? "play.fill" : "pause.fill") { model.isAutomaticPaused.toggle() }
                     button(T.reader.stop, "xmark") { model.isAutomatic = false }
                 }
                 .padding(.horizontal, 6)
@@ -25,10 +25,11 @@ struct AutomaticBar: View {
         }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .frame(maxHeight: .infinity, alignment: .bottom)
         .padding(.bottom, 24)
-        .animation(.easeInOut(duration: 0.2), value: isShown || model.isHeld)
-        .task(id: model.touched) {
+        .animation(.easeInOut(duration: 0.2), value: isShown || model.isAutomaticPaused)
+        .task(id: model.lastAutomaticChange) {
             isShown = true
             try? await Task.sleep(for: .seconds(3))
             if !Task.isCancelled { isShown = false }

@@ -5,8 +5,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
@@ -17,8 +20,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,8 +31,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
@@ -36,186 +43,293 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlin.math.max
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import party.cleo.vendetta.core.AutomaticStep
+import party.cleo.vendetta.core.PageZoom
+import party.cleo.vendetta.core.PageTurn
 import party.cleo.vendetta.core.ReaderMode
+import party.cleo.vendetta.core.EraseArea
+import party.cleo.vendetta.core.canPairPages
 import party.cleo.vendetta.design.ZoomState
+import party.cleo.vendetta.design.isEink
 
 @Stable
-class PagedState(val model: ReaderModel, isSideways: Boolean, private val scope: CoroutineScope) : ReaderPager {
-    var leaves by mutableStateOf(model.leaves(isSideways))
+class PagedReaderState(val model: ReaderModel, isSideways: Boolean, private val scope: CoroutineScope) : ReaderViewer {
+    var spreads by mutableStateOf(model.spreads(isSideways))
         private set
-    val pager = PagerState(leaves.indexOfFirst { it.has(model.current.pages.getOrNull(model.page)) }.coerceAtLeast(0)) { leaves.size }
-    val current get() = leaves.getOrNull(pager.currentPage)
-    /** Of the pages that are ready to be seen. */
-    val zooms = mutableStateMapOf<Leaf, ZoomState>()
+    val pagerState = PagerState(spreads.indexOfFirst { it.has(model.current.pages.getOrNull(model.page)) }.coerceAtLeast(0)) { spreads.size }
+    val current get() = spreads.getOrNull(pagerState.currentPage)
+    /** The zoom of each composed spread. */
+    val zooms = mutableStateMapOf<Spread, ZoomState>()
+    /** The zoom of the last page, for the setting to keep it. */
+    var lastZoom by mutableStateOf(PageZoom(1.0, 0.5))
     private var isGoingBack = false
+    /** Goes up with every page turn that isn't a swipe. */
+    var turnCount by mutableIntStateOf(0)
+        private set
 
-    fun change(new: List<Leaf>) {
-        if (new == leaves) return
-        val at = locate(left(), new)
-        leaves = new
-        pager.requestScrollToPage(at)
+    /** The page to show as soon as it is in `spreads`, such as one that was hidden until now. */
+    private var pendingPage: ReaderPage? = null
+
+    fun updateSpreads(newSpreads: List<Spread>) {
+        if (newSpreads == spreads) return
+        val pendingIndex = newSpreads.indexOfFirst { pendingPage != null && it.has(pendingPage) }
+        val index = if (pendingIndex >= 0) pendingIndex else spreadIndex(currentOrNext(), newSpreads)
+        spreads = newSpreads
+        pagerState.requestScrollToPage(index)
     }
 
-    /** A page that was hidden is gone, and what came after it takes its place. */
-    private fun left(): Leaf? {
-        fun isThere(leaf: Leaf) = leaf is Leaf.Pages && leaf.pieces.any { model.chapter(it.page.chapter)?.pages?.contains(it.page) == true }
-        val now = current
-        // A chapter that was closed is another matter.
-        if (now !is Leaf.Pages || isThere(now) || now.pieces.all { model.chapter(it.page.chapter) == null }) return now
-        val at = pager.currentPage
-        return (leaves.drop(at) + leaves.take(at).reversed()).firstOrNull(::isThere) ?: now
+    /** If the current page was hidden, the next one is shown. */
+    private fun currentOrNext(): Spread? {
+        fun isOpen(other: Spread) = other is Spread.Pages && other.pages.any { model.chapter(it.page.chapter)?.pages?.contains(it.page) == true }
+        val spread = current
+        // If the chapter was closed, its pages aren't just hidden.
+        if (spread !is Spread.Pages || isOpen(spread) || spread.pages.all { model.chapter(it.page.chapter) == null }) return spread
+        val index = pagerState.currentPage
+        return (spreads.drop(index) + spreads.take(index).reversed()).firstOrNull(::isOpen) ?: spread
     }
 
-    /** Which leaf shows what is being looked at, now that the leaves are different. */
-    private fun locate(leaf: Leaf?, new: List<Leaf>): Int = when (leaf) {
-        is Leaf.Turn -> {
-            val same = new.indexOfFirst { it is Leaf.Turn && leaf.turn.became(it.turn) }
-            val last = if (isGoingBack) model.chapter(leaf.turn.before)?.pages?.lastOrNull() else null
-            val end = new.indexOfLast { last != null && it.has(last) }
-            val next = model.chapter(leaf.turn.after) ?: model.chapter(leaf.turn.before)
-            // When it was left out, reading goes on where it led.
-            if (same >= 0) same else if (end >= 0) end else new.indexOfFirst { it.has(next?.pages?.firstOrNull()) }
+    /** The index of the same page or transition in the new spreads. */
+    private fun spreadIndex(spread: Spread?, newSpreads: List<Spread>): Int = when (spread) {
+        is Spread.Transition -> {
+            val sameIndex = newSpreads.indexOfFirst { it is Spread.Transition && spread.transition.isSameTransition(it.transition) }
+            val lastPage = if (isGoingBack) model.chapter(spread.transition.before)?.pages?.lastOrNull() else null
+            val lastPageIndex = newSpreads.indexOfLast { lastPage != null && it.has(lastPage) }
+            val nextChapter = model.chapter(spread.transition.after) ?: model.chapter(spread.transition.before)
+            // If the transition was removed, the page behind it is shown.
+            if (sameIndex >= 0) sameIndex else if (lastPageIndex >= 0) lastPageIndex else newSpreads.indexOfFirst { it.has(nextChapter?.pages?.firstOrNull()) }
         }
-        is Leaf.Pages -> new.indexOf(leaf).takeIf { it >= 0 } ?: new.indexOfFirst { other -> leaf.pieces.any { other.has(it.page) } }
+        is Spread.Pages -> newSpreads.indexOf(spread).takeIf { it >= 0 } ?: newSpreads.indexOfFirst { other -> spread.pages.any { other.has(it.page) } }
         null -> 0
     }.coerceAtLeast(0)
 
-    override fun measured(page: ReaderPage) {}
+    /** The spread that the finger touched. The scroll may have turned to another one since. */
+    private var touchedSpread: Spread? = null
+    fun onRubStart() { touchedSpread = spreads.getOrNull(pagerState.settledPage) }
+    val dragOffset get() = -(zooms[touchedSpread]?.imageOffset?.y ?: 0f).toDouble()
+    fun onErase(area: EraseArea) {
+        val spread = touchedSpread as? Spread.Pages ?: return
+        val zoom = zooms[spread] ?: return
+        // Reverts the page turn that the finger started, once it has ended.
+        scope.launch {
+            // Between the drag and the fling the scroll stops for a frame.
+            do {
+                snapshotFlow { pagerState.isScrollInProgress }.first { !it }
+                delay(80)
+            } while (pagerState.isScrollInProgress)
+            spreads.indexOf(spread).takeIf { it >= 0 }?.let { pagerState.scrollToPage(it) }
+        }
+        val pages = if (model.mode == ReaderMode.RIGHT_TO_LEFT) spread.pages.reversed() else spread.pages
+        var left = zoom.imageOffset.x.toDouble()
+        val height = zoom.imageSize.height.toDouble() * zoom.scale
+        val totalWidth = pages.sumOf { 1.0 / it.page.heightRatio(it.region) }
+        pages.forEachIndexed { index, spreadPage ->
+            val width = zoom.imageSize.width * zoom.scale / spreadPage.page.heightRatio(spreadPage.region) / totalWidth
+            if (index == pages.lastIndex || area.center.x < left + width) return model.pageRubbed(spreadPage.page, spreadPage.region, area.relativeTo(left, 0.0, width, height))
+            left += width
+        }
+    }
 
-    override fun go(page: ReaderPage, offset: Double) {
-        val at = leaves.indexOfFirst { it.has(page) }
-        if (at >= 0) scope.launch { pager.scrollToPage(at) }
+    override fun pageSizeChanged(page: ReaderPage) {}
+    override fun adjacentPages(page: ReaderPage): AdjacentPages {
+        // A split page would be in the list twice.
+        val pages = spreads.firstNotNullOfOrNull { spread -> (spread as? Spread.Pages)?.takeIf { it.has(page) } }?.pages?.map { it.page }?.distinct() ?: listOf(page)
+        return AdjacentPages(if (model.mode == ReaderMode.RIGHT_TO_LEFT) pages.reversed() else pages, isStacked = false)
+    }
+    override val isZoomed get() = zooms[current]?.isZoomed == true
+
+    override fun goTo(page: ReaderPage, offset: Double) {
+        val index = spreads.indexOfFirst { it.has(page) }
+        if (index < 0) pendingPage = page else scope.launch { pagerState.scrollToPage(index) }
     }
 
     override fun turn(step: Int) {
-        // A page that doesn't fit is read to its end first.
-        if (zooms[current]?.advance(step, model.mode == ReaderMode.RIGHT_TO_LEFT) == true) return
-        val at = pager.targetPage + step
-        if (at !in leaves.indices) return
-        scope.launch { if (model.options.animatesTurns) pager.animateScrollToPage(at, animationSpec = tween(250)) else pager.scrollToPage(at) }
+        turnCount += 1
+        // A page larger than the screen scrolls to its end first.
+        if (zooms[current]?.scrollStep(step, model.mode == ReaderMode.RIGHT_TO_LEFT, model.options.animatesTurns) == true) return
+        val index = pagerState.targetPage + step
+        if (index !in spreads.indices) return
+        scope.launch { if (model.options.animatesTurns) pagerState.animateScrollToPage(index, animationSpec = tween(250)) else pagerState.scrollToPage(index) }
     }
 
-    fun arrived(leaf: Leaf, wasAt: Int) {
-        isGoingBack = pager.currentPage < wasAt
-        when (leaf) {
-            is Leaf.Turn -> {
-                model.reached(leaf.turn)
-                val next = listOf(1, -1).firstNotNullOfOrNull { leaves.getOrNull(pager.currentPage + it) as? Leaf.Pages }
-                next?.let { model.look(listOf(it.pieces.first().page)) }
+    fun spreadSettled(spread: Spread, previousIndex: Int) {
+        isGoingBack = pagerState.currentPage < previousIndex
+        pendingPage = null
+        when (spread) {
+            is Spread.Transition -> {
+                model.transitionReached(spread.transition)
+                val nearbySpread = listOf(1, -1).firstNotNullOfOrNull { spreads.getOrNull(pagerState.currentPage + it) as? Spread.Pages }
+                nearbySpread?.let { model.loadAround(listOf(it.pages.first().page)) }
             }
-            is Leaf.Pages -> {
-                model.reached(leaf.pieces.first().page, 0.0)
-                model.look(leaf.pieces.map { it.page })
+            is Spread.Pages -> {
+                model.pageReached(spread.pages.first().page, 0.0, lastPage = spread.pages.last().page)
+                model.loadAround(spread.pages.map { it.page })
             }
         }
     }
 
-    /** The page whose end is there to see. */
-    fun seen(margin: Float): ReaderPage? {
-        val leaf = current as? Leaf.Pages ?: return null
-        val last = leaf.pieces.last().page
-        val isWhole = leaves.getOrNull(pager.currentPage + 1)?.has(last) != true
-        return last.takeIf { isWhole && it.isLoaded && zooms[leaf]?.isAtBottom(margin) == true }
+    /** The last page of the spread, if its end is visible. */
+    fun pageWithVisibleEnd(margin: Float): ReaderPage? {
+        val spread = current as? Spread.Pages ?: return null
+        val lastPage = spread.pages.last().page
+        val isLastPart = spreads.getOrNull(pagerState.currentPage + 1)?.has(lastPage) != true
+        return lastPage.takeIf { isLastPart && it.isLoaded && zooms[spread]?.isAtEnd(margin, model.mode == ReaderMode.RIGHT_TO_LEFT) == true }
     }
 }
 
-/** One leaf at a time, side by side or one below the other. */
+/** Shows one spread at a time, side by side or below each other. */
 // parity: reader.spreads, reader.close
 @Composable
-fun PagedPages(model: ReaderModel) = BoxWithConstraints(Modifier.fillMaxSize()) {
+fun PagedReader(model: ReaderModel) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val isSideways = maxWidth > maxHeight
-    val frame = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
-    val state = remember { PagedState(model, isSideways, scope) }
-    val pager = state.pager
-    // A finger that pulls the page down closes the reader.
-    var pull by remember { mutableFloatStateOf(0f) }
+    val viewport = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
+    val state = remember { PagedReaderState(model, isSideways, scope) }
+    val pagerState = state.pagerState
+    // The distance of a swipe down, which closes the reader.
+    var pullDistance by remember { mutableFloatStateOf(0f) }
 
     DisposableEffect(state) {
-        model.pager = state
-        onDispose { if (model.pager === state) model.pager = null }
+        model.viewer = state
+        onDispose { if (model.viewer === state) model.viewer = null }
     }
-    LaunchedEffect(isSideways) { snapshotFlow { model.leaves(isSideways) to pager.isScrollInProgress }.collect { (leaves, isMoving) ->
+    // Grouping the pages is too slow to repeat at the start and end of every swipe.
+    val currentSpreads = remember(isSideways) { derivedStateOf { model.spreads(isSideways) } }
+    LaunchedEffect(currentSpreads) { snapshotFlow { currentSpreads.value to pagerState.isScrollInProgress }.collect { (spreads, isMoving) ->
         if (isMoving) return@collect
-        state.change(leaves)
-        model.hasPairs = model.alone.isNotEmpty() || leaves.any { it is Leaf.Pages && it.pieces.size > 1 }
+        state.updateSpreads(spreads)
+        model.hasPairs = canPairPages(model.options, model.mode, isSideways)
     } }
     LaunchedEffect(state) {
-        var at = pager.currentPage
-        snapshotFlow { state.current }.collect { leaf ->
-            if (leaf != null) state.arrived(leaf, at)
-            at = pager.currentPage
+        var previousIndex = pagerState.currentPage
+        snapshotFlow { state.current }.collect { spread ->
+            if (spread != null) state.spreadSettled(spread, previousIndex)
+            previousIndex = pagerState.currentPage
         }
     }
     LaunchedEffect(state) {
         val margin = with(density) { 8.dp.toPx() }
-        snapshotFlow { state.seen(margin) to model.isReading }.collect { (page, _) -> page?.let(model::seen) }
+        snapshotFlow { state.pageWithVisibleEnd(margin) to model.isReading }.collect { (page, _) -> page?.let(model::pageEndSeen) }
     }
-    LaunchedEffect(state) { pager.interactionSource.interactions.collect { if (it is DragInteraction.Start) model.moved() } }
+    LaunchedEffect(state) { pagerState.interactionSource.interactions.collect { if (it is DragInteraction.Start) model.userMovedPages() } }
     LaunchedEffect(model.isRunning) {
-        while (model.isRunning) {
-            delay((model.options.pageSeconds * 1000).toLong())
-            val leaf = state.current
-            // A page that is still loading gets its time once it is there.
-            if (pager.currentPage == state.leaves.lastIndex) model.automate(false)
-            else if (leaf !is Leaf.Pages || leaf.pieces.all { it.page.isLoaded }) model.turn(1)
+        // Starts again after every page turn and when a page has loaded, so each page gets its full time.
+        if (model.isRunning) snapshotFlow {
+            val isLoaded = (state.current as? Spread.Pages)?.pages?.all { it.page.isLoaded } != false
+            (state.turnCount to state.zooms[state.current]?.stop) to model.options.nextAutomaticStep(isLoaded, pagerState.currentPage == state.spreads.lastIndex, model.openChapters.last().isLoading) to state.current
+        }.collectLatest { (turnAndStep, _) ->
+            when (val step = turnAndStep.second) {
+                is AutomaticStep.TurnAfter -> {
+                    delay((step.seconds * 1000).toLong())
+                    model.turn(1)
+                }
+                AutomaticStep.WaitForPage -> {}
+                AutomaticStep.Stop -> model.switchAutomatic(false)
+            }
         }
     }
 
     val isVertical = model.mode == ReaderMode.VERTICAL
     val isMoving = remember { { false } }
-    val pageAt = remember { { at: Offset -> state.pageAt(at) } }
-    val zoom = remember { { at: Offset -> state.zooms[state.current]?.toggle(at) ?: Unit } }
-    val modifier = Modifier.fillMaxSize().readerTaps(model, isMoving, pageAt, zoom)
+    val pageAt = remember { { point: Offset -> state.pageAt(point) } }
+    val zoom = remember { { point: Offset -> state.zooms[state.current]?.toggle(point) ?: Unit } }
+    val zoomBy = remember { { point: Offset, factor: Float -> state.zooms[state.current]?.zoom(point, Offset.Zero, factor) ?: Unit } }
+    val onRubStart = remember<() -> Unit> { state::onRubStart }
+    val dragOffset = remember { { state.dragOffset } }
+    val onErase = remember { state::onErase }
+    val modifier = Modifier.fillMaxSize().rubbing(model, onRubStart, dragOffset, onErase).readerTaps(model, isMoving, pageAt, zoom, zoomBy)
+    val pageTurn = model.options.pageTurn
+    // Pages that follow a finger only flicker on e-readers, so a swipe turns them when it is over.
+    val isFollowing = !isEink
+    val swipes = if (isFollowing) Modifier else Modifier.swiped(isVertical) { model.turn(if (it == (model.mode == ReaderMode.RIGHT_TO_LEFT)) 1 else -1) }
     val page: @Composable (Int) -> Unit = { index ->
-        when (val leaf = state.leaves.getOrNull(index)) {
-            is Leaf.Turn -> TurnCard(leaf.turn, model, Modifier.fillMaxSize())
-            is Leaf.Pages -> LeafView(leaf, state, frame, isShown = index == pager.settledPage, startsAtEnd = remember(leaf) { index < pager.currentPage })
-            null -> {}
+        Box(Modifier.pageTurnEffect(pageTurn, pagerState, index, model.mode)) {
+            when (val spread = state.spreads.getOrNull(index)) {
+                is Spread.Transition -> TransitionCard(spread.transition, model, Modifier.fillMaxSize())
+                is Spread.Pages -> SpreadView(spread, state, viewport, isShown = index == pagerState.settledPage, startsAtEnd = remember(spread) { index < pagerState.currentPage })
+                null -> {}
+            }
         }
     }
-    val key = { index: Int -> state.leaves.getOrNull(index)?.name ?: index }
-    if (isVertical) VerticalPager(pager, modifier, beyondViewportPageCount = 1, pageSpacing = 16.dp, key = key) { page(it) }
+    val key = { index: Int -> state.spreads.getOrNull(index)?.name ?: index }
+    if (isVertical) VerticalPager(pagerState, modifier.then(swipes), userScrollEnabled = isFollowing, beyondViewportPageCount = 1, pageSpacing = Gap, key = key) { page(it) }
     else HorizontalPager(
-        pager,
-        modifier.then(if (!model.options.swipeCloses) Modifier else Modifier.pointerInput(state) {
-            pullDown({ state.zooms[state.current]?.isAtTop != false }, { pull = it }) { distance, speed ->
-                if (distance > 140.dp.toPx() || speed > 1200.dp.toPx()) model.wantsClose = true
-                else scope.launch { animate(distance, 0f, animationSpec = tween(250)) { now, _ -> pull = now } }
+        pagerState,
+        modifier.then(swipes).then(if (!model.options.swipeCloses) Modifier else Modifier.pointerInput(state) {
+            detectPullDown({ state.zooms[state.current]?.isAtTop != false }, { pullDistance = it }) { distance, velocity ->
+                if (distance > 140.dp.toPx() || velocity > 1200.dp.toPx()) model.wantsClose = true
+                else scope.launch { animate(distance, 0f, animationSpec = tween(250)) { value, _ -> pullDistance = value } }
             }
-        }).graphicsLayer { translationY = pull },
-        beyondViewportPageCount = 1, pageSpacing = 16.dp, reverseLayout = model.mode == ReaderMode.RIGHT_TO_LEFT, key = key,
+        }).graphicsLayer { translationY = pullDistance }, userScrollEnabled = isFollowing,
+        beyondViewportPageCount = 1, pageSpacing = Gap, reverseLayout = model.mode == ReaderMode.RIGHT_TO_LEFT, key = key,
     ) { page(it) }
 }
 
-private fun PagedState.pageAt(at: Offset): ReaderPage? {
-    val leaf = current as? Leaf.Pages ?: return null
-    val zoom = zooms[leaf] ?: return null
-    // Two pages of a spread are about as wide as each other.
-    val isRight = leaf.pieces.size > 1 && at.x > zoom.corner.x + zoom.picture.width * zoom.scale / 2
-    return leaf.pieces[if (isRight != (model.mode == ReaderMode.RIGHT_TO_LEFT) && leaf.pieces.size > 1) 1 else 0].page
+private val Gap = 16.dp
+
+/** Tells once whether a finger moved on towards the end of the screen. */
+private fun Modifier.swiped(isVertical: Boolean, onSwipe: (isTowardsEnd: Boolean) -> Unit) = pointerInput(isVertical) {
+    var distance = 0f
+    val end = { if (abs(distance) > 40.dp.toPx()) onSwipe(distance > 0) }
+    if (isVertical) detectVerticalDragGestures({ distance = 0f }, end) { change, amount -> change.consume(); distance += amount }
+    else detectHorizontalDragGestures({ distance = 0f }, end) { change, amount -> change.consume(); distance += amount }
 }
 
-private suspend fun PointerInputScope.pullDown(canPull: () -> Boolean, moved: (Float) -> Unit, ended: (distance: Float, speed: Float) -> Unit) = awaitEachGesture {
+/** Applies the page turn effect. The spreads are side by side in the scroll view, so an effect other than sliding has to keep them in place. */
+// parity: reader.page-turns
+private fun Modifier.pageTurnEffect(style: PageTurn, pagerState: PagerState, index: Int, mode: ReaderMode): Modifier {
+    if (style == PageTurn.SLIDE) return this
+    // 0 for the current spread, 1 when it is turned away, and negative before it appears.
+    fun progress() = pagerState.currentPage + pagerState.currentPageOffsetFraction - index
+    fun staysInPlace(progress: Float) = abs(progress) < 1 && (style == PageTurn.FADE || progress > 0)
+    val isVertical = mode == ReaderMode.VERTICAL
+    val isMirrored = mode == ReaderMode.RIGHT_TO_LEFT
+    return graphicsLayer {
+        val progress = progress()
+        val offset = if (staysInPlace(progress)) progress * ((if (isVertical) size.height else size.width) + Gap.toPx()) else 0f
+        if (isVertical) translationY = offset else translationX = if (isMirrored) -offset else offset
+        if (style == PageTurn.FADE) alpha = (1 - abs(progress)).coerceIn(0f, 1f)
+    }.drawWithContent {
+        val progress = progress()
+        if (style != PageTurn.COVER || !staysInPlace(progress)) return@drawWithContent drawContent()
+        // Pages have transparent margins, so the lower page is cut off where the upper one begins.
+        val length = if (isVertical) size.height else size.width
+        val visibleLength = ((1 - progress) * (length + Gap.toPx()) - Gap.toPx()).coerceAtLeast(0f)
+        if (isVertical) clipRect(bottom = visibleLength) { this@drawWithContent.drawContent() }
+        else clipRect(left = if (isMirrored) length - visibleLength else 0f, right = if (isMirrored) length else visibleLength) { this@drawWithContent.drawContent() }
+    }
+}
+
+private fun PagedReaderState.pageAt(point: Offset): ReaderPage? {
+    val spread = current as? Spread.Pages ?: return null
+    val zoom = zooms[spread] ?: return null
+    // Both pages of a spread are about equally wide.
+    val isRight = spread.pages.size > 1 && point.x > zoom.imageOffset.x + zoom.imageSize.width * zoom.scale / 2
+    return spread.pages[if (isRight != (model.mode == ReaderMode.RIGHT_TO_LEFT) && spread.pages.size > 1) 1 else 0].page
+}
+
+private suspend fun PointerInputScope.detectPullDown(canPull: () -> Boolean, onMove: (Float) -> Unit, onEnd: (distance: Float, velocity: Float) -> Unit) = awaitEachGesture {
     val down = awaitFirstDown(requireUnconsumed = false)
     val tracker = VelocityTracker()
     var distance = 0f
-    val start = awaitVerticalTouchSlopOrCancellation(down.id) { change, past ->
-        if (past > 0 && canPull()) {
+    val start = awaitVerticalTouchSlopOrCancellation(down.id) { change, overSlop ->
+        if (overSlop > 0 && canPull()) {
             change.consume()
-            distance = past
+            distance = overSlop
         }
     } ?: return@awaitEachGesture
     verticalDrag(start.id) {
         tracker.addPointerInputChange(it)
         distance = max(distance + it.positionChange().y, 0f)
-        moved(distance)
+        onMove(distance)
         it.consume()
     }
-    ended(distance, tracker.calculateVelocity().y)
+    onEnd(distance, tracker.calculateVelocity().y)
 }

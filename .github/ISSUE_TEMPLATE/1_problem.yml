@@ -1,17 +1,17 @@
 name: 🐞 Report a problem
-description: Something in Vendetta doesn't work as it should
+description: Something in Vendetta doesn't work correctly
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for testing! One problem for each report, please. You can write in any language.
+        Thanks for testing! Please report one problem per issue. You can write in any language.
 
         If only **one tracker** is wrong (a missing section, wrong data, a list that doesn't save), report it at [vendetta-plugins](https://github.com/vendettaapp/vendetta-plugins/issues/new/choose) instead.
   - type: textarea
     id: steps
     attributes:
-      label: How to get there
+      label: Steps to reproduce
       description: What you did, step by step, starting from opening the app.
       placeholder: |
         1. Open Library
@@ -22,20 +22,20 @@ body:
   - type: textarea
     id: actual
     attributes:
-      label: What happens
-      description: Screenshots and recordings help a lot. Check first that no name, account or private title is on them.
+      label: Actual behavior
+      description: Screenshots and recordings help a lot. Make sure that they show no names, accounts or private titles.
     validations:
       required: true
   - type: textarea
     id: expected
     attributes:
-      label: What should happen instead
+      label: Expected behavior
     validations:
       required: true
   - type: dropdown
     id: platform
     attributes:
-      label: Phone
+      label: Platform
       options:
         - iPhone
         - Android
@@ -53,50 +53,51 @@ body:
     id: version
     attributes:
       label: Vendetta version
-      description: It stands in Settings › About.
+      description: You can find it under Settings › About.
       placeholder: 0.1.0
     validations:
       required: true
   - type: dropdown
     id: install
     attributes:
-      label: How it is installed
-      description: On an iPhone this matters, because some ways run the app differently.
+      label: Installation method
+      description: On iPhone, the app behaves differently depending on how it was installed.
       options:
         - Android, the APK from Releases
         - iPhone, AltStore or SideStore
         - iPhone, LiveContainer
         - iPhone, signed another way
-        - Built it myself
+        - Built from source
     validations:
       required: true
   - type: input
     id: tracker
     attributes:
-      label: Tracker in use
+      label: Current tracker
       placeholder: AniList
   - type: textarea
     id: logs
     attributes:
-      label: Crash log
+      label: Log
       description: |
-        If the app closed by itself. iPhone: Settings › Privacy & Security › Analytics & Improvements › Analytics Data, then the newest file named Vendetta or LiveContainer.
-        Look through it before sending: logs can hold addresses.
+        "Report a Problem" in the app copies its log, which you can paste here. You can also share it from Settings › Debug › Log in the app.
+        If the app crashed on an iPhone, you can add the report of iOS as well: Settings › Privacy & Security › Analytics & Improvements › Analytics Data, then the newest file named Vendetta or LiveContainer.
+        Check a report of iOS before you send it, because it can contain web addresses.
       render: text
   - type: textarea
     id: other
     attributes:
-      label: Anything else
+      label: Additional information
   - type: checkboxes
     id: read
     attributes:
-      label: Before you send it
+      label: Before you submit
       options:
-        - label: I looked through the open and closed issues, and this one isn't there yet.
+        - label: I searched the open and closed issues and didn't find this problem.
           required: true
-        - label: I use the newest version.
+        - label: I use the latest version.
           required: true
-        - label: This isn't about a source, its content or where to find one. Vendetta has none and can't help with them.
+        - label: This isn't about a source, its content or where to find one. Vendetta includes none and offers no support for them.
           required: true
-        - label: No passwords, tokens or links to sources are in here.
+        - label: This report contains no passwords, tokens or links to sources.
           required: true

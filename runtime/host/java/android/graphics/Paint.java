@@ -1,6 +1,6 @@
 package android.graphics;
 
-/** What drawing pictures needs of it. The rest is kept so that extensions can set it, and does nothing. */
+/** Only the colour, alpha, style and colour filter affect drawing. The other properties can be set but do nothing. */
 public class Paint {
     public enum Style { FILL, STROKE, FILL_AND_STROKE }
     public enum Cap { BUTT, ROUND, SQUARE }
@@ -42,13 +42,13 @@ public class Paint {
 
     public int getFlags() { return flags; }
     public void setFlags(int flags) { this.flags = flags; }
-    private void flag(int flag, boolean isOn) { flags = isOn ? flags | flag : flags & ~flag; }
+    private void setFlag(int flag, boolean isEnabled) { flags = isEnabled ? flags | flag : flags & ~flag; }
     public final boolean isAntiAlias() { return (flags & ANTI_ALIAS_FLAG) != 0; }
-    public void setAntiAlias(boolean isOn) { flag(ANTI_ALIAS_FLAG, isOn); }
+    public void setAntiAlias(boolean isEnabled) { setFlag(ANTI_ALIAS_FLAG, isEnabled); }
     public final boolean isFilterBitmap() { return (flags & FILTER_BITMAP_FLAG) != 0; }
-    public void setFilterBitmap(boolean isOn) { flag(FILTER_BITMAP_FLAG, isOn); }
+    public void setFilterBitmap(boolean isEnabled) { setFlag(FILTER_BITMAP_FLAG, isEnabled); }
     public final boolean isDither() { return (flags & DITHER_FLAG) != 0; }
-    public void setDither(boolean isOn) { flag(DITHER_FLAG, isOn); }
+    public void setDither(boolean isEnabled) { setFlag(DITHER_FLAG, isEnabled); }
 
     public int getColor() { return color; }
     public void setColor(int color) { this.color = color; }

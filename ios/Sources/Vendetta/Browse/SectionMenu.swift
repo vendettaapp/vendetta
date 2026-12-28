@@ -2,34 +2,34 @@ import SwiftUI
 import VendettaCore
 
 /// The page that a section stands on, for changing it from there.
-struct EditPage {
+struct PageEditing {
     let tracker: Tracker
     let ref: PageRef
     let open: () -> Void
-    let edit: (PagePart) -> Void
+    let edit: (EditableSection) -> Void
 }
 
-extension PagePart: Identifiable {}
+extension EditableSection: Identifiable {}
 
 extension EnvironmentValues {
     /// Nil where pages can't be changed.
-    @Entry var editPage: EditPage? = nil
+    @Entry var pageEditing: PageEditing? = nil
 }
 
 /// What holding a heading offers.
 struct SectionMenu: View {
     let section: PageSection
-    let page: EditPage
+    let page: PageEditing
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        if let part = (try? app.core.pageParts(tracker: page.tracker.id, page: page.ref))?.first(where: { $0.id == section.id }) {
+        if let part = app.core.logErrors({ try $0.editableSections(tracker: page.tracker.id, page: page.ref) })?.first(where: { $0.id == section.id }) {
             Button(T.pageEditor.editSection, systemImage: "pencil") { page.edit(part) }
         }
         Button(T.pageEditor.removeFromPage, systemImage: "minus.circle") {
-            app.core.attempt { core in
-                let shown = try core.pageParts(tracker: page.tracker.id, page: page.ref).filter { $0.isShown && $0.id != section.id }.map(\.id)
-                try core.setPageParts(tracker: page.tracker.id, page: page.ref, shown: shown)
+            app.core.showErrors { core in
+                let shown = try core.editableSections(tracker: page.tracker.id, page: page.ref).filter { $0.isVisible && $0.id != section.id }.map(\.id)
+                try core.setVisibleSections(tracker: page.tracker.id, page: page.ref, shown: shown)
             }
             app.pageChanged()
         }

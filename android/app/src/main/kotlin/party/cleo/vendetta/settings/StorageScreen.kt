@@ -26,22 +26,21 @@ import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.Texts
 import party.cleo.vendetta.app.WebCookies
 import party.cleo.vendetta.app.app
-import party.cleo.vendetta.app.attempt
-import party.cleo.vendetta.app.quietly
+import party.cleo.vendetta.app.logErrors
+import party.cleo.vendetta.app.showErrors
 import party.cleo.vendetta.design.ButtonRow
 import party.cleo.vendetta.design.ChoiceRow
-import party.cleo.vendetta.design.Confirm
+import party.cleo.vendetta.design.ConfirmDialog
 import party.cleo.vendetta.design.Fonts
-import party.cleo.vendetta.design.FormLine
+import party.cleo.vendetta.design.FormRowLayout
+import party.cleo.vendetta.design.LabelAndValue
 import party.cleo.vendetta.design.Pill
 import party.cleo.vendetta.design.Screen
-import party.cleo.vendetta.design.Text
 import party.cleo.vendetta.design.digits
 import party.cleo.vendetta.design.group
-import party.cleo.vendetta.design.palette
 import party.cleo.vendetta.reader.PageFiles
 
-private enum class Kept(val label: () -> String) { PAGES({ T.settings.chapterPages }), COVERS({ T.settings.covers }), ANSWERS({ T.settings.listsAndSeries }) }
+private enum class StorageCategory(val label: () -> String) { PAGES({ T.settings.chapterPages }), COVERS({ T.settings.covers }), ANSWERS({ T.settings.listsAndSeries }) }
 
 // parity: settings.storage
 @Composable
@@ -51,33 +50,32 @@ fun StorageScreen() {
     val scope = rememberCoroutineScope()
     val images = SingletonImageLoader.get(context).diskCache
     /** In bytes, by row. */
-    val sizes = remember { mutableStateMapOf<Kept, Long>() }
+    val sizes = remember { mutableStateMapOf<StorageCategory, Long>() }
     var asks by remember { mutableStateOf(false) }
     val measure: suspend () -> Unit = {
-        sizes[Kept.PAGES] = PageFiles.kept()
-        sizes[Kept.COVERS] = images?.size ?: 0
-        sizes[Kept.ANSWERS] = app.core.quietly { cacheSize() } ?: 0
+        sizes[StorageCategory.PAGES] = PageFiles.cacheSize()
+        sizes[StorageCategory.COVERS] = images?.size ?: 0
+        sizes[StorageCategory.ANSWERS] = app.runInBackground { logErrors { cacheSize() } } ?: 0
     }
     LaunchedEffect(Unit) { measure() }
     Screen(T.settings.storage) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
             group(footer = T.settings.keptSoThatThingsOpen) {
-                Kept.entries.forEach { kind ->
+                StorageCategory.entries.forEach { kind ->
                     row {
-                        FormLine {
-                            Text(Texts.said(kind.label()), Modifier.weight(1f))
-                            Text(sizes[kind]?.let { Texts.size(it) } ?: "…", style = Fonts.body.digits, color = palette.muted)
+                        FormRowLayout {
+                            LabelAndValue(Texts.observed(kind.label()), sizes[kind]?.let { Texts.size(it) } ?: "…", Modifier.weight(1f), style = Fonts.body.digits)
                             Pill(T.common.clear, enabled = (sizes[kind] ?: 0) > 0, height = 32.dp) {
                                 scope.launch {
                                     withContext(Dispatchers.IO) {
                                         when (kind) {
-                                            Kept.PAGES -> PageFiles.trim(0)
-                                            Kept.COVERS -> images?.clear()
-                                            Kept.ANSWERS -> app.core.attempt { clearCache() }
+                                            StorageCategory.PAGES -> PageFiles.trim(0)
+                                            StorageCategory.COVERS -> images?.clear()
+                                            StorageCategory.ANSWERS -> app.core.showErrors { clearCache() }
                                         }
                                     }
                                     // Those on screen are still in memory.
-                                    if (kind == Kept.COVERS) SingletonImageLoader.get(context).memoryCache?.clear()
+                                    if (kind == StorageCategory.COVERS) SingletonImageLoader.get(context).memoryCache?.clear()
                                     measure()
                                 }
                             }
@@ -88,9 +86,9 @@ fun StorageScreen() {
             group {
                 row {
                     ChoiceRow(
-                        T.settings.keepPagesUpTo, AppSettings.options.pageLimit,
+                        T.settings.keepPagesUpTo, AppSettings.options.pageCacheLimitBytes,
                         listOf(100uL, 250uL, 500uL, 1000uL, 2000uL, 5000uL).map { (it shl 20) to MeasureFormat.getInstance(Texts.locale, MeasureFormat.FormatWidth.SHORT).format(if (it < 1000uL) Measure(it.toInt(), MeasureUnit.MEGABYTE) else Measure(it.toInt() / 1000, MeasureUnit.GIGABYTE)) },
-                    ) { new -> AppSettings.change { it.copy(pageLimit = new) } }
+                    ) { new -> AppSettings.update { it.copy(pageCacheLimitBytes = new) } }
                 }
             }
             group(footer = T.settings.cookiesAndAnsweredChecksOf) {
@@ -98,7 +96,7 @@ fun StorageScreen() {
             }
         }
     }
-    if (asks) Confirm(T.settings.clearWebsiteData2, button = T.common.clear, onClosed = { asks = false }) {
+    if (asks) ConfirmDialog(T.settings.clearWebsiteData2, button = T.common.clear, onClosed = { asks = false }) {
         WebCookies.clear()
         android.webkit.WebStorage.getInstance().deleteAllData()
     }

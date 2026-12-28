@@ -1,87 +1,204 @@
-//! SQLite. Everything the app remembers goes through here.
+//! The SQLite database with everything that the app stores.
 
+mod backup_tables;
 mod cache;
+mod change_log;
+mod checkpoint;
 mod downloads;
-mod files;
 mod history;
+mod jobs;
 mod library;
+mod local_files;
+mod members;
+mod migration_backup;
+pub(crate) mod migration_progress;
 mod migrations;
+mod organization;
 mod plugins;
+mod releases;
 mod settings;
-mod shelf;
 mod sources;
-mod tables;
-mod twins;
 
+pub use self::change_log::{ActionScope, RowChange, begin_action};
+pub use self::members::{JoinPlan, JoinedEntry};
+pub use self::migration_backup::{list_copies, restore_copy};
+pub use self::history::{ReadingRow, ReadingTime};
+pub use self::downloads::MovedDownload;
+pub use self::jobs::{Job, JobKind, MAX_BACKOFF_SECONDS, NewJob, SourceBackoff};
 pub use self::plugins::{InstalledTracker, StoredRepository};
-pub use self::sources::StoredExtensions;
+pub use self::releases::ChapterListKey;
+pub use self::sources::StoredExtensionRepository;
 
-use std::path::Path;
-use std::sync::atomic::AtomicU32;
-use std::sync::{Mutex, MutexGuard};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use rusqlite::{Connection, Transaction, params};
+use rusqlite::trace::{TraceEvent, TraceEventCodes};
+use rusqlite::{Connection, Transaction, TransactionBehavior, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::all_sources::BUILT_IN;
 use crate::error::{CoreError, Result};
+use crate::log::{LogArea, LogOption, is_recording, write_log_detail};
 use crate::t;
-use self::migrations::MIGRATIONS;
+pub(crate) use self::migrations::MIGRATIONS;
 
-const PAGE_CACHE_SECONDS: i64 = 30 * 24 * 3600;
+const PAGE_CACHE_MAX_AGE_SECONDS: i64 = 30 * 24 * 3600;
+/// The database can only be locked by a connection that is still being closed, such as after the demo. With a slow disk that takes many
+/// seconds, and waiting is better than failing to open the library.
+const BUSY_TIMEOUT: Duration = Duration::from_secs(60);
 
 pub struct Store {
     db: Mutex<Connection>,
-    /// How often something was put in the cache since the app started.
-    cached: AtomicU32,
+    path: PathBuf,
+    /// The library of each tracker as it was last loaded, with its revision at that time.
+    library_cache: Mutex<HashMap<String, (u64, Arc<library::CachedLibrary>)>>,
+    /// How often the library of each tracker changed since the app started.
+    library_revisions: library::LibraryRevisions,
+    /// How many rows were written to the cache since the app started.
+    cache_write_count: AtomicU32,
+    /// Below `db`, because fields are dropped in order and its connection has to close first.
+    checkpoints: checkpoint::Checkpoints,
+    /// Whether each statement is logged, which the user can turn on.
+    is_traced: AtomicBool,
 }
 
 pub fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
+/// Whether `at` is less than this many seconds ago. A time in the future isn't: the clock was wrong when it was saved, and what waits for it
+/// to pass could wait for years.
+pub fn is_within(at: i64, seconds: i64) -> bool {
+    (0..seconds).contains(&(now() - at))
+}
+
+/// Test builds that could sync devices left triggers in the database of a linked device. They call functions that this version doesn't have, so
+/// every change would fail.
+fn remove_sync_triggers(db: &Connection) -> Result<()> {
+    let names: Vec<String> = db.prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name GLOB 'sync_*'")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    Ok(names.iter().try_for_each(|name| db.execute_batch(&format!("DROP TRIGGER {name}")))?)
+}
+
+/// Logs a statement without its values, which can be titles or logins.
+fn log_statement(event: TraceEvent<'_>) {
+    if let TraceEvent::Profile(statement, duration) = event {
+        let sql = statement.sql().split_whitespace().collect::<Vec<_>>().join(" ");
+        write_log_detail(LogOption::Database, LogArea::Library, format!("{:.1} ms: {sql}", duration.as_secs_f64() * 1000.0), None);
+    }
+}
 
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
         let mut db = Connection::open(path)?;
+        db.busy_timeout(BUSY_TIMEOUT)?;
+        // A deferred transaction that reads first and writes later fails at once if another connection wrote in between, whatever the timeout.
+        db.set_transaction_behavior(TransactionBehavior::Immediate);
         db.pragma_update(None, "journal_mode", "WAL")?;
         db.pragma_update(None, "synchronous", "NORMAL")?;
-        db.busy_timeout(std::time::Duration::from_secs(5))?;
+        // See checkpoint.rs.
+        db.pragma_update(None, "wal_autocheckpoint", 0)?;
+        // 16 MB, because rows with random ids are spread over the whole file.
+        db.pragma_update(None, "cache_size", -16_000)?;
         let version: usize = db.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))? as usize;
         if version > MIGRATIONS.len() {
             return Err(CoreError::internal(t::errors::THIS_DATA_IS_FROM_A_NEWER_VERSION.get()));
         }
-        for (i, sql) in MIGRATIONS.iter().enumerate().skip(version) {
-            let tx = db.transaction()?;
-            tx.execute_batch(sql)?;
-            tx.pragma_update(None, "user_version", i as i64 + 1)?;
-            tx.commit()?;
+        if version > 0 {
+            cache::prune(&db)?;
         }
-        cache::prune(&db)?;
-        let kept: Vec<_> = ["library", "history", "bookmarks", "links", "downloads"].iter()
-            .map(|table| format!("AND series NOT IN (SELECT series FROM {table} WHERE tracker = ?2)"))
+        remove_sync_triggers(&db)?;
+        let progress = if (1..MIGRATIONS.len()).contains(&version) { Some(migration_progress::begin(&mut db)?) } else { None };
+        if version < MIGRATIONS.len() {
+            if let Some(progress) = &progress {
+                migration_backup::create(&db, path)?;
+                progress.finish_copy();
+            }
+            // One transaction, so that an interrupted migration changes nothing.
+            let tx = db.transaction()?;
+            MIGRATIONS[version..].iter().try_for_each(|sql| tx.execute_batch(sql))?;
+            tx.pragma_update(None, "user_version", MIGRATIONS.len() as i64)?;
+            if let Some(progress) = &progress {
+                progress.finish_statements();
+            }
+            tx.commit()?;
+            db.progress_handler(0, None::<fn() -> bool>)?;
+        }
+        // Earlier versions could leave changes of the built-in library here, which are never sent.
+        db.execute("DELETE FROM outbox WHERE tracker = ?1", [BUILT_IN])?;
+        releases::prune(&db)?;
+        migration_backup::clean_up(path);
+        let library_revisions = library::LibraryRevisions::default();
+        change_log::install_triggers(&db, library_revisions.clone())?;
+        let used_series_filter: Vec<_> = [("series", "library"), ("series", "downloads"), ("series", "jobs"), ("id", "members")].iter()
+            .map(|(id, table)| format!("AND series NOT IN (SELECT {id} FROM {table} WHERE tracker = ?2)"))
             .collect();
-        db.execute(&format!("DELETE FROM source_series WHERE seen_at < ?1 {}", kept.join(" ")), params![now() - PAGE_CACHE_SECONDS, BUILT_IN])?;
-        Ok(Self { db: Mutex::new(db), cached: AtomicU32::new(0) })
+        db.execute(&format!("DELETE FROM source_series WHERE seen_at < ?1 {}", used_series_filter.join(" ")), params![now() - PAGE_CACHE_MAX_AGE_SECONDS, BUILT_IN])?;
+        // After a migration, this copies the whole library into the database, which takes about a third of the time.
+        let checkpoints = checkpoint::start(&mut db, path)?;
+        if let Some(progress) = progress {
+            progress.finish();
+        }
+        Ok(Self { db: Mutex::new(db), path: path.to_owned(), library_cache: Default::default(), library_revisions, cache_write_count: AtomicU32::new(0), checkpoints, is_traced: AtomicBool::new(false) })
     }
 
-    fn db(&self) -> MutexGuard<'_, Connection> {
-        self.db.lock().unwrap_or_else(|e| e.into_inner())
+    pub(crate) fn db(&self) -> MutexGuard<'_, Connection> {
+        let mut db = self.db.lock().unwrap_or_else(|e| e.into_inner());
+        let should_trace = is_recording(LogOption::Database);
+        if self.is_traced.swap(should_trace, Ordering::Relaxed) != should_trace {
+            // Logging is no reason to fail.
+            let _ = db.trace_v2(TraceEventCodes::SQLITE_TRACE_PROFILE, should_trace.then_some(log_statement));
+        }
+        db
     }
-    /// All of it or nothing.
-    fn change<T>(&self, change: impl FnOnce(&Transaction) -> Result<T>) -> Result<T> {
+    /// Opens a connection with a read transaction for queries that take seconds with a large library. They would block all other calls through
+    /// the shared connection.
+    fn open_snapshot(&self) -> Result<Connection> {
+        let db = open_connection(&self.path)?;
+        db.execute_batch("BEGIN")?;
+        Ok(db)
+    }
+    /// The number of rows changed since the app started. It grows with every write.
+    pub fn change_count(&self) -> u64 {
+        self.db().total_changes()
+    }
+    /// Call this when the user leaves the app, because the next commit after a restart can wait for the disk.
+    pub fn restart_log(&self) {
+        self.checkpoints.restart_log();
+    }
+    /// Runs `write` in one transaction, which is rolled back if it fails.
+    fn write_transaction<T>(&self, write: impl FnOnce(&Transaction) -> Result<T>) -> Result<T> {
         let mut db = self.db();
         let tx = db.transaction()?;
-        let result = change(&tx)?;
+        let result = write(&tx)?;
         tx.commit()?;
         Ok(result)
     }
 }
 
-fn text(value: &impl Serialize) -> Result<String> {
+/// Opens another connection to the same database.
+fn open_connection(path: &Path) -> rusqlite::Result<Connection> {
+    let db = Connection::open(path)?;
+    db.busy_timeout(BUSY_TIMEOUT)?;
+    // Not SQLite's default, with which each commit holds the write lock until the disk has it.
+    db.pragma_update(None, "synchronous", "NORMAL")?;
+    db.pragma_update(None, "wal_autocheckpoint", 0)?;
+    Ok(db)
+}
+
+/// The end of an `INSERT` that updates the row if there already is one with the same key. `INSERT OR REPLACE` would delete the old row and
+/// insert a new one, and triggers would take that for the end of the row.
+fn or_update(key: &[&str], other_columns: &[&str]) -> String {
+    let updates: Vec<_> = other_columns.iter().map(|c| format!("{c} = excluded.{c}")).collect();
+    let action = if updates.is_empty() { "NOTHING".to_owned() } else { format!("UPDATE SET {}", updates.join(", ")) };
+    format!("ON CONFLICT ({}) DO {action}", key.join(", "))
+}
+
+fn to_json(value: &impl Serialize) -> Result<String> {
     serde_json::to_string(value).map_err(CoreError::internal)
 }
-fn parse<T: DeserializeOwned>(text: &str) -> Result<T> {
-    serde_json::from_str(text).map_err(CoreError::internal)
+fn from_json<T: DeserializeOwned>(json: &str) -> Result<T> {
+    serde_json::from_str(json).map_err(CoreError::internal)
 }

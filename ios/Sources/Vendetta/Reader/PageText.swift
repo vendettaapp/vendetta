@@ -2,7 +2,7 @@ import SwiftUI
 import VendettaCore
 import VisionKit
 
-/// A page whose text can be selected, copied, looked up and translated.
+/// Shows a page with selectable text.
 // parity: reader.text
 struct PageText: View {
     let image: UIImage
@@ -14,7 +14,7 @@ struct PageText: View {
 
     var body: some View {
         NavigationStack {
-            Selectable(image: image, state: $state)
+            SelectableText(image: image, state: $state)
                 .ignoresSafeArea(edges: .bottom)
                 .safeAreaInset(edge: .bottom) {
                     if state != .found {
@@ -30,45 +30,45 @@ struct PageText: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button(T.common.done) { dismiss() } } }
         }
-        .solidSheet([.large])
+        .opaqueSheet([.large])
     }
 
-    private struct Selectable: UIViewRepresentable {
+    private struct SelectableText: UIViewRepresentable {
         let image: UIImage
         @Binding var state: Phase
 
-        func makeUIView(context: Context) -> TextPage { TextPage(image) }
-        func updateUIView(_ view: TextPage, context: Context) {
-            guard view.work == nil else { return }
-            view.work = Task {
-                var wanted = ImageAnalyzer.Configuration([.text])
-                wanted.locales = ImageAnalyzer.supportedTextRecognitionLanguages
-                var found: ImageAnalysis?
-                do { found = try await ImageAnalyzer().analyze(image, configuration: wanted) } catch { Device.logger.error("no text: \(error, privacy: .public)") }
+        func makeUIView(context: Context) -> TextPageView { TextPageView(image) }
+        func updateUIView(_ view: TextPageView, context: Context) {
+            guard view.recognition == nil else { return }
+            view.recognition = Task {
+                var configuration = ImageAnalyzer.Configuration([.text])
+                configuration.locales = ImageAnalyzer.supportedTextRecognitionLanguages
+                var analysis: ImageAnalysis?
+                do { analysis = try await ImageAnalyzer().analyze(image, configuration: configuration) } catch { Logbook.add(.warning, .reader, "The text of a page couldn't be recognized: \(error.logText)") }
                 guard !Task.isCancelled else { return }
-                view.interaction.analysis = found
+                view.interaction.analysis = analysis
                 view.interaction.preferredInteractionTypes = .textSelection
-                state = found?.hasResults(for: .text) == true ? .found : .nothing
+                state = analysis?.hasResults(for: .text) == true ? .found : .nothing
             }
         }
-        static func dismantleUIView(_ view: TextPage, coordinator: ()) { view.work?.cancel() }
+        static func dismantleUIView(_ view: TextPageView, coordinator: ()) { view.recognition?.cancel() }
     }
 }
 
-/// As wide as the sheet, or whole when it fits, and it can be zoomed.
-private final class TextPage: UIScrollView, UIScrollViewDelegate {
+/// A zoomable image with text selection.
+private final class TextPageView: UIScrollView, UIScrollViewDelegate {
     let interaction = ImageAnalysisInteraction()
-    var work: Task<Void, Never>?
-    private let picture: UIImageView
-    private var laidOut = CGSize.zero
+    var recognition: Task<Void, Never>?
+    private let imageView: UIImageView
+    private var laidOutSize = CGSize.zero
 
     init(_ image: UIImage) {
-        picture = UIImageView(image: image)
+        imageView = UIImageView(image: image)
         super.init(frame: .zero)
-        picture.contentMode = .scaleAspectFit
-        picture.isUserInteractionEnabled = true
-        picture.addInteraction(interaction)
-        addSubview(picture)
+        imageView.contentMode = .scaleAspectFit
+        imageView.isUserInteractionEnabled = true
+        imageView.addInteraction(interaction)
+        addSubview(imageView)
         delegate = self
         maximumZoomScale = 4
     }
@@ -76,11 +76,11 @@ private final class TextPage: UIScrollView, UIScrollViewDelegate {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        guard bounds.width > 0, laidOut != bounds.size, let size = picture.image?.size, size.width > 0 else { return }
-        laidOut = bounds.size
+        guard bounds.width > 0, laidOutSize != bounds.size, let size = imageView.image?.size, size.width > 0 else { return }
+        laidOutSize = bounds.size
         zoomScale = 1
-        picture.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.width * size.height / size.width)
-        contentSize = picture.frame.size
+        imageView.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.width * size.height / size.width)
+        contentSize = imageView.frame.size
     }
-    func viewForZooming(in scrollView: UIScrollView) -> UIView? { picture }
+    func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
 }

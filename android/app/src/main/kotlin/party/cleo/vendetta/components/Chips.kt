@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
@@ -37,16 +38,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import kotlin.math.max
 import party.cleo.vendetta.R
-import party.cleo.vendetta.app.LocalPerform
+import party.cleo.vendetta.app.LocalActionHandler
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.app
 import party.cleo.vendetta.browse.GenreChoices
@@ -62,14 +61,16 @@ import party.cleo.vendetta.design.Sizes
 import party.cleo.vendetta.design.Symbol
 import party.cleo.vendetta.design.Text
 import party.cleo.vendetta.design.digits
+import party.cleo.vendetta.design.faded
+import party.cleo.vendetta.design.named
 import party.cleo.vendetta.design.palette
+import party.cleo.vendetta.design.scaledWithText
 import party.cleo.vendetta.design.semibold
 import party.cleo.vendetta.design.symbol
-import party.cleo.vendetta.design.withText
 import party.cleo.vendetta.library.symbol
 
-fun LazyListScope.chips(set: ChipSet, id: String, look: ListLook) = when (set.layout) {
-    ChipLayout.ROW -> item(id, "chips row") { Drawn(look) { ChipRow(set.groups.flatMap { it.chips }) } }
+fun LazyListScope.chips(set: ChipSet, id: String, look: ListStyle) = when (set.layout) {
+    ChipLayout.ROW -> item(id, "chips row") { ComponentContent(look) { ChipRow(set.groups.flatMap { it.chips }) } }
     ChipLayout.WRAP, ChipLayout.COLUMNS -> each(set.groups, id, "chips", look, 18.dp) { _, group -> ChipGroupView(group, set.layout, set.limit?.toInt()) }
 }
 
@@ -83,8 +84,10 @@ private fun ChipRow(chips: List<Chip>) = Row(Modifier.horizontalScroll(rememberS
 private fun ChipGroupView(group: ChipGroup, layout: ChipLayout, limit: Int?) {
     var isOpen by remember(group) { mutableStateOf(false) }
     // One more is not worth a button.
-    val shown = if (isOpen || limit == null || group.chips.size <= limit + 1) group.chips else group.chips.take(limit)
-    val rest = group.chips.size - shown.size
+    val open = if (isOpen || limit == null || group.chips.size <= limit + 1) group.chips else group.chips.take(limit)
+    val rest = group.chips.size - open.size
+    var showsSpoilers by remember(group) { mutableStateOf(false) }
+    val shown = if (showsSpoilers) open + group.spoilers else open
     Column(Modifier.fillMaxWidth().padding(horizontal = Sizes.margin), Arrangement.spacedBy(8.dp)) {
         group.title?.let { SmallTitle(it) }
         when (layout) {
@@ -102,12 +105,18 @@ private fun ChipGroupView(group: ChipGroup, layout: ChipLayout, limit: Int?) {
                 if (rest > 0) MoreChips(rest) { isOpen = true }
             }
         }
+        // parity: series.spoiler-tags
+        if (group.spoilers.isNotEmpty() && !showsSpoilers) Text(
+            T.counts.spoilerTags(group.spoilers.size),
+            Modifier.clip(palette.control).clickable { showsSpoilers = true }.heightIn(min = Sizes.chip).wrapContentHeight(),
+            style = Fonts.footnote.semibold, color = palette.link,
+        )
     }
 }
 
 @Composable
 private fun MoreChips(number: Int, show: () -> Unit) = Box(
-    Modifier.clip(palette.control).clickable(onClick = show).heightIn(min = Sizes.chip).padding(horizontal = 12.dp).semantics { contentDescription = T.counts.more(number) }, Alignment.Center,
+    Modifier.clip(palette.control).clickable(onClick = show).named(T.counts.more(number)).heightIn(min = Sizes.chip).padding(horizontal = 12.dp), Alignment.Center,
 ) { Text("+$number", style = Fonts.footnote.semibold, color = palette.link) }
 
 /**
@@ -118,7 +127,7 @@ private fun MoreChips(number: Int, show: () -> Unit) = Box(
 fun ChipView(chip: Chip, isShort: Boolean = false, isWide: Boolean = false, isSmall: Boolean = false) {
     /** Whether its picture could not be loaded, so that only the name says what it is. */
     var isUnknown by remember(chip.image) { mutableStateOf(chip.image == null) }
-    val perform = LocalPerform.current
+    val perform = LocalActionHandler.current
     val tracker = app.tracker.id
     val action = chip.action
     val isGenre = chip.text in LocalGenres.current && tracker != null
@@ -126,7 +135,7 @@ fun ChipView(chip: Chip, isShort: Boolean = false, isWide: Boolean = false, isSm
     val open = action?.let { { perform(it) } }
     Box {
         val hold = if (isGenre || isShort) ({ isHeld = true }) else null
-        val color = chip.accent?.let(palette::named)
+        val color = chip.accent?.let(palette::colorNamed)
         val content: @Composable RowScope.() -> Unit = {
             CompositionLocalProvider(LocalContentColor provides (color ?: palette.text)) {
                 val emoji = chip.flag?.let(::flagEmoji)
@@ -144,7 +153,7 @@ fun ChipView(chip: Chip, isShort: Boolean = false, isWide: Boolean = false, isSm
         // Facts are quiet boxes; what can be opened has a line around it.
         if (isSmall) CompositionLocalProvider(LocalTextStyle provides Fonts.caption.semibold) {
             Row(
-                Modifier.clip(palette.control).background(color?.copy(alpha = 0.2f) ?: if (action == null) palette.fill.copy(alpha = 0.7f) else Color.Transparent)
+                Modifier.clip(palette.control).background(color?.faded(0.2f) ?: if (action == null) palette.fill.faded(0.7f) else Color.Transparent)
                     .then(if (open == null) Modifier else Modifier.border(1.dp, palette.border, palette.control).combinedClickable(onLongClick = hold, onClick = open))
                     .heightIn(min = 28.dp).padding(horizontal = 9.dp),
                 Arrangement.spacedBy(5.dp), Alignment.CenterVertically, content = content,
@@ -164,7 +173,7 @@ fun ChipView(chip: Chip, isShort: Boolean = false, isWide: Boolean = false, isSm
 // parity: series.link-icons
 @Composable
 fun SiteIcon(image: String?, flag: String?, name: String?, isUnknown: Boolean, failed: () -> Unit) {
-    val size = 20.dp.withText
+    val size = 20.dp.scaledWithText
     val emoji = flag?.let(::flagEmoji)
     Box(Modifier.padding(end = if (emoji == null) 0.dp else size * 0.16f).size(size)) {
         if (isUnknown) Symbol(R.drawable.ic_language, name, size = size, tint = palette.muted)

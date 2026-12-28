@@ -13,12 +13,19 @@ struct StartSheet: View {
             Group {
                 switch sheet {
                 case .trackers: MoreTrackersScreen()
+                case .backup: BackupScreen()
+                case .downloads: DownloadsScreen()
                 case .sources: SourcesScreen()
+                case .files: LocalFilesScreen()
+                case .server(let id): SourcesScreen(id: id)
+                case .logServer(let address): LogServerScreen(suggestedAddress: address)
                 case .commentSeries(let provider, let series): CommentSeriesScreen(provider: provider, series: series)
                 }
             }
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(T.common.done) { dismiss() } } }
         }
+        // A series opens below it.
+        .onChange(of: app.requestedSeries) { _, series in if series != nil { dismiss() } }
     }
 }
 
@@ -31,18 +38,17 @@ struct TrackerButton: View {
 
     var body: some View {
         Menu {
-            Picker(T.trackers.tracker, selection: Binding(get: { tracker.id }, set: { id in app.trackers.first { $0.id == id }.map(app.fade) })) {
+            Picker(T.trackers.tracker, selection: Binding(get: { tracker.id }, set: { id in app.trackers.first { $0.id == id }.map(app.crossfade) })) {
                 ForEach(app.trackers, id: \.id) { other in
                     Label { Text(other.name) } icon: { MenuIcon(path: other.iconPath) }.tag(other.id)
                 }
             }
             .pickerStyle(.inline)
             Button(T.trackers.addATracker, systemImage: "plus") { app.sheet = .trackers }
+            // No mark at the icon itself: there it would look like news from the tracker.
+            if app.extensionUpdates > 0 { Button(T.trackers.sourceUpdatesAvailable, systemImage: "arrow.down.circle") { app.sheet = .sources } }
         } label: {
             TrackerIcon(path: tracker.iconPath, size: 30)
-                .overlay(alignment: .topTrailing) {
-                    if app.extensionUpdates > 0 { Circle().fill(.red).frame(width: 10, height: 10).offset(x: 3, y: -3) }
-                }
                 .overlay(alignment: .bottomTrailing) {
                     if settings.isPrivate {
                         Image(systemName: "eye.slash.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
@@ -51,7 +57,7 @@ struct TrackerButton: View {
                 }
         } primaryAction: { app.showsSettings = true }
             .accessibilityLabel(T.trackers.settings)
-            .accessibilityValue([app.extensionUpdates > 0 ? T.trackers.sourceUpdatesAvailable : nil, settings.isPrivate ? T.trackers.privateReadingIsOn : nil].compactMap(\.self).joined(separator: ", "))
+            .accessibilityValue(settings.isPrivate ? T.trackers.privateReadingIsOn : "")
     }
 }
 
@@ -104,7 +110,7 @@ struct TrackerRows: View {
                     }
                 }
             }
-            NavigationLink { MoreTrackersScreen() } label: { Text(T.trackers.addATrackerPlus).foregroundStyle(.tint).accessibilityLabel(T.trackers.addATracker) }
+            NavigationLink { MoreTrackersScreen() } label: { Label(T.trackers.addATracker, systemImage: "plus").foregroundStyle(.tint) }
         } header: { Text(T.trackers.trackers) } footer: { Text(T.settingsMenu.tapOneForItsOwn) }
     }
 }

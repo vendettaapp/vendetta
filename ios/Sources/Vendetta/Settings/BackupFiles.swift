@@ -13,43 +13,56 @@ nonisolated enum BackupFolder {
         return prefix + String(format: "%04d-%02d-%02d %02d.%02d", parts.year!, parts.month!, parts.day!, parts.hour!, parts.minute!)
     }
 
-    static var isChosen: Bool { UserDefaults.standard.data(forKey: key) != nil }
-    /// Nil also when it is gone. Finding it can take a while when it is in iCloud.
+    static var hasCustomFolder: Bool { UserDefaults.standard.data(forKey: key) != nil }
+    /// The name of the folder. If it is gone, the name it had. Nil if none was chosen. Finding it can take a while when it is in iCloud.
     @concurrent
-    static func name() async -> String? { url()?.lastPathComponent }
-    static func choose(_ url: URL) throws { UserDefaults.standard.set(try url.bookmarkData(), forKey: key) }
-    static func forget() { UserDefaults.standard.removeObject(forKey: key) }
+    static func name() async -> String? {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        return customFolder()?.lastPathComponent ?? URL.resourceValues(forKeys: [.nameKey], fromBookmarkData: data)?.name ?? ""
+    }
+    static func setCustomFolder(_ folder: URL) throws { UserDefaults.standard.set(try folder.bookmarkData(includingResourceValuesForKeys: [.nameKey]), forKey: key) }
+    static func clearCustomFolder() { UserDefaults.standard.removeObject(forKey: key) }
 
-    private static func url() -> URL? {
+    private static func customFolder() -> URL? {
         guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
         var isStale = false
-        guard let url = try? URL(resolvingBookmarkData: data, bookmarkDataIsStale: &isStale) else { return nil }
-        if isStale, url.startAccessingSecurityScopedResource() {
-            try? choose(url)
-            url.stopAccessingSecurityScopedResource()
+        guard let folder = try? URL(resolvingBookmarkData: data, bookmarkDataIsStale: &isStale) else { return nil }
+        if isStale, folder.startAccessingSecurityScopedResource() {
+            try? setCustomFolder(folder)
+            folder.stopAccessingSecurityScopedResource()
         }
-        return url
+        return folder
     }
 
-    /// Makes one when it is time.
-    static func run(_ core: Vendetta) {
+    /// Creates a backup when one is due.
+    static func createBackupIfDue(_ core: Vendetta) {
         Task.detached(priority: .background) {
             do {
-                if try core.keepBackupIfDue() != nil { await copy(core) }
-            } catch { Device.logger.error("no backup: \(error, privacy: .public)") }
+                if try core.createLocalBackupIfDue() != nil { await copyToCustomFolder(core) }
+            } catch { Logbook.add(.problem, .backups, "The automatic backup failed: \(error.logText)") }
         }
     }
 
-    /// The folder gets the newest one, and as many stay there as in the app.
+    /// Copies the newest regular backup to the folder. As many stay there as in the app.
     @concurrent
-    static func copy(_ core: Vendetta) async {
-        guard let folder = url(), let newest = core.keptBackups().first else { return }
-        let (limit, name) = (await MainActor.run { Int(AppSettings.shared.backupsKept) }, name(Date(timeIntervalSince1970: TimeInterval(newest.madeAt))) + ".gz")
-        let isScoped = folder.startAccessingSecurityScopedResource()
-        defer { if isScoped { folder.stopAccessingSecurityScopedResource() } }
+    static func copyToCustomFolder(_ core: Vendetta) async {
+        guard hasCustomFolder, let newest = core.latestRegularBackup() else { return }
+        let (limit, name) = (await MainActor.run { Int(AppSettings.shared.maxBackupCount) }, name(Date(timeIntervalSince1970: TimeInterval(newest.createdAt))) + ".gz")
+        let folder = customFolder()
+        let isScoped = folder?.startAccessingSecurityScopedResource() == true
+        defer { if isScoped { folder?.stopAccessingSecurityScopedResource() } }
         do {
-            try core.readKeptBackup(madeAt: newest.madeAt).write(to: folder.appending(path: name), options: .atomic)
-            // Only what this made. Names go by the local time, which can go back when travelling.
+            let backup = try core.exportBackup(createdAt: newest.createdAt)
+            guard let folder else { throw CocoaError(.fileNoSuchFile) }
+            try backup.write(to: folder.appending(path: name), options: .atomic)
+            try core.recordBackupCopy(error: nil)
+        } catch {
+            do { try core.recordBackupCopy(error: error.core) } catch { error.core.log() }
+            return
+        }
+        guard let folder else { return }
+        do {
+            // Only deletes backups that the app has made. Their names use the local time, which can go back when traveling.
             let own = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.wholeMatch(of: /Vendetta \d{4}-\d\d-\d\d \d\d\.\d\d\.gz/) != nil }
                 .filter { $0 != name }
                 .map { file in
@@ -57,16 +70,16 @@ nonisolated enum BackupFolder {
                     return (url, (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast)
                 }
             for (old, _) in own.sorted(by: { $0.1 > $1.1 }).dropFirst(max(limit - 1, 0)) { try FileManager.default.removeItem(at: old) }
-        } catch { Device.logger.error("couldn't copy the backup: \(error, privacy: .public)") }
+        } catch { Logbook.add(.warning, .backups, "Old copies of backups couldn't be deleted: \(error.logText)") }
     }
 }
 
 /// Gets copies of any files. SwiftUI's own picker asks for the original, which some places don't give.
-enum Picks { case backup, files, folder }
+enum PickerKind { case backup, files, folder }
 
 struct FilePicker: UIViewControllerRepresentable {
-    @Binding var picks: Picks?
-    let picked: (Picks, [URL]) -> Void
+    @Binding var picks: PickerKind?
+    let picked: (PickerKind, [URL]) -> Void
 
     func makeUIViewController(context: Context) -> UIViewController { UIViewController() }
     func updateUIViewController(_ host: UIViewController, context: Context) {
@@ -83,7 +96,7 @@ struct FilePicker: UIViewControllerRepresentable {
 
     final class Coordinator: NSObject, UIDocumentPickerDelegate {
         var parent: FilePicker
-        var open: Picks?
+        var open: PickerKind?
         init(_ parent: FilePicker) { self.parent = parent }
 
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
@@ -100,8 +113,20 @@ struct FilePicker: UIViewControllerRepresentable {
     }
 }
 
+extension URL {
+    /// What another app handed over. The system puts a copy where nothing else would ever remove it.
+    nonisolated func copiedIntoApp() throws -> Data {
+        let isScoped = startAccessingSecurityScopedResource()
+        defer {
+            if isScoped { stopAccessingSecurityScopedResource() }
+            if deletingLastPathComponent().lastPathComponent == "Inbox" { try? FileManager.default.removeItem(at: self) }
+        }
+        return try Data(contentsOf: self)
+    }
+}
+
 struct BackupFile: FileDocument {
-    static let readableContentTypes = [UTType.gzip]
+    static let readableContentTypes = [UTType.gzip, .commaSeparatedText]
     let data: Data
     var date = Date.now
 

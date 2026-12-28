@@ -9,7 +9,7 @@ struct SectionView: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        content.environment(\.palette, palette.with(style: model.section.style))
+        content.environment(\.palette, palette.withStyle(style: model.section.style))
     }
 
     private var content: some View {
@@ -20,12 +20,14 @@ struct SectionView: View {
                 ZStack(alignment: .top) {
                     ComponentView(component: content, section: model.section.id)
                         .opacity(model.isLoading && !model.hasMore ? 0.6 : 1)
-                        .id(model.answered)
+                        .id(model.contentSelection)
                         .transition(.opacity)
                 }
-                .animation(.easeInOut(duration: 0.2), value: model.answered)
+                .animation(.easeInOut(duration: 0.2), value: model.contentSelection)
                 if let cursor = model.cursor {
-                    if isLast { MoreView(batch: cursor, error: model.moreError) { await model.loadMore() } } else { MoreButton(model: model) }
+                    if isLast { MoreView(batch: cursor, isLoading: model.isLoading, error: model.moreError) { await model.loadMore() } } else { MoreButton(model: model) }
+                } else if isLast {
+                    HiddenButton(items: model.hidden)
                 }
             } else if let error = model.error {
                 ErrorView(error: error, compact: true) { await model.load() }

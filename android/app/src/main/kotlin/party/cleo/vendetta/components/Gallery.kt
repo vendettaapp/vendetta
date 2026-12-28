@@ -21,11 +21,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import party.cleo.vendetta.core.Flow
 import party.cleo.vendetta.core.GalleryItem
-import party.cleo.vendetta.core.PictureSet
+import party.cleo.vendetta.core.ImageSet
 import party.cleo.vendetta.core.flagEmoji
 import party.cleo.vendetta.design.Cover
 import party.cleo.vendetta.design.Fonts
-import party.cleo.vendetta.design.PictureViewer
+import party.cleo.vendetta.design.ImageViewer
 import party.cleo.vendetta.design.Sizes
 import party.cleo.vendetta.design.Text
 import party.cleo.vendetta.design.palette
@@ -34,19 +34,19 @@ import party.cleo.vendetta.design.pressable
 /** Opens the viewer for all covers of the series on screen. */
 val LocalShowCovers = staticCompositionLocalOf<(() -> Unit)?> { null }
 
-fun LazyListScope.gallery(set: PictureSet, id: String, look: ListLook) = when (set.layout) {
-    Flow.RAIL -> item(id, "pictures") { Drawn(look) { Rail { itemsIndexed(set.items) { _, item -> Box(Modifier.width(Sizes.card * palette.style.cardScale.toFloat())) { GalleryPicture(item, set.items) } } } } }
-    Flow.GRID -> tiles(set.items, id, look, 140.dp, 14.dp) { GalleryPicture(it, set.items) }
+fun LazyListScope.gallery(set: ImageSet, id: String, look: ListStyle) = when (set.layout) {
+    Flow.RAIL -> item(id, "pictures") { ComponentContent(look) { Rail { itemsIndexed(set.items) { _, item -> Box(Modifier.width(Sizes.card * palette.style.cardScale.toFloat())) { GalleryImage(item, set.items) } } } } }
+    Flow.GRID -> tiles(set.items, id, look, 140.dp, 14.dp) { GalleryImage(it, set.items) }
 }
 
 @Composable
-private fun GalleryPicture(item: GalleryItem, all: List<GalleryItem>) {
+private fun GalleryImage(item: GalleryItem, all: List<GalleryItem>) {
     // parity: series.samples
     var isLarge by remember { mutableStateOf(false) }
     val open = if (item.full != null) ({ isLarge = true }) else LocalShowCovers.current
     if (isLarge) {
         val large = all.mapNotNull { it.full }
-        PictureViewer(large, large.indexOf(item.full)) { isLarge = false }
+        ImageViewer(large, large.indexOf(item.full)) { isLarge = false }
     }
     Column((if (open == null) Modifier else Modifier.pressable(onClick = open)).fillMaxWidth().semantics(mergeDescendants = true) {}, Arrangement.spacedBy(6.dp), Alignment.CenterHorizontally) {
         Cover(item.image)

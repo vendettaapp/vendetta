@@ -7,37 +7,52 @@ import kotlinx.coroutines.Job
 import party.cleo.vendetta.core.Chapter
 import party.cleo.vendetta.core.ChapterLookup
 import party.cleo.vendetta.core.CoreException
+import party.cleo.vendetta.core.SessionChapter
 import party.cleo.vendetta.core.SourceChapter
 import party.cleo.vendetta.core.SourceLink
 
-/** A chapter that was opened, or is about to be. */
+/** A chapter in the reader, open or still loading. */
 class ReaderChapter(val chapter: Chapter) {
     sealed interface State {
         data object Loading : State
         class Failed(val error: CoreException) : State
-        /** No source has an obvious counterpart, so the reader picks one. */
-        data object Unsure : State
+        /** No source has a chapter that clearly matches, so the user picks one. */
+        data object Unmatched : State
         data object Ready : State
     }
 
     var state by mutableStateOf<State>(State.Loading)
     var pages by mutableStateOf(emptyList<ReaderPage>())
-    /** How many the source sent, with the hidden ones. */
-    var total = 0
-    /** What the last source that was asked has. */
+    /** All pages from the source, with the hidden ones. */
+    var allPages = emptyList<ReaderPage>()
+    /** All pages that aren't hidden, but at least one. */
+    val visiblePages get() = allPages.filter { it.isVisible }.ifEmpty { allPages.take(1) }
+    /** The number of pages from the source, with the hidden ones. */
+    var sourcePageCount = 0
+    /** The chapters of the source that was asked last. */
     var lookup by mutableStateOf<ChapterLookup?>(null)
-    /** Where it comes from. Tried first when it loads again. */
+    /** The source of the pages. It is tried first when the chapter loads again. */
     var link by mutableStateOf<SourceLink?>(null)
-    var found by mutableStateOf<SourceChapter?>(null)
-    /** Its website. Known a moment after it opened. */
-    var address by mutableStateOf<String?>(null)
+    var sourceChapter by mutableStateOf<SourceChapter?>(null)
+    /** All versions of the chapter on its source, if there are several. */
+    var releases by mutableStateOf(emptyList<SourceChapter>())
+    /** The website of the chapter. Set shortly after the chapter is open. */
+    var url by mutableStateOf<String?>(null)
+    /** The end was read, so the session needs no further reports. */
     var isFinished = false
-    /** The reader said just now which one it is, so a download may be of another. */
-    var isPicked = false
-    /** Came into view from its last page, by going back. Seeing its end then doesn't mean it was read. */
-    var isFromEnd = false
-    var work: Job? = null
+    /** Whether its end was compared with other chapters. */
+    var isEndCompared = false
+    /** The pages are from the cache, and the source is asked again meanwhile. */
+    var isCachedVersion = false
+    /** The user picked the source's chapter, so a download may be another chapter. */
+    var isMatchedByUser = false
+    /** Opened by going back to its last page. Its end is visible then, but wasn't read. */
+    var wasEnteredFromEnd = false
+    var loadTask: Job? = null
 
     val id get() = chapter.id
     val isReady get() = state == State.Ready
+    val isLoading get() = state == State.Loading
+    /** The chapter as the core's session needs it. */
+    val sessionChapter get() = SessionChapter(id, pages.map { it.sourceIndex.toUInt() }, sourcePageCount.toUInt(), wasEnteredFromEnd)
 }

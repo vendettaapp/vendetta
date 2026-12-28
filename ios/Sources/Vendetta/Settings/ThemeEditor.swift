@@ -13,7 +13,7 @@ struct ThemeEditor: View {
         NavigationStack {
             ThemedForm {
                 SwiftUI.Section {
-                    PictureView(picture: themePicture(theme: theme), height: 220).frame(maxWidth: .infinity)
+                    IllustrationView(picture: themeIllustration(theme: theme), height: 220).frame(maxWidth: .infinity)
                 }
                 .listRowBackground(Color.clear)
                 SwiftUI.Section {
@@ -24,10 +24,10 @@ struct ThemeEditor: View {
                     ForEach(themeParts(), id: \.id) { part in
                         ColorPicker(part.label, selection: Binding(get: { Color(hex: themeColor(theme: theme, part: part.id)) ?? .clear }, set: { theme.colors[part.id] = $0.hex }), supportsOpacity: false)
                     }
-                } header: { Text(T.theme.colours) } footer: {
-                    if let warning = themeWarning(theme: theme) { Label(warning, systemImage: "exclamationmark.triangle") }
+                } header: { Text(T.theme.colors) } footer: {
+                    if let warning = themeContrastWarning(theme: theme) { Label(warning, systemImage: "exclamationmark.triangle") }
                 }
-                SwiftUI.Section { ShareLink(T.theme.shareTheme, item: themeText(theme: theme)) }
+                SwiftUI.Section { ShareLink(T.theme.shareTheme, item: exportTheme(theme: theme)) }
             }
             .navigationTitle(theme.id.isEmpty ? T.theme.newTheme : T.theme.editTheme)
             .navigationBarTitleDisplayMode(.inline)
@@ -44,7 +44,7 @@ struct ThemeEditor: View {
             let isNew = theme.id.isEmpty
             let id = try app.core.saveTheme(theme: theme)
             if isNew { _ = try app.core.changeSetting(id: "theme", value: .text(text: id), tracker: tracker.id) }
-            try app.changed(.trackers)
+            try app.applySettingChange(.trackers)
             settings.reload()
             dismiss()
         } catch { self.error = error.core }

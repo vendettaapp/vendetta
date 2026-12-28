@@ -1,5 +1,7 @@
 package party.cleo.vendetta.downloads
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -19,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -26,25 +29,29 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import party.cleo.vendetta.R
+import party.cleo.vendetta.app.LocalActionHandler
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.Texts
+import party.cleo.vendetta.app.VendettaApp
 import party.cleo.vendetta.app.app
-import party.cleo.vendetta.app.quietly
-import party.cleo.vendetta.app.rememberTopList
+import party.cleo.vendetta.app.logErrors
+import party.cleo.vendetta.app.rememberScrollToTopListState
+import party.cleo.vendetta.app.take
 import party.cleo.vendetta.app.title
 import party.cleo.vendetta.components.SeriesLine
 import party.cleo.vendetta.components.SeriesMenu
 import party.cleo.vendetta.core.Download
 import party.cleo.vendetta.core.DownloadState
+import party.cleo.vendetta.core.ReadDownloads
 import party.cleo.vendetta.core.SettingsPage
 import party.cleo.vendetta.core.Tracker
 import party.cleo.vendetta.design.ButtonRow
-import party.cleo.vendetta.design.Confirm
+import party.cleo.vendetta.design.ConfirmDialog
 import party.cleo.vendetta.design.EmptyView
 import party.cleo.vendetta.design.Fonts
-import party.cleo.vendetta.design.FormLine
-import party.cleo.vendetta.design.HoldMenu
+import party.cleo.vendetta.design.FormRowLayout
 import party.cleo.vendetta.design.ListHeading
+import party.cleo.vendetta.design.LongPressMenu
 import party.cleo.vendetta.design.Menu
 import party.cleo.vendetta.design.Pill
 import party.cleo.vendetta.design.RowLine
@@ -56,20 +63,25 @@ import party.cleo.vendetta.design.group
 import party.cleo.vendetta.design.palette
 import party.cleo.vendetta.design.semibold
 import party.cleo.vendetta.design.striped
-import party.cleo.vendetta.reader.chapter
 import party.cleo.vendetta.settings.AppSettings
 import party.cleo.vendetta.settings.FormKind
 import party.cleo.vendetta.settings.FormScreen
 import party.cleo.vendetta.settings.TrackerButton
 
-val Download.progress get() = T.counts.of(number = done, total = pages).takeIf { state is DownloadState.Loading && pages > 0u }
+/** What went wrong, or what is in the way. */
+val DownloadState.problem get() = when (this) {
+    is DownloadState.Queued -> reason
+    is DownloadState.Failed -> reason
+    is DownloadState.Completed, is DownloadState.Downloading -> null
+}
+val Download.progress get() = T.counts.of(number = downloadedPageCount, total = pageCount).takeIf { state is DownloadState.Downloading && pageCount > 0u }
 
 @Composable
 fun DownloadsScreen(row: String?) {
     val downloads = app.downloads
     val list = downloadList(isOnPage = false)
     // The setting may allow what was waiting.
-    LaunchedEffect(AppSettings.options.downloadsOnMobile) { downloads.run() }
+    LaunchedEffect(AppSettings.options) { downloads.run("a setting changed") }
     FormScreen(T.downloads.downloads, FormKind.Page(SettingsPage.DOWNLOADS), row, list)
 }
 
@@ -78,7 +90,7 @@ fun DownloadsScreen(row: String?) {
 fun DownloadsTab(tracker: Tracker) {
     val list = downloadList(isOnPage = true)
     Screen(T.downloads.downloads, isRoot = true, leading = { TrackerButton(tracker) }) { padding ->
-        LazyColumn(Modifier.fillMaxSize(), rememberTopList(), contentPadding = padding + PaddingValues(bottom = 24.dp), content = list)
+        LazyColumn(Modifier.fillMaxSize(), rememberScrollToTopListState(app.downloads.revision), contentPadding = padding + PaddingValues(bottom = 24.dp), content = list)
     }
 }
 
@@ -87,17 +99,24 @@ fun DownloadsTab(tracker: Tracker) {
 private fun downloadList(/** Between a tracker's pages, and not in the settings. */ isOnPage: Boolean): LazyListScope.() -> Unit {
     val app = app
     val downloads = app.downloads
-    val all = remember(downloads.changes) { app.core.quietly { downloads() }.orEmpty() }
-    val (done, open) = all.partition { it.state is DownloadState.Done }
+    val all = remember(downloads.revision) { app.core.logErrors { downloads() }.orEmpty() }
+    val (done, open) = all.partition { it.state is DownloadState.Completed }
     var asks by remember { mutableStateOf(false) }
     var cancels by remember { mutableStateOf(false) }
-    val isPaused = remember(downloads.changes) { downloads.isPaused }
-    if (cancels) Confirm(T.downloads.cancelAllDownloads, T.downloads.whatIsAlreadyHereStays, T.downloads.cancelDownloads, onClosed = { cancels = false }, onConfirm = downloads::cancelAll)
-    if (asks) Confirm(T.downloads.deleteAllDownloads2, button = T.downloads.deleteAll, onClosed = { asks = false }) { downloads.remove() }
+    var asksForRead by remember { mutableStateOf(false) }
+    val read by produceState<ReadDownloads?>(null, downloads.revision, app.historyRevision, AppSettings.revision) { value = downloads.finishedDownloads() }
+    val isPaused = remember(downloads.revision) { downloads.isPaused }
+    if (cancels) ConfirmDialog(T.downloads.cancelAllDownloads, T.downloads.whatIsAlreadyHereStays, T.downloads.cancelDownloads, onClosed = { cancels = false }, onConfirm = downloads::cancelAll)
+    if (asks) ConfirmDialog(T.downloads.deleteAllDownloads2, button = T.downloads.deleteAll, onClosed = { asks = false }) { downloads.remove() }
+    read?.takeIf { asksForRead }?.let {
+        ConfirmDialog(T.downloads.deleteReadQuestion(it.chapterCount.toInt()), T.downloads.thisFrees(Texts.size(it.size.toLong())), T.common.delete, onClosed = { asksForRead = false }, onConfirm = downloads::removeFinished)
+    }
     val title = if (isPaused) T.downloads.paused else T.downloads.waiting
-    val first = open.firstOrNull { it.state is DownloadState.Waiting }
-    val canRetry = open.any { it.state is DownloadState.Failed }
-    val series = done.groupBy { it.tracker to it.item.id }.values.sortedBy { it.first().item.title.lowercase() }
+    val first = open.firstOrNull { it.state is DownloadState.Queued }
+    val canRetry = open.any { it.state.problem != null }
+    fun List<Download>.size() = sumOf { it.size.toLong() }
+    // In the settings it's about space, on a page about what to read.
+    val series = done.groupBy { it.tracker to it.item.id }.values.sortedBy { it.first().item.title.lowercase() }.let { all -> if (isOnPage) all else all.sortedByDescending { it.size() } }
     if (isOnPage) return {
         if (all.isEmpty()) item("empty") { EmptyView(T.downloads.noDownloads, R.drawable.ic_download, T.downloads.holdAChapterInA, Modifier.padding(top = 60.dp)) }
         if (open.isNotEmpty()) {
@@ -110,25 +129,33 @@ private fun downloadList(/** Between a tracker's pages, and not in the settings.
                     Pill(T.downloads.cancelAll, space, R.drawable.ic_close, height = 44.dp) { cancels = true }
                 }
             }
-            downloads.pause?.takeIf { !isPaused }?.let { item("pause") { Text(it, Modifier.padding(horizontal = Sizes.margin, vertical = 4.dp), style = Fonts.footnote, color = palette.muted) } }
-            itemsIndexed(open, { _, it -> "${it.tracker} ${it.item.id} ${it.chapter}" }) { index, it -> PageRow(index) { WaitingRow(it, canBeNext = it.state is DownloadState.Waiting && it != first) } }
+            downloads.pauseReason?.takeIf { !isPaused }?.let { item("pause") { Text(it, Modifier.padding(horizontal = Sizes.margin, vertical = 4.dp), style = Fonts.footnote, color = palette.muted) } }
+            if (!isPaused && downloads.needsMobileDataPermission) item("mobile") {
+                Pill(T.downloads.useMobileDataOnce, Modifier.fillMaxWidth().padding(horizontal = Sizes.margin).padding(top = 4.dp, bottom = 6.dp), R.drawable.ic_cell_tower, height = 44.dp, onClick = downloads::useMobileData)
+            }
+            itemsIndexed(open, { _, it -> "${it.tracker} ${it.item.id} ${it.chapter}" }) { index, it -> PageRow(index) { QueuedRow(it, canPrioritize = it.state is DownloadState.Queued && it != first) } }
         }
         if (done.isNotEmpty()) {
             item("here") { ListHeading(T.downloads.onThisDevice, series.size, Modifier.padding(top = if (open.isEmpty()) 12.dp else 28.dp, bottom = 2.dp)) }
-            itemsIndexed(series) { index, chapters -> PageRow(index, Sizes.text()) { KeptRow(chapters, isOnPage = true) } }
-            item("delete") { Pill(T.downloads.deleteAllDownloads, Modifier.fillMaxWidth().padding(horizontal = Sizes.margin, vertical = 20.dp), R.drawable.ic_delete, height = 44.dp) { asks = true } }
+            itemsIndexed(series) { index, chapters -> PageRow(index, Sizes.text()) { CompletedRow(chapters, isOnPage = true) } }
+            if (read != null) item("deleteRead") { Pill(T.downloads.deleteReadChapters, Modifier.fillMaxWidth().padding(horizontal = Sizes.margin).padding(top = 20.dp), R.drawable.ic_delete, height = 44.dp) { asksForRead = true } }
+            item("delete") { Pill(T.downloads.deleteAllDownloads, Modifier.fillMaxWidth().padding(horizontal = Sizes.margin).padding(top = if (read == null) 20.dp else 10.dp, bottom = 20.dp), R.drawable.ic_delete, height = 44.dp) { asks = true } }
         }
     }
     return {
-        if (open.isNotEmpty()) group(title, downloads.pause.takeIf { !isPaused }) {
+        if (open.isNotEmpty()) group(title, downloads.pauseReason.takeIf { !isPaused }) {
             row { ButtonRow(if (isPaused) T.downloads.resume else T.downloads.pause) { downloads.setPaused(!isPaused) } }
+            if (!isPaused && downloads.needsMobileDataPermission) row { ButtonRow(T.downloads.useMobileDataOnce, onClick = downloads::useMobileData) }
             if (canRetry) row { ButtonRow(T.common.tryAgain, onClick = downloads::retry) }
             row { ButtonRow(T.downloads.cancelAll, destructive = true) { cancels = true } }
-            open.forEach { row { WaitingRow(it, canBeNext = it.state is DownloadState.Waiting && it != first) } }
+            open.forEach { row { QueuedRow(it, canPrioritize = it.state is DownloadState.Queued && it != first) } }
         }
         if (done.isNotEmpty()) {
-            group(T.downloads.onThisDevice) { series.forEach { row { KeptRow(it, isOnPage = false) } } }
-            group { row { ButtonRow(T.downloads.deleteAllDownloads, destructive = true) { asks = true } } }
+            group(T.downloads.onThisDevice, T.downloads.space(free = Texts.size(VendettaApp.context.filesDir.usableSpace), used = Texts.size(done.size()))) { series.forEach { row { CompletedRow(it, isOnPage = false) } } }
+            group {
+                if (read != null) row { ButtonRow(T.downloads.deleteReadChapters, destructive = true) { asksForRead = true } }
+                row { ButtonRow(T.downloads.deleteAllDownloads, destructive = true) { asks = true } }
+            }
         }
     }
 }
@@ -141,22 +168,25 @@ private fun PageRow(index: Int, line: Dp = Sizes.margin, content: @Composable ()
 }
 
 @Composable
-private fun WaitingRow(download: Download, canBeNext: Boolean) {
+private fun QueuedRow(download: Download, canPrioritize: Boolean) {
     val app = app
     val downloads = app.downloads
+    val perform = LocalActionHandler.current
     Menu({
-        if (canBeNext) Item(T.downloads.downloadNext, R.drawable.ic_vertical_align_top) { downloads.first(download) }
+        // parity: downloads.queue-ways
+        download.state.problem?.suggestedAction?.let { step -> Item(step.label, R.drawable.ic_arrow_outward) { step.target.take(app, perform) } }
+        if (canPrioritize) Item(T.downloads.downloadNext, R.drawable.ic_vertical_align_top) { downloads.prioritize(download) }
         Item(T.downloads.openSeries, R.drawable.ic_book) { app.show(download.item.id, download.tracker) }
         Item(T.common.remove, R.drawable.ic_delete, destructive = true) { downloads.remove(download.tracker, download.item.id, listOf(download.chapter)) }
     }) { open ->
-        FormLine(onHold = open, onClick = open) {
+        FormRowLayout(onHold = open, onClick = open) {
             Column(Modifier.weight(1f), Arrangement.spacedBy(Sizes.lines)) {
                 Text(download.item.title, style = Fonts.subheadline.semibold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row {
                     Text(download.name, Modifier.weight(1f), style = Fonts.footnote, color = palette.muted)
                     download.progress?.let { Text(it, style = Fonts.footnote.digits, color = palette.muted) }
                 }
-                (download.state as? DownloadState.Failed)?.let { Text(it.reason, style = Fonts.footnote, color = palette.destructive) }
+                download.state.problem?.let { Text(it.summary, style = Fonts.footnote, color = if (download.state is DownloadState.Queued) palette.muted else palette.destructive) }
             }
             DownloadMark(download.state)
         }
@@ -165,18 +195,20 @@ private fun WaitingRow(download: Download, canBeNext: Boolean) {
 
 /** What is here of one series. */
 @Composable
-private fun KeptRow(chapters: List<Download>, isOnPage: Boolean) {
+private fun CompletedRow(chapters: List<Download>, isOnPage: Boolean) {
     val app = app
     val (tracker, item) = chapters.first().let { it.tracker to it.item }
-    val size = Texts.size(chapters.sumOf { it.size.toLong() })
-    HoldMenu(menu = {
+    val size = "${T.counts.chapters(chapters.size)} · ${Texts.size(chapters.sumOf { it.size.toLong() })}"
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { if (it != null) app.downloads.save(chapters, it) }
+    LongPressMenu(menu = {
         // Others know it by another id.
         if (isOnPage && tracker == app.tracker.id) {
             SeriesMenu(item)
             Gap()
         }
+        Item(T.downloads.saveAsCbz, R.drawable.ic_folder) { pick.launch(null) }
         Item(T.downloads.removeDownloads, R.drawable.ic_download, destructive = true) { app.downloads.remove(tracker, item.id, chapters.map { it.chapter }) }
     }) { open ->
-        FormLine(onHold = open, onClick = { app.show(item.id, tracker) }) { SeriesLine(item.cover, item.title, "${T.counts.chapters(chapters.size)} · $size", Modifier.weight(1f), item.mature) }
+        FormRowLayout(onHold = open, onClick = { app.show(item.id, tracker) }) { SeriesLine(item.cover, item.title, app.downloads.saveProgress[tracker to item.id] ?: size, Modifier.weight(1f), item.mature) }
     }
 }

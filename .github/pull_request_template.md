@@ -1,9 +1,9 @@
-<!-- What changes for people who use the app, and which issue it closes. -->
+<!-- Describe what changes for users, and link the issue that this closes. -->
 
 
-<!-- If it can be seen: a picture or recording from each phone you tried it on. Without names, accounts or pages of a manga. -->
+<!-- For visible changes, add a screenshot or recording from each platform you tested. Leave out names, accounts and manga pages. -->
 
-- [ ] Both apps have it, or `spec/features.json` says why one doesn't
+- [ ] Both apps have the change, or `spec/features.json` explains why only one does
 - [ ] `bun scripts/parity.ts`, `bun scripts/texts.ts` and `cargo test` pass
-- [ ] Tried on: <!-- iPhone / Android / emulator -->
-- [ ] It adds, names and links to no sources
+- [ ] Tested on: <!-- iPhone / Android / emulator -->
+- [ ] The change doesn't include, name or link to any sources

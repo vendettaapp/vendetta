@@ -27,19 +27,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import party.cleo.vendetta.R
-import party.cleo.vendetta.app.LocalPerform
+import party.cleo.vendetta.app.LocalActionHandler
 import party.cleo.vendetta.app.Place
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.app
-import party.cleo.vendetta.app.attempt
+import party.cleo.vendetta.app.failure
 import party.cleo.vendetta.app.kept
-import party.cleo.vendetta.app.quietly
+import party.cleo.vendetta.app.logErrors
+import party.cleo.vendetta.app.showErrors
 import party.cleo.vendetta.components.series
+import party.cleo.vendetta.core.LinkedSeries
+import party.cleo.vendetta.core.RecentSearch
 import party.cleo.vendetta.core.Tracker
 import party.cleo.vendetta.core.Vendetta
-import party.cleo.vendetta.design.BarButton
+import party.cleo.vendetta.design.BarTextButton
 import party.cleo.vendetta.design.Fonts
-import party.cleo.vendetta.design.Line
+import party.cleo.vendetta.design.HorizontalLine
 import party.cleo.vendetta.design.SearchField
 import party.cleo.vendetta.design.Sizes
 import party.cleo.vendetta.design.Symbol
@@ -52,53 +55,72 @@ import party.cleo.vendetta.design.semibold
 fun SearchScreen(tracker: Tracker) {
     val app = app
     val focus = LocalFocusManager.current
-    val model = kept("search") { SearchModel(tracker, app, "", emptyMap()) }
-    fun known() = app.core.quietly { searches(tracker.id) }?.recent.orEmpty()
+    val model = kept("search") {
+        // What was chosen for it, unless something else was asked for.
+        val first = if (app.requestedQuery == null) app.core.logErrors { searchHistory(tracker.id) }?.defaultSearch() else null
+        SearchModel(tracker, app, first?.query.orEmpty(), first?.filters.orEmpty())
+    }
+    fun known() = app.core.logErrors { searchHistory(tracker.id) }?.recent.orEmpty()
     var recent by remember { mutableStateOf(known()) }
     var isTyping by remember { mutableStateOf(false) }
     fun change(work: Vendetta.() -> Unit) {
-        app.core.attempt(work)
+        app.core.showErrors(work)
         recent = known()
     }
-    val remember = { change { rememberSearch(tracker.id, model.query) } }
+    val remember = { change { addRecentSearch(tracker.id, model.query, model.filters, model.available) } }
+    fun show(search: RecentSearch) {
+        model.query = search.query
+        model.filters = search.filters
+        // Without words these suggestions would stay in front of the results.
+        if (search.query.isEmpty()) focus.clearFocus()
+    }
     val suggestions = recent.takeIf { isTyping && model.query.isEmpty() && it.isNotEmpty() }
     BackHandler(isTyping, focus::clearFocus)
-    val perform = LocalPerform.current
+    val perform = LocalActionHandler.current
+    LaunchedEffect(app.requestedQuery) {
+        model.query = app.requestedQuery ?: return@LaunchedEffect
+        app.requestedQuery = null
+    }
     // parity: search.address
     LaunchedEffect(model.query) {
-        // Only an address has a slash. Whoever types one gets to its end.
-        if ("/" in model.query) delay(600)
-        val found = if ("/" in model.query) app.core.quietly { seriesAt(model.query, tracker.id) } else null
-        if (found == null) return@LaunchedEffect
+        // Only an address has a slash. One that is being typed isn't opened before its end.
+        if ("/" !in model.query) return@LaunchedEffect
+        delay(600)
+        var answer: LinkedSeries? = null
+        failure { answer = app.runInBackground { findSeriesByUrl(model.query, tracker.id) } }
+        val found = answer ?: return@LaunchedEffect
         model.query = ""
         focus.clearFocus()
         if (found.tracker == tracker.id) perform.open(Place.Series(found.series, null)) else app.show(found.series, found.tracker)
     }
     ResultsView(
         tracker, model, T.search.search, isRoot = true, open = { model.query = it.query; model.filters = it.filters }, found = remember,
-        instead = suggestions?.let { { Recent(it, { text -> model.query = text }) { text -> change { forgetSearch(tracker.id, text) } } } },
+        instead = suggestions?.let { { RecentSearches(it, ::show) { search -> change { removeRecentSearch(tracker.id, search) } } } },
     ) {
-        SearchField(model.query, { model.query = it }, tracker.searchPlaceholder ?: T.search.onTracker(tracker.name), Modifier.onFocusChanged { isTyping = it.hasFocus }, onSubmit = remember)
+        SearchField(model.query, { model.query = it }, model.hint ?: tracker.searchPlaceholder ?: T.search.onTracker(tracker.name), Modifier.onFocusChanged { isTyping = it.hasFocus }, onSubmit = remember)
     }
 }
 
 /** What was looked for before. */
 // parity: search.recent
-private fun LazyListScope.Recent(all: List<String>, pick: (String) -> Unit, forget: (String?) -> Unit) {
+private fun LazyListScope.RecentSearches(all: List<RecentSearch>, pick: (RecentSearch) -> Unit, forget: (RecentSearch?) -> Unit) {
     item {
         Row(Modifier.fillMaxWidth().padding(start = Sizes.margin, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(T.search.recent, Modifier.weight(1f).semantics { heading() }, style = Fonts.footnote.semibold, color = palette.muted)
-            BarButton(T.common.clear) { forget(null) }
+            BarTextButton(T.common.clear) { forget(null) }
         }
     }
-    items(all, { it }) { text ->
-        Column(Modifier.clickable { pick(text) }) {
+    items(all, { "${it.title}\n${it.detail}\n${it.query}" }) { search ->
+        Column(Modifier.clickable { pick(search) }) {
             Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = Sizes.margin, end = 4.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Symbol(R.drawable.ic_schedule, size = 20.dp, tint = palette.muted)
-                Text(text, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                IconButton({ forget(text) }) { Symbol(R.drawable.ic_close, T.common.removeNamed(text), size = 18.dp, tint = palette.muted) }
+                Column(Modifier.weight(1f).padding(vertical = 6.dp), Arrangement.spacedBy(2.dp)) {
+                    Text(search.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    search.detail?.let { Text(it, style = Fonts.footnote, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
+                IconButton({ forget(search) }) { Symbol(R.drawable.ic_close, T.common.removeNamed(search.title), size = 18.dp, tint = palette.muted) }
             }
-            Line(Modifier.padding(start = Sizes.margin + 32.dp))
+            HorizontalLine(Modifier.padding(start = Sizes.margin + 32.dp))
         }
     }
 }

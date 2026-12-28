@@ -29,6 +29,7 @@ struct RatingsRow: View {
             }
         }
         .padding(.horizontal, Sizes.margin)
+        .reportsOpenSheet(while: open != nil)
         .sheet(isPresented: Binding(get: { open != nil }, set: { if !$0 { open = nil } })) {
             if let scores = open?.scores { ScoresSheet(scores: scores).environment(\.palette, palette) }
         }
@@ -36,7 +37,7 @@ struct RatingsRow: View {
 }
 
 /// How often each score was given.
-// parity: series.scores
+// parity: series.scores, series.hidden-ratings
 struct ScoresSheet: View {
     let scores: Scores
     @State private var height: CGFloat = 480
@@ -50,7 +51,8 @@ struct ScoresSheet: View {
                     Text(scores.main).font(.largeTitle.bold().monospacedDigit()).foregroundStyle(palette.text)
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(T.counts.ratings(scores.total()))
+                        // Some only know the average.
+                        if scores.total() > 0 { Text(T.counts.ratings(scores.total())) }
                         if let average = scores.average { Text(T.series.average(score: average)) }
                     }
                     .font(.subheadline).foregroundStyle(palette.muted)
@@ -77,7 +79,7 @@ struct ScoresSheet: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .solidSheet([.height(height)])
+        .opaqueSheet([.height(height)])
         .presentationDragIndicator(.visible)
     }
 }

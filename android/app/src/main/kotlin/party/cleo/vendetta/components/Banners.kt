@@ -20,37 +20,42 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import party.cleo.vendetta.app.LocalPerform
+import party.cleo.vendetta.app.LocalActionHandler
 import party.cleo.vendetta.core.LinkRow
 import party.cleo.vendetta.design.Fonts
+import party.cleo.vendetta.design.OnPicture
 import party.cleo.vendetta.design.RemoteImage
 import party.cleo.vendetta.design.Slanted
 import party.cleo.vendetta.design.Text
 import party.cleo.vendetta.design.bold
+import party.cleo.vendetta.design.edged
+import party.cleo.vendetta.design.faded
 import party.cleo.vendetta.design.hiddenWhileLoading
+import party.cleo.vendetta.design.onPicture
 import party.cleo.vendetta.design.palette
 import party.cleo.vendetta.design.panel
 import party.cleo.vendetta.design.pressable
+import party.cleo.vendetta.design.shaded
 
 @Composable
 fun BannerRail(items: List<LinkRow>) {
-    val perform = LocalPerform.current
+    val perform = LocalActionHandler.current
     Rail {
         itemsIndexed(items) { _, item ->
-            Picture(item.image, item.title, item.subtitle, Modifier.pressable { perform(item.action) }.size(210.dp, 120.dp), palette.cornerRadius, isLarge = false, isMature = item.mature)
+            BannerImage(item.image, item.title, item.subtitle, Modifier.pressable { perform(item.action) }.size(210.dp, 120.dp), palette.cornerRadius, isLarge = false, isMature = item.mature)
         }
     }
 }
 
 /** A picture with its words on top. */
 @Composable
-fun Picture(image: String?, title: String, subtitle: String?, modifier: Modifier, corner: Dp, isLarge: Boolean, isMature: Boolean = false) {
-    Box(modifier.clip(RoundedCornerShape(corner)), Alignment.BottomStart) {
+fun BannerImage(image: String?, title: String, subtitle: String?, modifier: Modifier, corner: Dp, isLarge: Boolean, isMature: Boolean = false) {
+    Box(modifier.clip(RoundedCornerShape(corner)).edged(RoundedCornerShape(corner)), Alignment.BottomStart) {
         RemoteImage(image, Modifier.fillMaxSize(), isMature = isMature)
-        Box(Modifier.fillMaxSize().hiddenWhileLoading().background(Brush.verticalGradient((if (isLarge) 0.5f else 0f) to Color.Black.copy(alpha = if (isLarge) 0f else 0.1f), 1f to Color.Black.copy(alpha = 0.85f))))
-        Column(Modifier.padding(if (isLarge) 16.dp else 12.dp), Arrangement.spacedBy(if (isLarge) 4.dp else 2.dp)) {
-            Text(title, style = (if (isLarge) Fonts.title2 else Fonts.subheadline).bold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            if (subtitle != null) Text(subtitle, style = if (isLarge) Fonts.subheadline else Fonts.caption, color = Color.White.copy(alpha = 0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Box(Modifier.fillMaxSize().hiddenWhileLoading().shaded(Brush.verticalGradient((if (isLarge) 0.5f else 0f) to Color.Black.copy(alpha = if (isLarge) 0f else 0.1f), 1f to Color.Black.copy(alpha = 0.85f))))
+        Column(Modifier.onPicture().padding(if (isLarge) 16.dp else 12.dp), Arrangement.spacedBy(if (isLarge) 4.dp else 2.dp)) {
+            Text(title, style = (if (isLarge) Fonts.title2 else Fonts.subheadline).bold, color = OnPicture, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (subtitle != null) Text(subtitle, style = if (isLarge) Fonts.subheadline else Fonts.caption, color = OnPicture.faded(0.8f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -58,7 +63,7 @@ fun Picture(image: String?, title: String, subtitle: String?, modifier: Modifier
 @Composable
 fun SlimBanners(items: List<LinkRow>) = Rail {
     itemsIndexed(items) { _, item ->
-        Opens(item.action, Modifier.fillParentMaxWidth().height(68.dp)) {
+        ActionLink(item.action, Modifier.fillParentMaxWidth().height(68.dp)) {
             Row(Modifier.fillMaxSize().clip(palette.panel).panel(palette), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(start = 14.dp), Arrangement.spacedBy(2.dp)) {
                     Text(item.title, style = Fonts.subheadline.bold, maxLines = 1, overflow = TextOverflow.Ellipsis)

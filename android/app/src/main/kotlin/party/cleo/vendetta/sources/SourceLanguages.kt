@@ -16,18 +16,18 @@ import party.cleo.vendetta.settings.AppSettings
 
 /** Which languages' sources to show. Some extensions bring one source for each of a hundred languages. */
 object SourceLanguages {
-    val chosen get() = AppSettings.options.sourceLanguages.toSet().ifEmpty { setOf("en", Locale.getDefault().language) }
-    fun choose(code: String, isOn: Boolean) = (if (isOn) chosen + code else chosen - code).sorted().let { new -> AppSettings.change { it.copy(sourceLanguages = new) } }
-    fun shows(language: String) = language == "all" || language in chosen
+    val selected get() = AppSettings.options.sourceLanguages.toSet().ifEmpty { setOf("en", Locale.getDefault().language) }
+    fun setSelected(code: String, isOn: Boolean) = (if (isOn) selected + code else selected - code).sorted().let { new -> AppSettings.update { it.copy(sourceLanguages = new) } }
+    fun shows(language: String) = language == "all" || language in selected
     fun name(code: String) = if (code == "all") T.everything.multilingual else languageName(code)
 }
 
 @Composable
 fun LanguagesScreen(all: Set<String>) {
-    val codes = remember { (all + SourceLanguages.chosen).sortedBy { SourceLanguages.name(it).lowercase() } }
+    val codes = remember { (all + SourceLanguages.selected).sortedBy { SourceLanguages.name(it).lowercase() } }
     Screen(T.sources.languages) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
-            group { codes.forEach { code -> row { SwitchRow(SourceLanguages.name(code), code in SourceLanguages.chosen) { SourceLanguages.choose(code, it) } } } }
+            group { codes.forEach { code -> row { SwitchRow(SourceLanguages.name(code), code in SourceLanguages.selected) { SourceLanguages.setSelected(code, it) } } } }
         }
     }
 }

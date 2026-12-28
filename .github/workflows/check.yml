@@ -1,0 +1,42 @@
+name: Check
+
+# Runs all checks that need no device. Used by build.yml and release.yml.
+on:
+  workflow_call:
+    inputs:
+      release:
+        description: Also fail if a feature exists in only one app or a translation is missing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - name: Features and sizes match in both apps
+        run: |
+          bun test ./scripts
+          bun scripts/parity.ts ${{ inputs.release && '--release' || '' }}
+      - name: Texts and translations
+        run: bun scripts/texts.ts ${{ inputs.release && '--release' || '' }}
+      - name: Tracker and comment plugins
+        run: |
+          cd plugins
+          bunx --package typescript tsc -p .
+          bun test
+          bun build.ts
+      # The tests of the core also run the plugins built above.
+      - name: Core
+        run: cd core && cargo test --locked --workspace
+      - name: Generated files are up to date
+        run: git diff --exit-code

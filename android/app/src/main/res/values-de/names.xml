@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by scripts/texts.ts from texts/*.toml. Don't edit it. -->
+<resources>
+    <string name="widget_reading">Weiterlesen</string>
+    <string name="widget_new">Neue Kapitel</string>
+</resources>

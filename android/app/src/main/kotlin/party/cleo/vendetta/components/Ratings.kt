@@ -31,7 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import party.cleo.vendetta.R
-import party.cleo.vendetta.app.LocalPerform
+import party.cleo.vendetta.app.LocalActionHandler
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.Texts
 import party.cleo.vendetta.core.Scores
@@ -45,9 +45,9 @@ import party.cleo.vendetta.design.bold
 import party.cleo.vendetta.design.digits
 import party.cleo.vendetta.design.palette
 import party.cleo.vendetta.design.pressable
+import party.cleo.vendetta.design.scaledWithText
 import party.cleo.vendetta.design.semibold
 import party.cleo.vendetta.design.symbol
-import party.cleo.vendetta.design.withText
 import party.cleo.vendetta.library.symbol
 
 /** What several sites think, by their icons. */
@@ -55,7 +55,7 @@ import party.cleo.vendetta.library.symbol
 @Composable
 fun RatingsRow(items: List<Stat>) {
     var opened by remember { mutableStateOf<Scores?>(null) }
-    val perform = LocalPerform.current
+    val perform = LocalActionHandler.current
     FlowRow(Modifier.fillMaxWidth().padding(horizontal = Sizes.margin), Arrangement.spacedBy(11.dp), Arrangement.spacedBy(8.dp)) {
         items.forEach { rating ->
             val scores = rating.scores
@@ -76,7 +76,7 @@ fun RatingsRow(items: List<Stat>) {
 }
 
 /** How often each score was given. */
-// parity: series.scores
+// parity: series.scores, series.hidden-ratings
 @Composable
 fun ScoresSheet(scores: Scores, onClosed: () -> Unit) = Sheet(onClosed) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 28.dp), Arrangement.spacedBy(20.dp)) {
@@ -84,17 +84,21 @@ fun ScoresSheet(scores: Scores, onClosed: () -> Unit) = Sheet(onClosed) {
             Symbol(R.drawable.ic_star_fill, size = 28.dp, tint = palette.star)
             Text(scores.main, Modifier.weight(1f), style = Fonts.largeTitle.bold.digits)
             Column(horizontalAlignment = Alignment.End) {
-                Text(T.counts.ratings(scores.total().toLong()), style = Fonts.subheadline, color = palette.muted)
+                // Some only know the average.
+                if (scores.total() > 0u) Text(T.counts.ratings(scores.total().toLong()), style = Fonts.subheadline, color = palette.muted)
                 scores.average?.let { Text(T.series.average(it), style = Fonts.subheadline, color = palette.muted) }
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            scores.lines().forEach { line ->
+            val lines = scores.lines()
+            // Some sites count to 10, others to 100%.
+            val width = if (lines.any { it.label.length > 3 }) 40.dp else 24.dp
+            lines.forEach { line ->
                 Row(Modifier.semantics(mergeDescendants = true) {}, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    Text(line.label, Modifier.width(24.dp.withText), style = Fonts.footnote.semibold.digits, textAlign = TextAlign.End)
+                    Text(line.label, Modifier.width(width.scaledWithText), style = Fonts.footnote.semibold.digits, textAlign = TextAlign.End, maxLines = 1)
                     Box(Modifier.weight(1f)) { Box(Modifier.widthIn(min = 3.dp).fillMaxWidth(line.length.toFloat()).height(10.dp).background(palette.star, CircleShape)) }
-                    Text("${(line.share * 100).roundToInt()}%", Modifier.width(40.dp.withText), style = Fonts.footnote.digits, textAlign = TextAlign.End)
-                    Text(Texts.short(line.count.toLong()), Modifier.width(40.dp.withText), style = Fonts.footnote.digits, color = palette.muted, textAlign = TextAlign.End)
+                    Text("${(line.share * 100).roundToInt()}%", Modifier.width(40.dp.scaledWithText), style = Fonts.footnote.digits, textAlign = TextAlign.End)
+                    Text(Texts.short(line.count.toLong()), Modifier.width(40.dp.scaledWithText), style = Fonts.footnote.digits, color = palette.muted, textAlign = TextAlign.End)
                 }
             }
         }

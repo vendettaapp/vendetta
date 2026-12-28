@@ -1,0 +1,1094 @@
+{
+  "app": {
+    "accent": null,
+    "afterReading": "remove",
+    "backupEvery": "never",
+    "backupsKept": 6,
+    "blackBackground": true,
+    "blursMature": true,
+    "breakDays": 61,
+    "chapterLanguage": "",
+    "chapterTitles": "hidden",
+    "checksExtensions": false,
+    "checksReleases": false,
+    "columns": 1,
+    "columnsSideways": 1,
+    "continuesInLibrary": false,
+    "corners": "square",
+    "coversSwitcher": true,
+    "dates": "date",
+    "dayEnds": 1,
+    "downloadsAhead": 1,
+    "downloadsCharging": true,
+    "downloadsLimit": 1,
+    "downloadsOnMobile": true,
+    "downloadsReady": "all",
+    "foldedGroups": [],
+    "genreColors": {
+      "test": {
+        "Drama": "#112233"
+      }
+    },
+    "groupOrder": [
+      "H"
+    ],
+    "groupsHistory": true,
+    "hiddenGenres": {},
+    "hiddenSources": [],
+    "hidesLibrary": true,
+    "hidesMatureReading": false,
+    "hidesRatings": true,
+    "isPrivate": false,
+    "keepsBookmarked": false,
+    "language": null,
+    "libraryCovers": true,
+    "libraryFilters": {},
+    "libraryFirst": "unread",
+    "libraryGrouping": "type",
+    "libraryInLists": "hidden",
+    "libraryOrders": {
+      "test": {
+        "status:reading": {
+          "isReversed": true,
+          "sort": "title"
+        }
+      }
+    },
+    "libraryReversed": true,
+    "librarySort": "unread",
+    "libraryStatus": null,
+    "libraryTap": "reading",
+    "libraryViews": {
+      "test": [
+        {
+          "filters": {
+            "genres": {
+              "exclude": [
+                "Horror"
+              ],
+              "include": [
+                "Drama"
+              ],
+              "type": "multiSelect"
+            }
+          },
+          "name": "Long"
+        }
+      ]
+    },
+    "linksSources": false,
+    "lockDelay": 1,
+    "locks": false,
+    "marksTracked": false,
+    "nameLookup": "quad9",
+    "namesNotifications": "never",
+    "notifiesCaughtUp": true,
+    "notifiesChapters": true,
+    "oldestFirst": true,
+    "opensLinksInside": false,
+    "ownLinks": [
+      {
+        "address": "https://shop.example/{title}",
+        "name": "Shop"
+      }
+    ],
+    "pageLimit": 524288001,
+    "phoneColors": true,
+    "pinnedSources": [],
+    "refreshesLibrary": false,
+    "searchesPinned": true,
+    "showsBadge": true,
+    "showsGenreColors": false,
+    "showsGroups": false,
+    "showsMissing": false,
+    "showsProgress": true,
+    "showsTouches": true,
+    "sourceLanguages": [],
+    "start": "search",
+    "style": null,
+    "swipeLeft": "off",
+    "swipeRight": "read",
+    "titlesBelowCovers": false,
+    "titlesChinese": "romanized",
+    "titlesJapanese": "romanized",
+    "titlesKorean": "romanized",
+    "trackers": {
+      "test": {
+        "addsWhenReading": false,
+        "bar": null,
+        "changesStatus": true,
+        "fillsDates": true,
+        "linksNew": false,
+        "newSeries": null,
+        "updatesTracker": true
+      }
+    },
+    "unreadMark": "off",
+    "updatesExtensions": true,
+    "vibrates": false
+  },
+  "buttons": [
+    "chapters",
+    "pages",
+    "automatic",
+    "settings"
+  ],
+  "categories": [
+    {
+      "name": "Second",
+      "rule": "hidden",
+      "series": []
+    },
+    {
+      "name": "First",
+      "rule": "shown",
+      "series": [
+        "a"
+      ]
+    }
+  ],
+  "changes": [
+    [
+      "Added to favorite pages",
+      "Other name: 1",
+      true
+    ],
+    [
+      "Series hidden",
+      "Series u",
+      true
+    ],
+    [
+      "Options of the series changed",
+      "Other name",
+      true
+    ],
+    [
+      "Bookmark added",
+      "Other name: 1",
+      true
+    ],
+    [
+      "Group changed",
+      "Other name: H",
+      true
+    ],
+    [
+      "Group changed",
+      "G",
+      true
+    ],
+    [
+      "Marked 1 chapter as unread",
+      "Series b",
+      true
+    ],
+    [
+      "Marked 1 chapter as read",
+      "Series b",
+      false
+    ],
+    [
+      "Source linked",
+      "Other name: S",
+      true
+    ],
+    [
+      "Source linked",
+      "Other name: S",
+      true
+    ],
+    [
+      "Categories changed",
+      "Other name",
+      true
+    ],
+    [
+      "Categories changed",
+      "Second",
+      true
+    ],
+    [
+      "Category added",
+      "First",
+      false
+    ],
+    [
+      "Category added",
+      "Second",
+      false
+    ],
+    [
+      "Status: Completed · Chapter 9",
+      "Other name: Reading → Completed, Ch. 5 → Ch. 9, 8 → None",
+      true
+    ]
+  ],
+  "library": [
+    {
+      "addedAt": "2026-12-26T18:26:19Z",
+      "item": {
+        "badges": [],
+        "by": [],
+        "change": null,
+        "chapter": null,
+        "country": null,
+        "cover": "https://example.com/a.jpg",
+        "description": null,
+        "facets": {},
+        "genres": [],
+        "id": "a",
+        "kind": null,
+        "mature": false,
+        "note": null,
+        "originalTitle": null,
+        "otherTitles": [
+          "Series a"
+        ],
+        "progress": null,
+        "rank": null,
+        "relation": null,
+        "relationKind": null,
+        "score": null,
+        "stats": [],
+        "status": null,
+        "subtitle": null,
+        "tags": [],
+        "title": "Other name",
+        "titles": null,
+        "updatedAt": null,
+        "votes": null
+      },
+      "readAt": "2026-12-26T18:26:19Z",
+      "tracking": {
+        "chapter": "9",
+        "finishedAt": null,
+        "lists": [],
+        "note": null,
+        "priority": null,
+        "private": false,
+        "rereads": null,
+        "score": null,
+        "startedAt": null,
+        "status": "completed",
+        "volume": null
+      },
+      "updatedAt": "2026-12-26T18:26:19Z"
+    },
+    {
+      "addedAt": "2026-12-26T18:26:19Z",
+      "item": {
+        "badges": [],
+        "by": [],
+        "change": null,
+        "chapter": null,
+        "country": null,
+        "cover": null,
+        "description": null,
+        "facets": {},
+        "genres": [],
+        "id": "b",
+        "kind": null,
+        "mature": false,
+        "note": null,
+        "originalTitle": null,
+        "otherTitles": [],
+        "progress": null,
+        "rank": null,
+        "relation": null,
+        "relationKind": null,
+        "score": null,
+        "stats": [],
+        "status": null,
+        "subtitle": null,
+        "tags": [],
+        "title": "Series b",
+        "titles": null,
+        "updatedAt": null,
+        "votes": null
+      },
+      "readAt": null,
+      "tracking": {
+        "chapter": null,
+        "finishedAt": null,
+        "lists": [],
+        "note": null,
+        "priority": null,
+        "private": false,
+        "rereads": null,
+        "score": null,
+        "startedAt": null,
+        "status": "onHold",
+        "volume": null
+      },
+      "updatedAt": "2026-12-26T18:26:19Z"
+    }
+  ],
+  "links": [
+    {
+      "cover": null,
+      "detail": "English",
+      "manga": "y",
+      "place": "files",
+      "source": "1",
+      "source_name": "S",
+      "title": "T"
+    },
+    {
+      "cover": null,
+      "detail": "English",
+      "manga": "x",
+      "place": "device",
+      "source": "1",
+      "source_name": "S",
+      "title": "T"
+    }
+  ],
+  "reader": {
+    "ahead": 7,
+    "aheadOnMobile": false,
+    "animatesTurns": false,
+    "asksAboutRepeats": true,
+    "backdrop": "white",
+    "brightness": 0.75,
+    "buttons": [
+      "chapters",
+      "pages",
+      "automatic",
+      "settings"
+    ],
+    "cleansScans": true,
+    "contrast": 1.25,
+    "coverAlone": false,
+    "cropsPages": true,
+    "cropsStrips": true,
+    "cutsGaps": true,
+    "darkenWhen": "night",
+    "dim": 0.25,
+    "doubleTapZooms": "previousChapter",
+    "fit": "width",
+    "fullSize": true,
+    "grayscale": true,
+    "hold": "zoom",
+    "inverts": "white",
+    "iphoneVolumeKeys": "reversed",
+    "keepsAwake": "off",
+    "keepsDrawings": true,
+    "keepsZoom": true,
+    "mode": "vertical",
+    "nightFrom": 22,
+    "nightTo": 8,
+    "ownBrightness": true,
+    "padding": 0.25,
+    "paddingUse": "upright",
+    "pageInvert": "vertical",
+    "pageSeconds": 8.25,
+    "pageTapSize": "small",
+    "pageTaps": "sides",
+    "pageTurn": "fade",
+    "pageZones": [
+      "back",
+      "controls",
+      "forward",
+      "back",
+      "controls",
+      "forward",
+      "back",
+      "controls",
+      "forward"
+    ],
+    "readPoint": "threeBefore",
+    "readsPanels": true,
+    "rotation": "portrait",
+    "rubsErase": false,
+    "scrollSpeed": 80.25,
+    "sharpens": true,
+    "showsChapter": true,
+    "showsClock": true,
+    "showsPageNumber": false,
+    "showsPercent": true,
+    "showsProgress": true,
+    "showsTimeLeft": true,
+    "showsTurns": "off",
+    "skipsRead": true,
+    "splitsBackwards": true,
+    "spread": "never",
+    "stopAfter": "twoHours",
+    "stopsAtBreaks": true,
+    "stripGap": 12.25,
+    "stripInvert": "vertical",
+    "stripTapSize": "small",
+    "stripTaps": "sides",
+    "stripWide": "rotate",
+    "stripZones": [
+      "back",
+      "back",
+      "back",
+      "back",
+      "controls",
+      "forward",
+      "forward",
+      "forward",
+      "forward"
+    ],
+    "swipeCloses": false,
+    "tapScroll": 1.0,
+    "twoFingers": "zoom",
+    "volumeKeys": "reversed",
+    "warmth": 0.25,
+    "wide": "rotate"
+  },
+  "readerOfSeries": {
+    "ahead": 7,
+    "aheadOnMobile": false,
+    "animatesTurns": false,
+    "asksAboutRepeats": true,
+    "backdrop": "white",
+    "brightness": 0.75,
+    "buttons": [
+      "chapters",
+      "pages",
+      "automatic",
+      "settings"
+    ],
+    "cleansScans": true,
+    "contrast": 1.25,
+    "coverAlone": false,
+    "cropsPages": true,
+    "cropsStrips": true,
+    "cutsGaps": true,
+    "darkenWhen": "night",
+    "dim": 0.25,
+    "doubleTapZooms": "previousChapter",
+    "fit": "width",
+    "fullSize": true,
+    "grayscale": true,
+    "hold": "zoom",
+    "inverts": "white",
+    "iphoneVolumeKeys": "reversed",
+    "keepsAwake": "off",
+    "keepsDrawings": true,
+    "keepsZoom": true,
+    "mode": "stripWithGaps",
+    "nightFrom": 22,
+    "nightTo": 8,
+    "ownBrightness": true,
+    "padding": 0.25,
+    "paddingUse": "upright",
+    "pageInvert": "vertical",
+    "pageSeconds": 8.25,
+    "pageTapSize": "small",
+    "pageTaps": "sides",
+    "pageTurn": "fade",
+    "pageZones": [
+      "back",
+      "controls",
+      "forward",
+      "back",
+      "controls",
+      "forward",
+      "back",
+      "controls",
+      "forward"
+    ],
+    "readPoint": "threeBefore",
+    "readsPanels": true,
+    "rotation": "portrait",
+    "rubsErase": false,
+    "scrollSpeed": 80.25,
+    "sharpens": true,
+    "showsChapter": true,
+    "showsClock": true,
+    "showsPageNumber": false,
+    "showsPercent": true,
+    "showsProgress": true,
+    "showsTimeLeft": true,
+    "showsTurns": "off",
+    "skipsRead": true,
+    "splitsBackwards": true,
+    "spread": "never",
+    "stopAfter": "twoHours",
+    "stopsAtBreaks": true,
+    "stripGap": 12.25,
+    "stripInvert": "vertical",
+    "stripTapSize": "small",
+    "stripTaps": "sides",
+    "stripWide": "rotate",
+    "stripZones": [
+      "back",
+      "back",
+      "back",
+      "back",
+      "controls",
+      "forward",
+      "forward",
+      "forward",
+      "forward"
+    ],
+    "swipeCloses": false,
+    "tapScroll": 1.0,
+    "twoFingers": "zoom",
+    "volumeKeys": "reversed",
+    "warmth": 0.25,
+    "wide": "rotate"
+  },
+  "searches": {
+    "recent": [
+      {
+        "detail": null,
+        "filters": {},
+        "query": "cats",
+        "title": "cats"
+      }
+    ],
+    "saved": [
+      {
+        "filters": {
+          "genre": {
+            "type": "select",
+            "value": "Drama"
+          }
+        },
+        "name": "Mine",
+        "query": "dogs"
+      }
+    ],
+    "start": "Mine"
+  },
+  "sections": [
+    "Next",
+    "Dogs"
+  ],
+  "series": {
+    "ahead": 0,
+    "firstChapter": 0,
+    "isPinned": false,
+    "isPrivate": false,
+    "isQuiet": true,
+    "knownGap": 2,
+    "note": "Mine",
+    "ready": "next3",
+    "staysOff": [],
+    "staysOut": false,
+    "title": "Other name",
+    "unsureOn": []
+  },
+  "tables": {
+    "bookmarks": [
+      {
+        "bookmark": {
+          "added_at": 1798309579,
+          "chapter": "c1",
+          "item": {
+            "badges": [],
+            "by": [],
+            "change": null,
+            "chapter": null,
+            "country": null,
+            "cover": null,
+            "description": null,
+            "facets": {},
+            "genres": [],
+            "id": "a",
+            "kind": null,
+            "mature": false,
+            "note": null,
+            "originalTitle": null,
+            "otherTitles": [],
+            "progress": null,
+            "rank": null,
+            "relation": null,
+            "relationKind": null,
+            "score": null,
+            "stats": [],
+            "status": null,
+            "subtitle": null,
+            "tags": [],
+            "title": "Series a",
+            "titles": null,
+            "updatedAt": null,
+            "votes": null
+          },
+          "name": "1"
+        },
+        "tracker": "test"
+      }
+    ],
+    "categories": [
+      {
+        "name": "Second",
+        "rule": "hidden",
+        "series": [],
+        "tracker": "test"
+      },
+      {
+        "name": "First",
+        "rule": "shown",
+        "series": [
+          "a"
+        ],
+        "tracker": "test"
+      }
+    ],
+    "choices": [],
+    "comment_series": [],
+    "counting": [],
+    "covers": [
+      {
+        "cover": "https://example.com/a.jpg",
+        "original": null,
+        "series": "a",
+        "tracker": "test"
+      }
+    ],
+    "favorite_pages": [
+      {
+        "page": {
+          "added_at": 1798309579,
+          "chapter": "c1",
+          "id": "964512bd25c8e4c0ec1e030a",
+          "item": {
+            "badges": [],
+            "by": [],
+            "change": null,
+            "chapter": null,
+            "country": null,
+            "cover": null,
+            "description": null,
+            "facets": {},
+            "genres": [],
+            "id": "a",
+            "kind": null,
+            "mature": false,
+            "note": null,
+            "originalTitle": null,
+            "otherTitles": [],
+            "progress": null,
+            "rank": null,
+            "relation": null,
+            "relationKind": null,
+            "score": null,
+            "stats": [],
+            "status": null,
+            "subtitle": null,
+            "tags": [],
+            "title": "Series a",
+            "titles": null,
+            "updatedAt": null,
+            "votes": null
+          },
+          "middle": 0.4,
+          "name": "1",
+          "page": 2,
+          "pages": 9,
+          "picture": "picture:3815e63a5fadc00e031488361a415549"
+        },
+        "tracker": "test"
+      }
+    ],
+    "group_rules": [
+      {
+        "choice": "hide",
+        "group": "G",
+        "series": "",
+        "tracker": "test"
+      },
+      {
+        "choice": "prefer",
+        "group": "H",
+        "series": "a",
+        "tracker": "test"
+      }
+    ],
+    "hidden_pages": [
+      {
+        "look": {
+          "aspect": 0.75,
+          "bits": [
+            1,
+            2,
+            3
+          ]
+        },
+        "picture": "BAU=",
+        "piece": "Bg=="
+      }
+    ],
+    "library": [
+      {
+        "base": null,
+        "entry": {
+          "addedAt": "2026-12-26T18:26:19Z",
+          "item": {
+            "badges": [],
+            "by": [],
+            "change": null,
+            "chapter": null,
+            "country": null,
+            "cover": null,
+            "description": null,
+            "facets": {},
+            "genres": [],
+            "id": "a",
+            "kind": null,
+            "mature": false,
+            "note": null,
+            "originalTitle": null,
+            "otherTitles": [],
+            "progress": null,
+            "rank": null,
+            "relation": null,
+            "relationKind": null,
+            "score": null,
+            "stats": [],
+            "status": null,
+            "subtitle": null,
+            "tags": [],
+            "title": "Series a",
+            "titles": null,
+            "updatedAt": null,
+            "votes": null
+          },
+          "readAt": "2026-12-26T18:26:19Z",
+          "tracking": {
+            "chapter": "9",
+            "finishedAt": null,
+            "lists": [],
+            "note": null,
+            "priority": null,
+            "private": false,
+            "rereads": null,
+            "score": null,
+            "startedAt": null,
+            "status": "completed",
+            "volume": null
+          },
+          "updatedAt": "2026-12-26T18:26:19Z"
+        },
+        "tracker": "test",
+        "waits": true
+      },
+      {
+        "base": null,
+        "entry": {
+          "addedAt": "2026-12-26T18:26:19Z",
+          "item": {
+            "badges": [],
+            "by": [],
+            "change": null,
+            "chapter": null,
+            "country": null,
+            "cover": null,
+            "description": null,
+            "facets": {},
+            "genres": [],
+            "id": "b",
+            "kind": null,
+            "mature": false,
+            "note": null,
+            "originalTitle": null,
+            "otherTitles": [],
+            "progress": null,
+            "rank": null,
+            "relation": null,
+            "relationKind": null,
+            "score": null,
+            "stats": [],
+            "status": null,
+            "subtitle": null,
+            "tags": [],
+            "title": "Series b",
+            "titles": null,
+            "updatedAt": null,
+            "votes": null
+          },
+          "readAt": null,
+          "tracking": {
+            "chapter": null,
+            "finishedAt": null,
+            "lists": [],
+            "note": null,
+            "priority": null,
+            "private": false,
+            "rereads": null,
+            "score": null,
+            "startedAt": null,
+            "status": "onHold",
+            "volume": null
+          },
+          "updatedAt": "2026-12-26T18:26:19Z"
+        },
+        "tracker": "test",
+        "waits": true
+      }
+    ],
+    "links": [
+      {
+        "link": {
+          "cover": null,
+          "detail": "English",
+          "manga": "x",
+          "place": "device",
+          "source": "1",
+          "source_name": "S",
+          "title": "T"
+        },
+        "series": "a",
+        "tracker": "test"
+      },
+      {
+        "link": {
+          "cover": null,
+          "detail": "English",
+          "manga": "y",
+          "place": "files",
+          "source": "1",
+          "source_name": "S",
+          "title": "T"
+        },
+        "series": "a",
+        "tracker": "test"
+      }
+    ],
+    "marks": [
+      {
+        "chapter": "c1",
+        "finished": true,
+        "name": "c1",
+        "offset": 0.5,
+        "page": 3,
+        "pages": 9,
+        "read_at": 1798309579,
+        "series": "a",
+        "tracker": "test",
+        "unread": false
+      },
+      {
+        "chapter": "c2",
+        "finished": false,
+        "name": "c2",
+        "offset": 0.5,
+        "page": 3,
+        "pages": 9,
+        "read_at": 1798309579,
+        "series": "a",
+        "tracker": "test",
+        "unread": false
+      },
+      {
+        "chapter": "c1",
+        "finished": false,
+        "name": "c1",
+        "offset": 0.0,
+        "page": 0,
+        "pages": 0,
+        "read_at": 1798309579,
+        "series": "b",
+        "tracker": "test",
+        "unread": true
+      }
+    ],
+    "members": [
+      {
+        "former": false,
+        "group": "3110037788893577869",
+        "item": {
+          "badges": [],
+          "by": [],
+          "change": null,
+          "chapter": null,
+          "country": null,
+          "cover": null,
+          "description": null,
+          "facets": {},
+          "genres": [],
+          "id": "b",
+          "kind": null,
+          "mature": false,
+          "note": null,
+          "originalTitle": null,
+          "otherTitles": [],
+          "progress": null,
+          "rank": null,
+          "relation": null,
+          "relationKind": null,
+          "score": null,
+          "stats": [],
+          "status": null,
+          "subtitle": null,
+          "tags": [],
+          "title": "Series b",
+          "titles": null,
+          "updatedAt": null,
+          "votes": null
+        },
+        "tracker": "test"
+      },
+      {
+        "former": false,
+        "group": "7021557389278590996",
+        "item": {
+          "badges": [],
+          "by": [],
+          "change": null,
+          "chapter": null,
+          "country": null,
+          "cover": null,
+          "description": null,
+          "facets": {},
+          "genres": [],
+          "id": "a",
+          "kind": null,
+          "mature": false,
+          "note": null,
+          "originalTitle": null,
+          "otherTitles": [],
+          "progress": null,
+          "rank": null,
+          "relation": null,
+          "relationKind": null,
+          "score": null,
+          "stats": [],
+          "status": null,
+          "subtitle": null,
+          "tags": [],
+          "title": "Series a",
+          "titles": null,
+          "updatedAt": null,
+          "votes": null
+        },
+        "tracker": "test"
+      }
+    ],
+    "own_settings": [
+      {
+        "key": "reader.mode",
+        "series": "a",
+        "tracker": "test",
+        "value": "\"stripWithGaps\""
+      }
+    ],
+    "page_marks": [
+      {
+        "chapter": "c1",
+        "mark": "leftOut",
+        "page": 0,
+        "pages": 9,
+        "series": "a",
+        "tracker": "test"
+      },
+      {
+        "chapter": "c1",
+        "mark": "alone",
+        "page": 1,
+        "pages": 9,
+        "series": "a",
+        "tracker": "test"
+      }
+    ],
+    "readings": [
+      {
+        "chapter": "c2",
+        "chapters": 0,
+        "continued": false,
+        "ended_at": 1798309579,
+        "finished": false,
+        "id": 6232349793599465965,
+        "name": "c2",
+        "offset": 0.5,
+        "page": 3,
+        "pages": 9,
+        "seconds": 5,
+        "series": "a",
+        "started_at": 1798309574,
+        "tracker": "test"
+      },
+      {
+        "chapter": "c1",
+        "chapters": 1,
+        "continued": false,
+        "ended_at": 1798309579,
+        "finished": true,
+        "id": 6442080384520744154,
+        "name": "c1",
+        "offset": 0.5,
+        "page": 3,
+        "pages": 9,
+        "seconds": 60,
+        "series": "a",
+        "started_at": 1798309519,
+        "tracker": "test"
+      }
+    ],
+    "series_options": [
+      {
+        "options": {
+          "ahead": 0,
+          "firstChapter": 0,
+          "isPinned": false,
+          "isPrivate": false,
+          "isQuiet": true,
+          "knownGap": 2,
+          "note": "Mine",
+          "ready": "next3",
+          "staysOff": [],
+          "staysOut": false,
+          "title": "Other name",
+          "unsureOn": []
+        },
+        "series": "a",
+        "tracker": "test"
+      }
+    ],
+    "unwanted": [
+      {
+        "added_at": 1798309579,
+        "item": {
+          "badges": [],
+          "by": [],
+          "change": null,
+          "chapter": null,
+          "country": null,
+          "cover": null,
+          "description": null,
+          "facets": {},
+          "genres": [],
+          "id": "u",
+          "kind": null,
+          "mature": false,
+          "note": null,
+          "originalTitle": null,
+          "otherTitles": [],
+          "progress": null,
+          "rank": null,
+          "relation": null,
+          "relationKind": null,
+          "score": null,
+          "stats": [],
+          "status": null,
+          "subtitle": null,
+          "tags": [],
+          "title": "Series u",
+          "titles": null,
+          "updatedAt": null,
+          "votes": null
+        },
+        "tracker": "test"
+      }
+    ]
+  },
+  "tabs": [
+    "app search"
+  ],
+  "themes": [
+    {
+      "colors": {
+        "accent": "#112233"
+      },
+      "dark": true,
+      "id": "own:1",
+      "name": "Mine"
+    }
+  ],
+  "unsent": []
+}

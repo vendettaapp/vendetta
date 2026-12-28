@@ -1,4 +1,4 @@
-//! What the app says, in the language that is chosen. The texts themselves are in `texts/*.toml`, see docs/TEXTS.md.
+//! The texts of the app in the chosen language. They are written in `texts/*.toml`, see docs/TEXTS.md.
 
 pub(crate) mod t;
 
@@ -6,36 +6,36 @@ use std::cell::Cell;
 use std::fmt::Display;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-/// Its place in every table. `to_string` gives it in the current language.
+/// The index of a text in every table. `to_string` returns it in the current language.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Text(pub(crate) usize);
 
-/// The place of the language in the tables. English is the first.
+/// The index of the current language in the tables. English is the first.
 static CURRENT: AtomicUsize = AtomicUsize::new(0);
-/// Between the forms of a text that depends on a number.
-const NEXT: char = '\u{1f}';
+/// Separates the plural forms of a text.
+const FORM_SEPARATOR: char = '\u{1f}';
 
 thread_local! {
-    /// The language of a page that has its own, while it is being made.
-    static HERE: Cell<Option<usize>> = const { Cell::new(None) };
+    /// Replaces the current language on this thread, see `with_language`.
+    static LANGUAGE_OVERRIDE: Cell<Option<usize>> = const { Cell::new(None) };
 }
 
-fn current() -> &'static (&'static str, [&'static str; t::COUNT]) {
-    &t::TABLES[HERE.get().unwrap_or_else(|| CURRENT.load(Ordering::Relaxed))]
+fn current_table() -> &'static (&'static str, [&'static str; t::COUNT]) {
+    &t::TABLES[LANGUAGE_OVERRIDE.get().unwrap_or_else(|| CURRENT.load(Ordering::Relaxed))]
 }
-/// Says everything in `make` in this language, if it is one of ours.
-pub(crate) fn speaking<T>(tag: Option<&str>, make: impl FnOnce() -> T) -> T {
-    let before = HERE.replace(tag.and_then(|tag| t::TABLES.iter().position(|(language, _)| *language == tag)));
-    let made = make();
-    HERE.set(before);
-    made
+/// Runs `build` with all texts in another language, or in the current one if the app isn't translated into it.
+pub(crate) fn with_language<T>(tag: Option<&str>, build: impl FnOnce() -> T) -> T {
+    let before = LANGUAGE_OVERRIDE.replace(tag.and_then(|tag| t::TABLES.iter().position(|(language, _)| *language == tag)));
+    let result = build();
+    LANGUAGE_OVERRIDE.set(before);
+    result
 }
 
 impl Text {
     pub(crate) fn get(self) -> &'static str {
-        current().1[self.0]
+        current_table().1[self.0]
     }
-    /// For searches: whoever knows the English name finds it as well.
+    /// The English text, so that searches find it in every language.
     pub(crate) fn english(self) -> &'static str {
         t::TABLES[0].1[self.0]
     }
@@ -52,17 +52,17 @@ impl From<Text> for String {
 }
 
 pub(crate) fn fill(text: usize, count: Option<u64>, values: &[(&str, &dyn Display)]) -> String {
-    let (language, table) = current();
-    fill_in(language, table[text], count, values)
+    let (language, table) = current_table();
+    fill_template(language, table[text], count, values)
 }
-fn fill_in(language: &str, text: &str, count: Option<u64>, values: &[(&str, &dyn Display)]) -> String {
+fn fill_template(language: &str, text: &str, count: Option<u64>, values: &[(&str, &dyn Display)]) -> String {
     let text = match count {
-        Some(n) => text.split(NEXT).nth(form(language, n)).unwrap_or(text),
+        Some(n) => text.split(FORM_SEPARATOR).nth(form_index(language, n)).unwrap_or(text),
         None => text,
     };
     let mut full = String::with_capacity(text.len() + 16);
     let mut rest = text;
-    // In one go, because a title may have braces as well.
+    // Replaced in one pass, because a value such as a title can contain braces too.
     while let Some(start) = rest.find('{') {
         full.push_str(&rest[..start]);
         rest = &rest[start..];
@@ -77,8 +77,8 @@ fn fill_in(language: &str, text: &str, count: Option<u64>, values: &[(&str, &dyn
     full
 }
 
-/// Which form of a noun goes with a number: one, few or many. The order is that of `FORMS` in scripts/texts.ts.
-fn form(language: &str, n: u64) -> usize {
+/// The index of the plural form for a number. The forms are in the order of `FORMS` in scripts/texts.ts.
+fn form_index(language: &str, n: u64) -> usize {
     let (ones, tens) = (n % 10, n % 100);
     let is_few = (2..=4).contains(&ones) && !(12..=14).contains(&tens);
     match language {
@@ -91,8 +91,8 @@ fn form(language: &str, n: u64) -> usize {
     }
 }
 
-/// The one of ours that is closest to a tag such as "zh-TW". English when there is none.
-fn closest(tag: &str) -> usize {
+/// The index of the language that is closest to a tag such as "zh-TW". Falls back to English.
+fn closest_language(tag: &str) -> usize {
     let tag = tag.replace('_', "-").to_lowercase();
     let mut parts = tag.split('-');
     let wanted = match parts.next().unwrap_or("en") {
@@ -102,16 +102,16 @@ fn closest(tag: &str) -> usize {
     };
     t::TABLES.iter().position(|(language, _)| *language == wanted).unwrap_or(0)
 }
-pub(crate) fn speak(tag: &str) {
-    // Tests run next to each other, and compare with English.
+pub(crate) fn set_language(tag: &str) {
+    // Tests run in parallel and compare with English texts.
     if !cfg!(test) {
-        CURRENT.store(closest(tag), Ordering::Relaxed);
+        CURRENT.store(closest_language(tag), Ordering::Relaxed);
     }
 }
-pub(crate) fn is_known(tag: &str) -> bool {
+pub(crate) fn is_supported(tag: &str) -> bool {
     t::TABLES.iter().any(|(language, _)| *language == tag)
 }
-/// Each in its own words, so that everyone finds theirs.
+/// The tag and the native name of each language, sorted by name after English.
 pub(crate) fn languages() -> Vec<(&'static str, &'static str)> {
     let index = t::app::LANGUAGE_NAME.0;
     let mut all: Vec<_> = t::TABLES.iter().map(|(language, table)| (*language, table[index])).collect();
@@ -119,20 +119,20 @@ pub(crate) fn languages() -> Vec<(&'static str, &'static str)> {
     all
 }
 
-/// The language that the app speaks right now, such as "uk".
+/// The tag of the current language, such as "uk".
 #[uniffi::export]
-pub fn spoken_language() -> String {
-    current().0.to_owned()
+pub fn current_language() -> String {
+    current_table().0.to_owned()
 }
-/// All texts, in the order of the names in `T`. Those with forms for numbers have U+001F between them.
+/// All texts, in the order of the names in `T`. Plural forms are separated by U+001F.
 #[uniffi::export]
-pub fn spoken_texts() -> Vec<String> {
-    current().1.iter().map(|t| (*t).to_owned()).collect()
+pub fn localized_texts() -> Vec<String> {
+    current_table().1.iter().map(|t| (*t).to_owned()).collect()
 }
-/// Which form goes with a number.
+/// The index of the plural form for a number.
 #[uniffi::export]
-pub fn number_form(count: u64) -> u32 {
-    form(current().0, count) as u32
+pub fn plural_form(count: u64) -> u32 {
+    form_index(current_table().0, count) as u32
 }
 
 #[cfg(test)]
@@ -141,7 +141,7 @@ mod tests {
 
     #[test]
     fn numbers_choose_their_form() {
-        let forms = |language, all: &[u64]| all.iter().map(|n| form(language, *n)).collect::<Vec<_>>();
+        let forms = |language, all: &[u64]| all.iter().map(|n| form_index(language, *n)).collect::<Vec<_>>();
         assert_eq!(forms("uk", &[1, 2, 5, 11, 12, 21, 22, 25, 111, 0]), [0, 1, 2, 2, 2, 0, 1, 2, 2, 2]);
         assert_eq!(forms("pl", &[1, 2, 5, 12, 21, 22]), [0, 1, 2, 2, 2, 1]);
         assert_eq!(forms("en", &[0, 1, 2]), [1, 0, 1]);
@@ -151,18 +151,18 @@ mod tests {
 
     #[test]
     fn values_go_in_once() {
-        assert_eq!(fill_in("en", "{count} chapter\u{1f}{count} chapters of {name}", Some(3), &[("count", &3), ("name", &"{count}")]), "3 chapters of {count}");
-        assert_eq!(fill_in("en", "{who} {", None, &[]), "{who} {");
+        assert_eq!(fill_template("en", "{count} chapter\u{1f}{count} chapters of {name}", Some(3), &[("count", &3), ("name", &"{count}")]), "3 chapters of {count}");
+        assert_eq!(fill_template("en", "{who} {", None, &[]), "{who} {");
     }
 
     #[test]
     fn devices_get_the_closest_language() {
         for (tag, language) in [("en-GB", "en"), ("sv-SE", "en"), ("", "en")] {
-            assert_eq!(t::TABLES[closest(tag)].0, language, "{tag}");
+            assert_eq!(t::TABLES[closest_language(tag)].0, language, "{tag}");
         }
         for (tag, language) in [("zh-Hant-TW", "zh-Hant"), ("zh_HK", "zh-Hant"), ("zh-CN", "zh-Hans"), ("pt-PT", "pt-BR"), ("uk-UA", "uk")] {
-            if is_known(language) {
-                assert_eq!(t::TABLES[closest(tag)].0, language, "{tag}");
+            if is_supported(language) {
+                assert_eq!(t::TABLES[closest_language(tag)].0, language, "{tag}");
             }
         }
     }

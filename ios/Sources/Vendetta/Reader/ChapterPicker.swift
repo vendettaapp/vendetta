@@ -1,7 +1,7 @@
 import SwiftUI
 import VendettaCore
 
-/// The source's own list, for chapters that don't match by themselves.
+/// Lets the user pick the right chapter from the source's list.
 // parity: chapters.match
 struct ChapterPicker: View {
     let model: ReaderModel
@@ -11,12 +11,12 @@ struct ChapterPicker: View {
     @Environment(\.dismiss) private var dismiss
 
     private var chapters: [SourceChapter] { chapter.lookup?.chapters ?? [] }
-    private var nearest: String? {
-        if let found = chapter.found { return found.id }
+    private var bestMatch: String? {
+        if let found = chapter.sourceChapter { return found.id }
         guard let lookup = chapter.lookup else { return nil }
         return switch lookup.result {
         case .found(let index): lookup.chapters[Int(index)].id
-        case .unsure(let nearest): nearest.map { lookup.chapters[Int($0)].id }
+        case .unmatched(let bestMatch): bestMatch.map { lookup.chapters[Int($0)].id }
         }
     }
 
@@ -27,14 +27,14 @@ struct ChapterPicker: View {
                 ThemedList {
                     SwiftUI.Section {
                         ForEach(shown, id: \.id) { source in
-                            Button { model.pick(source, for: chapter) } label: { row(source) }
-                                .listRowBackground(palette.group.overlay(palette.text.opacity(source.id == nearest ? 0.16 : 0)))
+                            Button { model.matchChapter(source, for: chapter) } label: { row(source) }
+                                .listRowBackground(palette.group.overlay(palette.text.opacity(source.id == bestMatch ? 0.16 : 0)))
                         }
                     } header: {
                         Text(chapter.link.map { T.reader.chaptersOn(source: $0.sourceName) } ?? T.reader.chaptersOnSource).textCase(nil)
                     }
                 }
-                .onAppear { if let nearest { proxy.scrollTo(nearest, anchor: .center) } }
+                .onAppear { if let bestMatch { proxy.scrollTo(bestMatch, anchor: .center) } }
             }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
             .navigationTitle(T.reader.whichOneIs(chapter: chapter.chapter.name))

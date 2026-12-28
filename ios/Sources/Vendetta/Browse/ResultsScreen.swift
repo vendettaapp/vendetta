@@ -7,17 +7,18 @@ struct ResultsScreen: View {
     let query: String
     @State var filters: [String: FilterValue]
     @State private var text = ""
+    @State private var model = SearchModel()
 
     var body: some View {
         // One source has no search of its own elsewhere.
         if tracker.leadingFilter != nil, query.isEmpty {
-            results(text).searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: T.search.search).autocorrectionDisabled()
+            results(text).searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: model.hint(tracker, filters: filters) ?? T.search.search).autocorrectionDisabled()
         } else {
             results(query)
         }
     }
     private func results(_ query: String) -> some View {
-        ResultsView(tracker: tracker, query: query, filters: $filters)
+        ResultsView(tracker: tracker, model: model, query: query, filters: $filters)
             .navigationTitle(self.query.isEmpty ? T.search.browse : self.query)
             .navigationBarTitleDisplayMode(.inline)
     }
@@ -26,6 +27,7 @@ struct ResultsScreen: View {
 // parity: search.rows
 struct ResultsView: View {
     let tracker: Tracker
+    let model: SearchModel
     let query: String
     @Binding var filters: [String: FilterValue]
     /// Shows a saved search. Only where the query can change.
@@ -34,27 +36,29 @@ struct ResultsView: View {
     var found: () -> Void = {}
     @Environment(AppSettings.self) private var settings
     @Environment(\.perform) private var perform
-    @State private var model = SearchModel()
     @State private var editsFilters = false
+    @State private var openCopies: SeriesCopies?
     @AppStorage("covers search") private var showsCovers = false
     @Environment(AppModel.self) private var app
     @Environment(\.palette) private var palette
 
     /// What decides which filters there are.
-    private var leading: FilterValue? { tracker.leadingFilter.flatMap { filters[$0] } }
-    /// What the reader changes by hand. The other filters belong to what was chosen before. The sheet sees to that itself.
+    private var leadingFilterValue: FilterValue? { tracker.leadingFilter.flatMap { filters[$0] } }
+    /// Without any there is nothing to filter. An address can still be pasted.
+    private var hasSources: Bool { model.error != .NoSources }
+    /// What the user changes by hand. The other filters belong to what was chosen before. The sheet sees to that itself.
     private var chosen: Binding<[String: FilterValue]> {
         Binding(get: { filters }, set: { new in
             guard let id = tracker.leadingFilter, new[id] != filters[id] else { return filters = new }
             filters = new.filter { $0.key == id }
         })
     }
-    private struct Leading: Equatable {
+    private struct FilterLoadKey: Equatable {
         let value: FilterValue?
         let generation: Int
         let isEditing: Bool
     }
-    private struct Request: Equatable {
+    private struct SearchRequest: Equatable {
         let query: String
         let filters: [String: FilterValue]
         let generation: Int
@@ -65,52 +69,75 @@ struct ResultsView: View {
         @Bindable var settings = settings
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 4) {
-                FilterBar(available: model.available, filters: chosen, tracker: tracker, query: query, open: open) { editsFilters = true }
+                if hasSources { FilterBar(available: model.available, filters: chosen, tracker: tracker, query: query, open: open) { editsFilters = true } }
+                // parity: sources.check
+                if let wanted = model.wantedCheck {
+                    OutdatedNotice(error: .Challenge(url: wanted.url), loadedAt: nil, text: T.everything.needsCheck(sources: wanted.sources.joined(separator: ", "))) { await search() }.padding(.top, 8)
+                }
                 if let error = model.error {
                     ErrorView(error: error) { await search() }.padding(.top, 60)
-                } else if model.items.isEmpty, model.hasLoaded, !model.isLoading {
+                } else if model.items.isEmpty, model.hasLoaded, !model.isLoading, model.cursor == nil {
                     ContentUnavailableView {
                         Label(T.search.noResults, systemImage: "magnifyingglass")
                     } description: {
-                        Text(filters.isEmpty ? T.search.checkTheSpellingOrTry : T.search.tryRemovingSomeFilters)
+                        if let text = noResultsText(leadingFilter: tracker.leadingFilter, chosen: filters, query: query, hiddenCount: UInt32(model.hidden.count)) { Text(text) }
+                    } actions: {
+                        // What decides which filters there are was chosen before.
+                        if filters.keys.contains(where: { $0 != tracker.leadingFilter }) {
+                            PillButton(title: T.search.removeFilters) { filters = filters.filter { $0.key == tracker.leadingFilter } }
+                        }
                     }
                     .padding(.top, 60)
                 } else if model.items.isEmpty {
-                    PlaceholderView(shape: .shape(.rows)).padding(.top, 8)
+                    PlaceholderView(shape: .placeholderShape(.rows)).padding(.top, 8)
                 } else {
-                    SeriesList(items: app.wanted(model.items), layout: .rows, section: "results")
+                    SeriesList(items: app.withoutHidden(model.items), layout: .rows, section: "results")
                         .opacity(model.isLoading && model.cursor == nil ? 0.6 : 1)
-                    if let cursor = model.cursor {
-                        MoreView(batch: cursor, error: model.moreError) { await model.more(tracker, app.core, query: query, filters: filters) }
-                    }
                 }
-                if !model.notes.isEmpty, !model.isLoading {
-                    Text(model.notes.joined(separator: "\n")).font(.footnote).foregroundStyle(palette.muted).padding(Sizes.margin)
+                // Also when all that came so far is hidden.
+                if model.error == nil, let cursor = model.cursor {
+                    MoreView(batch: cursor, isLoading: model.isLoading, error: model.moreError) { await model.loadMore(tracker, app.core, query: query, filters: filters) }
                 }
+                if let note = model.notice, !model.isLoading {
+                    Text(note).font(.footnote).foregroundStyle(palette.muted).multilineTextAlignment(model.items.isEmpty ? .center : .leading)
+                        .frame(maxWidth: .infinity, alignment: model.items.isEmpty ? .center : .leading).padding(Sizes.margin)
+                }
+                if model.error == nil, model.cursor == nil { HiddenButton(items: model.hidden) }
             }
         }
         .environment(\.showsCovers, showsCovers)
-        .environment(\.perform, Performer(open: { screen in
-            if case .series = screen { found() }
+        .environment(\.perform, ActionHandler(open: { screen in
+            if case .series(let id, _, _) = screen {
+                if let items = model.copies[id] { return openCopies = SeriesCopies(id: id, items: items) }
+                found()
+            }
             perform.open(screen)
         }, openURL: perform.openURL, openSheet: perform.openSheet))
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            if hasSources { ToolbarItem(placement: .topBarTrailing) {
                 LayoutMenu(showsCovers: $showsCovers) {
                     // parity: search.hide-library
-                    if app.library != nil { Toggle(T.search.hideSeriesInYourLibrary, systemImage: "eye.slash", isOn: $settings.options.hidesLibrary) }
+                    if app.library != nil { Toggle(T.search.hideSeriesInYourLibrary, systemImage: "eye.slash", isOn: $settings.options.hidesLibraryInSearch) }
+                    HiddenButton(items: model.hidden, isInMenu: true)
                 }
-            }
+            } }
         }
         .scrollDismissesKeyboard(.immediately)
         .themedBackground(palette)
         // Some sources have more to choose from once they were searched.
         // And closing the sheet can leave those of a source that wasn't applied.
-        .task(id: Leading(value: leading, generation: app.generation, isEditing: editsFilters && tracker.leadingFilter != nil)) { await model.loadFilters(tracker, app.core, chosen: filters) }
-        .task(id: Request(query: query, filters: filters, generation: app.generation, hidesLibrary: settings.hidesLibrary)) {
+        .task(id: FilterLoadKey(value: leadingFilterValue, generation: app.contentRevision, isEditing: editsFilters && tracker.leadingFilter != nil)) { await model.loadFilters(tracker, app.core, chosen: filters) }
+        .task(id: SearchRequest(query: query, filters: filters, generation: app.contentRevision, hidesLibrary: settings.hidesLibraryInSearch)) {
             // Wait for a pause in typing.
             if model.hasLoaded { try? await Task.sleep(for: .milliseconds(300)) }
             if !Task.isCancelled { await search() }
+        }
+        .sheet(item: $openCopies) { copies in
+            CopiesSheet(copies: copies) {
+                found()
+                perform.open(.series(id: $0.id, preview: $0, source: nil))
+            }
+            .environment(\.palette, palette)
         }
         .sheet(isPresented: $editsFilters) {
             FilterSheet(available: model.available, filters: $filters, leading: tracker.leadingFilter, load: { await model.loadFilters(tracker, app.core, chosen: $0) }).environment(\.palette, palette).tint(palette.link)

@@ -30,40 +30,41 @@ struct ZoomableImage: View {
 
 private struct ZoomView: UIViewRepresentable {
     let image: UIImage?
-    func makeUIView(context: Context) -> Zoom { Zoom() }
-    func updateUIView(_ view: Zoom, context: Context) { view.show(image) }
+    func makeUIView(context: Context) -> ZoomScrollView { ZoomScrollView() }
+    func updateUIView(_ view: ZoomScrollView, context: Context) { view.show(image) }
 
-    final class Zoom: UIScrollView, UIScrollViewDelegate {
-        private let picture = UIImageView()
-        private var laidOut = CGSize.zero
+    final class ZoomScrollView: UIScrollView, UIScrollViewDelegate {
+        private let imageView = UIImageView()
+        private var laidOutSize = CGSize.zero
 
         init() {
             super.init(frame: .zero)
             (minimumZoomScale, maximumZoomScale) = (1, 4)
             (showsVerticalScrollIndicator, showsHorizontalScrollIndicator) = (false, false)
             contentInsetAdjustmentBehavior = .never
+            isDirectionalLockEnabled = true
             delegate = self
-            picture.contentMode = .scaleAspectFit
-            addSubview(picture)
+            imageView.contentMode = .scaleAspectFit
+            addSubview(imageView)
             let tap = UITapGestureRecognizer(target: self, action: #selector(toggle))
             tap.numberOfTapsRequired = 2
             addGestureRecognizer(tap)
         }
         @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-        func show(_ image: UIImage?) { if picture.image !== image { picture.image = image } }
+        func show(_ image: UIImage?) { if imageView.image !== image { imageView.image = image } }
         override func layoutSubviews() {
             super.layoutSubviews()
-            guard laidOut != bounds.size else { return }
-            laidOut = bounds.size
+            guard laidOutSize != bounds.size else { return }
+            laidOutSize = bounds.size
             zoomScale = 1
-            picture.frame = CGRect(origin: .zero, size: bounds.size)
+            imageView.frame = CGRect(origin: .zero, size: bounds.size)
             contentSize = bounds.size
         }
-        func viewForZooming(in scrollView: UIScrollView) -> UIView? { picture }
+        func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
         @objc private func toggle(_ tap: UITapGestureRecognizer) {
             guard zoomScale == 1 else { return setZoomScale(1, animated: true) }
-            let (at, size) = (tap.location(in: picture), CGSize(width: bounds.width / 2.5, height: bounds.height / 2.5))
+            let (at, size) = (tap.location(in: imageView), CGSize(width: bounds.width / 2.5, height: bounds.height / 2.5))
             zoom(to: CGRect(x: at.x - size.width / 2, y: at.y - size.height / 2, width: size.width, height: size.height), animated: true)
         }
     }

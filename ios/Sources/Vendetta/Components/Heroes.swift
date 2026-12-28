@@ -128,7 +128,7 @@ struct FocusHero: View {
 }
 
 /// Whatever opens something, or stands there by itself.
-struct Opens<Label: View>: View {
+struct ActionLink<Label: View>: View {
     let action: Action?
     @ViewBuilder let label: Label
     @Environment(\.perform) private var perform

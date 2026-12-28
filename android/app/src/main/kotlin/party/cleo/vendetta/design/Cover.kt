@@ -16,13 +16,12 @@ import androidx.compose.ui.unit.dp
 
 /** Every cover in the app, so that they all have one shape. Without a width it fills the column of a grid. */
 @Composable
-fun Cover(url: String?, width: Dp? = null, modifier: Modifier = Modifier, /** Inside a box that is cut to shape itself. */ isBare: Boolean = false, /** The same one from where the reader came from. */ meanwhile: String? = null, /** Only for lists: on its own page, a series shows its cover as it is. */ isMature: Boolean = false, marks: @Composable BoxScope.() -> Unit = {}) {
-    val shape = RoundedCornerShape(if (isBare) 0.dp else palette.cornerRadius)
+fun Cover(url: String?, width: Dp? = null, modifier: Modifier = Modifier, /** Inside a box that is cut to shape itself. */ isUnclipped: Boolean = false, /** The same one from where the user came from. */ placeholder: String? = null, /** Only for lists: on its own page, a series shows its cover as it is. */ isMature: Boolean = false, marks: @Composable BoxScope.() -> Unit = {}) {
     Box(
         modifier.then(if (width == null) Modifier.fillMaxWidth() else Modifier.width(width)).aspectRatio(palette.coverAspect)
-            .clip(shape).then(if (isBare) Modifier else Modifier.border(0.5.dp, palette.text.copy(alpha = 0.08f), shape)),
+            .then(if (isUnclipped) Modifier else RoundedCornerShape(palette.cornerRadius).let { Modifier.clip(it).border(0.5.dp, if (isEink) palette.border else palette.text.copy(alpha = 0.08f), it) }),
     ) {
-        RemoteImage(url, Modifier.fillMaxSize(), meanwhile = meanwhile, isMature = isMature)
+        RemoteImage(url, Modifier.fillMaxSize(), meanwhile = placeholder, isMature = isMature)
         marks()
     }
 }

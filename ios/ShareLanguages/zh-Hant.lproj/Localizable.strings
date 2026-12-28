@@ -1,0 +1,4 @@
+/* Made by scripts/texts.ts from texts/*.toml. Don't edit it. */
+open_yourself = "無法從這裡打開 Vendetta。請先複製，然後打開 Vendetta 並貼到搜尋中。";
+copy = "複製";
+close = "關閉";

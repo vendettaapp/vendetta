@@ -1,3 +1,46 @@
-# Android compiles these ahead, so that the first start and the first scroll don't have to wait for it. Libraries bring their own.
+# The baseline profile: Android compiles these classes and methods ahead of time, so that the app starts and scrolls faster.
+# That happens during the installation from a store. An APK that was installed from a file is compiled the next time that the
+# phone is idle and charging. Whole packages are listed, so that nothing has to be recorded or updated when names change.
+# material3, foundation and ui bring profiles of their own. With all of androidx, the compiled code is another 19 MB larger.
 Lparty/cleo/vendetta/**;
 HSPLparty/cleo/vendetta/**->**(**)**
+Landroidx/activity/**;
+HSPLandroidx/activity/**->**(**)**
+Landroidx/collection/**;
+HSPLandroidx/collection/**->**(**)**
+Landroidx/compose/animation/**;
+HSPLandroidx/compose/animation/**->**(**)**
+Landroidx/compose/runtime/**;
+HSPLandroidx/compose/runtime/**->**(**)**
+Landroidx/core/**;
+HSPLandroidx/core/**->**(**)**
+Landroidx/emoji2/**;
+HSPLandroidx/emoji2/**->**(**)**
+Landroidx/lifecycle/**;
+HSPLandroidx/lifecycle/**->**(**)**
+Landroidx/navigation3/**;
+HSPLandroidx/navigation3/**->**(**)**
+Landroidx/navigationevent/**;
+HSPLandroidx/navigationevent/**->**(**)**
+Landroidx/room/**;
+HSPLandroidx/room/**->**(**)**
+Landroidx/savedstate/**;
+HSPLandroidx/savedstate/**->**(**)**
+Landroidx/sqlite/**;
+HSPLandroidx/sqlite/**->**(**)**
+Landroidx/work/**;
+HSPLandroidx/work/**->**(**)**
+Lkotlin/**;
+HSPLkotlin/**->**(**)**
+Lkotlinx/coroutines/**;
+HSPLkotlinx/coroutines/**->**(**)**
+Lcoil3/**;
+HSPLcoil3/**->**(**)**
+Lcom/sun/jna/**;
+HSPLcom/sun/jna/**->**(**)**
+Lokhttp3/**;
+HSPLokhttp3/**->**(**)**
+Lokio/**;
+HSPLokio/**->**(**)**
+Lorg/conscrypt/**;
+HSPLorg/conscrypt/**->**(**)**

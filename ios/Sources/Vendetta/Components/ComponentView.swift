@@ -7,6 +7,7 @@ struct ComponentView: View {
     let component: Component
     /// Tells equal covers in different sections apart.
     let section: String
+    @Environment(ChapterListModel.self) private var chapters: ChapterListModel?
 
     var body: some View {
         switch component {
@@ -20,9 +21,9 @@ struct ComponentView: View {
         case .facts(let set): FactList(rows: set.rows)
         case .text(let set): TextView(set: set)
         case .comments(let set): CommentsView(set: set, section: section)
-        case .pictures(let set): GalleryView(items: set.items, layout: set.layout)
+        case .images(let set): GalleryView(items: set.items, layout: set.layout)
         case .buttons(let set): ActionRow(buttons: set.buttons)
-        case .chapters(let set): ChapterList(series: set.series, languages: set.languages)
+        case .chapters: if let chapters { ChapterList(model: chapters) }
         case .unsupported: EmptyView()
         }
     }
@@ -30,7 +31,7 @@ struct ComponentView: View {
 
 extension Component {
     /// Nothing yet, but in the shape it will have.
-    static func shape(_ layout: SeriesLayout) -> Component {
+    static func placeholderShape(_ layout: SeriesLayout) -> Component {
         .series(SeriesSet(items: [], groups: [], layout: layout, size: .medium, ranked: false, rows: 3, days: false, library: nil))
     }
 }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -31,17 +32,22 @@ import java.util.UUID
 import kotlinx.coroutines.flow.MutableSharedFlow
 import party.cleo.vendetta.comments.CommentSeriesScreen
 import party.cleo.vendetta.core.Action
-import party.cleo.vendetta.core.BarTab
 import party.cleo.vendetta.core.FilterValue
 import party.cleo.vendetta.core.PageRef
 import party.cleo.vendetta.core.SeriesItem
+import party.cleo.vendetta.core.TabBarItem
 import party.cleo.vendetta.core.TabContent
 import party.cleo.vendetta.design.palette
 import party.cleo.vendetta.settings.MoreTrackersScreen
 import party.cleo.vendetta.settings.SettingsMenu
 import party.cleo.vendetta.sources.SourcesScreen
 
-enum class AppSheet { SETTINGS, TRACKERS, SOURCES }
+sealed interface AppSheet {
+    data object Settings : AppSheet
+    data object Trackers : AppSheet
+    data object Sources : AppSheet
+    class Own(val content: @Composable () -> Unit) : AppSheet
+}
 
 sealed interface Place {
     /** Where a tab starts. */
@@ -51,6 +57,7 @@ sealed interface Place {
     data class Page(val ref: PageRef) : Place
     data class Search(val query: String, val filters: Map<String, FilterValue>) : Place
     data object History : Place
+    data object Releases : Place
     /** Something of the app's own. */
     class Own(val content: @Composable () -> Unit) : Place
 }
@@ -58,49 +65,69 @@ sealed interface Place {
 /** A place on the way, with what it loaded. Coming back to it finds everything as it was. */
 class Route(val place: Place) {
     val id = UUID.randomUUID().toString()
-    private val kept = mutableMapOf<String, Any>()
+    private val values = mutableMapOf<String, Any>()
     /** Its tab was tapped while it was open already. */
-    val toTop = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val scrollToTopRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     @Suppress("UNCHECKED_CAST")
-    fun <T : Any> keep(key: String, make: () -> T) = kept.getOrPut(key, make) as T
+    fun <T : Any> getOrPut(key: String, make: () -> T) = values.getOrPut(key, make) as T
 }
 
 private val LocalRoute = staticCompositionLocalOf<Route> { error("not on a screen") }
 val LocalBack = staticCompositionLocalOf<() -> Unit> { {} }
-val LocalPerform = staticCompositionLocalOf<Performer> { error("not on a screen") }
+val LocalActionHandler = staticCompositionLocalOf<ActionHandler> { error("not on a screen") }
 
 /** Like `remember`, for as long as the screen can be returned to. */
 @Composable
 fun <T : Any> kept(key: String, make: () -> T): T {
     val route = LocalRoute.current
-    return remember(route, key) { route.keep(key, make) }
+    return remember(route, key) { route.getOrPut(key, make) }
 }
 
 /** What a tap on the open tab does here. */
 @Composable
-private fun OnTop(work: suspend () -> Unit) {
+private fun OnScrollToTop(work: suspend () -> Unit) {
     val route = LocalRoute.current
-    LaunchedEffect(route) { route.toTop.collect { work() } }
+    LaunchedEffect(route) { route.scrollToTopRequests.collect { work() } }
 }
 
+/**
+ * A list state that scrolls to the top when the user taps the open tab. [firstItem] identifies the first item: LazyColumn keeps its position
+ * by item, so an item that is inserted at the top would otherwise be scrolled out of sight.
+ */
 @Composable
-fun rememberTopList(): LazyListState = rememberLazyListState().also { list -> OnTop { list.animateScrollToItem(0) } }
+fun rememberScrollToTopListState(firstItem: Any? = null): LazyListState {
+    val list = rememberLazyListState()
+    OnScrollToTop { list.animateScrollToItem(0) }
+    DisposableEffect(firstItem) {
+        if (list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset == 0 && !list.isScrollInProgress) list.requestScrollToItem(0)
+        onDispose {}
+    }
+    return list
+}
 
 /** Carries out what plugins describe as data. */
-class Performer(private val app: AppModel, private val context: Context, val open: (Place) -> Unit) {
+class ActionHandler(private val app: AppModel, private val context: Context, val open: (Place) -> Unit) {
     operator fun invoke(action: Action) = when (action) {
         is Action.OpenSeries -> open(Place.Series(action.id, null))
         is Action.OpenPage -> open(Place.Page(action.page))
         is Action.OpenSearch -> open(Place.Search(action.query, action.filters))
         is Action.OpenUrl -> Browser.open(context, action.url)
-        is Action.AddTracker -> app.sheet = AppSheet.TRACKERS
-        is Action.OpenSources -> app.sheet = AppSheet.SOURCES
+        is Action.AddTracker -> app.sheet = AppSheet.Trackers
+        is Action.OpenSources -> app.sheet = AppSheet.Sources
         // Opens where it was asked for, which can be the sheet over the reader.
         is Action.ChooseCommentSeries -> open(Place.Own { CommentSeriesScreen(action.provider, action.series) })
         is Action.Share -> Browser.share(context, action.url)
     }
     fun series(item: SeriesItem) = open(Place.Series(item.id, item))
+}
+
+/** For what isn't on a stack of screens, such as the reader and what is asked on top of everything: opens the app's own screens over it. */
+@Composable
+fun rememberSheetPerformer(): ActionHandler {
+    val app = app
+    val context = LocalContext.current
+    return remember { ActionHandler(app, context) { place -> if (place is Place.Own) app.sheet = AppSheet.Own(place.content) } }
 }
 
 /** Screens on top of each other. */
@@ -109,11 +136,11 @@ fun Stack(routes: SnapshotStateList<Route>, onEmpty: () -> Unit = {}, content: @
     val app = app
     val context = LocalContext.current
     val back: () -> Unit = { if (routes.size > 1) routes.removeAt(routes.lastIndex) else onEmpty() }
-    val perform = remember(routes) { Performer(app, context) { routes.add(Route(it)) } }
-    CompositionLocalProvider(LocalBack provides back, LocalPerform provides perform) {
+    val perform = remember(routes) { ActionHandler(app, context) { routes.add(Route(it)) } }
+    CompositionLocalProvider(LocalBack provides back, LocalActionHandler provides perform) {
         NavDisplay(
             routes, onBack = back,
-            transitionSpec = { moving(1) }, popTransitionSpec = { moving(-1) }, predictivePopTransitionSpec = { uncovering() },
+            transitionSpec = { slideTransition(1) }, popTransitionSpec = { slideTransition(-1) }, predictivePopTransitionSpec = { popTransition() },
         ) { route -> NavEntry(route, route.id) {
             Box(Modifier.fillMaxSize().background(palette.background)) { CompositionLocalProvider(LocalRoute provides route) { content(route.place) } }
         } }
@@ -121,17 +148,17 @@ fun Stack(routes: SnapshotStateList<Route>, onEmpty: () -> Unit = {}, content: @
 }
 
 /** Follows the finger: the screen moves away from the one that it was on. */
-private fun uncovering() = ContentTransform(slideInHorizontally { -it / 4 }, slideOutHorizontally { it }, targetContentZIndex = -1f)
+private fun popTransition() = ContentTransform(slideInHorizontally { -it / 4 }, slideOutHorizontally { it }, targetContentZIndex = -1f)
 
-private fun moving(direction: Int) = ContentTransform(
+private fun slideTransition(direction: Int) = ContentTransform(
     slideInHorizontally(tween(300)) { it / 6 * direction } + fadeIn(tween(200, 50)),
     slideOutHorizontally(tween(300)) { -it / 6 * direction } + fadeOut(tween(150)),
 )
 
-fun start(tab: BarTab) = mutableStateListOf(Route(Place.Tab(tab.content)))
+fun start(tab: TabBarItem) = mutableStateListOf(Route(Place.Tab(tab.content)))
 
 /** Android may close the app behind others. Then it opens at the same series again. */
-fun stackSaver(tabs: List<BarTab>) = Saver<SnapshotStateMap<String, SnapshotStateList<Route>>, HashMap<String, ArrayList<String>>>(
+fun stackSaver(tabs: List<TabBarItem>) = Saver<SnapshotStateMap<String, SnapshotStateList<Route>>, HashMap<String, ArrayList<String>>>(
     save = { stacks -> stacks.mapValuesTo(HashMap()) { (_, routes) -> routes.mapNotNullTo(ArrayList()) { (it.place as? Place.Series)?.id } } },
     restore = { kept ->
         mutableStateMapOf<String, SnapshotStateList<Route>>().apply {
@@ -147,9 +174,10 @@ fun SheetView(sheet: AppSheet, close: () -> Unit) {
     val routes = remember {
         mutableStateListOf(Route(Place.Own {
             when (sheet) {
-                AppSheet.SETTINGS -> SettingsMenu(close)
-                AppSheet.TRACKERS -> MoreTrackersScreen()
-                AppSheet.SOURCES -> SourcesScreen()
+                AppSheet.Settings -> SettingsMenu(close)
+                AppSheet.Trackers -> MoreTrackersScreen()
+                AppSheet.Sources -> SourcesScreen()
+                is AppSheet.Own -> sheet.content()
             }
         }))
     }

@@ -48,22 +48,22 @@ public class BitmapFactory {
     private static Bitmap decode(byte[] data, Options options) {
         long size = Pictures.size(data);
         int width = size == 0 ? -1 : (int) (size >>> 32), height = size == 0 ? -1 : (int) size;
-        boolean isAsked = options != null && options.inJustDecodeBounds;
-        // Straight into the smaller size, so that a large picture never takes the memory of all its pixels.
-        // Android only halves, and takes the next smaller power of two for everything else.
-        int step = options == null || isAsked || size == 0 ? 1 : Integer.highestOneBit(Math.max(options.inSampleSize, 1));
-        if (step > 1) {
-            width = Math.max(width / step, 1);
-            height = Math.max(height / step, 1);
+        boolean isBoundsOnly = options != null && options.inJustDecodeBounds;
+        // Decoded directly to the smaller size, so that a large image never needs memory for all its pixels.
+        // Like Android, this rounds the sample size down to a power of two.
+        int sampleSize = options == null || isBoundsOnly || size == 0 ? 1 : Integer.highestOneBit(Math.max(options.inSampleSize, 1));
+        if (sampleSize > 1) {
+            width = Math.max(width / sampleSize, 1);
+            height = Math.max(height / sampleSize, 1);
         }
         if (options != null) {
             options.outWidth = width;
             options.outHeight = height;
         }
-        if (isAsked || size == 0) return null;
+        if (isBoundsOnly || size == 0) return null;
         int[] pixels = new int[Math.multiplyExact(width, height)];
-        int answer = Pictures.decode(data, pixels, width, height);
-        if (answer == Pictures.FAILED) return null;
-        return new Bitmap(width, height, options == null ? null : options.inPreferredConfig, pixels, answer == Pictures.OPAQUE);
+        int result = Pictures.decode(data, pixels, width, height);
+        if (result == Pictures.FAILED) return null;
+        return new Bitmap(width, height, options == null ? null : options.inPreferredConfig, pixels, result == Pictures.OPAQUE);
     }
 }

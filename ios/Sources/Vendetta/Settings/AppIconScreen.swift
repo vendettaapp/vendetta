@@ -5,7 +5,7 @@ import VendettaCore
 // parity: settings.app-icon
 struct AppIconScreen: View {
     @State private var chosen = AppIcon.allCases.first { $0.file == UIApplication.shared.alternateIconName } ?? .v
-    @State private var isRefused = false
+    @State private var hasFailed = false
     @Environment(\.palette) private var palette
 
     var body: some View {
@@ -27,7 +27,7 @@ struct AppIconScreen: View {
         }
         .navigationTitle(T.settings.appIcon)
         .navigationBarTitleDisplayMode(.inline)
-        .alert(T.settings.iconNotChanged, isPresented: $isRefused) {}
+        .alert(T.settings.iconNotChanged, isPresented: $hasFailed) {}
     }
 
     private func choose(_ icon: AppIcon) {
@@ -36,7 +36,7 @@ struct AppIconScreen: View {
             do {
                 try await UIApplication.shared.setAlternateIconName(icon.file)
                 chosen = icon
-            } catch { isRefused = true }
+            } catch { hasFailed = true }
         }
     }
 }
