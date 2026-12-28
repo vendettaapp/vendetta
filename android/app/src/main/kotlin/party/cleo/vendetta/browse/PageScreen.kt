@@ -1,6 +1,7 @@
 package party.cleo.vendetta.browse
 
 import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -30,6 +31,7 @@ import party.cleo.vendetta.app.showErrors
 import party.cleo.vendetta.components.LayoutMenu
 import party.cleo.vendetta.components.rememberChoice
 import party.cleo.vendetta.components.rememberListStyle
+import party.cleo.vendetta.core.Component
 import party.cleo.vendetta.core.HeadingLook
 import party.cleo.vendetta.core.PageRef
 import party.cleo.vendetta.core.Tracker
@@ -87,7 +89,13 @@ fun PageScreen(tracker: Tracker, ref: PageRef, isRoot: Boolean = false, /** Inst
             LaunchedEffect(list) { list.interactionSource.interactions.collect { if (it is DragInteraction.Start) focus.clearFocus() } }
             // Strips continue the colored bar, everything else keeps away from it.
             val top = if (!isRoot || palette.bar == null) 8.dp else if (palette.style.heading == HeadingLook.STRIP && shown.firstOrNull()?.section?.title != null) 0.dp else 16.dp
-            LazyColumn(Modifier.fillMaxSize(), list, contentPadding = padding + PaddingValues(top = if (outdated == null) top else 0.dp, bottom = 8.dp)) {
+            // Only says something, maybe with buttons below. This goes in the middle of the screen.
+            // parity: page.centered
+            val isMessage = model.error == null && shown.firstOrNull()?.section?.component?.isPageText == true && shown.drop(1).all { it.section.component is Component.Buttons }
+            LazyColumn(
+                Modifier.fillMaxSize(), list, contentPadding = padding + if (isMessage) PaddingValues() else PaddingValues(top = if (outdated == null) top else 0.dp, bottom = 8.dp),
+                verticalArrangement = if (isMessage) Arrangement.Center else Arrangement.Top,
+            ) {
                 val error = model.error
                 if (error != null) item { ErrorView(error, Modifier.padding(top = 120.dp)) { model.load() } }
                 else {

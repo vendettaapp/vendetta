@@ -2075,7 +2075,6 @@ notifications_are_turned_off = "Las notificaciones están desactivadas para esta
 the_page_cant_be_saved = "No se puede guardar la página."
 there_isnt_enough_memory = "No hay memoria suficiente para esta página."
 saved_to_pictures = "Guardado en Pictures"
-more_about = "Más sobre {name}"
 decrease = "Reducir"
 increase = "Aumentar"
 hue = "Tono"

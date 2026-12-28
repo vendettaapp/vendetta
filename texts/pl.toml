@@ -2063,7 +2063,6 @@ notifications_are_turned_off = "Powiadomienia dla tej aplikacji są wyłączone.
 the_page_cant_be_saved = "Nie można zapisać strony."
 there_isnt_enough_memory = "Za mało pamięci, aby wyświetlić tę stronę."
 saved_to_pictures = "Zapisano w Pictures"
-more_about = "Więcej opcji: {name}"
 decrease = "Zmniejsz"
 increase = "Zwiększ"
 hue = "Odcień"

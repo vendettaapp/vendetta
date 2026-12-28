@@ -2062,7 +2062,6 @@ notifications_are_turned_off = "Les notifications sont désactivées pour cette 
 the_page_cant_be_saved = "Impossible d’enregistrer la page."
 there_isnt_enough_memory = "Mémoire insuffisante pour cette page."
 saved_to_pictures = "Enregistré dans Pictures"
-more_about = "Plus d’options : {name}"
 decrease = "Diminuer"
 increase = "Augmenter"
 hue = "Teinte"

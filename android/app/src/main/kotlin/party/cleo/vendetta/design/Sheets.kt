@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -34,13 +35,13 @@ import party.cleo.vendetta.components.text
 // parity: app.solid-sheets
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Sheet(onClosed: () -> Unit, isHalf: Boolean = false, preventsDismissal: Boolean = false, content: @Composable ColumnScope.(close: () -> Unit) -> Unit) = Themed(palette.onSheet) {
+fun Sheet(onClosed: () -> Unit, isHalf: Boolean = false, preventsDismissal: Boolean = false, /** Of the sheet itself. */ opacity: () -> Float = { 1f }, content: @Composable ColumnScope.(close: () -> Unit) -> Unit) = Themed(palette.onSheet) {
     val stays by rememberUpdatedState(preventsDismissal)
     var isClosing by remember { mutableStateOf(false) }
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = !isHalf) { it != SheetValue.Hidden || isClosing || !stays }
     val scope = rememberCoroutineScope()
-    ModalBottomSheet(onClosed, sheetState = state, containerColor = palette.background, contentColor = palette.text, scrimColor = if (isHalf || isEink) Color.Transparent else BottomSheetDefaults.ScrimColor,
-        dragHandle = { Box(Modifier.fillMaxWidth().sheetEdge(), Alignment.Center) { BottomSheetDefaults.DragHandle() } }) {
+    ModalBottomSheet(onClosed, sheetState = state, containerColor = palette.background.faded(opacity()), contentColor = palette.text, scrimColor = if (isHalf || isEink) Color.Transparent else BottomSheetDefaults.ScrimColor,
+        dragHandle = { Box(Modifier.fillMaxWidth().graphicsLayer { alpha = opacity() }.sheetEdge(), Alignment.Center) { BottomSheetDefaults.DragHandle() } }) {
         TouchIndicators.ShowInDialog()
         content {
             isClosing = true

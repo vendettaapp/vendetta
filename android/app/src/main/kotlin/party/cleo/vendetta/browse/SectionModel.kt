@@ -99,6 +99,9 @@ val Component.isSeriesList
 
 val Component.isIntro get() = this is Component.Text && v1.layout == TextLayout.INTRO
 
+/** The only thing on a page that is empty otherwise. */
+val Component.isPageText get() = this is Component.Text && v1.layout == TextLayout.PAGE
+
 /** Parts of the library hide while there is nothing in them. */
 fun AppModel.shows(model: SectionModel): Boolean {
     val kind = (model.section.component as? Component.Series)?.v1?.library ?: return true

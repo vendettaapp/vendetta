@@ -14,6 +14,8 @@ struct PageScreen: View {
     @State private var isArrangeable = false
     @State private var isFollowed = false
     @State private var pin: ListPin?
+    /// Between the bars.
+    @State private var height: CGFloat = 0
     @AppStorage private var showsCovers: Bool
     @Environment(AppModel.self) private var app
     @Environment(\.palette) private var palette
@@ -32,6 +34,13 @@ struct PageScreen: View {
 
     private var title: String { name ?? model.page?.title ?? ref.title ?? tracker.name }
 
+    /// Whether the page only says something, maybe with buttons below. This goes in the middle of the screen.
+    // parity: page.centered
+    private var isMessage: Bool {
+        let shown = model.sections.filter(app.shows)
+        return shown.first?.section.component?.isPageText == true && shown.dropFirst().allSatisfy { $0.section.component?.isButtons == true }
+    }
+
     /// Strips continue the colored bar, everything else keeps away from it.
     private var top: CGFloat {
         isRoot && palette.bar != nil && palette.style.heading == .strip && model.sections.first(where: app.shows)?.section.title != nil ? 0 : 16
@@ -42,10 +51,13 @@ struct PageScreen: View {
             if let error = model.error {
                 ErrorView(error: error) { await load() }.padding(.top, 120)
             } else {
+                let isMessage = isMessage
                 if let old = model.outdatedContent { OutdatedNotice(error: old.error, loadedAt: old.since) { await load(force: true) }.padding(.top, 12) }
-                SectionStack(sections: model.sections).padding(.bottom, 8).padding(.top, model.outdatedContent == nil ? top : 12)
+                SectionStack(sections: model.sections).padding(.bottom, isMessage ? 0 : 8).padding(.top, isMessage ? 0 : model.outdatedContent == nil ? top : 12)
+                    .frame(minHeight: isMessage ? height : nil)
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .scrollDismissesKeyboard(.immediately)
         .themedBackground(palette)
         .modifier(PageTitle(title: title, tracker: tracker, isRoot: isRoot))

@@ -2069,7 +2069,6 @@ notifications_are_turned_off = "Уведомления для этого при�
 the_page_cant_be_saved = "Не удаётся сохранить страницу."
 there_isnt_enough_memory = "Недостаточно памяти для этой страницы."
 saved_to_pictures = "Сохранено в Pictures"
-more_about = "Ещё о настройке «{name}»"
 decrease = "Уменьшить"
 increase = "Увеличить"
 hue = "Оттенок"

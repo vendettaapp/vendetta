@@ -90,31 +90,6 @@ struct SettingsForm<First: View, More: View>: View {
     }
 }
 
-/// Rounds to steps by itself. The system's slider with steps vibrates at each of them, which is a constant buzz in a quick drag.
-private struct SteppedSlider: View {
-    let value: Double
-    let range: ClosedRange<Double>
-    let step: Double
-    let label: String
-    let text: String
-    let change: (Double) -> Void
-    /// Where the finger is, between two steps.
-    @State private var dragged: Double?
-
-    var body: some View {
-        Slider(value: Binding(get: { dragged ?? value }, set: {
-            dragged = $0
-            let rounded = min(range.lowerBound + (($0 - range.lowerBound) / step).rounded() * step, range.upperBound)
-            if abs(rounded - value) > step / 100 { change(rounded) }
-        }), in: range) { isEditing in if !isEditing { dragged = nil } }
-            .accessibilityRepresentation {
-                Slider(value: Binding(get: { value }, set: { if $0 != value { change($0) } }), in: range, step: step)
-                    .accessibilityLabel(label)
-                    .accessibilityValue(text)
-            }
-    }
-}
-
 private struct FormKey: Equatable {
     let kind: SettingsKind
     let tracker: String?
@@ -178,36 +153,41 @@ private struct SettingsRow: View {
         if case .choice(let value, let options) = row.control, options.first?.illustration != nil {
             WholeHeight {
                 VStack(alignment: .leading, spacing: 12) {
-                    withReset { label }
+                    label
                     IllustrationPicker(value: value, options: options) { change(.text(text: $0)) }
                 }
                 .padding(.vertical, 6)
             }
         } else {
-            withReset { control }
-        }
-    }
-
-    /// Settings of one series can go back to what all use.
-    @ViewBuilder private func withReset(_ content: () -> some View) -> some View {
-        // Always the same views, or the control would be made anew under the finger that changes it.
-        if row.canOverride {
-            HStack(spacing: 14) {
-                content().frame(maxWidth: .infinity, alignment: .leading)
-                Menu {
-                    Button(T.settings.useTheSettingForAll, systemImage: "arrow.uturn.backward") { change(.default) }
-                } label: { Image(systemName: "ellipsis").fontWeight(.semibold).frame(width: 28, height: 28).contentShape(.rect) }
-                    .accessibilityLabel(T.settings.onlyThisSeries(setting: row.label))
-                    .opacity(row.isOverridden ? 1 : 0).disabled(!row.isOverridden).accessibilityHidden(!row.isOverridden)
-            }
-        } else {
-            content()
+            control
         }
     }
 
     @ViewBuilder private var label: some View {
         if let symbol = row.symbol {
-            Label { Text(row.label) } icon: { Image(systemName: symbol).foregroundStyle(row.isEnabled ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary)) }
+            Label { name } icon: { Image(systemName: symbol).foregroundStyle(row.isEnabled ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary)) }
+        } else {
+            name
+        }
+    }
+
+    /// The name, and behind it a menu if the series has its own setting, which can go back to what all use. There, no control moves under the
+    /// finger that changes it.
+    @ViewBuilder private var name: some View {
+        // Always the same views, or the control would be made anew.
+        if row.canOverride {
+            HStack(spacing: 0) {
+                Text(row.label)
+                Menu {
+                    Button(T.settings.useTheSettingForAll, systemImage: "arrow.uturn.backward") { change(.default) }
+                } label: { Image(systemName: "ellipsis").fontWeight(.semibold).frame(width: 36, height: 34).contentShape(.rect) }
+                    .accessibilityLabel(T.settings.onlyThisSeries(setting: row.label))
+                    .buttonStyle(.borderless)
+                    // Large enough to tap, without making the row taller.
+                    .padding(.vertical, -8)
+                    .frame(width: row.isOverridden ? nil : 0)
+                    .opacity(row.isOverridden ? 1 : 0).disabled(!row.isOverridden).accessibilityHidden(!row.isOverridden)
+            }
         } else {
             Text(row.label)
         }
@@ -224,10 +204,7 @@ private struct SettingsRow: View {
         case .choice(let value, let options):
             ChoiceRow(value: value, options: options.map { ($0.value, $0.label) }, name: row.label, change: { change(.text(text: $0)) }) { label }
         case .slider(let value, let min, let max, let step, let text):
-            VStack(alignment: .leading, spacing: 4) {
-                LabeledContent { Text(text) } label: { label }
-                SteppedSlider(value: value, range: min...max, step: step, label: row.label, text: text) { change(.number(number: $0)) }
-            }
+            SliderRow(name: row.label, symbol: row.symbol, text: text, value: value, range: min...max, step: step, showsPage: row.id != "tapScroll", change: { change(.number(number: $0)) }) { label }
         case .stepper(let value, let min, let max):
             Stepper(value: Binding(get: { Int(value) }, set: { change(.number(number: Double($0))) }), in: Int(min)...Int(max)) { label }
         case .color(let value):

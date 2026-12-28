@@ -3,6 +3,7 @@ package party.cleo.vendetta.design
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -144,7 +145,7 @@ fun TileView(tile: Tile, modifier: Modifier = Modifier.padding(end = Sizes.margi
 @Composable
 fun SwitchRow(
     label: String, on: Boolean, enabled: Boolean = true, detail: String? = null, tile: Tile? = null, @DrawableRes icon: Int? = null, picture: @Composable () -> Unit = {},
-    onHold: (() -> Unit)? = null, change: (Boolean) -> Unit,
+    onHold: (() -> Unit)? = null, afterName: @Composable () -> Unit = {}, change: (Boolean) -> Unit,
 ) {
     FormRowLayout(
         Modifier.semantics { toggleableState = ToggleableState(on) }.combinedClickable(enabled, role = Role.Switch, onLongClickLabel = onHold?.let { T.common.more }, onLongClick = onHold) { change(!on) }, enabled,
@@ -152,7 +153,7 @@ fun SwitchRow(
         if (tile != null) TileView(tile)
         RowIcon(icon)
         picture()
-        LabelValueLayout(Modifier.weight(1f), isAtEnd = true, { RowTitles(label, detail) }) {
+        LabelValueLayout(Modifier.weight(1f), isAtEnd = true, { WithAfterName(afterName) { RowTitles(label, detail, it) } }) {
             // The row does the work, so that all of it can be tapped.
             Switch(on, null, enabled = enabled, colors = SwitchDefaults.colors(uncheckedTrackColor = palette.fill, uncheckedBorderColor = palette.muted, uncheckedThumbColor = palette.muted))
         }
@@ -167,13 +168,20 @@ fun RowTitles(label: String, detail: String?, modifier: Modifier = Modifier, sty
     if (detail != null) Text(detail, style = Fonts.caption, color = palette.muted)
 }
 
+/** A name that wraps before what comes behind it is cut off. */
+@Composable
+fun WithAfterName(afterName: @Composable () -> Unit, name: @Composable (Modifier) -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+    name(Modifier.weight(1f, fill = false))
+    afterName()
+}
+
 /** Shows the choice and opens a menu to change it. */
 @Composable
-fun <T> ChoiceRow(label: String, value: T, options: List<Pair<T, String>>, enabled: Boolean = true, @DrawableRes icon: Int? = null, change: (T) -> Unit) {
+fun <T> ChoiceRow(label: String, value: T, options: List<Pair<T, String>>, enabled: Boolean = true, @DrawableRes icon: Int? = null, afterName: @Composable () -> Unit = {}, change: (T) -> Unit) {
     var isOpen by remember { mutableStateOf(false) }
     FormRowLayout(enabled = enabled, onClick = { isOpen = true }) {
         RowIcon(icon)
-        LabelAndValue(label, options.firstOrNull { it.first == value }?.second.orEmpty(), Modifier.weight(1f), maxLines = 2)
+        LabelAndValue(label, options.firstOrNull { it.first == value }?.second.orEmpty(), Modifier.weight(1f), maxLines = 2, afterName = afterName)
         // The menu opens below the choice, not below the name.
         Box {
             Symbol(R.drawable.ic_unfold_more, size = 18.dp, tint = palette.muted)
@@ -207,8 +215,8 @@ fun ButtonRow(label: String, @DrawableRes icon: Int? = null, destructive: Boolea
 fun ValueRow(label: String, value: String) = FormRowLayout { LabelAndValue(label, value, Modifier.weight(1f)) }
 
 @Composable
-fun LabelAndValue(label: String, value: String, modifier: Modifier, maxLines: Int = Int.MAX_VALUE, style: TextStyle = Fonts.body) =
-    LabelValueLayout(modifier, label = { Text(label) }) { Text(value, style = style, color = palette.muted, maxLines = maxLines, overflow = TextOverflow.Ellipsis) }
+fun LabelAndValue(label: String, value: String, modifier: Modifier, maxLines: Int = Int.MAX_VALUE, style: TextStyle = Fonts.body, afterName: @Composable () -> Unit = {}) =
+    LabelValueLayout(modifier, label = { WithAfterName(afterName) { Text(label, it) } }) { Text(value, style = style, color = palette.muted, maxLines = maxLines, overflow = TextOverflow.Ellipsis) }
 
 @Composable
 fun ColorDot(color: Color) = Box(Modifier.padding(2.dp).clip(RoundedCornerShape(50)).background(color).padding(5.dp))
@@ -217,7 +225,7 @@ fun ColorDot(color: Color) = Box(Modifier.padding(2.dp).clip(RoundedCornerShape(
 @Composable
 fun ValueSlider(
     value: Float, change: (Float) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, valueRange: ClosedFloatingPointRange<Float>,
-    onValueChangeFinished: (() -> Unit)? = null, colors: SliderColors = SliderDefaults.colors(),
+    onValueChangeFinished: (() -> Unit)? = null, colors: SliderColors = SliderDefaults.colors(), touches: MutableInteractionSource = remember { MutableInteractionSource() },
 ) = Slider(
     value, change,
     if (!isEink) modifier else modifier.drawBehind {
@@ -229,4 +237,5 @@ fun ValueSlider(
     },
     enabled, valueRange, onValueChangeFinished = onValueChangeFinished,
     colors = if (!isEink) colors else SliderDefaults.colors(Color.Black, Color.Transparent, Color.Transparent, Color.Transparent, Color.Transparent),
+    interactionSource = touches,
 )

@@ -2069,7 +2069,6 @@ notifications_are_turned_off = "Сповіщення для цієї прогр�
 the_page_cant_be_saved = "Не вдається зберегти сторінку."
 there_isnt_enough_memory = "Недостатньо пам’яті для цієї сторінки."
 saved_to_pictures = "Збережено в Pictures"
-more_about = "Більше про «{name}»"
 decrease = "Зменшити"
 increase = "Збільшити"
 hue = "Відтінок"

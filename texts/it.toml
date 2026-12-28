@@ -2065,7 +2065,6 @@ notifications_are_turned_off = "Le notifiche sono disattivate per questa app. Pu
 the_page_cant_be_saved = "Impossibile salvare la pagina."
 there_isnt_enough_memory = "Memoria insufficiente per questa pagina."
 saved_to_pictures = "Salvato in Pictures"
-more_about = "Altro su {name}"
 decrease = "Diminuisci"
 increase = "Aumenta"
 hue = "Tonalità"

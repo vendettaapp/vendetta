@@ -1,12 +1,11 @@
 package party.cleo.vendetta.reader
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
@@ -19,24 +18,33 @@ import party.cleo.vendetta.app.Stack
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.Texts
 import party.cleo.vendetta.components.rememberChoice
-import party.cleo.vendetta.core.ReaderSettingsPage
 import party.cleo.vendetta.core.ReaderScope
+import party.cleo.vendetta.core.ReaderSettingsPage
 import party.cleo.vendetta.design.BarTextButton
 import party.cleo.vendetta.design.ErrorDialog
 import party.cleo.vendetta.design.Segments
 import party.cleo.vendetta.design.Sheet
 import party.cleo.vendetta.design.SheetBar
 import party.cleo.vendetta.design.Sizes
+import party.cleo.vendetta.settings.FadingForSlider
 import party.cleo.vendetta.settings.FormKind
+import party.cleo.vendetta.settings.LocalSliderPreview
+import party.cleo.vendetta.settings.SliderPreview
 import party.cleo.vendetta.settings.form
 import party.cleo.vendetta.settings.rememberForm
 
 /** The settings sheet of the reader. Changes are visible behind it at once. */
 // parity: reader.series-settings, reader.kind-settings
 @Composable
-fun ReaderSettingsSheet(model: ReaderModel, onClosed: () -> Unit) = Sheet(onClosed, isHalf = true) { close ->
-    val routes = remember { mutableStateListOf(Route(Place.Own { SettingsList(model, close) })) }
-    Box(Modifier.fillMaxSize()) { Stack(routes, close) { place -> (place as? Place.Own)?.content() } }
+fun ReaderSettingsSheet(model: ReaderModel, onClosed: () -> Unit) {
+    val preview = remember { SliderPreview() }
+    val opacity by preview.opacity()
+    Sheet(onClosed, isHalf = true, opacity = { opacity }) { close ->
+        val routes = remember { mutableStateListOf(Route(Place.Own { SettingsList(model, close) })) }
+        CompositionLocalProvider(LocalSliderPreview provides preview) {
+            FadingForSlider(preview, { opacity }) { Stack(routes, close) { place -> (place as? Place.Own)?.content() } }
+        }
+    }
 }
 
 @Composable

@@ -155,6 +155,12 @@
      "android": "done"
     },
     {
+     "id": "page.centered",
+     "what": "A page that only says something, such as the first one, shows it in the middle of the screen",
+     "ios": "done",
+     "android": "done"
+    },
+    {
      "id": "page.old",
      "what": "When a page can't be refreshed, the app shows the reason and the age of the cached content, and links to the downloads while offline",
      "ios": "done",
@@ -2172,6 +2178,12 @@
       "Available if the type of the series is known from the tracker or its genres",
       "Settings for a single series take precedence over those for its type, and those over the settings for all series"
      ]
+    },
+    {
+     "id": "reader.settings-fade",
+     "what": "The reader's settings fade out while a slider is moved, so that the page shows what changes",
+     "ios": "done",
+     "android": "done"
     },
     {
      "id": "reader.shows-zones",

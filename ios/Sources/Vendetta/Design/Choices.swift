@@ -40,6 +40,7 @@ struct ChoiceRow<Value: Hashable, Label: View>: View {
     let change: (Value) -> Void
     @ViewBuilder let label: Label
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.palette) private var palette
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
@@ -64,7 +65,7 @@ struct ChoiceRow<Value: Hashable, Label: View>: View {
                 Text(options.first { $0.0 == value }?.1 ?? "").multilineTextAlignment(.leading)
                 Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold))
             }
-            .foregroundStyle(isEnabled ? .secondary : .tertiary).contentShape(.rect)
+            .foregroundStyle(palette.muted.opacity(isEnabled ? 1 : 0.5)).contentShape(.rect)
         }
     }
 }

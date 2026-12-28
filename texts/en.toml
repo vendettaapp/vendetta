@@ -2501,7 +2501,6 @@ there_isnt_enough_memory = "There isn't enough memory for this page."
 # Shows for a moment after a page was saved. Pictures is the folder on the phone where all pictures are.
 saved_to_pictures = "Saved to Pictures"
 # Read out by a screen reader for a button with a menu about the setting {name}.
-more_about = "More about {name}"
 # Read out by a screen reader for the buttons − and + next to a number.
 decrease = "Decrease"
 increase = "Increase"

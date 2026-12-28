@@ -32,6 +32,7 @@ struct ReaderSettingsSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button(T.common.done) { dismiss() } }
             }
         }
+        .environment(\.slidersFadeSheet, true)
         .opaqueSheet()
         .onAppear {
             // Selects the tab whose settings apply to this series.
@@ -41,7 +42,8 @@ struct ReaderSettingsSheet: View {
             case .all, nil: break
             }
         }
-        .presentationBackgroundInteraction(.enabled(upThrough: .medium))
+        // Also at full height, or the page behind it would be darkened while a slider is moved.
+        .presentationBackgroundInteraction(.enabled)
     }
     private var form: SettingsKind {
         switch tab {

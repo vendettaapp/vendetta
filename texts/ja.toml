@@ -2065,7 +2065,6 @@ notifications_are_turned_off = "このアプリの通知はオフになってい
 the_page_cant_be_saved = "ページを保存できません。"
 there_isnt_enough_memory = "メモリが足りないため、このページを表示できません。"
 saved_to_pictures = "Picturesに保存しました"
-more_about = "{name}のその他のオプション"
 decrease = "減らす"
 increase = "増やす"
 hue = "色相"

@@ -2064,7 +2064,6 @@ notifications_are_turned_off = "이 앱의 알림이 꺼져 있습니다. Androi
 the_page_cant_be_saved = "페이지를 저장할 수 없습니다."
 there_isnt_enough_memory = "메모리가 부족하여 이 페이지를 표시할 수 없습니다."
 saved_to_pictures = "Pictures에 저장했습니다"
-more_about = "{name} 옵션 더보기"
 decrease = "줄이기"
 increase = "늘리기"
 hue = "색조"

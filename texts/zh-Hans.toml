@@ -2059,7 +2059,6 @@ notifications_are_turned_off = "此 App 的通知已关闭。你可以在 Androi
 the_page_cant_be_saved = "无法保存此页。"
 there_isnt_enough_memory = "内存不足，无法显示此页。"
 saved_to_pictures = "已保存到 Pictures"
-more_about = "{name}的更多选项"
 decrease = "减小"
 increase = "增大"
 hue = "色相"

@@ -97,6 +97,9 @@ final class SectionModel {
 
 extension Component {
     var isIntro: Bool { if case .text(let set) = self { set.layout == .intro } else { false } }
+    /// The only thing on a page that is empty otherwise.
+    var isPageText: Bool { if case .text(let set) = self { set.layout == .page } else { false } }
+    var isButtons: Bool { if case .buttons = self { true } else { false } }
     /// Rows down the page, which can be covers instead.
     var isSeriesList: Bool {
         guard case .series(let set) = self else { return false }

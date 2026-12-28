@@ -2073,7 +2073,6 @@ notifications_are_turned_off = "這個 App 的通知已關閉。你可以在 And
 the_page_cant_be_saved = "無法儲存這一頁。"
 there_isnt_enough_memory = "記憶體不足，無法顯示這一頁。"
 saved_to_pictures = "已儲存到 Pictures"
-more_about = "「{name}」的更多選項"
 decrease = "減少"
 increase = "增加"
 hue = "色相"

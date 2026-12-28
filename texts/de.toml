@@ -2067,7 +2067,6 @@ notifications_are_turned_off = "Benachrichtigungen sind für diese App ausgescha
 the_page_cant_be_saved = "Die Seite kann nicht gespeichert werden."
 there_isnt_enough_memory = "Für diese Seite reicht der Arbeitsspeicher nicht aus."
 saved_to_pictures = "Unter „Pictures“ gespeichert"
-more_about = "Mehr zu {name}"
 decrease = "Verringern"
 increase = "Erhöhen"
 hue = "Farbton"
