@@ -2040,7 +2040,7 @@
         "title": null
       },
       {
-        "footer": "Watch the log on a computer while you use the app.",
+        "footer": "Watch the log on a computer while you use the app. It turns itself off after a day.",
         "rows": [
           {
             "choices": [],

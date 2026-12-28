@@ -282,7 +282,7 @@ async function walk() {
   goBack();
   await checkScreen("welcome");
   await openScreen("settings.settings");
-  await openScreen("settings_screen.general");
+  await openScreen("settings_screen.debug", { scrolls: true });
   await tapText("demo.start", { scrolls: true });
   await findText("page.see_all");
   await checkScreen("home");
