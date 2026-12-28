@@ -60,7 +60,7 @@ fun SettingsMenu(close: () -> Unit) {
     val sending = rememberSendProgress()
     Screen(T.settings.settings, leading = {}, actions = { BarTextButton(T.common.done, onClick = close) }, below = { SearchField(query, { query = it }, T.settings.searchSettings) }) { padding ->
         // The core can't say when a setting changes.
-        val hits = remember(query, AppSettings.revision) { app.core.logErrors { searchSettings(query, app.tracker.id, AppLock.authenticationName) }.orEmpty() }
+        val hits = remember(query, AppSettings.revision, ReaderSettings.revision) { app.core.logErrors { searchSettings(query, app.tracker.id, AppLock.authenticationName) }.orEmpty() }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding + PaddingValues(bottom = 24.dp)) {
             if (query.isNotBlank()) {
                 if (hits.isEmpty()) return@LazyColumn item { NoResults(query) }

@@ -36,11 +36,11 @@ class FormModel(val kind: FormKind, private val app: AppModel) {
     val tracker get() = (kind as? FormKind.Page)?.tracker?.let { id -> app.trackers.firstOrNull { it.id == id } } ?: app.tracker
 
     /** The form comes from the core, which can't say when it changes. */
-    private data class LoadedForm(val tracker: Tracker, val settings: Int, val library: Int?)
+    private data class LoadedForm(val tracker: Tracker, val settings: Int, val reader: Int, val library: Int?)
     private var cachedForm: Pair<LoadedForm, List<FormSection>>? = null
     val sections: List<FormSection>
         get() {
-            val state = LoadedForm(tracker, AppSettings.revision, app.library(tracker)?.revision)
+            val state = LoadedForm(tracker, AppSettings.revision, ReaderSettings.revision, app.library(tracker)?.revision)
             cachedForm?.let { (at, sections) -> if (at == state) return sections }
             return app.core.showErrors {
                 when (kind) {
@@ -80,13 +80,14 @@ class FormModel(val kind: FormKind, private val app: AppModel) {
     }
 
     private fun apply(id: String, value: FormValue) {
+        if (kind is FormKind.Reader && value is FormValue.Number) return ReaderSettings.slide(app, kind.scope, id, value) { error = it }
         try {
             when (kind) {
                 is FormKind.Page -> app.applySettingChange(app.core.changeSetting(id, value, tracker.id))
                 is FormKind.Reader -> app.core.changeReader(kind.scope, id, value)
             }
         } catch (e: CoreException) { error = e }
-        AppSettings.reload()
+        if (kind is FormKind.Reader) ReaderSettings.reload() else AppSettings.reload()
     }
 }
 

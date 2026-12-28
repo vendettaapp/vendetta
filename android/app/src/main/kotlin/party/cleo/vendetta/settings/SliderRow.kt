@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +61,8 @@ import party.cleo.vendetta.design.palette
 class SliderPreview {
     /** The last one that was moved, which stays until the sheet is back. */
     internal var row by mutableStateOf<Pair<FormRow, FormControl.Slider>?>(null)
+    /** Behind its name. */
+    internal var afterName by mutableStateOf<@Composable () -> Unit>({})
     /** In the window. */
     internal var frame by mutableStateOf(Rect.Zero)
     internal var isMoving by mutableStateOf(false)
@@ -79,7 +82,10 @@ fun SliderRow(row: FormRow, control: FormControl.Slider, @DrawableRes icon: Int?
     val touches = remember { MutableInteractionSource() }
     val isMoving by touches.collectIsDraggedAsState()
     if (preview != null) {
-        if (isMoving) SideEffect { preview.row = row to control }
+        if (isMoving) SideEffect {
+            preview.row = row to control
+            preview.afterName = afterName
+        }
         DisposableEffect(isMoving) {
             // By the time this ends, `isMoving` has the next value.
             val moved = isMoving
@@ -100,11 +106,17 @@ private fun SliderLine(
         RowIcon(icon)
         LabelValueLayout(Modifier.weight(1f), label = { WithAfterName(afterName) { Text(row.label, it) } }) { Text(control.text, style = Fonts.body.digits, color = palette.muted) }
     }
+    // The last step that was passed on, which the control only follows after it was saved.
+    var changed by remember { mutableStateOf(control.value) }
+    val isDragged by touches.collectIsDraggedAsState()
+    LaunchedEffect(control.value, isDragged) { if (!isDragged) changed = control.value }
     ValueSlider(
         control.value.toFloat(), {
             // The core counts from the smallest value in steps.
             val value = control.min + ((it - control.min) / control.step).roundToInt() * control.step
-            if (value != control.value) change(value)
+            if (value == changed) return@ValueSlider
+            changed = value
+            change(value)
         }, Modifier.semantics {
             contentDescription = row.label
             stateDescription = control.text
@@ -123,6 +135,6 @@ fun FadingForSlider(preview: SliderPreview, opacity: () -> Float, content: @Comp
         Box(
             Modifier.offset { (preview.frame.topLeft - origin).round() }.width(with(LocalDensity.current) { preview.frame.width.toDp() })
                 .clip(RoundedCornerShape(16.dp)).background(palette.group).clearAndSetSemantics {},
-        ) { SliderLine(row, control, row.symbol?.let(::materialSymbol)) {} }
+        ) { SliderLine(row, control, row.symbol?.let(::materialSymbol), afterName = preview.afterName) {} }
     }
 }

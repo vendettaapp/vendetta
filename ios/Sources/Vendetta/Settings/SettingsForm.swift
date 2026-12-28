@@ -55,7 +55,7 @@ struct SettingsForm<First: View, More: View>: View {
     private var effectiveTracker: Tracker? { tracker ?? app.tracker }
     /// The form comes from the core, which can't say when it changes.
     private var sections: [FormSection] {
-        cachedForm.value(for: FormKey(kind: kind, tracker: effectiveTracker?.id, settings: settings.revision, library: effectiveTracker.flatMap(app.library(of:))?.revision)) {
+        cachedForm.value(for: FormKey(kind: kind, tracker: effectiveTracker?.id, settings: settings.revision, reader: ReaderSettings.shared.revision, library: effectiveTracker.flatMap(app.library(of:))?.revision)) {
             switch kind {
             case .page(let page): app.core.logErrors { try $0.settingsForm(page: page, tracker: effectiveTracker?.id, lock: AppLock.authenticationName) } ?? []
             case .reader(let scope, let usual, let part, let reading): app.core.logErrors { try $0.readerForm(scope: scope, usual: usual, part: part, reading: reading) } ?? []
@@ -80,13 +80,16 @@ struct SettingsForm<First: View, More: View>: View {
     }
     private func apply(_ id: String, _ value: FormValue) {
         do {
-            switch kind {
-            case .page:
+            switch (kind, value) {
+            case (.page, _):
                 try app.applySettingChange(app.core.changeSetting(id: id, value: value, tracker: effectiveTracker?.id))
-            case .reader(let scope, _, _, _): try app.core.changeReader(scope: scope, id: id, value: value)
+                settings.reload()
+            case (.reader(let scope, _, _, _), .number): ReaderSettings.shared.slide(id, to: value, for: scope) { error = $0 }
+            case (.reader(let scope, _, _, _), _):
+                try app.core.changeReader(scope: scope, id: id, value: value)
+                ReaderSettings.shared.reload()
             }
         } catch { self.error = error.core }
-        settings.reload()
     }
 }
 
@@ -94,6 +97,7 @@ private struct FormKey: Equatable {
     let kind: SettingsKind
     let tracker: String?
     let settings: Int
+    let reader: Int
     let library: Int?
 }
 enum SettingsKind: Equatable {
@@ -204,7 +208,7 @@ private struct SettingsRow: View {
         case .choice(let value, let options):
             ChoiceRow(value: value, options: options.map { ($0.value, $0.label) }, name: row.label, change: { change(.text(text: $0)) }) { label }
         case .slider(let value, let min, let max, let step, let text):
-            SliderRow(name: row.label, symbol: row.symbol, text: text, value: value, range: min...max, step: step, showsPage: row.id != "tapScroll", change: { change(.number(number: $0)) }) { label }
+            SliderRow(name: row.label, symbol: row.symbol, hasMenu: row.canOverride && row.isOverridden, text: text, value: value, range: min...max, step: step, showsPage: row.id != "tapScroll", change: { change(.number(number: $0)) }) { label }
         case .stepper(let value, let min, let max):
             Stepper(value: Binding(get: { Int(value) }, set: { change(.number(number: Double($0))) }), in: Int(min)...Int(max)) { label }
         case .color(let value):

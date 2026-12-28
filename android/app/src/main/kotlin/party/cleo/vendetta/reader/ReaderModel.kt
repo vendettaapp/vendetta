@@ -52,6 +52,7 @@ import party.cleo.vendetta.core.findFavoritePage
 import party.cleo.vendetta.core.searchChapters
 import party.cleo.vendetta.design.isEink
 import party.cleo.vendetta.settings.AppSettings
+import party.cleo.vendetta.settings.ReaderSettings
 
 /** The position before a jump. */
 data class ReturnPosition(val chapter: Chapter, val page: Int, /** The position in the pages of the source, as it is stored. */ val sourceIndex: Int, val sourcePageCount: Int, val offset: Double)
@@ -252,11 +253,11 @@ class ReaderModel(
     /** Whether the device is in dark mode, and the hour. Some options only apply at night. */
     // parity: reader.at-night
     var darkModeAndHour by mutableStateOf((VendettaApp.context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES) to LocalTime.now().hour)
-    private var cachedOptions: Triple<Int, Pair<Boolean, Int>, ReaderOptions>? = null
+    private var cachedOptions: Triple<Pair<Int, Int>, Pair<Boolean, Int>, ReaderOptions>? = null
     /** The reader options, read again after every change of a setting. */
     val options: ReaderOptions
         get() {
-            val changes = AppSettings.revision
+            val changes = AppSettings.revision to ReaderSettings.revision
             val cached = cachedOptions
             val darkModeAndHour = darkModeAndHour
             if (cached?.first == changes && cached.second == darkModeAndHour) return cached.third

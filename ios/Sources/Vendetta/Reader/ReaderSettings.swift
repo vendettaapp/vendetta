@@ -11,10 +11,11 @@ final class ReaderSettings {
     @ObservationIgnored private var cachedOptions: [ReaderScope: ReaderOptions] = [:]
     /// Used if the core can't load the options.
     @ObservationIgnored private var lastOptions: ReaderOptions?
-    private var changes = 0
+    /// Goes up with every change.
+    private(set) var revision = 0
 
     subscript(scope: ReaderScope) -> ReaderOptions {
-        access(keyPath: \.changes)
+        access(keyPath: \.revision)
         if let options = cachedOptions[scope] { return options }
         guard let options = AppSettings.shared.reader(scope)?.effectiveAt(isDark: darkModeAndHour.isDark, hour: darkModeAndHour.hour) ?? lastOptions else { preconditionFailure("The reader needs the core") }
         (cachedOptions[scope], lastOptions) = (options, options)
@@ -44,7 +45,26 @@ final class ReaderSettings {
     }
     func reload() {
         cachedOptions = [:]
-        changes += 1
+        revision += 1
+    }
+
+    /// The newest value of each setting that isn't saved yet.
+    @ObservationIgnored private var unsaved: [String: @Sendable (Vendetta) throws -> Void] = [:]
+    @ObservationIgnored private var isSaving = false
+    /// For a slider, which has new values faster than they can be saved: this neither waits for the core nor saves the ones in between.
+    func slide(_ id: String, to value: FormValue, for scope: ReaderScope, onError: @escaping (CoreError) -> Void) {
+        guard let core = AppSettings.shared.core else { return }
+        unsaved[id] = { try $0.changeReader(scope: scope, id: id, value: value) }
+        guard !isSaving else { return }
+        isSaving = true
+        Task {
+            while let (id, save) = unsaved.first {
+                unsaved[id] = nil
+                do { try await core.runInBackground(save) } catch { onError(error.core) }
+                reload()
+            }
+            isSaving = false
+        }
     }
 }
 

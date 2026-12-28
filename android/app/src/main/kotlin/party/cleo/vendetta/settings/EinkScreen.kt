@@ -49,7 +49,7 @@ private fun SamplePage() {
     val measurer = rememberTextMeasurer()
     val words = T.settings.sampleWords
     val core = app.core
-    val options = remember(AppSettings.revision) { core.logErrors { readerOptions(ReaderScope.All) }?.onEink(AppSettings.options.pageContrast) } ?: return
+    val options = remember(AppSettings.revision, ReaderSettings.revision) { core.logErrors { readerOptions(ReaderScope.All) }?.onEink(AppSettings.options.pageContrast) } ?: return
     Box(Modifier.fillMaxWidth().padding(Sizes.margin).border(1.dp, Color.Black).aspectRatio(0.8f).colorFilters(options)) {
         Canvas(Modifier.fillMaxSize()) {
             drawRect(Color.White)

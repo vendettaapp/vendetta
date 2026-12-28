@@ -93,14 +93,14 @@ fun PageScreen(tracker: Tracker, ref: PageRef, isRoot: Boolean = false, /** Inst
             // parity: page.centered
             val isMessage = model.error == null && shown.firstOrNull()?.section?.component?.isPageText == true && shown.drop(1).all { it.section.component is Component.Buttons }
             LazyColumn(
-                Modifier.fillMaxSize(), list, contentPadding = padding + if (isMessage) PaddingValues() else PaddingValues(top = if (outdated == null) top else 0.dp, bottom = 8.dp),
+                Modifier.fillMaxSize(), list, contentPadding = padding + if (isMessage) PaddingValues(bottom = 48.dp) else PaddingValues(top = if (outdated == null) top else 0.dp, bottom = 8.dp),
                 verticalArrangement = if (isMessage) Arrangement.Center else Arrangement.Top,
             ) {
                 val error = model.error
                 if (error != null) item { ErrorView(error, Modifier.padding(top = 120.dp)) { model.load() } }
                 else {
                     if (outdated != null) item("old") { OutdatedNotice(outdated.first, outdated.second) { model.load(force = true) } }
-                    sections(shown, look, app)
+                    sections(shown, look, app, gap = if (isMessage) 0.dp else null)
                 }
             }
         }

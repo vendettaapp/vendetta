@@ -64,7 +64,7 @@ struct SettingsSheet: View {
 
     @ViewBuilder
     private var results: some View {
-        let hits = cachedSearchResults.value(for: "\(settings.revision) \(query)") { app.core.logErrors { try $0.searchSettings(text: query, tracker: app.tracker?.id, lock: AppLock.authenticationName) } ?? [] }
+        let hits = cachedSearchResults.value(for: "\(settings.revision) \(ReaderSettings.shared.revision) \(query)") { app.core.logErrors { try $0.searchSettings(text: query, tracker: app.tracker?.id, lock: AppLock.authenticationName) } ?? [] }
         ForEach(hits, id: \.self) { hit in
             // By value: what is open stays open when a setting on it changes what is found, such as the language.
             NavigationLink(value: hit) {

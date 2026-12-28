@@ -6,7 +6,7 @@ import VendettaCore
 @Observable @dynamicMemberLookup
 final class AppSettings {
     static let shared = AppSettings()
-    @ObservationIgnored private var core: Vendetta?
+    @ObservationIgnored private(set) var core: Vendetta?
     private var storedOptions = defaultAppOptions() {
         didSet { if storedOptions.dnsProvider != oldValue.dnsProvider { DnsResolver.setProvider(storedOptions.dnsProvider) } }
     }

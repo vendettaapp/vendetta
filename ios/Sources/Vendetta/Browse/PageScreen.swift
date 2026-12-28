@@ -53,7 +53,7 @@ struct PageScreen: View {
             } else {
                 let isMessage = isMessage
                 if let old = model.outdatedContent { OutdatedNotice(error: old.error, loadedAt: old.since) { await load(force: true) }.padding(.top, 12) }
-                SectionStack(sections: model.sections).padding(.bottom, isMessage ? 0 : 8).padding(.top, isMessage ? 0 : model.outdatedContent == nil ? top : 12)
+                SectionStack(sections: model.sections, isMessage: isMessage).padding(.bottom, isMessage ? 60 : 8).padding(.top, isMessage ? 0 : model.outdatedContent == nil ? top : 12)
                     .frame(minHeight: isMessage ? height : nil)
             }
         }
@@ -131,11 +131,13 @@ private struct PageTitle: ViewModifier {
 
 struct SectionStack: View {
     let sections: [SectionModel]
+    var isMessage = false
     @Environment(AppModel.self) private var app
 
     var body: some View {
         let shown = sections.filter(app.shows)
-        LazyVStack(alignment: .leading, spacing: Sizes.sectionGap) {
+        // The system already leaves much room around a message.
+        LazyVStack(alignment: .leading, spacing: isMessage ? -20 : Sizes.sectionGap) {
             ForEach(shown, id: \.section.id) { SectionView(model: $0, isLast: $0 === shown.last) }
         }
     }
