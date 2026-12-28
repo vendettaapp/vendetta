@@ -3,13 +3,14 @@ import UniformTypeIdentifiers
 
 /// Passes a shared link or text on to the app, as `vendetta://open?text=…`. The core decides what it means, see deep_links.rs.
 /// Shows nothing unless the app can't be opened.
+/// Public, because Apple's linker makes other symbols local to the module, and `-u` in Package.swift wouldn't find the class.
 // parity: app.from-outside
 @objc(ShareController)
-final class ShareController: UIViewController {
+public final class ShareController: UIViewController {
     private var hasStarted = false
     private var hasFinished = false
 
-    override func viewDidLoad() {
+    override public func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .clear
         // The app is in front now, or the user has left. This also covers an iOS version that opens the app without calling back.
@@ -17,7 +18,7 @@ final class ShareController: UIViewController {
     }
 
     /// Before this, the view has no window and the responder chain doesn't reach the scene.
-    override func viewDidAppear(_ animated: Bool) {
+    override public func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         guard !hasStarted else { return }
         hasStarted = true
