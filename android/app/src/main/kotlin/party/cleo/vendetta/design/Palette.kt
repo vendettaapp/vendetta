@@ -116,12 +116,15 @@ data class Palette(
     val text = requiredColor("text")
     val muted = requiredColor("mutedText")
     val primary = requiredColor("primary")
+    /** The accent where it is drawn on the background, such as for checkmarks and bars. `primary` is for what stands behind text. */
+    // parity: app.contrast
+    val mark = requiredColor("mark")
+    val onMark = requiredColor("onMark")
     val onPrimary = requiredColor("onPrimary")
     val link = requiredColor("link")
     val star = requiredColor("star")
     val destructive = requiredColor("destructive")
     /** Behind one of several that was picked, and the text on it. A test in the core's published.rs measures both. */
-    // parity: app.contrast
     val selected = if (style.isTinted) primary.faded(0.1f) else primary
     val onSelected = if (style.isTinted) link else onPrimary
     /** Behind the top of a tab's first page, for trackers that want something there. */
@@ -186,7 +189,8 @@ private val visibleFocusRipple = RippleConfiguration(rippleAlpha = RippleAlpha(d
 fun Themed(palette: Palette, content: @Composable () -> Unit) {
     val base = if (palette.isDark) darkColorScheme() else lightColorScheme()
     val scheme = base.copy(
-        primary = palette.primary, onPrimary = palette.onPrimary,
+        // Material also uses it for the text of buttons.
+        primary = palette.mark, onPrimary = palette.onMark,
         primaryContainer = palette.primary, onPrimaryContainer = palette.onPrimary,
         secondary = palette.muted, onSecondary = palette.background,
         secondaryContainer = palette.fill, onSecondaryContainer = palette.text,

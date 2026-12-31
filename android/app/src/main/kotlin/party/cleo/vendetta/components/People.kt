@@ -27,8 +27,8 @@ import party.cleo.vendetta.design.Text
 import party.cleo.vendetta.design.palette
 import party.cleo.vendetta.design.semibold
 
-/** Characters and authors. */
-// parity: page.people
+/** Characters, authors and people whom the user follows. */
+// parity: page.people, series.friends
 fun LazyListScope.people(set: PeopleSet, id: String, look: ListStyle) = when (set.layout) {
     Flow.RAIL -> item(id, "people") { ComponentContent(look) { Rail { itemsIndexed(set.items) { _, person -> PersonCard(person, Modifier.width(96.dp)) } } } }
     Flow.GRID -> tiles(set.items, id, look, 96.dp, 16.dp) { PersonCard(it) }

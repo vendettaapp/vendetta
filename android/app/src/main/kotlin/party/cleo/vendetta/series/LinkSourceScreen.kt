@@ -3,7 +3,6 @@ package party.cleo.vendetta.series
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,7 +17,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,6 +46,7 @@ import party.cleo.vendetta.design.Cover
 import party.cleo.vendetta.design.EmptyView
 import party.cleo.vendetta.design.ErrorView
 import party.cleo.vendetta.design.Fonts
+import party.cleo.vendetta.design.LabelValueLayout
 import party.cleo.vendetta.design.Pill
 import party.cleo.vendetta.design.Screen
 import party.cleo.vendetta.design.SearchField
@@ -56,7 +55,6 @@ import party.cleo.vendetta.design.Spinner
 import party.cleo.vendetta.design.Text
 import party.cleo.vendetta.design.palette
 import party.cleo.vendetta.design.pressable
-import party.cleo.vendetta.library.place
 import party.cleo.vendetta.settings.AppSettings
 import party.cleo.vendetta.sources.ExtensionsScreen
 import party.cleo.vendetta.sources.SiteCheck
@@ -141,7 +139,10 @@ fun LinkSourceScreen(tracker: String, series: String, titles: List<String>, link
             if (shown == null) return@LazyColumn item { if (error == null) Spinner() else ErrorView(error, retry = model::load) }
             if (shown.isEmpty()) return@LazyColumn item {
                 val areHidden = !model.sources.isNullOrEmpty()
-                EmptyView(T.linking.noSources, R.drawable.ic_extension, if (areHidden) null else T.linking.getSomeToReadHere, Modifier.padding(top = 60.dp)) {
+                EmptyView(
+                    if (areHidden) T.everything.allSourcesAreHidden else T.linking.noSources, R.drawable.ic_extension,
+                    if (areHidden) T.everything.sourcesAreNotSelected else T.linking.getSomeToReadHere, Modifier.padding(top = 60.dp),
+                ) {
                     Pill(if (areHidden) T.linking.readingSources else T.linking.getSources, Modifier.padding(top = 4.dp)) {
                         perform.open(Place.Own { if (app.canRunExtensions && !areHidden) ExtensionsScreen(SourceBackend.DEVICE) else SourcesScreen() })
                     }
@@ -179,8 +180,9 @@ private fun MatchesView(model: SourceSearchResults, titles: List<String>, pick: 
                     }
                 }
             }
-            error != null -> Row(Modifier.fillMaxWidth().padding(start = Sizes.margin), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-                Text(error.short, Modifier.weight(1f), style = Fonts.footnote, color = palette.muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            error != null -> LabelValueLayout(Modifier.fillMaxWidth().padding(start = Sizes.margin), label = {
+                Text(error.short, style = Fonts.footnote, color = palette.muted, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }) {
                 BarTextButton(if (error.check == null) T.common.tryAgain else T.common.openCheck) {
                     app.scope.launch {
                         SiteCheck.open(error.check)

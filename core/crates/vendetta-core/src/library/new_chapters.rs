@@ -5,12 +5,14 @@ use std::time::Instant;
 
 use crate::all_sources::BUILT_IN;
 use crate::library::days::{DAY_SECONDS, UtcOffsetChange, local_seconds};
+use crate::library::due_checks::SeriesToCheck;
 use crate::library::privacy::{Disclosure, Surface};
-use crate::library::text_search::parse_number;
+use crate::library::text_search::{NameKey, parse_number};
+use crate::library::volumes::{KnownChapter, VolumeProgress};
 use crate::log::LogArea;
 use crate::store::{begin_action, is_within, now};
 use crate::t;
-use crate::{AppOptions, NotificationTime, Result, SeriesItem, Tracking, TrackingStatus, Vendetta};
+use crate::{AppOptions, LibraryEntry, NotificationTime, Result, SeriesItem, Tracking, TrackingStatus, Vendetta};
 
 /// How often the source of a series is checked.
 const SOURCE_CHECK_INTERVAL_SECONDS: i64 = 3600;
@@ -54,7 +56,7 @@ impl Vendetta {
     /// They are returned again until `mark_new_chapters_notified` is called, so that none is lost if the system ends the app in between.
     /// A tracker without an account has no library, but the user can follow authors there and save searches.
     pub async fn fetch_new_chapters(&self, tracker: String, offsets: Vec<UtcOffsetChange>) -> Result<ChapterNews> {
-        let started_at = Instant::now();
+        let (started_at, start_time) = (Instant::now(), now());
         let result = self.find_new_chapters(tracker.clone(), offsets).await;
         let outcome = match &result {
             Ok(news) => format!("{} series with new ones", news.chapters.len()),
@@ -62,7 +64,7 @@ impl Vendetta {
         };
         let message = format!("Looked for new chapters on {tracker} for {} ms: {outcome}", started_at.elapsed().as_millis());
         if result.is_ok() { self.platform.log_note(LogArea::Notifications, message) } else { self.platform.log_warning(LogArea::Notifications, message) }
-        self.save_check(&tracker, &result)?;
+        self.save_check(&tracker, start_time, &result)?;
         result
     }
     /// Call this after the notifications were shown.
@@ -81,13 +83,20 @@ impl Vendetta {
     pub async fn mark_notified_chapters_read(&self, tracker: String, series: String, up_to: String) -> Result<()> {
         let (owner, id) = self.resolve_series(tracker.clone(), series);
         let Some(entry) = self.store.entry(&owner, &id)? else { return Ok(()) };
-        if parse_number(entry.tracking.chapter.as_deref()) >= parse_number(Some(&up_to)) {
+        // Such as "v2 c5" where the numbers start again in every volume.
+        let in_volume = entry.volumes.as_ref().and_then(|volumes| volumes.find_by_id(&up_to));
+        let chapter = up_to.rsplit_once(" c").map_or(up_to.as_str(), |(_, number)| number).to_owned();
+        let position = in_volume.map(|at| KnownChapter::InVolume(at.volume, at.chapter)).or(parse_number(Some(&chapter)).map(KnownChapter::Number));
+        if entry.last_read_number() >= position.map(|at| entry.position(at)) {
             return Ok(());
         }
+        let volume = in_volume.map(|at| at.volume.to_string()).or(entry.tracking.volume.clone());
         {
             let _action = begin_action()?;
             self.store.clear_unread_marks(&owner, &id, entry.previous_tracking.is_none())?;
-            self.set_tracking(owner.clone(), entry.item, Some(Tracking { chapter: Some(up_to), ..entry.tracking }))?;
+            let progress = Tracking { chapter: Some(chapter), volume, ..entry.tracking };
+            self.mark_unsupported_progress(&owner, &entry.item, &progress)?;
+            self.save_tracking(owner.clone(), entry.item, Some(progress), false, |_| true)?;
         }
         self.sync(owner, false).await
     }
@@ -113,12 +122,12 @@ impl Vendetta {
         // This is loaded after the fetch, because the user may have opened the library in the meantime.
         let notified = self.notified_chapters(&tracker)?;
         let only_caught_up = self.app_options()?.notifies_only_caught_up;
-        let muted = self.muted_series(&tracker)?;
+        let muted = self.series_without_chapter_notifications(&tracker)?;
         let chapter_counts = self.notification_chapter_counts(&tracker)?;
         let (mut new_chapters, rules, tracker_id) = (vec![], self.privacy_rules()?, tracker.clone());
         for entry in if is_built_in { self.with_display_details(&tracker, self.store.library(&tracker)?)? } else { self.library(tracker)? } {
-            let Some((previous, latest)) = notified.get(&entry.item.id).copied().zip(parse_number(entry.item.chapter.as_deref())) else { continue };
-            let last_read = parse_number(entry.tracking.chapter.as_deref()).unwrap_or(0.0);
+            let Some((previous, latest)) = notified.get(&entry.item.id).map(|known| entry.position(*known)).zip(entry.latest_position()) else { continue };
+            let last_read = entry.last_read_number().unwrap_or(0.0);
             if muted.contains(&entry.item.id) || !entry.tracking.status.is_active() || latest <= previous || latest <= last_read || only_caught_up && last_read < previous {
                 continue;
             }
@@ -129,9 +138,12 @@ impl Vendetta {
             new_chapters.push(match self.disclosure(&rules, Surface::Notification, &tracker_id, &entry.item) {
                 Disclosure::Named { cover } => NewChapters {
                     title: entry.item.title.clone(),
-                    text: new_chapters_text(if count.is_some() { last_read } else { previous.max(last_read) }, latest),
+                    text: news_text(&entry, if count.is_some() { last_read } else { previous.max(last_read) }, latest),
                     cover,
-                    latest_chapter: entry.item.chapter.clone().filter(|_| last_read >= previous || count.is_some()),
+                    latest_chapter: match entry.volumes.as_ref().and_then(VolumeProgress::latest) {
+                        Some(at) => Some(format!("v{} c{}", at.volume, at.chapter)),
+                        None => entry.item.chapter.clone(),
+                    }.filter(|_| last_read >= previous || count.is_some()),
                     item: entry.item,
                 },
                 Disclosure::Hidden | Disclosure::Unnamed => {
@@ -139,7 +151,7 @@ impl Vendetta {
                 }
             });
         }
-        new_chapters.sort_by(|a, b| a.item.title.cmp(&b.item.title));
+        new_chapters.sort_by_cached_key(|new| NameKey::of_title(&new.item.title));
         self.check_followed_authors(&tracker_id).await?;
         new_chapters.extend(self.unnotified_works(&tracker_id)?);
         let options = self.app_options()?;
@@ -167,52 +179,67 @@ impl Vendetta {
     /// Checks linked sources for the latest chapter of series whose tracker doesn't have it.
     pub(crate) async fn check_linked_sources(&self, tracker: &str, is_seen: bool) -> Result<()> {
         let _guard = self.updating.lock().await;
-        let check_times = self.store.source_check_times(tracker)?;
+        let (check_times, unchecked) = (self.store.source_check_times(tracker)?, self.unchecked_series(tracker)?);
         let mut due = vec![];
         for e in &self.store.cached_library(tracker)?.entries {
             let checked_at = check_times.get(&e.item.id).copied();
             let is_read = matches!(e.tracking.status, TrackingStatus::Reading | TrackingStatus::Rereading);
-            if is_read && (e.item.chapter.is_none() || checked_at.is_some()) && !is_within(checked_at.unwrap_or(0), SOURCE_CHECK_INTERVAL_SECONDS) {
+            if is_read && !unchecked.contains(&e.item.id) && (e.item.chapter.is_none() || checked_at.is_some()) && !is_within(checked_at.unwrap_or(0), SOURCE_CHECK_INTERVAL_SECONDS) {
                 let links = self.store.source_links(tracker, &e.item.id)?;
                 if !links.is_empty() {
-                    due.push((checked_at, links, e.item.id.clone()));
+                    due.push(SeriesToCheck { series: e.item.id.clone(), links, checked_at: checked_at.unwrap_or(0) });
                 }
             }
+        }
+        if !is_seen {
+            self.retain_due_series(&mut due)?;
         }
         if due.is_empty() {
             return Ok(());
         }
-        due.sort_by_key(|w| w.0);
-        self.fetch_chapters_of_many(tracker, due.into_iter().map(|(_, links, series)| (links, series)).collect(), |series, lists| self.save_latest_source_chapter(tracker, series, lists)).await?;
+        due.sort_by_key(|s| s.checked_at);
+        self.fetch_chapters_of_many(tracker, due.into_iter().map(|s| (s.links, s.series)).collect(), |series, lists| self.save_latest_source_chapter(tracker, series, lists)).await?;
         if is_seen { self.mark_library_notified(tracker) } else { Ok(()) }
     }
 
     /// The latest chapter of each series that the user saw or was notified about.
-    pub(crate) fn notified_chapters(&self, tracker: &str) -> Result<HashMap<String, f64>> {
+    pub(crate) fn notified_chapters(&self, tracker: &str) -> Result<HashMap<String, KnownChapter>> {
         let stored = self.store.setting(&format!("latest:{tracker}"))?;
         Ok(stored.and_then(|k| serde_json::from_str(&k).ok()).unwrap_or_default())
     }
     /// Saves the latest chapters of the library, so that no notification is shown for them.
     pub(crate) fn mark_library_notified(&self, tracker: &str) -> Result<()> {
+        let (known, checks) = (self.notified_chapters(tracker)?, self.latest_checks(tracker)?);
         let latest: HashMap<_, _> = self.store.cached_library(tracker)?.entries.iter()
-            .filter_map(|e| Some((e.item.id.clone(), parse_number(e.item.chapter.as_deref())?)))
+            .filter_map(|e| Some((e.item.id.clone(), seen_chapter(e, &known, &checks)?)))
             .collect();
         self.save_notified_chapters(tracker, &latest)
     }
     /// Like `mark_library_notified`, for a single series that the user opened.
     pub(crate) fn mark_series_notified(&self, tracker: &str, series: &str) -> Result<()> {
         let mut latest = self.notified_chapters(tracker)?;
-        let newest = self.store.entry(tracker, series)?.and_then(|e| parse_number(e.item.chapter.as_deref()));
-        if let Some(newest) = newest {
+        let checks = self.latest_checks(tracker)?;
+        if let Some(newest) = self.store.entry(tracker, series)?.and_then(|e| seen_chapter(&e, &latest, &checks)) {
             latest.insert(series.to_owned(), newest);
             self.save_notified_chapters(tracker, &latest)?;
         }
         Ok(())
     }
-    fn save_notified_chapters(&self, tracker: &str, latest: &HashMap<String, f64>) -> Result<()> {
+    /// When the sources of each series were last asked for chapters.
+    pub(crate) fn latest_checks(&self, tracker: &str) -> Result<HashMap<String, i64>> {
+        if tracker == BUILT_IN { self.store.chapter_check_times() } else { self.store.source_check_times(tracker) }
+    }
+    pub(crate) fn save_notified_chapters(&self, tracker: &str, latest: &HashMap<String, KnownChapter>) -> Result<()> {
         let text = serde_json::to_string(latest).map_err(crate::CoreError::internal)?;
         self.store.set_setting(&format!("latest:{tracker}"), Some(&text))
     }
+}
+
+/// The latest chapter to remember, so that only later ones are news. A series whose chapters are all locked has none, but its sources were asked.
+fn seen_chapter(entry: &LibraryEntry, known: &HashMap<String, KnownChapter>, checks: &HashMap<String, i64>) -> Option<KnownChapter> {
+    let id = &entry.item.id;
+    let has_none = entry.item.chapter.is_none() && checks.get(id).is_some_and(|at| *at > 0);
+    entry.latest_known().or_else(|| known.get(id).copied()).or(has_none.then_some(KnownChapter::Number(0.0)))
 }
 
 /// The time to notify about chapters that are found now, or `None` for right away.
@@ -252,9 +279,18 @@ fn digest(news: &[NewChapters]) -> Option<NewsDigest> {
 }
 
 /// Whether another `count` unread chapters were released since `previous`.
-fn is_due(count: u32, last_read: f64, previous: f64, latest: f64) -> bool {
+pub(crate) fn is_due(count: u32, last_read: f64, previous: f64, latest: f64) -> bool {
     let full = |newest: f64| ((newest - last_read).max(0.0) / f64::from(count.max(1))).floor();
     full(latest) > full(previous)
+}
+
+/// `previous` and `latest` are positions in the series.
+fn news_text(entry: &LibraryEntry, previous: f64, latest: f64) -> String {
+    let Some(newest) = entry.volumes.as_ref().and_then(VolumeProgress::latest) else { return new_chapters_text(previous, latest) };
+    match (latest - previous) as u64 {
+        ..=1 => t::news::in_volume_out(newest.chapter, newest.volume),
+        count => t::news::up_to_volume(count, newest.chapter, newest.volume),
+    }
 }
 
 /// The range of new chapters is only named for whole numbers, because it isn't known which chapters come before a fraction such as 54.5.

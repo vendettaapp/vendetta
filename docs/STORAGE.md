@@ -25,6 +25,9 @@ trackers:
   A series can't contain two entries of the same tracker, except that the built-in library can join its own. The ID that doesn't stay is
   then marked as `former`, and downloads move to the other ID. Options that are set for only one of the two series apply to the merged one.
 - Joining on the Tidy Up page is one transaction for all trackers. It is refused if a tracker has both as different series.
+- What a category decides about new chapters is stored with the category (`options`), and backups contain it. A series' own options have
+  precedence, and the settings for all series come last. If a series is in several categories, also on linked trackers, Off wins, and
+  otherwise the highest number. `library/category_options.rs` has the details.
 - When a series is split, the entry of one tracker gets a new number. The reading sessions and favorite pages from that tracker move with
   it, and all other data is copied, so no progress is lost.
 - When a tracker replaces an ID with a new one for the same title, the new ID takes its place, and the old one is marked as `former`.
@@ -68,6 +71,7 @@ prefixes belong to one feature and are followed by the ID of a tracker, such as 
 The table `actions` contains the actions of the user, and `changes` contains the rows that each action changed, before and after. Triggers
 in the database write them, so that no code can forget to. They only record changes while an action is active (see `store/change_log.rs`).
 Data from trackers and automatic changes aren't recorded. Actions are deleted after 30 days.
+`changes` also has the chapters that "read up to here" marked on the user's server, as `server_marks`. No table here contains them.
 
 An action can therefore be undone days later. Rows that have been changed again since then aren't restored, and neither are rows that
 depend on them:
@@ -95,9 +99,10 @@ The app doesn't sync devices yet, but the stored data is designed for it:
 
 ## The library cache
 
-The library of each tracker is cached in memory with an index by series ID (`store/library.rs`). Triggers in the database count the changes
-for each tracker, and the cache is reloaded when this count has changed. Looking up a series is therefore fast, and code that writes to the
-library doesn't have to update the cache.
+The library of each tracker is cached in memory with an index by series ID (`store/library.rs`). Triggers in the database note the series
+that change, and only those are loaded again. Looking up a series is therefore fast, and code that writes to the library doesn't have to
+update the cache. A table that entries of the library are made of needs such triggers as well (`store/change_log.rs`). A test makes random
+changes through everything that writes, and compares the cache with what a newly opened core loads (`tests/changes.rs`).
 
 ## Checkpoints
 
@@ -132,3 +137,41 @@ opened the app and the migration is complete. The notification button on Android
   older versions must stay supported.
 - Files that leave the app can be sealed with a password (`backup/sealing.rs`, which describes the format). The automatic backups on the
   device are never sealed, because they have to open when the library is damaged.
+
+## Libraries that were set aside
+
+- "Start with an Empty Library", restoring the copy from before an update, and opening another library all rename the current one to
+  `aside-<time>.db`. Nothing deletes these files but the user, under Settings › Backup (`backup/set_aside.rs`).
+- SQLite takes an empty file for a new database. If there are backups next to it, `open_store` treats it as a damaged library instead, so that
+  the user is asked and can restore one.
+- A library is only renamed after its write-ahead log was written into the file, and after all connections are closed. SQLite deletes the log
+  by its path when the last connection closes, which could be the log of the library that has the name by then. So `Store::close` waits for
+  calls that still run.
+- While two libraries are exchanged, the other one is called `next-<time>.db`. If the app is closed in the middle of it, `finish_replacing`
+  completes the exchange at the next start, or takes it back if the current library is still in its place.
+- Downloads, own files, custom covers and plugins aren't in the database, so all libraries share them. A library that is opened again forgets
+  trackers and extensions that aren't installed anymore. While a library is set aside, unused custom covers aren't deleted.
+- There is one login for each tracker and one password for each server. `device.json` next to the libraries says whose they are
+  (`device_state.rs`). Each library is compared with it whenever it is opened, also after a rescue: where the login is for another account it is
+  signed out, and its waiting changes stay until the right account signs in. Whether backups are sealed is in that file too.
+- Nothing is sent to a tracker unless the library has an account and the file says that the login is for the same one. A new login is only saved
+  once the file no longer names the previous account. If the file is damaged, all logins count as somebody else's.
+- The files in `backups/` are named after their time and the id of their library. A library only counts, copies and deletes its own. The same goes
+  for the copies in a folder that the user chose (`backup/folder_copies.rs`). Those without an id are from before 0.1.3 and belong to the library
+  that was open at the first start of that version. A library gets its id before the copy that is made for a migration, so that the copy has it.
+- To export a library, its file is copied first, because opening it can convert it.
+
+## Copies on a server
+
+- `backup/webdav.rs` copies the latest regular backup to a WebDAV folder at each start, after "Back Up Now" and after the backup password
+  changed. The apps only call `copy_backup_to_server`.
+- A backup is uploaded as `Vendetta <id>.part`, its size on the server is checked, and only then it is renamed. Nothing is ever replaced:
+  the server is told not to overwrite, and another number is added to the name instead. Old copies are deleted last.
+- Names are like `Vendetta 2026-12-28 10.30 <id>.gz`. The date is local time, for people. The app only reads the id, which is an id of the
+  library and the exact time of the backup, so that a device never deletes the backups of another one. The library keeps its id without a
+  server. If one is connected again, a backup that is already there is compared with the one here, and isn't uploaded a second time. On another
+  device, such as after a backup of the system was restored there, the library gets a new id (`device-id` in the secure storage tells them
+  apart).
+- The address is a setting and the login is in the secure storage, together with the address that it was typed for. Neither is in backups.
+  With plain http, the server first has to ask for the login in the same way as when the user connected, because something else can have
+  the same address in another network.

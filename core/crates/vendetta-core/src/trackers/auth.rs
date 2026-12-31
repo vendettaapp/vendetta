@@ -83,11 +83,11 @@ impl Session {
     }
 
     /// Locks `edit_lock` when the user has finished signing in and returns the guard: edits of the previous account must not be sent with the
-    /// new login.
-    pub async fn login<'a>(&self, edit_lock: &'a async_lock::Mutex<()>) -> Result<async_lock::MutexGuard<'a, ()>> {
+    /// new login. `before_saving` is called before the new login takes the place of the previous one, which stays if that fails.
+    pub async fn login<'a>(&self, edit_lock: &'a async_lock::Mutex<()>, before_saving: &(dyn Fn() -> Result<()> + Sync)) -> Result<async_lock::MutexGuard<'a, ()>> {
         match self.auth {
-            Auth::Implicit(_) => return self.login_implicitly(edit_lock).await,
-            Auth::Reference(_) => return self.login_by_reference(edit_lock).await,
+            Auth::Implicit(_) => return self.login_implicitly(edit_lock, before_saving).await,
+            Auth::Reference(_) => return self.login_by_reference(edit_lock, before_saving).await,
             Auth::Password(_) | Auth::Token(_) => return login_error("this tracker asks for it in the app"),
             Auth::OAuth(_) => {}
         }
@@ -122,6 +122,7 @@ impl Session {
         let missing_scopes = self.missing_scopes(&tokens);
         let edit_guard = edit_lock.lock().await;
         let _refresh_guard = self.refresh_lock.lock().await;
+        before_saving()?;
         self.save_tokens(tokens, None)?;
         if !missing_scopes.is_empty() {
             self.remove_login().await?;
@@ -130,7 +131,7 @@ impl Session {
         Ok(edit_guard)
     }
 
-    async fn login_implicitly<'a>(&self, edit_lock: &'a async_lock::Mutex<()>) -> Result<async_lock::MutexGuard<'a, ()>> {
+    async fn login_implicitly<'a>(&self, edit_lock: &'a async_lock::Mutex<()>, before_saving: &(dyn Fn() -> Result<()> + Sync)) -> Result<async_lock::MutexGuard<'a, ()>> {
         let state = random_token()?;
         let mut url = Url::parse(&self.oauth.authorize_url).map_err(CoreError::plugin)?;
         url.query_pairs_mut()
@@ -147,11 +148,12 @@ impl Session {
         let expires_in = parameters.get("expires_in").and_then(|s| s.parse().ok()).unwrap_or(YEAR_SECONDS);
         let edit_guard = edit_lock.lock().await;
         let _refresh_guard = self.refresh_lock.lock().await;
+        before_saving()?;
         self.save_tokens(TokenResponse { access_token, refresh_token: None, expires_in: Some(expires_in), expires_at: None, scope: None }, None)?;
         Ok(edit_guard)
     }
 
-    async fn login_by_reference<'a>(&self, edit_lock: &'a async_lock::Mutex<()>) -> Result<async_lock::MutexGuard<'a, ()>> {
+    async fn login_by_reference<'a>(&self, edit_lock: &'a async_lock::Mutex<()>, before_saving: &(dyn Fn() -> Result<()> + Sync)) -> Result<async_lock::MutexGuard<'a, ()>> {
         #[derive(Deserialize)]
         struct Granted {
             secret: String,
@@ -167,13 +169,14 @@ impl Session {
             .map_err(|_| CoreError::internal(t::sign_in::SIGNING_IN_FAILED_UNEXPECTED_ANSWER.get()))?;
         let edit_guard = edit_lock.lock().await;
         let _refresh_guard = self.refresh_lock.lock().await;
+        before_saving()?;
         // The site sends an expiry date, but moves it with every use. It refuses the token once it has expired.
         self.save_tokens(TokenResponse { access_token: secret, refresh_token: None, expires_in: Some(YEAR_SECONDS), expires_at: None, scope: None }, None)?;
         Ok(edit_guard)
     }
 
     /// Signs in with what the user typed. The password isn't stored.
-    pub async fn login_with<'a>(&self, username: &str, password: &str, edit_lock: &'a async_lock::Mutex<()>) -> Result<async_lock::MutexGuard<'a, ()>> {
+    pub async fn login_with<'a>(&self, username: &str, password: &str, edit_lock: &'a async_lock::Mutex<()>, before_saving: &(dyn Fn() -> Result<()> + Sync)) -> Result<async_lock::MutexGuard<'a, ()>> {
         let long_lived = |access_token: String| TokenResponse { access_token, refresh_token: None, expires_in: Some(YEAR_SECONDS), expires_at: None, scope: None };
         let tokens = match self.auth {
             Auth::Token(_) => {
@@ -211,6 +214,7 @@ impl Session {
         };
         let edit_guard = edit_lock.lock().await;
         let _refresh_guard = self.refresh_lock.lock().await;
+        before_saving()?;
         self.save_tokens(tokens, None)?;
         Ok(edit_guard)
     }

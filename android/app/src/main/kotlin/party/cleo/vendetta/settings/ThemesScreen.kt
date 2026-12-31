@@ -111,8 +111,7 @@ fun ThemesScreen(tracker: Tracker) {
 /** What the tracker looks like, and well-known color schemes. */
 @Composable
 private fun ThemeTemplates(tracker: Tracker, isDark: Boolean, pick: (ThemeVariant) -> Unit) {
-    val own = tracker.theme.variants.filter { it.dark == isDark && !it.id.startsWith("own:") }
-    val all = remember(own, isDark) { own + themeTemplates(isDark) }
+    val all = remember(tracker, isDark) { themeTemplates(tracker, isDark) }
     Column(Modifier.padding(horizontal = 8.dp, vertical = 10.dp)) {
         all.chunked(3).forEach { line ->
             Row {

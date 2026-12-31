@@ -6,6 +6,8 @@ use std::cell::Cell;
 use std::fmt::Display;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use crate::library::text_search::NameKey;
+
 /// The index of a text in every table. `to_string` returns it in the current language.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Text(pub(crate) usize);
@@ -22,6 +24,10 @@ thread_local! {
 
 fn current_table() -> &'static (&'static str, [&'static str; t::COUNT]) {
     &t::TABLES[LANGUAGE_OVERRIDE.get().unwrap_or_else(|| CURRENT.load(Ordering::Relaxed))]
+}
+/// The tag of the language that the texts are in now.
+pub(crate) fn current_language_tag() -> &'static str {
+    current_table().0
 }
 /// Runs `build` with all texts in another language, or in the current one if the app isn't translated into it.
 pub(crate) fn with_language<T>(tag: Option<&str>, build: impl FnOnce() -> T) -> T {
@@ -49,6 +55,12 @@ impl From<Text> for String {
     fn from(text: Text) -> Self {
         text.get().to_owned()
     }
+}
+
+/// Puts sentences after each other, without a space in Japanese and Chinese.
+pub(crate) fn join_sentences(all: impl IntoIterator<Item = Option<String>>) -> String {
+    let space = if matches!(current_language_tag(), "ja" | "zh-Hans" | "zh-Hant") { "" } else { " " };
+    all.into_iter().flatten().collect::<Vec<_>>().join(space)
 }
 
 pub(crate) fn fill(text: usize, count: Option<u64>, values: &[(&str, &dyn Display)]) -> String {
@@ -115,14 +127,14 @@ pub(crate) fn is_supported(tag: &str) -> bool {
 pub(crate) fn languages() -> Vec<(&'static str, &'static str)> {
     let index = t::app::LANGUAGE_NAME.0;
     let mut all: Vec<_> = t::TABLES.iter().map(|(language, table)| (*language, table[index])).collect();
-    all[1..].sort_by_key(|(_, name)| name.to_lowercase());
+    all[1..].sort_by_cached_key(|(_, name)| NameKey::new(name));
     all
 }
 
 /// The tag of the current language, such as "uk".
 #[uniffi::export]
 pub fn current_language() -> String {
-    current_table().0.to_owned()
+    current_language_tag().to_owned()
 }
 /// All texts, in the order of the names in `T`. Plural forms are separated by U+001F.
 #[uniffi::export]

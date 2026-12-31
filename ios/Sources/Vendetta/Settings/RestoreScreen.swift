@@ -10,6 +10,12 @@ nonisolated struct OpenedBackup: Identifiable, Sendable {
     var delete: (@MainActor @Sendable () -> Void)?
 }
 
+/// A file that needs a password first.
+struct SealedFile: Identifiable {
+    let id = UUID()
+    let data: Data
+}
+
 /// What a backup contains, to choose what of it to restore, and everything else that can be done with one that the app keeps.
 // parity: backup.parts
 struct RestoreScreen: View {
@@ -41,7 +47,7 @@ struct RestoreScreen: View {
                             }
                         }
                     }
-                } header: { Text(date) } footer: { if !summary.note.isEmpty { Text(summary.note) } }
+                } header: { Text(date).muted() } footer: { if !summary.note.isEmpty { Text(summary.note).muted() } }
                 if let delete = backup.delete {
                     SwiftUI.Section {
                         Button(T.backup.whatChangedSince) { isComparing = true }

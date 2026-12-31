@@ -25,7 +25,6 @@ import party.cleo.vendetta.browse.GenreChoices
 import party.cleo.vendetta.browse.isHidden
 import party.cleo.vendetta.components.GenreSquare
 import party.cleo.vendetta.core.CoreException
-import party.cleo.vendetta.core.Filter
 import party.cleo.vendetta.core.FilterOption
 import party.cleo.vendetta.core.Tracker
 import party.cleo.vendetta.core.genrePalette
@@ -53,10 +52,7 @@ fun GenreColorsScreen(tracker: Tracker) {
     val chosen = AppSettings.options.genreColors[tracker.id].orEmpty()
     val app = app
     val load = suspend {
-        error = failure {
-            val filters = app.runInBackground { fetchSearchFilters(tracker.id, emptyMap()) }
-            genres = filters.firstNotNullOfOrNull { (it as? Filter.MultiSelect)?.takeIf { it.id == "genres" }?.options }.orEmpty().sortedBy { it.title.lowercase() }
-        }
+        error = failure { genres = app.runInBackground { fetchGenres(tracker.id) } }
     }
     LaunchedEffect(Unit) { load() }
     val field = @Composable { SearchField(query, { query = it }, T.genres.searchGenres) }

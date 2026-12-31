@@ -30,6 +30,8 @@ final class OpenLibrary {
     /// Nil while it opens.
     private(set) var model: Result<AppModel, Error>?
     @ObservationIgnored private var openingTask: Task<Result<AppModel, Error>, Never>?
+    /// Buttons can still be tapped while the settings slide away.
+    @ObservationIgnored private var isExchanging = false
 
     /// The first caller starts the app. The others get the same one.
     func openLibrary() async -> Result<AppModel, Error> {
@@ -60,19 +62,50 @@ final class OpenLibrary {
         } catch { error.core.tell() }
     }
 
-    func switchDemo() {
-        guard case .success(let old)? = model else { return }
-        (old.activeReader, old.sheet, old.showsSettings) = (nil, nil, false)
+    /// Exchanges the open library with one that was set aside. If that doesn't work, the same one opens again.
+    // parity: backup.earlier-libraries
+    func openSetAsideLibrary(_ setAsideAt: Int64) {
+        guard let old = closeScreens() else { return }
         Task {
+            defer { isExchanging = false }
             // The settings slide away first.
             try? await Task.sleep(for: .milliseconds(600))
             old.close()
-            let showsTouches = AppSettings.shared.showsTouches
+            model = nil
+            let exchange = Task { () -> CoreError? in
+                do { try await old.core.runInBackground { try $0.openSetAsideLibrary(setAsideAt: setAsideAt) } } catch { return error.core }
+                return nil
+            }
+            // Whatever else needs the library meanwhile waits for the new one.
+            let task = Task {
+                _ = await exchange.value
+                return await AppModel.open()
+            }
+            openingTask = task
+            model = await task.value
+            await exchange.value?.tell()
+        }
+    }
+    private func closeScreens() -> AppModel? {
+        guard !isExchanging, case .success(let old)? = model else { return nil }
+        isExchanging = true
+        (old.activeReader, old.sheet, old.showsSettings) = (nil, nil, false)
+        return old
+    }
+
+    func switchDemo() {
+        guard let old = closeScreens() else { return }
+        Task {
+            defer { isExchanging = false }
+            // The settings slide away first.
+            try? await Task.sleep(for: .milliseconds(600))
+            old.close()
+            let (showsTouches, showsFrames) = (AppSettings.shared.showsTouches, AppSettings.shared.showsFrames)
             Demo.setEnabled(!Demo.isOn)
             (openingTask, model) = (nil, nil)
             _ = await openLibrary()
             // Screen recordings need it in both.
-            AppSettings.shared.showsTouches = showsTouches
+            (AppSettings.shared.showsTouches, AppSettings.shared.showsFrames) = (showsTouches, showsFrames)
         }
     }
 }

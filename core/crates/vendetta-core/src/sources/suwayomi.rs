@@ -7,6 +7,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use crate::error::{CoreError, Result, SourceFault};
+use crate::library::text_search::NameKey;
 use crate::series::chapter_numbers::round_chapter_number;
 use crate::sources::*;
 use crate::sources::catalog::{FilterChange, FilterState, SourceListing, SourceFilter, SourceDetails, split_names, status_name};
@@ -149,7 +150,7 @@ impl SourceProvider for Suwayomi {
                 has_latest: s.supports_latest,
             })
             .collect();
-        sources.sort_by_key(|s| (s.name.to_lowercase(), s.language.clone()));
+        sources.sort_by_cached_key(|s| (NameKey::new(&s.name), s.language.clone()));
         Ok(sources)
     }
 
@@ -189,7 +190,7 @@ impl SourceProvider for Suwayomi {
                 is_mature: e.is_nsfw,
             })
             .collect();
-        list.sort_by_key(|e| e.name.to_lowercase());
+        list.sort_by_cached_key(|e| NameKey::new(&e.name));
         Ok(list)
     }
 
@@ -428,6 +429,11 @@ impl SourceProvider for Suwayomi {
     async fn save_progress(&self, _: &SourceLink, chapter: &SourceChapter, progress: &RemoteProgress) -> Result<()> {
         let mutation = "mutation($id: Int!, $page: Int!, $isRead: Boolean!) { updateChapter(input: { id: $id, patch: { lastPageRead: $page, isRead: $isRead } }) { chapter { id } } }";
         self.query::<Value>(mutation, json!({ "id": parse_id(&chapter.id)?, "page": progress.page, "isRead": progress.is_finished })).await.map(drop)
+    }
+    async fn mark_chapters(&self, _: &SourceLink, chapters: &[&SourceChapter], is_read: bool) -> Result<()> {
+        let ids = chapters.iter().map(|c| parse_id(&c.id)).collect::<Result<Vec<_>>>()?;
+        let mutation = "mutation($ids: [Int!]!, $isRead: Boolean!) { updateChapters(input: { ids: $ids, patch: { lastPageRead: 0, isRead: $isRead } }) { chapters { id } } }";
+        self.query::<Value>(mutation, json!({ "ids": ids, "isRead": is_read })).await.map(drop)
     }
 }
 

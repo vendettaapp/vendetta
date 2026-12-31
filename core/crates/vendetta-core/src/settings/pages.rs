@@ -53,6 +53,8 @@ pub enum SettingChangeEffect {
     Pages,
     /// Trackers and pages.
     Everything,
+    /// As `Everything`, and trackers with a library send the titles of it again.
+    Language,
     /// The history and the statistics.
     History,
     /// The app has to restart the core, because the demo was turned on or off.
@@ -95,9 +97,12 @@ impl Vendetta {
                 hour("quietFrom", t::settings::QUIET_FROM.get(), o.quiet_from_hour).filter(|_| is_quiet),
                 hour("quietUntil", t::settings::QUIET_UNTIL.get(), o.quiet_until_hour).filter(|_| is_quiet),
                 hour("digestAt", t::settings::DIGEST_AT.get(), o.digest_hour).filter(|_| is_daily),
+                row("silentSeries", t::activity::SILENT.get(), FormControl::Link { destination: SettingsLink::SilentSeries, detail: None }).filter(|_| o.notifies_new_chapters),
             ])), Some(section("", t::settings::CHECK_EVERY_TEXT.get(), vec![
                 picker("checksEvery", t::settings::CHECK_EVERY.get(), o.check_interval_hours, [0, 1, 2, 4, 8, 12, 24].map(|n: u32| (n.to_string(), if n == 0 { t::settings::AUTOMATIC.into() } else { t::settings::every_hours_count(n.into()) }))),
-                row("lastChecks", t::activity::LAST_CHECKS.get(), FormControl::Link { destination: SettingsLink::Activity, detail: None }),
+                row("lastChecks", t::activity::LAST_CHECKS.get(), FormControl::Link { destination: SettingsLink::LastChecks, detail: None }),
+            ])), Some(section("", t::settings::CHECKS_WHEN_DUE_TEXT.get(), vec![
+                switch("checksOnlyWhenDue", t::settings::CHECKS_WHEN_DUE.get(), o.checks_only_when_due),
             ])), (!cfg!(target_os = "android")).then(|| section("", t::settings::HOW_MANY_SERIES_HAVE_NEW_CHAPTERS.get(), vec![
                 switch("showsBadge", t::settings::NUMBER_ON_THE_APPS_ICON.get(), o.shows_badge),
             ]))].into_iter().flatten().collect(),
@@ -108,13 +113,14 @@ impl Vendetta {
             ])],
         })
     }
-    /// The app must authenticate the user before it changes `locks`.
+    /// What the change needs first is in `setting_requirement`.
     pub fn change_setting(&self, id: String, value: FormValue, tracker: Option<String>) -> Result<SettingChangeEffect> {
         let effect = match id.as_str() {
             "theme" | "lightTheme" | "darkTheme" => SettingChangeEffect::Trackers,
             "matureContent" | "libraryInLists" => SettingChangeEffect::Pages,
-            // The language also changes the name of the built-in tracker and the responses of some trackers. Ratings are in the library too.
-            "language" | "hidesRatings" | "titlesJapanese" | "titlesKorean" | "titlesChinese" => SettingChangeEffect::Everything,
+            // Ratings and titles are in the library too.
+            "language" => SettingChangeEffect::Language,
+            "hidesRatings" | "titlesJapanese" | "titlesKorean" | "titlesChinese" => SettingChangeEffect::Everything,
             "clearHistory" | "dayEnds" => SettingChangeEffect::History,
             // These settings need no reload.
             "demo" => return Ok(SettingChangeEffect::Demo),
@@ -130,6 +136,30 @@ impl Vendetta {
         let o = self.app_options()?;
         self.set_app_options(AppOptions { library_filters: o.library_filters, saved_library_filters: o.saved_library_filters, library_orders: o.library_orders, hidden_shelves: o.hidden_shelves, group_order: o.group_order, custom_links: o.custom_links, pinned_sources: o.pinned_sources, hidden_sources: o.hidden_sources, source_languages: o.source_languages, ..AppOptions::default() })?;
         self.store.clear_settings("*", READER_PREFIX)
+    }
+}
+
+/// What the app has to ask for before it changes a setting.
+#[derive(Debug, PartialEq, uniffi::Enum)]
+pub enum SettingRequirement {
+    Nothing,
+    /// The permission to show notifications.
+    Notifications,
+    /// The user has to unlock the device's own lock. With `needs_lock`, the setting has no use on a device that has none.
+    Authentication { reason: String, needs_lock: bool },
+}
+
+#[uniffi::export]
+pub fn setting_requirement(id: &str, value: &FormValue) -> SettingRequirement {
+    let is_turned_on = *value == FormValue::Toggle { is_on: true };
+    match id {
+        "notifiesChapters" | "showsBadge" if is_turned_on => SettingRequirement::Notifications,
+        // Turning it off is what another user would try.
+        "locks" => SettingRequirement::Authentication {
+            reason: if is_turned_on { t::settings::TURN_ON_THE_LOCK } else { t::settings::TURN_OFF_THE_LOCK }.into(),
+            needs_lock: is_turned_on,
+        },
+        _ => SettingRequirement::Nothing,
     }
 }
 
@@ -377,6 +407,7 @@ impl Vendetta {
                 row("demo", if self.demo { t::demo::LEAVE.get() } else { t::demo::START.get() }, FormControl::Action { is_destructive: false, question: None }),
             ]),
             section("", t::demo::TOUCHES_TEXT.get(), vec![switch("showsTouches", t::demo::SHOW_TOUCHES.get(), o.shows_touches)]),
+            section("", t::demo::FRAMES_TEXT.get(), vec![switch("showsFrames", t::demo::SHOW_FRAMES.get(), o.shows_frames)]),
         ]
     }
 
@@ -481,6 +512,22 @@ mod tests {
 
     fn rows(form: &[FormSection]) -> Vec<FormRow> {
         form.iter().flat_map(|s| s.rows.clone()).collect()
+    }
+
+    #[test]
+    fn some_settings_ask_for_something_first() {
+        let fixture = Fixture::new();
+        let core = fixture.open();
+        let requirement = |page, id: &str, is_on| {
+            assert!(rows(&core.settings_form(page, None, String::new()).unwrap()).iter().any(|r| r.id == id));
+            setting_requirement(id, &FormValue::Toggle { is_on })
+        };
+        assert_eq!(requirement(SettingsPage::Notifications, "notifiesChapters", true), SettingRequirement::Notifications);
+        assert_eq!(requirement(SettingsPage::Notifications, "showsBadge", true), SettingRequirement::Notifications);
+        assert_eq!(requirement(SettingsPage::Notifications, "notifiesChapters", false), SettingRequirement::Nothing);
+        for is_on in [true, false] {
+            assert!(matches!(requirement(SettingsPage::Privacy, "locks", is_on), SettingRequirement::Authentication { needs_lock, .. } if needs_lock == is_on), "it can always be turned off");
+        }
     }
 
     /// Every setting can be changed by its id, and the form shows the new value.

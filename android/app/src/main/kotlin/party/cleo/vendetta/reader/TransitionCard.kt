@@ -2,12 +2,17 @@ package party.cleo.vendetta.reader
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.staticCompositionLocalOf
 import party.cleo.vendetta.app.Texts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
@@ -18,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import party.cleo.vendetta.R
@@ -31,6 +38,7 @@ import party.cleo.vendetta.core.ChapterTransition
 import party.cleo.vendetta.core.LibraryPrompt
 import party.cleo.vendetta.core.ReaderBackground
 import party.cleo.vendetta.core.NextSeries
+import party.cleo.vendetta.core.ReaderTransition
 import party.cleo.vendetta.core.TrackingStatus
 import party.cleo.vendetta.core.chapterStartText
 import party.cleo.vendetta.core.chapterCommentsPage
@@ -49,10 +57,12 @@ import party.cleo.vendetta.design.orBlack
 import party.cleo.vendetta.design.palette
 import party.cleo.vendetta.design.semibold
 import party.cleo.vendetta.library.StatusChoices
-import party.cleo.vendetta.library.options
 import party.cleo.vendetta.library.score
 import party.cleo.vendetta.library.symbol
 import party.cleo.vendetta.sources.SiteCheck
+
+/** The direction of the language. Around the pages, it is always from left to right. */
+val LocalDirectionOfTexts = staticCompositionLocalOf { LayoutDirection.Ltr }
 
 /** The card before the first page, between two chapters and after the last page. */
 @Composable
@@ -68,11 +78,11 @@ fun TransitionCard(transition: ReaderTransition, model: ReaderModel, modifier: M
         ReaderBackground.BLACK, ReaderBackground.GRAY -> Color.White
         ReaderBackground.PAGE -> if (model.displayedPaperColor?.isLight == true) Color.Black else Color.White
     }
-    CompositionLocalProvider(LocalContentColor provides color) {
+    CompositionLocalProvider(LocalContentColor provides color, LocalLayoutDirection provides LocalDirectionOfTexts.current) {
         when (transition.shows) {
             // The color filters are meant for pages, so this reverts their inversion.
             ChapterTransition.LINE -> TransitionLine(from, to, modifier.inverted(model.options.invertsAll()))
-            ChapterTransition.CARD -> Column(modifier.inverted(model.options.invertsAll()).padding(24.dp), Arrangement.spacedBy(20.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+            ChapterTransition.CARD -> CardFrame(modifier.inverted(model.options.invertsAll())) {
                 if (before != null) TransitionChapter(if (from?.isReady == true) T.reader.finished else T.reader.previous, before, from, model)
                 // parity: reader.comments
                 if (from?.isReady == true) CommentPills { model.openComments = chapterCommentsPage(it.id, model.item.id, from.chapter) }
@@ -107,6 +117,14 @@ fun TransitionCard(transition: ReaderTransition, model: ReaderModel, modifier: M
     }
 }
 
+/** The end of a series has more buttons than fit on a phone that is held sideways. The card scrolls then. */
+@Composable
+private fun CardFrame(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) = Box(modifier, Alignment.Center) {
+    val scroll = rememberScrollState()
+    // A card that fits leaves the swipes to the reader.
+    Column(Modifier.verticalScroll(scroll, enabled = scroll.maxValue in 1..<Int.MAX_VALUE).padding(24.dp), Arrangement.spacedBy(20.dp), Alignment.CenterHorizontally, content)
+}
+
 // parity: reader.thin-breaks
 @Composable
 private fun TransitionLine(from: ReaderChapter?, to: ReaderChapter?, modifier: Modifier) = Row(
@@ -129,7 +147,7 @@ private fun ScoreButtons(model: ReaderModel, last: Chapter) {
     Row(horizontalArrangement = Arrangement.spacedBy(Sizes.gap), verticalAlignment = Alignment.CenterVertically) {
         options.score?.let { scale ->
             Menu({
-                Choices(listOf<Pair<Double?, String>>(null to T.reader.noScore) + scale.options(tracking.score).map { it to score(it) }, tracking.score) { model.updateTracking(tracking.copy(score = it)) }
+                Choices(listOf<Pair<Double?, String>>(null to T.reader.noScore) + scale.choices(tracking.score).map { it to score(it) }, tracking.score) { model.updateTracking(tracking.copy(score = it)) }
             }) { open -> Pill(tracking.score?.let(::score) ?: T.reader.score, icon = if (tracking.score == null) R.drawable.ic_star else R.drawable.ic_star_fill, onClick = open) }
         }
         Menu({ StatusChoices(options, tracking.status) { model.updateTracking(tracking.withStatus(it, entry.item)) } }) { open ->

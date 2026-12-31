@@ -26,6 +26,7 @@ use crate::awaited::run_awaited;
 use crate::library::text_search::normalize_punctuation;
 use crate::model::*;
 use crate::series::form::SeriesAnswer;
+use crate::series::friends::friends_target;
 use crate::{CoreError, Result, Vendetta};
 use self::hidden_series::{ListContext, RemoveHidden};
 use self::recommendations::FOR_YOU;
@@ -71,7 +72,7 @@ impl Vendetta {
         let value = self.with_chapters_tab((requested_tracker, requested_id), &tracker, value).ok()?;
         let cached = with_listed_ids(requested_tracker, &tracker, self.prepare_for_display(&tracker, ListContext::WithSeries, CachedSeries { value, is_fresh: is_fresh(age) }).ok()?);
         let value = self.with_similar_section(requested_tracker, requested_id, cached.value).ok()?;
-        Some(CachedSeries { value: self.with_custom_links(self.with_comments_tab(&tracker, value)).ok()?, ..cached })
+        Some(CachedSeries { value: self.with_custom_links(self.with_friends(&tracker, self.with_comments_tab(&tracker, value)).ok()?).ok()?, ..cached })
     }
     /// Whether the user opened a page, such as that of a source. The first page of a tab loads whenever the app starts.
     fn is_opened_page(&self, tracker: &str, page: &PageRef) -> bool {
@@ -93,7 +94,7 @@ impl Vendetta {
         };
         let page = with_listed_ids(&requested_tracker, &tracker, self.prepare_for_display(&tracker, ListContext::WithSeries, self.with_chapters_tab((&requested_tracker, &requested_id), &tracker, page)?)?);
         let page = self.with_similar_section(&requested_tracker, &requested_id, page)?;
-        self.with_series_parts(&requested_tracker, self.with_custom_links(self.with_comments_tab(&tracker, page))?)
+        self.with_series_parts(&requested_tracker, self.with_custom_links(self.with_friends(&tracker, self.with_comments_tab(&tracker, page))?)?)
     }
     pub(crate) async fn load_search_results(
         &self,
@@ -209,6 +210,10 @@ impl Vendetta {
         }
         self.fetch_plugin_filters(&tracker).await
     }
+    /// All genres of a tracker that has a filter for them, by name.
+    pub async fn fetch_genres(&self, tracker: String) -> Result<Vec<FilterOption>> {
+        Ok(filters::genres(self.fetch_search_filters(tracker, HashMap::new()).await?))
+    }
 
     /// A check of a site only opens by itself if the user chose the source or tracker. A search of many sources goes on without those that
     /// want one, and returns their names.
@@ -236,6 +241,9 @@ impl Vendetta {
         }
         if let Some(series) = similar_target(&section) {
             return self.fetch_similar(series).await;
+        }
+        if let Some(series) = friends_target(&page, &section) {
+            return self.fetch_friends(tracker, series).await;
         }
         let (requested_tracker, (tracker, page)) = (tracker.clone(), self.resolve_page(tracker, page));
         // On the page of a series, the id of the series is part of the section.
@@ -267,6 +275,9 @@ impl Vendetta {
         }
         if let Some(series) = similar_target(&section) {
             return self.cached_similar(series).map(|value| CachedSection { value, age_seconds: 0, is_fresh: true });
+        }
+        if let Some(series) = friends_target(&page, &section) {
+            return self.cached_friends(tracker, series);
         }
         let (requested_tracker, (tracker, page)) = (tracker.clone(), self.resolve_page(tracker, page));
         // On the page of a series, the id of the series is part of the section.

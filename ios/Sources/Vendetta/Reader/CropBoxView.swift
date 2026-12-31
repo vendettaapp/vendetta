@@ -7,6 +7,8 @@ struct CropBoxScreen<Buttons: View>: View {
     let pages: [(DecodedPage, CGRect)]
     let canvas: CGSize
     let hint: String
+    /// The box is what is below a line.
+    var onlyMovesTop = false
     @Binding var box: CGRect
     let cancel: () -> Void
     @ViewBuilder let buttons: Buttons
@@ -14,7 +16,7 @@ struct CropBoxScreen<Buttons: View>: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            CropBoxCanvas(pages: pages, canvas: canvas, box: $box).ignoresSafeArea()
+            CropBoxCanvas(pages: pages, canvas: canvas, onlyMovesTop: onlyMovesTop, box: $box).ignoresSafeArea()
             VStack(spacing: 0) {
                 // In the same place as in the reader.
                 HStack(spacing: 12) {
@@ -27,29 +29,34 @@ struct CropBoxScreen<Buttons: View>: View {
                 }
                 .padding(.vertical, 8)
                 Spacer()
-                HStack(spacing: 12) { buttons }.padding(.bottom, 8)
+                // Not plain, as that would fade the background of a disabled button too.
+                HStack(spacing: 12) { buttons }.buttonStyle(PressStyle()).padding(.bottom, 8)
             }
             .buttonStyle(.plain)
             .foregroundStyle(.white)
             .padding(.horizontal, Sizes.margin)
         }
         .environment(\.colorScheme, .dark)
+        // Without an element around them, each button would be modal by itself, and hide the others from VoiceOver.
+        .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape, cancel)
     }
 }
 struct CropBoxLabel: View {
     let text: String
+    @Environment(\.isEnabled) private var isEnabled
     var body: some View {
-        Text(text).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 48)
+        Text(text).font(.subheadline.weight(.semibold)).opacity(isEnabled ? 1 : 0.5).lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 48)
     }
 }
 
 private struct CropBoxCanvas: UIViewRepresentable {
     let pages: [(DecodedPage, CGRect)]
     let canvas: CGSize
+    let onlyMovesTop: Bool
     @Binding var box: CGRect
-    func makeUIView(context: Context) -> CropBoxView { CropBoxView(pages, canvas: canvas, box: box) { box = $0 } }
+    func makeUIView(context: Context) -> CropBoxView { CropBoxView(pages, canvas: canvas, onlyMovesTop: onlyMovesTop, box: box) { box = $0 } }
     func updateUIView(_ view: CropBoxView, context: Context) { view.show(box) }
 }
 
@@ -60,6 +67,7 @@ private final class CropBoxView: UIScrollView, UIGestureRecognizerDelegate {
         static let left = Edges(rawValue: 1), top = Edges(rawValue: 2), right = Edges(rawValue: 4), bottom = Edges(rawValue: 8)
     }
     private let canvas: CGSize
+    private let onlyMovesTop: Bool
     private var box: CGRect
     private let onChange: (CGRect) -> Void
     /// Contains the pages.
@@ -73,8 +81,8 @@ private final class CropBoxView: UIScrollView, UIGestureRecognizerDelegate {
     private var lastSize = CGSize.zero
     private var scale: CGFloat { contentView.bounds.width / max(canvas.width, 1) }
 
-    init(_ pages: [(DecodedPage, CGRect)], canvas: CGSize, box: CGRect, onChange: @escaping (CGRect) -> Void) {
-        (self.canvas, self.box, self.onChange) = (canvas, box, onChange)
+    init(_ pages: [(DecodedPage, CGRect)], canvas: CGSize, onlyMovesTop: Bool, box: CGRect, onChange: @escaping (CGRect) -> Void) {
+        (self.canvas, self.onlyMovesTop, self.box, self.onChange) = (canvas, onlyMovesTop, box, onChange)
         pageViews = pages.map { (SlicedImageView(), $0.1) }
         super.init(frame: .zero)
         contentInsetAdjustmentBehavior = .never
@@ -153,6 +161,7 @@ private final class CropBoxView: UIScrollView, UIGestureRecognizerDelegate {
     /// The edges near a finger.
     private func edgesNear(at point: CGPoint) -> Edges {
         let (rect, tolerance) = (boxOnScreen, 28.0)
+        if onlyMovesTop { return abs(point.y - rect.minY) <= tolerance ? .top : [] }
         guard rect.insetBy(dx: -tolerance, dy: -tolerance).contains(point) else { return [] }
         // In a small box, the closer edge.
         func near(_ low: CGFloat, _ high: CGFloat, _ value: CGFloat, _ first: Edges, _ last: Edges) -> Edges {

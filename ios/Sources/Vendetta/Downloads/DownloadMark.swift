@@ -24,7 +24,7 @@ struct DownloadMark: View {
         switch state {
         case .completed: mark("arrow.down.circle.fill", T.downloads.downloaded, palette.muted)
         case .queued: mark("arrow.down.circle.dotted", T.downloads.waitingToDownload, palette.muted)
-        case .downloading(let done, let pages): ring(Double(done) / Double(max(pages, 1))).accessibilityLabel(T.downloads.downloadingPages(pages, done: done))
+        case .downloading(let done, let pages): ring(Double(done) / Double(max(pages, 1))).accessibilityLabel(pages == 0 ? T.downloads.downloading : T.downloads.downloadingPages(pages, done: done))
         case .failed: mark("exclamationmark.circle", T.downloads.couldntBeDownloaded, .red)
         }
     }

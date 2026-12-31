@@ -38,6 +38,8 @@ struct EditPageScreen: View {
     let tracker: Tracker
     let ref: PageRef
     var isSheet = false
+    /// Why there are no sections to edit.
+    @State private var loadError: CoreError?
     @State private var error: CoreError?
     @State private var cachedSections = Memoized<Int, [EditableSection]>()
     @State private var isAdding = false
@@ -47,6 +49,7 @@ struct EditPageScreen: View {
     @State private var confirmsReset = false
     @State private var isLoading = true
     @Environment(AppModel.self) private var app
+    @Environment(\.palette) private var palette
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -65,8 +68,8 @@ struct EditPageScreen: View {
                         let removed = gone.map { shown[$0] }
                         set(shown.filter { part in !removed.contains { $0.id == part.id } }.map(\.id))
                     }
-            } header: { Text(T.pageEditor.onThePage) } footer: {
-                if shown.contains(where: \.isEndless) { Text(T.pageEditor.whatGoesOnWithoutEnd) }
+            } header: { Text(T.pageEditor.onThePage).muted() } footer: {
+                if shown.contains(where: \.isEndless) { Text(T.pageEditor.whatGoesOnWithoutEnd).muted() }
             }
             if !hidden.isEmpty {
                 SwiftUI.Section(T.pageEditor.moreFrom(tracker: tracker.site)) {
@@ -83,7 +86,7 @@ struct EditPageScreen: View {
             }
             SwiftUI.Section {
                 Button(T.pageEditor.addASection) { isAdding = true }
-            } footer: { Text(T.pageEditor.aSearchSomethingFromAnother) }
+            } footer: { Text(T.pageEditor.aSearchSomethingFromAnother).muted() }
             SwiftUI.Section {
                 Button(T.pageEditor.resetPage, role: .destructive) { confirmsReset = true }
                     .confirmationDialog(T.pageEditor.resetThisPage, isPresented: $confirmsReset, titleVisibility: .visible) {
@@ -93,7 +96,13 @@ struct EditPageScreen: View {
         }
         .environment(\.editMode, .constant(.active))
         .onChange(of: shown.count) { old, new in if new > old { additionCount += 1 } }
-        .overlay { if parts.isEmpty, isLoading { ProgressView() } }
+        .overlay {
+            if parts.isEmpty, let loadError {
+                ErrorView(error: loadError) { await load() }.frame(maxWidth: .infinity, maxHeight: .infinity).themedBackground(palette)
+            } else if parts.isEmpty, isLoading {
+                ProgressView()
+            }
+        }
         .navigationTitle(ref.title.map { T.pageEditor.editNamed(page: $0) } ?? T.pageEditor.editPage2)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { if isSheet { ToolbarItem(placement: .confirmationAction) { Button(T.common.done) { dismiss() } } } }
@@ -102,20 +111,27 @@ struct EditPageScreen: View {
         .alert(for: $error)
         .task {
             // It may never have been opened.
-            if parts.isEmpty, (try? await app.core.fetchPage(tracker: tracker.id, page: ref)) != nil { app.pageChanged() }
+            if parts.isEmpty { await load() }
             isLoading = false
         }
     }
 
+    private func load() async {
+        do {
+            _ = try await app.core.fetchPage(tracker: tracker.id, page: ref)
+            loadError = nil
+            app.pageChanged()
+        } catch { if !error.isCancellation { loadError = error.core } }
+    }
     private func row(_ part: EditableSection) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: Sizes.lines) {
                 Text(part.title).lineLimit(1)
-                if part.isEmpty { Text(T.library.nothingHereYet).font(.footnote).foregroundStyle(.secondary) }
+                if part.isEmpty { Text(T.library.nothingHereYet).font(.footnote).muted() }
             }
             Spacer()
             Button(T.pageEditor.editNamed(page: part.title), systemImage: "pencil") { editing = part }
-                .labelStyle(.iconOnly).buttonStyle(.borderless).frame(minWidth: 32, minHeight: 32).contentShape(.rect)
+                .labelStyle(.iconOnly).buttonStyle(.borderless).frame(minWidth: 32, minHeight: 32).expandHitArea(32)
         }
     }
     private func set(_ ids: [String]) { update { try app.core.setVisibleSections(tracker: tracker.id, page: ref, shown: ids) } }

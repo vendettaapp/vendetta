@@ -22,10 +22,11 @@ macro_rules! series { () => { "(SELECT series FROM members WHERE tracker = ?1 AN
 pub(super) use series;
 
 /// The tables with one set of rows for each series, and their columns besides the series number.
-const SERIES_TABLES: [(&str, &str); 9] = [
+const SERIES_TABLES: [(&str, &str); 10] = [
     ("marks", "chapter, name, page, offset, pages, finished, unread, read_at"),
     ("bookmarks", "chapter, name, added_at"),
     ("page_marks", "chapter, page, pages, mark"),
+    ("rebuilt_pages", "chapter, images, pages"),
     ("covers", "cover, tracker, original"),
     ("series_options", "options"),
     ("links", "source, manga, link, priority"),
@@ -38,7 +39,7 @@ const SERIES_TABLES: [(&str, &str); 9] = [
 const TRACKER_TABLES: [&str; 3] = ["readings", "favorite_pages", "members"];
 
 /// Merges two rows about the same chapter. The page comes from the newer one, and a finished chapter stays finished unless the newer row
-/// marks it as unread.
+/// marks it as unread. Rows that add nothing are skipped, because writing them again takes long in a large backup.
 pub(super) const MERGE_MARKS: &str = "ON CONFLICT (series, chapter) DO UPDATE SET
     name = iif(excluded.read_at > read_at AND excluded.name != '', excluded.name, name),
     page = iif(excluded.read_at > read_at AND (excluded.pages > 0 OR excluded.unread), excluded.page, page),
@@ -46,7 +47,8 @@ pub(super) const MERGE_MARKS: &str = "ON CONFLICT (series, chapter) DO UPDATE SE
     pages = iif(excluded.read_at > read_at AND (excluded.pages > 0 OR excluded.unread), excluded.pages, pages),
     finished = iif(iif(excluded.read_at > read_at, excluded.unread, unread), iif(excluded.read_at > read_at, excluded.finished, finished), max(finished, excluded.finished)),
     unread = iif(excluded.read_at > read_at, excluded.unread, unread),
-    read_at = max(read_at, excluded.read_at)";
+    read_at = max(read_at, excluded.read_at)
+    WHERE excluded.read_at > read_at OR excluded.finished > finished";
 
 pub(super) fn find_series_number(db: &Connection, tracker: &str, id: &str) -> Result<Option<i64>> {
     Ok(db.prepare_cached("SELECT series FROM members WHERE tracker = ?1 AND id = ?2")?.query_row([tracker, id], |r| r.get(0)).optional()?)
@@ -181,10 +183,23 @@ fn separate_series(db: &Connection, series: i64, tracker: &str) -> Result<i64> {
 /// also creates them by itself, and the series is still there on the other tracker.
 pub(super) fn has_user_data(db: &Connection, tracker: &str, id: &str) -> Result<bool> {
     let by_id = ["counting", "category_series", "downloads"].map(|table| format!("EXISTS (SELECT 1 FROM {table} WHERE tracker = ?1 AND series = ?2)"));
-    let by_number = SERIES_TABLES.iter().map(|(table, _)| *table).chain(["readings", "favorite_pages"]).map(|table| format!("EXISTS (SELECT 1 FROM {table} WHERE series = ?3)"));
+    let series = find_series_number(db, tracker, id)?;
+    let options: Option<String> = db.query_row("SELECT options FROM series_options WHERE series = ?1", [series], |r| r.get(0)).optional()?;
+    let options: SeriesOptions = options.as_deref().map(from_json).transpose()?.unwrap_or_default();
+    // The app stores these by itself, too.
+    let by_user = SeriesOptions { imported_progress: None, ambiguous_trackers: vec![], excluded_trackers: vec![], ..options };
+    if by_user != SeriesOptions::default() {
+        return Ok(true);
+    }
+    let tables = SERIES_TABLES.iter().map(|(table, _)| *table).filter(|table| *table != "series_options").chain(["readings", "favorite_pages"]);
+    let by_number = tables.map(|table| format!("EXISTS (SELECT 1 FROM {table} WHERE series = ?3)"));
     let has_settings = "EXISTS (SELECT 1 FROM settings WHERE scope = 'series:' || ?3)".to_owned();
     let conditions = by_id.into_iter().chain(by_number).chain([has_settings]).collect::<Vec<_>>();
-    Ok(db.query_row(&format!("SELECT {}", conditions.join(" OR ")), params![tracker, id, find_series_number(db, tracker, id)?], |r| r.get(0))?)
+    Ok(db.query_row(&format!("SELECT {}", conditions.join(" OR ")), params![tracker, id, series], |r| r.get(0))?)
+}
+pub(super) fn is_linked(db: &Connection, tracker: &str, id: &str) -> Result<bool> {
+    let sql = concat!("SELECT EXISTS (SELECT 1 FROM members WHERE series = ", series!(), " AND tracker != ?1 AND NOT former)");
+    Ok(db.query_row(sql, [tracker, id], |r| r.get(0))?)
 }
 /// Moves everything that is stored about a series to the new id that the tracker gave it. If the new series is linked to another series of
 /// a tracker that the old one is linked to as well, both links stay, and the data is copied. Returns the downloads whose files have to be moved.
@@ -204,7 +219,7 @@ fn move_rows(db: &Connection, tracker: &str, old: &str, new: &str) -> Result<Vec
     if old == new {
         return Ok(vec![]);
     }
-    for table in ["category_series", "source_chapters", "mature", "unwanted", "visits", "counting"] {
+    for table in ["category_series", "source_chapters", "released_volumes", "mature", "unwanted", "visits", "counting"] {
         db.execute(&format!("UPDATE OR IGNORE {table} SET series = ?3 WHERE tracker = ?1 AND series = ?2"), [tracker, old, new])?;
         db.execute(&format!("DELETE FROM {table} WHERE tracker = ?1 AND series = ?2"), [tracker, old])?;
     }
@@ -249,16 +264,35 @@ impl Store {
         let rows = q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?)))?;
         rows.map(|r| r.map_err(Into::into).and_then(|(series, tracker, item)| Ok((series, TrackerSeries { tracker, item: from_json(&item)? })))).collect()
     }
+    /// The same with only the tracker and the id of each series, which is much faster.
+    pub fn all_linked_ids(&self) -> Result<Vec<(i64, String, String)>> {
+        let db = self.db();
+        let mut q = db.prepare(
+            "SELECT series, tracker, id FROM members WHERE NOT former
+             AND series IN (SELECT series FROM members WHERE NOT former GROUP BY series HAVING count(*) > 1) ORDER BY series, tracker",
+        )?;
+        Ok(q.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<Result<_, _>>()?)
+    }
     /// The series numbers by tracker and id.
     pub fn series_numbers(&self) -> Result<HashMap<(String, String), i64>> {
         let db = self.db();
         let mut q = db.prepare("SELECT tracker, id, series FROM members")?;
         Ok(q.query_map([], |r| Ok(((r.get(0)?, r.get(1)?), r.get(2)?)))?.collect::<Result<_, _>>()?)
     }
+    /// The same for one tracker, by id.
+    pub fn series_numbers_of(&self, tracker: &str) -> Result<HashMap<String, i64>> {
+        let db = self.db();
+        let mut q = db.prepare_cached("SELECT id, series FROM members WHERE tracker = ?1")?;
+        Ok(q.query_map([tracker], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?)
+    }
     /// The tracker's data of a series, or nothing if none is stored.
     pub fn stored_item(&self, tracker: &str, id: &str) -> Result<Option<SeriesItem>> {
         let json: Option<String> = self.db().query_row("SELECT item FROM members WHERE tracker = ?1 AND id = ?2", [tracker, id], |r| r.get(0)).optional()?;
         Ok(json.map(|item| from_json::<SeriesItem>(&item)).transpose()?.filter(|item| !item.title.is_empty()))
+    }
+    /// Replaces the data that history and statistics show, which they have even for a series that isn't in the library.
+    pub fn store_item(&self, tracker: &str, item: &SeriesItem) -> Result<()> {
+        self.write_transaction(|tx| upsert_member(tx, tracker, item).map(drop))
     }
     /// Links a series to the same one on another tracker. Both keep their other links, unless a tracker would be there twice: then the first
     /// series keeps its links, and the second one loses them.
@@ -391,6 +425,7 @@ impl Store {
 mod tests {
     use super::*;
     use crate::library::history::ChapterProgress;
+    use crate::library::last_activity::ImportedProgress;
     use crate::library::statistics::StatisticsPeriod;
     use crate::tests::Fixture;
     use crate::{LibraryEntry, Tracking, TrackingStatus, Vendetta};
@@ -429,7 +464,7 @@ mod tests {
         for (tracker, id) in [("one", "a"), ("two", "x")] {
             assert_eq!(chapters(&core, tracker, id), ["c1", "c2"], "both keep all read chapters");
         }
-        let statistics = core.reading_statistics(crate::all_sources::BUILT_IN.into(), StatisticsPeriod::All, vec![]).unwrap();
+        let statistics = core.reading_statistics(crate::all_sources::BUILT_IN.into(), StatisticsPeriod::All, 0, vec![]).unwrap();
         assert_eq!(statistics.seconds, 30, "nothing counts twice");
     }
 
@@ -452,7 +487,7 @@ mod tests {
         let core = Fixture::new().open();
         let entry = |id: &str, title: &str| LibraryEntry {
             item: item(id, title), tracking: Tracking { status: TrackingStatus::Reading, chapter: Some("3".into()), ..Default::default() },
-            updated_at: None, read_at: None, added_at: Some("2020-01-01T00:00:00Z".into()), previous_tracking: None, is_pending: false, unread_count: None, progress: None, tracker_names: vec![], other_ids: vec![],
+            updated_at: None, read_at: None, added_at: Some("2020-01-01T00:00:00Z".into()), previous_tracking: None, is_pending: false, unread_count: None, progress: None, last_read_date: None, volumes: None, tracker_names: vec![], other_ids: vec![],
         };
         let fetch = |entries: &[LibraryEntry]| core.store.replace_library("one", entries).unwrap();
         fetch(&[entry("old", "The Series"), entry("b", "Another"), entry("c", "Untouched")]);
@@ -506,20 +541,24 @@ mod tests {
     fn removed_series_with_any_user_data_are_reported() {
         let fixture = Fixture::new();
         let core = fixture.open();
-        let ids = ["plain", "sorted", "downloaded", "adjusted"];
+        let ids = ["plain", "imported", "sorted", "downloaded", "adjusted", "private"];
         let entry = |id: &str| LibraryEntry {
             item: item(id, id), tracking: Tracking { status: TrackingStatus::Reading, ..Default::default() }, updated_at: None, read_at: None, added_at: None, previous_tracking: None,
-            is_pending: false, unread_count: None, progress: None, tracker_names: vec![], other_ids: vec![],
+            is_pending: false, unread_count: None, progress: None, last_read_date: None, volumes: None, tracker_names: vec![], other_ids: vec![],
         };
         core.store.replace_library("one", &ids.map(entry)).unwrap();
         core.store.add_category("one", "Best").unwrap();
         core.store.set_category_membership("one", "Best", &["sorted".into()], true).unwrap();
         core.store.db().execute("INSERT INTO downloads (tracker, series, chapter, download) VALUES ('one', 'downloaded', 'c1', '{}')", []).unwrap();
         core.set_reader_mode(crate::ReaderScope::Series { tracker: "one".into(), id: "adjusted".into() }, Some(crate::ReaderMode::LongStrip)).unwrap();
+        // The import and the search for the series on other trackers store these, not the user.
+        let by_app = SeriesOptions { imported_progress: Some(ImportedProgress { chapter: "5".into(), read_at: 5 }), excluded_trackers: vec!["two".into()], ..Default::default() };
+        core.store.save_series_options("one", "imported", &by_app).unwrap();
+        core.store.save_series_options("one", "private", &SeriesOptions { is_private: true, ..by_app }).unwrap();
         core.store.replace_library("one", &[]).unwrap();
         let mut removed: Vec<_> = core.store.removed_series("one").unwrap().into_iter().map(|e| e.item.id).collect();
         removed.sort();
-        assert_eq!(removed, ["adjusted", "downloaded", "sorted"]);
+        assert_eq!(removed, ["adjusted", "downloaded", "private", "sorted"]);
     }
 
     #[test]

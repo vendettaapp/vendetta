@@ -1,10 +1,12 @@
 //! Groups pages into spreads, which fill the screen together, and lays them out.
 
 use crate::model::ReadingDirection;
+use crate::reader::frames::{ReaderFrame, ScreenHinge};
 use crate::reader::panels::PagePanel;
 use crate::settings::options::*;
 use crate::settings::reader::ReaderOptions;
 use crate::sources::chapter_matching::comparison_key;
+use crate::t;
 
 /// Pages with a lower height ratio are wide pages with two pages in one image, while no other page of the chapter is measured.
 const WIDE_RATIO: f64 = 0.9;
@@ -22,6 +24,16 @@ pub struct PageMetrics {
     pub is_unpaired: bool,
     /// A wide page with a single drawing across both halves.
     pub is_double_spread: bool,
+    /// What the user chose for this page.
+    pub wide_page_choice: Option<WidePageChoice>,
+}
+
+/// How a single wide page is shown, whatever the setting for all of them is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum WidePageChoice {
+    Whole,
+    /// Its halves, one after the other.
+    Split,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -29,8 +41,9 @@ pub enum PageRegion {
     Whole,
     Left,
     Right,
-    /// Rotated by 90 degrees, so that a wide page fills the screen.
+    /// Rotated to the right by 90 degrees, so that a wide page fills the screen.
     Rotated,
+    RotatedLeft,
     /// The whole page, with the right half above the left one.
     StackedRightFirst,
     StackedLeftFirst,
@@ -49,7 +62,7 @@ impl PageRegion {
         match self {
             Self::Whole => page_ratio,
             Self::Left | Self::Right => page_ratio * 2.0,
-            Self::Rotated => 1.0 / page_ratio.max(0.01),
+            Self::Rotated | Self::RotatedLeft => 1.0 / page_ratio.max(0.01),
             Self::StackedRightFirst | Self::StackedLeftFirst => page_ratio * 4.0,
         }
     }
@@ -70,18 +83,29 @@ pub fn double_tap_zoom(page_width: f64, width: f64, height: f64, is_long_strip: 
 }
 
 /// The layout of the pages of a spread.
-#[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct SpreadLayout {
     /// All pages have the same height.
     pub height: f64,
     pub double_tap_zoom: f64,
     /// A single wide page of which one half fills the width of the screen at a time.
     pub shows_halves: bool,
+    /// The left edges of the pages and the width of the spread, if the pages leave the fold of the screen free. Otherwise they touch each other.
+    pub fold: Option<FoldLayout>,
+}
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct FoldLayout {
+    pub page_lefts: Vec<f64>,
+    pub width: f64,
 }
 
-/// `height_ratios` are the height ratios of the visible regions, `original_height` is the height of the largest image in pixels. The screen is `width` by `height`.
+/// `height_ratios` are the height ratios of the visible regions from left to right, `original_height` is the height of the largest image in pixels.
 #[uniffi::export]
-pub fn lay_out_spread(height_ratios: Vec<f64>, original_height: Option<f64>, width: f64, height: f64, fit: PageFit, wide_pages: WidePages) -> SpreadLayout {
+pub fn lay_out_spread(height_ratios: Vec<f64>, original_height: Option<f64>, frame: ReaderFrame, fit: PageFit, wide_pages: WidePages) -> SpreadLayout {
+    let ReaderFrame { width, height, .. } = frame;
+    if let (Some(hinge), [left, right], PageFit::Screen | PageFit::Width) = (frame.hinge, height_ratios.as_slice(), fit) {
+        return lay_out_around_fold([*left, *right], hinge, frame, fit);
+    }
     // Width divided by height of all pages together.
     let aspect_ratio: f64 = height_ratios.iter().map(|s| 1.0 / s.max(0.01)).sum();
     let height_at_full_width = width / aspect_ratio;
@@ -98,7 +122,17 @@ pub fn lay_out_spread(height_ratios: Vec<f64>, original_height: Option<f64>, wid
         PageFit::Original => original_height.unwrap_or(height_at_full_width.min(height)),
     };
     let narrowest_page = spread_height / height_ratios.iter().copied().fold(0.01, f64::max);
-    SpreadLayout { height: spread_height, double_tap_zoom: double_tap_zoom(narrowest_page, width, height, false), shows_halves }
+    SpreadLayout { height: spread_height, double_tap_zoom: double_tap_zoom(narrowest_page, width, height, false), shows_halves, fold: None }
+}
+
+/// Two pages that meet at the fold of the screen, one on each side of it.
+fn lay_out_around_fold(height_ratios: [f64; 2], hinge: ScreenHinge, frame: ReaderFrame, fit: PageFit) -> SpreadLayout {
+    let [left_ratio, right_ratio] = height_ratios.map(|r| r.max(0.01));
+    let height_at_full_width = (hinge.left * left_ratio).min((frame.width - hinge.right) * right_ratio);
+    let height = if fit == PageFit::Width { height_at_full_width } else { height_at_full_width.min(frame.height) };
+    let narrowest_page = height / left_ratio.max(right_ratio);
+    let fold = FoldLayout { page_lefts: vec![hinge.left - height / left_ratio, hinge.right], width: frame.width };
+    SpreadLayout { height, double_tap_zoom: double_tap_zoom(narrowest_page, frame.width, frame.height, false), shows_halves: false, fold: Some(fold) }
 }
 
 /// The zoom of a page. The next pages keep it if the option for that is on.
@@ -216,8 +250,52 @@ pub fn next_scroll_position(viewport: SpreadViewport, step: i32, is_right_to_lef
 
 /// Whether two pages can be next to each other.
 #[uniffi::export]
-pub fn can_pair_pages(options: ReaderOptions, mode: ReaderMode, is_landscape: bool) -> bool {
-    mode != ReaderMode::Vertical && !mode.is_long_strip() && (options.two_page_mode == TwoPageMode::Always || options.two_page_mode == TwoPageMode::Landscape && is_landscape)
+pub fn can_pair_pages(options: ReaderOptions, mode: ReaderMode, frame: ReaderFrame) -> bool {
+    let has_room = match options.two_page_mode {
+        TwoPageMode::Never => false,
+        TwoPageMode::Landscape => frame.is_landscape(),
+        TwoPageMode::Unfolded => frame.is_unfolded(),
+        TwoPageMode::Always => true,
+    };
+    has_room && mode != ReaderMode::Vertical && !mode.is_long_strip()
+}
+
+/// Another way to show a wide page, for the menu of that page.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct WidePageOption {
+    pub choice: WidePageChoice,
+    /// What is visible first: the whole page, or one of its halves.
+    pub region: PageRegion,
+    pub is_second_half: bool,
+    pub label: String,
+}
+
+/// The other ways to show a wide page. Empty for all other pages, and in a long strip.
+#[uniffi::export]
+pub fn other_wide_page_options(pages: Vec<PageMetrics>, page: u32, options: ReaderOptions, mode: ReaderMode, frame: ReaderFrame) -> Vec<WidePageOption> {
+    let threshold = wide_page_threshold(&pages);
+    let Some(metrics) = pages.get(page as usize).filter(|p| !mode.is_long_strip() && p.height_ratio.is_some_and(|ratio| ratio < threshold)) else { return vec![] };
+    // It fills the screen with one half after the other then, or rotated, so it isn't visible as a whole.
+    let has_setting = metrics.wide_page_choice.is_none() && matches!(options.wide_pages, WidePages::Halves | WidePages::Zoom);
+    let halves = halves_in_order(&options, mode);
+    let regions: Vec<_> = group_into_spreads(pages, options, mode, frame).concat().iter().filter(|p| p.page == page).map(|p| p.region).collect();
+    let whole = WidePageOption { choice: WidePageChoice::Whole, region: PageRegion::Whole, is_second_half: false, label: t::reader::SHOW_WHOLE_PAGE.into() };
+    let half = |region, is_second_half, label: &str| WidePageOption { choice: WidePageChoice::Split, region, is_second_half, label: label.into() };
+    let mut result = vec![];
+    if regions != [PageRegion::Whole] || has_setting {
+        result.push(whole);
+    }
+    if regions.len() == 1 {
+        result.push(half(halves[0], false, t::reader::SHOW_FIRST_HALF.get()));
+        result.push(half(halves[1], true, t::reader::SHOW_SECOND_HALF.get()));
+    }
+    result
+}
+
+/// The halves of a wide page in reading order.
+fn halves_in_order(options: &ReaderOptions, mode: ReaderMode) -> [PageRegion; 2] {
+    let is_from_right = (mode == ReaderMode::RightToLeft) != options.splits_in_reverse;
+    if is_from_right { [PageRegion::Right, PageRegion::Left] } else { [PageRegion::Left, PageRegion::Right] }
 }
 
 #[uniffi::export]
@@ -237,9 +315,9 @@ fn wide_page_threshold(pages: &[PageMetrics]) -> f64 {
 
 /// The spreads of a chapter in reading order: a page, half of one, or two next to each other. In a long strip every page is a spread.
 #[uniffi::export]
-pub fn group_into_spreads(pages: Vec<PageMetrics>, options: ReaderOptions, mode: ReaderMode, is_landscape: bool) -> Vec<Vec<SpreadPage>> {
+pub fn group_into_spreads(pages: Vec<PageMetrics>, options: ReaderOptions, mode: ReaderMode, frame: ReaderFrame) -> Vec<Vec<SpreadPage>> {
     let whole = |page: usize| SpreadPage { page: page as u32, region: PageRegion::Whole };
-    let can_pair = can_pair_pages(options.clone(), mode, is_landscape);
+    let can_pair = can_pair_pages(options.clone(), mode, frame);
     let threshold = wide_page_threshold(&pages);
     let is_wide = |page: &PageMetrics| page.height_ratio.is_some_and(|s| s < threshold);
     if mode.is_long_strip() {
@@ -248,6 +326,7 @@ pub fn group_into_spreads(pages: Vec<PageMetrics>, options: ReaderOptions, mode:
             LongStripWidePages::RightFirst => PageRegion::StackedRightFirst,
             LongStripWidePages::LeftFirst => PageRegion::StackedLeftFirst,
             LongStripWidePages::Rotate => PageRegion::Rotated,
+            LongStripWidePages::RotateLeft => PageRegion::RotatedLeft,
         };
         return pages.iter().enumerate().map(|(i, page)| vec![if is_wide(page) { SpreadPage { page: i as u32, region } } else { whole(i) }]).collect();
     }
@@ -263,12 +342,19 @@ pub fn group_into_spreads(pages: Vec<PageMetrics>, options: ReaderOptions, mode:
         }
         if is_wide(page) {
             spreads.extend(unpaired.take().map(|w| vec![whole(w)]));
-            if options.wide_pages == WidePages::Split && !can_pair && !(options.keeps_spreads_whole && page.is_double_spread) {
-                let from_right = (mode == ReaderMode::RightToLeft) != options.splits_in_reverse;
-                let regions = if from_right { [PageRegion::Right, PageRegion::Left] } else { [PageRegion::Left, PageRegion::Right] };
-                spreads.extend(regions.map(|region| vec![SpreadPage { page: i as u32, region }]));
+            let is_split = match page.wide_page_choice {
+                Some(choice) => choice == WidePageChoice::Split,
+                None => options.wide_pages == WidePages::Split && !can_pair && !(options.keeps_spreads_whole && page.is_double_spread),
+            };
+            if is_split {
+                spreads.extend(halves_in_order(&options, mode).map(|region| vec![SpreadPage { page: i as u32, region }]));
             } else {
-                let region = if options.wide_pages == WidePages::Rotate && !is_landscape { PageRegion::Rotated } else { PageRegion::Whole };
+                let region = match options.wide_pages {
+                    _ if page.wide_page_choice.is_some() => PageRegion::Whole,
+                    WidePages::Rotate if !frame.is_landscape() => PageRegion::Rotated,
+                    WidePages::RotateLeft if !frame.is_landscape() => PageRegion::RotatedLeft,
+                    WidePages::Whole | WidePages::Halves | WidePages::Zoom | WidePages::Split | WidePages::Rotate | WidePages::RotateLeft => PageRegion::Whole,
+                };
                 spreads.push(vec![SpreadPage { page: i as u32, region }]);
             }
         } else if !can_pair || i == 0 && options.shows_cover_alone || page.is_unpaired {
@@ -324,12 +410,54 @@ pub(crate) fn direction_from_genres(genres: &[String]) -> Option<ReadingDirectio
 mod tests {
     use super::*;
 
+    fn frame(width: f64, height: f64) -> ReaderFrame {
+        ReaderFrame { width, height, point_size: 1.0, hinge: None }
+    }
+
+    #[test]
+    fn pages_leave_the_fold_free() {
+        let lay_out = |ratios: &[f64], hinge, fit| lay_out_spread(ratios.to_vec(), Some(3000.0), ReaderFrame { hinge, ..frame(2100.0, 1800.0) }, fit, WidePages::Whole);
+        let hinge = Some(ScreenHinge { left: 1000.0, right: 1100.0 });
+        let both = lay_out(&[1.5, 1.5], hinge, PageFit::Screen);
+        assert_eq!((both.height, both.fold), (1500.0, Some(FoldLayout { page_lefts: vec![0.0, 1100.0], width: 2100.0 })));
+        let uneven = lay_out(&[1.5, 3.0], hinge, PageFit::Screen);
+        assert_eq!((uneven.height, uneven.fold.unwrap().page_lefts), (1500.0, vec![0.0, 1100.0]), "a narrow page starts at the fold, too");
+        let tall = lay_out(&[2.0, 2.0], hinge, PageFit::Screen);
+        assert_eq!((tall.height, tall.fold.unwrap().page_lefts), (1800.0, vec![100.0, 1100.0]));
+        assert_eq!(lay_out(&[2.0, 2.0], hinge, PageFit::Width).height, 2000.0);
+        assert!([lay_out(&[1.5], hinge, PageFit::Screen), lay_out(&[1.5, 1.5], None, PageFit::Screen), lay_out(&[1.5, 1.5], hinge, PageFit::Original)].iter().all(|l| l.fold.is_none()));
+    }
+    #[test]
+    fn folding_changes_between_one_and_two_pages() {
+        let has_pairs = |two_page_mode, width, height| can_pair_pages(ReaderOptions { two_page_mode, ..Default::default() }, ReaderMode::RightToLeft, frame(width, height));
+        let unfolded = |width, height| has_pairs(TwoPageMode::Unfolded, width, height);
+        assert_eq!([unfolded(690.0, 829.0), unfolded(829.0, 690.0), unfolded(344.0, 882.0), unfolded(882.0, 344.0)], [true, true, false, false]);
+        assert!(!has_pairs(TwoPageMode::Landscape, 690.0, 829.0) && has_pairs(TwoPageMode::Landscape, 882.0, 344.0), "as before");
+    }
+    #[test]
+    fn wide_pages_can_be_shown_differently() {
+        let regions = |page, wide_pages, wide_page_choice, mode| {
+            let pages = [Some(1.4), Some(0.7), None].map(|height_ratio| PageMetrics { height_ratio, is_unpaired: false, is_double_spread: false, wide_page_choice }).to_vec();
+            let options = ReaderOptions { wide_pages, ..Default::default() };
+            other_wide_page_options(pages, page, options, mode, frame(1000.0, 2000.0)).iter().map(|o| (o.region, o.is_second_half)).collect::<Vec<_>>()
+        };
+        let halves = [(PageRegion::Right, false), (PageRegion::Left, true)];
+        let all = [[(PageRegion::Whole, false)].as_slice(), &halves].concat();
+        let of_wide = |wide_pages, choice| regions(1, wide_pages, choice, ReaderMode::RightToLeft);
+        assert_eq!(of_wide(WidePages::Whole, None), halves);
+        assert_eq!(regions(1, WidePages::Whole, None, ReaderMode::LeftToRight), [(PageRegion::Left, false), (PageRegion::Right, true)]);
+        assert_eq!(of_wide(WidePages::Split, None), [(PageRegion::Whole, false)]);
+        assert_eq!([WidePages::Rotate, WidePages::Zoom].map(|wide_pages| of_wide(wide_pages, None)), [all.clone(), all]);
+        assert_eq!((of_wide(WidePages::Zoom, Some(WidePageChoice::Whole)), of_wide(WidePages::Whole, Some(WidePageChoice::Split)).len()), (halves.to_vec(), 1));
+        assert!([0, 2, 3].iter().all(|page| regions(*page, WidePages::Whole, None, ReaderMode::RightToLeft).is_empty()) && regions(1, WidePages::Whole, None, ReaderMode::LongStrip).is_empty());
+    }
+
     #[test]
     fn pages_are_grouped_into_spreads() {
-        let shape = |c: char| PageMetrics { height_ratio: Some(if "wd".contains(c) { 0.7 } else { 1.4 }), is_unpaired: c == 'a', is_double_spread: c == 'd' };
-        let show = |pages: &str, options: &ReaderOptions, mode, landscape| {
-            let spreads = group_into_spreads(pages.chars().map(shape).collect(), options.clone(), mode, landscape);
-            spreads.iter().map(|l| l.iter().map(|p| format!("{}{}", p.page, match p.region { PageRegion::Whole => "", PageRegion::Left => "l", PageRegion::Right => "r", PageRegion::Rotated => "o", PageRegion::StackedRightFirst => "R", PageRegion::StackedLeftFirst => "L" })).collect::<Vec<_>>().join("+")).collect::<Vec<_>>().join(" ")
+        let shape = |c: char| PageMetrics { height_ratio: Some(if "wdhe".contains(c) { 0.7 } else { 1.4 }), is_unpaired: c == 'a', is_double_spread: c == 'd', wide_page_choice: match c { 'h' => Some(WidePageChoice::Split), 'e' => Some(WidePageChoice::Whole), _ => None } };
+        let show = |pages: &str, options: &ReaderOptions, mode, landscape: bool| {
+            let spreads = group_into_spreads(pages.chars().map(shape).collect(), options.clone(), mode, if landscape { frame(2000.0, 1000.0) } else { frame(1000.0, 2000.0) });
+            spreads.iter().map(|l| l.iter().map(|p| format!("{}{}", p.page, match p.region { PageRegion::Whole => "", PageRegion::Left => "l", PageRegion::Right => "r", PageRegion::Rotated => "o", PageRegion::RotatedLeft => "O", PageRegion::StackedRightFirst => "R", PageRegion::StackedLeftFirst => "L" })).collect::<Vec<_>>().join("+")).collect::<Vec<_>>().join(" ")
         };
         let pairs = ReaderOptions { two_page_mode: TwoPageMode::Always, shows_cover_alone: true, wide_pages: WidePages::Split, splits_in_reverse: false, ..Default::default() };
         assert_eq!(show("ppppp", &pairs, ReaderMode::RightToLeft, false), "0 1+2 3+4");
@@ -340,7 +468,7 @@ mod tests {
         let bare = ReaderOptions { shows_cover_alone: false, ..pairs.clone() };
         assert_eq!((show("pppw", &bare, ReaderMode::RightToLeft, false).as_str(), show("ppppw", &bare, ReaderMode::RightToLeft, false).as_str()), ("0 1+2 3", "0+1 2+3 4"));
         assert_eq!(show("pppaw", &pairs, ReaderMode::RightToLeft, false), "0 1+2 3 4", "a page that the user unpaired counts more");
-        let single = ReaderOptions { two_page_mode: TwoPageMode::Landscape, ..pairs };
+        let single = ReaderOptions { two_page_mode: TwoPageMode::Landscape, ..pairs.clone() };
         assert_eq!(show("pwp", &single, ReaderMode::RightToLeft, false), "0 1r 1l 2");
         assert_eq!(show("pwp", &single, ReaderMode::LeftToRight, false), "0 1l 1r 2");
         assert_eq!(show("pwp", &ReaderOptions { splits_in_reverse: true, ..single.clone() }, ReaderMode::LeftToRight, false), "0 1r 1l 2");
@@ -349,14 +477,20 @@ mod tests {
         assert_eq!(show("dw", &careful, ReaderMode::LeftToRight, false), "0 1l 1r");
         assert_eq!(careful.spread_detection_ratio(ReaderMode::LeftToRight), Some(1.0));
         assert_eq!((single.spread_detection_ratio(ReaderMode::LeftToRight), careful.spread_detection_ratio(ReaderMode::LongStrip)), (None, None), "the result would change nothing");
-        assert_eq!(show("pw", &ReaderOptions { wide_pages: WidePages::Rotate, ..single }, ReaderMode::LeftToRight, false), "0 1o");
+        assert_eq!(show("pw", &ReaderOptions { wide_pages: WidePages::Rotate, ..single.clone() }, ReaderMode::LeftToRight, false), "0 1o");
+        assert_eq!(show("whe", &single, ReaderMode::RightToLeft, false), "0r 0l 1r 1l 2", "a page that the user wants whole");
+        let whole = ReaderOptions { wide_pages: WidePages::Rotate, ..single.clone() };
+        assert_eq!(show("whe", &whole, ReaderMode::RightToLeft, false), "0o 1r 1l 2");
+        assert_eq!(show("pph", &pairs, ReaderMode::LeftToRight, false), "0 1 2l 2r", "next to pairs");
+        let to_the_left = ReaderOptions { wide_pages: WidePages::RotateLeft, ..single };
+        assert_eq!([false, true].map(|landscape| show("pw", &to_the_left, ReaderMode::LeftToRight, landscape)), ["0 1O", "0 1"]);
         let strip = |strip_wide| show("pw", &ReaderOptions { long_strip_wide_pages: strip_wide, wide_pages: WidePages::Split, ..ReaderOptions::default() }, ReaderMode::LongStrip, false);
-        assert_eq!([LongStripWidePages::Whole, LongStripWidePages::RightFirst, LongStripWidePages::LeftFirst, LongStripWidePages::Rotate].map(strip), ["0 1", "0 1R", "0 1L", "0 1o"]);
+        assert_eq!([LongStripWidePages::Whole, LongStripWidePages::RightFirst, LongStripWidePages::LeftFirst, LongStripWidePages::Rotate, LongStripWidePages::RotateLeft].map(strip), ["0 1", "0 1R", "0 1L", "0 1o", "0 1O"]);
     }
 
     #[test]
     fn wide_pages_depend_on_the_shape_of_the_others() {
-        let below = |shapes: &[f64]| wide_page_threshold(&shapes.iter().map(|s| PageMetrics { height_ratio: Some(*s), is_unpaired: false, is_double_spread: false }).collect::<Vec<_>>());
+        let below = |shapes: &[f64]| wide_page_threshold(&shapes.iter().map(|s| PageMetrics { height_ratio: Some(*s), is_unpaired: false, is_double_spread: false, wide_page_choice: None }).collect::<Vec<_>>());
         assert_eq!(below(&[]), WIDE_RATIO);
         assert_eq!(below(&[0.7, 0.7]), WIDE_RATIO, "only wide pages");
         assert!((0.7..0.95).contains(&below(&[1.4, 1.42, 0.7, 1.5])));
@@ -366,16 +500,16 @@ mod tests {
 
     #[test]
     fn spreads_fit_the_screen() {
-        let size = |shapes: &[f64], fit, wide| lay_out_spread(shapes.to_vec(), Some(3000.0), 1000.0, 2000.0, fit, wide);
-        assert_eq!(size(&[1.4], PageFit::Screen, WidePages::Whole), SpreadLayout { height: 1400.0, double_tap_zoom: 2.5, shows_halves: false });
-        assert_eq!(size(&[2.0, 2.0], PageFit::Screen, WidePages::Halves), SpreadLayout { height: 1000.0, double_tap_zoom: 4.0, shows_halves: false });
+        let size = |shapes: &[f64], fit, wide| lay_out_spread(shapes.to_vec(), Some(3000.0), frame(1000.0, 2000.0), fit, wide);
+        assert_eq!(size(&[1.4], PageFit::Screen, WidePages::Whole), SpreadLayout { height: 1400.0, double_tap_zoom: 2.5, shows_halves: false, fold: None });
+        assert_eq!(size(&[2.0, 2.0], PageFit::Screen, WidePages::Halves), SpreadLayout { height: 1000.0, double_tap_zoom: 4.0, shows_halves: false, fold: None });
         assert_eq!(size(&[0.7], PageFit::Screen, WidePages::Whole).height, 700.0);
-        assert_eq!(size(&[0.7], PageFit::Screen, WidePages::Halves), SpreadLayout { height: 1400.0, double_tap_zoom: 1.5, shows_halves: true });
+        assert_eq!(size(&[0.7], PageFit::Screen, WidePages::Halves), SpreadLayout { height: 1400.0, double_tap_zoom: 1.5, shows_halves: true, fold: None });
         assert_eq!(size(&[0.7], PageFit::Screen, WidePages::Zoom).height, 2000.0);
         assert!(!size(&[1.4], PageFit::Screen, WidePages::Halves).shows_halves);
         assert_eq!(size(&[6.0], PageFit::Screen, WidePages::Whole).height, 6000.0, "a part of a long strip");
         assert_eq!((size(&[1.4], PageFit::Height, WidePages::Whole).height, size(&[1.4], PageFit::Original, WidePages::Whole).height), (2000.0, 3000.0));
-        assert_eq!(lay_out_spread(vec![0.7], None, 2000.0, 1000.0, PageFit::Screen, WidePages::Halves).height, 1000.0, "the page fits in landscape");
+        assert_eq!(lay_out_spread(vec![0.7], None, frame(2000.0, 1000.0), PageFit::Screen, WidePages::Halves).height, 1000.0, "the page fits in landscape");
         assert_eq!((double_tap_zoom(1000.0, 1000.0, 2000.0, true), double_tap_zoom(500.0, 1000.0, 2000.0, true)), (2.0, 3.0));
     }
 

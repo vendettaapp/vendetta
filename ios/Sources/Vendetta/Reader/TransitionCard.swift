@@ -32,6 +32,21 @@ struct TransitionCard: View {
     }
 
     private func card(_ from: ReaderChapter?, _ to: ReaderChapter?, _ before: Chapter?, _ after: Chapter?) -> some View {
+        // The end of a series has more buttons than fit on a phone that is held sideways.
+        ViewThatFits(in: .vertical) {
+            cardContent(from, to, before, after)
+            ScrollView { cardContent(from, to, before, after).frame(maxWidth: .infinity) }
+        }
+        .task(id: after == nil && from != nil) {
+            guard after == nil, from != nil else { return }
+            let (tracker, series, chapters) = (model.tracker, model.item.id, model.chapters)
+            expectedRelease = try? await model.app.core.runInBackground { $0.expectedReleaseText(tracker: tracker, series: series, chapters: chapters) }
+            nextSeries = try? await model.app.core.runInBackground { try $0.suggestNextSeries(tracker: tracker, series: series) }
+        }
+        .modifier(TransitionBackground(model: model))
+    }
+
+    private func cardContent(_ from: ReaderChapter?, _ to: ReaderChapter?, _ before: Chapter?, _ after: Chapter?) -> some View {
         VStack(spacing: 20) {
             if let before { chapterInfo(from == nil || from?.isReady == false ? T.reader.previous : T.reader.finished, before, from) }
             // parity: reader.comments
@@ -80,15 +95,8 @@ struct TransitionCard: View {
                 Button(T.reader.backToSeries) { model.showSeries() }.buttonStyle(.bordered).buttonBorderShape(.capsule)
             }
         }
-        .task(id: after == nil && from != nil) {
-            guard after == nil, from != nil else { return }
-            let (tracker, series, chapters) = (model.tracker, model.item.id, model.chapters)
-            expectedRelease = try? await model.app.core.runInBackground { $0.expectedReleaseText(tracker: tracker, series: series, chapters: chapters) }
-            nextSeries = try? await model.app.core.runInBackground { try $0.suggestNextSeries(tracker: tracker, series: series) }
-        }
         .multilineTextAlignment(.center)
         .padding(24)
-        .modifier(TransitionBackground(model: model))
     }
 
     private func chapterInfo(_ label: String, _ chapter: Chapter, _ readerChapter: ReaderChapter?) -> some View {
@@ -161,7 +169,7 @@ private struct ScoreButtons: View {
                     Menu {
                         Picker(T.reader.score, selection: Binding(get: { tracking.score }, set: { new in model.updateTracking { $0.score = new } })) {
                             Text(T.reader.noScore).tag(Double?.none)
-                            ForEach(scale.options(including: tracking.score), id: \.self) { Text(score($0)).tag(Double?.some($0)) }
+                            ForEach(scale.choices(current: tracking.score), id: \.self) { Text(score($0)).tag(Double?.some($0)) }
                         }
                     } label: {
                         Label(tracking.score.map(score) ?? T.reader.score, systemImage: tracking.score == nil ? "star" : "star.fill")

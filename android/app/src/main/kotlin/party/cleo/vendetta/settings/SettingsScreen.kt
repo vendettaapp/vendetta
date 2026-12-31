@@ -56,7 +56,7 @@ fun SettingsMenu(close: () -> Unit) {
     val app = app
     val perform = LocalActionHandler.current
     var query by kept("query") { mutableStateOf("") }
-    val open = { screen: SettingsScreen, part: ReaderSettingsPage?, row: String? -> perform.open(Place.Own { SettingsDestination(screen, part, row, close) }) }
+    val open = { screen: SettingsScreen, part: ReaderSettingsPage?, row: String? -> perform.open(Place.Settings(screen, part, row)) }
     val sending = rememberSendProgress()
     Screen(T.settings.settings, leading = {}, actions = { BarTextButton(T.common.done, onClick = close) }, below = { SearchField(query, { query = it }, T.settings.searchSettings) }) { padding ->
         // The core can't say when a setting changes.
@@ -125,7 +125,7 @@ private val SettingsScreen.tile
     )
 
 @Composable
-private fun SettingsDestination(screen: SettingsScreen, part: ReaderSettingsPage?, row: String?, done: () -> Unit) = when (screen) {
+fun SettingsDestination(screen: SettingsScreen, part: ReaderSettingsPage?, row: String?, done: () -> Unit) = when (screen) {
     SettingsScreen.TRACKER -> TrackerScreen(app.tracker.id, row, done)
     SettingsScreen.GENERAL, SettingsScreen.APPEARANCE, SettingsScreen.LIBRARY, SettingsScreen.PRIVACY, SettingsScreen.DEBUG ->
         screen.page()?.let { FormScreen(Texts.observed(screen.label()), FormKind.Page(it), row) } ?: Unit
@@ -138,6 +138,10 @@ private fun SettingsDestination(screen: SettingsScreen, part: ReaderSettingsPage
     SettingsScreen.STORAGE -> StorageScreen()
     SettingsScreen.ABOUT -> AboutScreen()
 }
+
+/** The general settings at the switch for it. */
+@Composable
+fun MatureContentSettingScreen() = FormScreen(Texts.observed(SettingsScreen.GENERAL.label()), FormKind.Page(SettingsPage.GENERAL), "matureContent")
 
 /** When Android holds them back, nothing arrives, and it looks as if the app had forgotten it. */
 // parity: notifications.blocked

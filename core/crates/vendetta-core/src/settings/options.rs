@@ -113,6 +113,9 @@ choices! {
         Custom = t::tap_zones::OWN,
         Off = t::tap_zones::OFF,
     }
+    /// Where the status line of the reader is.
+    StatusLinePosition { #[default] Bottom = t::line_place::BOTTOM, BottomLeft = t::line_place::BOTTOM_LEFT, BottomRight = t::line_place::BOTTOM_RIGHT, Top = t::line_place::TOP, TopLeft = t::line_place::TOP_LEFT, TopRight = t::line_place::TOP_RIGHT }
+    StatusLineSize { #[default] Small = t::line_size::SMALL, Medium = t::line_size::MEDIUM, Large = t::line_size::LARGE }
     /// The size of the tap zones.
     TapSize { Small = t::tap_size::SMALL, #[default] Medium = t::tap_size::MEDIUM, Large = t::tap_size::LARGE }
     TapInversion { #[default] None = t::tap_swap::NONE, Horizontal = t::tap_swap::HORIZONTAL, Vertical = t::tap_swap::VERTICAL, Both = t::tap_swap::BOTH }
@@ -125,7 +128,14 @@ choices! {
     /// The page fit on a screen that is wider than high.
     LandscapeFit { #[default] Same = t::landscape_fit::SAME, Screen = t::page_fit::SCREEN, Width = t::page_fit::WIDTH, Height = t::page_fit::HEIGHT }
     /// How much counts as border when pages are cropped.
-    CropStrength { Light = t::crop_strength::LIGHT, #[default] Medium = t::crop_strength::MEDIUM, Strong = t::crop_strength::STRONG }
+    CropStrength {
+        Light = t::crop_strength::LIGHT,
+        #[default] Medium = t::crop_strength::MEDIUM,
+        Strong = t::crop_strength::STRONG,
+        /// The user cropped a page, and all others are cropped like it.
+        #[serde(rename = "own")]
+        Custom = t::crop_strength::OWN,
+    }
     PageFit { #[default] Screen = t::page_fit::SCREEN, Width = t::page_fit::WIDTH, Height = t::page_fit::HEIGHT, Original = t::page_fit::ORIGINAL }
     /// A page of the reader's settings.
     ReaderSettingsPage {
@@ -143,9 +153,15 @@ choices! {
         Chapters = t::settings::CHAPTERS,
         Erasing = t::settings::ADVERTISEMENTS_AND_BANNERS,
     }
-    WidePages { #[default] Whole = t::wide_pages::WHOLE, Halves = t::wide_pages::HALVES, Zoom = t::wide_pages::ZOOM, Split = t::wide_pages::SPLIT, Rotate = t::wide_pages::ROTATE }
-    LongStripWidePages { #[default] Whole = t::wide_pages::WHOLE, RightFirst = t::wide_pages::RIGHT_HALF_FIRST, LeftFirst = t::wide_pages::LEFT_HALF_FIRST, Rotate = t::wide_pages::ROTATE }
-    TwoPageMode { Never = t::two_pages::NEVER, #[default] Landscape = t::two_pages::LANDSCAPE, Always = t::two_pages::ALWAYS }
+    WidePages { #[default] Whole = t::wide_pages::WHOLE, Halves = t::wide_pages::HALVES, Zoom = t::wide_pages::ZOOM, Split = t::wide_pages::SPLIT, Rotate = t::wide_pages::ROTATE, RotateLeft = t::wide_pages::ROTATE_LEFT }
+    LongStripWidePages { #[default] Whole = t::wide_pages::WHOLE, RightFirst = t::wide_pages::RIGHT_HALF_FIRST, LeftFirst = t::wide_pages::LEFT_HALF_FIRST, Rotate = t::wide_pages::ROTATE, RotateLeft = t::wide_pages::ROTATE_LEFT }
+    TwoPageMode {
+        Never = t::two_pages::NEVER,
+        #[default] Landscape = t::two_pages::LANDSCAPE,
+        /// On the large screen of a phone that folds.
+        Unfolded = t::two_pages::UNFOLDED,
+        Always = t::two_pages::ALWAYS,
+    }
     ReaderBackground { #[default] Black = t::reader_backdrop::BLACK, Gray = t::reader_backdrop::GRAY, White = t::reader_backdrop::WHITE, System = t::reader_backdrop::SYSTEM, Page = t::reader_backdrop::PAGE }
     ReaderRotation { #[default] Free = t::reader_rotation::FREE, Portrait = t::reader_rotation::PORTRAIT, Landscape = t::reader_rotation::LANDSCAPE }
 }

@@ -20,7 +20,7 @@ struct GenreColorsScreen: View {
             SwiftUI.Section {
                 Toggle(T.genres.colorsOnCovers, isOn: $settings.options.showsGenreColors)
             } footer: {
-                Text(T.genres.aGenreWithAColor)
+                Text(T.genres.aGenreWithAColor).muted()
             }
             if let genres {
                 let found = genres.filter { query.isEmpty || $0.title.localizedStandardContains(query) }
@@ -55,7 +55,7 @@ struct GenreColorsScreen: View {
                 Text(genre.title).foregroundStyle(Color.primary)
                 Spacer()
                 if isHidden(genre.title) {
-                    Image(systemName: "eye.slash").foregroundStyle(.secondary)
+                    Image(systemName: "eye.slash").muted()
                 } else if let color = chosen[genre.title].flatMap(Color.init(hex:)) {
                     GenreSquare(color: color, size: 20)
                 } else {
@@ -70,10 +70,7 @@ struct GenreColorsScreen: View {
     private func load() async {
         error = nil
         do {
-            let filters = try await app.core.fetchSearchFilters(tracker: tracker.id, chosen: [:])
-            genres = filters.lazy.compactMap { filter -> [FilterOption]? in
-                if case .multiSelect("genres", _, let options, _) = filter { options } else { nil }
-            }.first?.sorted { $0.title.localizedCompare($1.title) == .orderedAscending } ?? []
+            genres = try await app.core.fetchGenres(tracker: tracker.id)
         } catch {
             if !error.isCancellation, genres == nil { self.error = error.core }
         }

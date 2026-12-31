@@ -71,3 +71,26 @@ fn restores_a_backup_of_an_older_build() {
         assert_same(name, &found[name], &expected[name]);
     }
 }
+
+/// Those of 0.1.1 and 0.1.2 have all of their parts under the names that they still have.
+#[test]
+fn each_part_of_an_older_backup_can_be_restored_alone() {
+    use crate::BackupPart::*;
+    let count = |tables: &Value, names: &[&str]| names.iter().map(|name| tables[name].as_array().map_or(0, Vec::len)).sum::<usize>();
+    let tables: [(_, &[&str]); 5] = [
+        (Library, &["library", "categories"]), (History, &["marks", "readings"]), (Bookmarks, &["bookmarks", "favorite_pages"]), (Sources, &["links"]), (Settings, &["own_settings"]),
+    ];
+    let found: Vec<_> = Fixture::new().open().describe_backup(BACKUP.to_vec()).unwrap().parts.into_iter().map(|p| p.part).collect();
+    assert_eq!(found, tables.map(|(part, _)| part));
+    for (chosen, _) in tables {
+        let f = Fixture::new();
+        let core = f.open();
+        block_on(core.restore_backup(BACKUP.to_vec(), Some(vec![chosen]))).unwrap();
+        let restored = serde_json::to_value(core.store.export_tables().unwrap()).unwrap();
+        for (part, names) in tables {
+            assert_eq!(count(&restored, names) > 0, part == chosen, "{names:?} with only {chosen:?}");
+        }
+        let has_settings = core.app_options().unwrap() != AppOptions::default();
+        assert_eq!(has_settings, chosen == Settings);
+    }
+}

@@ -12,14 +12,18 @@ use crate::trackers::plugin::Plugin;
 use super::*;
 
 mod accounts;
+mod changes;
 mod demo;
 mod extensions;
+mod huge_numbers;
 mod joining;
+mod linked;
 mod migration;
 mod published;
 mod queue;
 mod repositories;
 mod servers;
+mod speed;
 mod stored;
 
 /// Much longer than the tests need, because a single write to a busy disk can take twenty seconds and block other calls.
@@ -29,6 +33,9 @@ const TIMEOUT: Duration = Duration::from_secs(60);
 #[derive(Default)]
 struct EchoServer {
     requests: AtomicUsize,
+    /// How many requests run now, and the most that ran at the same time.
+    running: AtomicUsize,
+    most_running: AtomicUsize,
     /// `is_awaited` of each request.
     awaited_flags: Mutex<Vec<bool>>,
     logs: Mutex<Vec<String>>,
@@ -40,7 +47,9 @@ impl Platform for EchoServer {
     async fn http(&self, r: HttpRequest) -> Result<HttpResponse> {
         self.requests.fetch_add(1, Ordering::SeqCst);
         self.awaited_flags.lock().unwrap().push(r.is_awaited);
+        self.most_running.fetch_max(self.running.fetch_add(1, Ordering::SeqCst) + 1, Ordering::SeqCst);
         futures_timer::Delay::new(Duration::from_millis(20)).await;
+        self.running.fetch_sub(1, Ordering::SeqCst);
         assert!(!r.url.contains("mistake"), "an error in the app");
         let status = if r.url.contains("limited") { 429 } else if r.url.contains("broken") { 503 } else { 200 };
         Ok(HttpResponse {
@@ -189,6 +198,45 @@ fn trackers_are_installed_and_removed() {
         assert_eq!(core.trackers().unwrap().len(), 1, "only the built-in tracker");
         assert!(core.cached_page("test".into(), home()).is_none());
     });
+}
+
+#[test]
+fn a_plugin_cannot_send_all_requests_at_once() {
+    let plugin = r#"
+export default {
+  async section(page, id, selected, cursor, ctx) {
+    const all = await Promise.all(Array.from({ length: 60 }, (_, i) => ctx.http.json(`https://api.example/${id}/${i}`)));
+    return { component: { type: "expandableText", text: String(new Set(all.map((r) => r.url)).size) } };
+  },
+};
+"#;
+    let fixture = Fixture::with(plugin);
+    let core = fixture.open();
+    futures::executor::block_on(async {
+        core.install_tracker("test".into(), None).await.unwrap();
+        assert_eq!(section(&core, "a").await.unwrap(), "60", "all are sent in the end");
+        assert_eq!(fixture.server.most_running.load(Ordering::SeqCst), 16);
+    });
+}
+
+/// Requests in the background must leave room for a page that the user opens.
+#[test]
+fn low_priority_requests_leave_room_for_others() {
+    let fixture = Fixture::new();
+    let core = fixture.open();
+    let manifest = |limit: serde_json::Value| serde_json::from_value::<crate::trackers::manifest::Manifest>(json!({
+        "formatVersion": 1, "id": "test", "name": "Test", "version": "1.0.0", "minAppVersion": "0.1.0", "hosts": ["api.example"], "rateLimits": limit,
+        "theme": { "light": "a", "dark": "a", "variants": [] },
+    })).unwrap();
+    let send_all = |limit: serde_json::Value| {
+        let client = PluginHttpClient::new(fixture.server.clone(), core.store.clone(), manifest(limit), None);
+        let before = fixture.server.requests.load(Ordering::SeqCst);
+        fixture.server.most_running.store(0, Ordering::SeqCst);
+        futures::executor::block_on(futures::future::join_all((0..30).map(|i| client.send(HttpRequest::get(format!("https://api.example/{i}")), 0, true)))).into_iter().for_each(|r| drop(r.unwrap()));
+        (fixture.server.requests.load(Ordering::SeqCst) - before, fixture.server.most_running.load(Ordering::SeqCst))
+    };
+    assert_eq!(send_all(json!([])), (30, 11));
+    assert_eq!(send_all(json!([{ "host": "api.example", "requests": 15, "perSeconds": 1 }])), (30, 10), "the rate limit still applies");
 }
 
 /// The plugin runs on a thread of its own, where calls that start together share one queue.

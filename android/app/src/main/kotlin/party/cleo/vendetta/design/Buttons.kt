@@ -15,27 +15,35 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.node.requireGraphicsContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -173,3 +181,12 @@ fun Pill(
 fun RoundAction(label: String, icon: Int, color: Color, enabled: Boolean, onClick: () -> Unit) =
     Symbol(icon, label, Modifier.available(enabled, 0.3f, isSymbol = true).pressable(enabled, role = Role.Button, onClick = onClick).padding(vertical = 10.dp), 24.dp, color.orBlack())
 
+/** A chosen one, with a part of its neighbors that shows that there is more. */
+@Composable
+fun Modifier.scrollsIntoView(isOn: Boolean): Modifier {
+    val place = remember { BringIntoViewRequester() }
+    var width by remember { mutableIntStateOf(0) }
+    val margin = with(LocalDensity.current) { 48.dp.toPx() }
+    LaunchedEffect(isOn, width > 0) { if (isOn && width > 0) place.bringIntoView(Rect(-margin, 0f, width + margin, 1f)) }
+    return bringIntoViewRequester(place).onSizeChanged { width = it.width }
+}

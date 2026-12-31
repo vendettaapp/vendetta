@@ -13,6 +13,8 @@ import android.os.PowerManager
 import androidx.lifecycle.Lifecycle
 import java.io.IOException
 import java.net.UnknownHostException
+import java.security.cert.CertificateException
+import javax.net.ssl.SSLPeerUnverifiedException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -23,6 +25,7 @@ import kotlinx.coroutines.sync.withLock
 import party.cleo.vendetta.core.CoreException
 import party.cleo.vendetta.core.SourceFault
 import party.cleo.vendetta.core.isLocalNetworkHost
+import party.cleo.vendetta.core.untrustedCertificateError
 
 object Connection {
     private val manager by lazy { VendettaApp.context.getSystemService(ConnectivityManager::class.java) }
@@ -105,4 +108,9 @@ object LocalNetwork {
 
 /** Why nothing came back. */
 val IOException.core: CoreException
-    get() = if (this is LocalNetwork.LocalNetworkDeniedException) CoreException.Source(SourceFault.LOCAL_NETWORK_DENIED, null, null) else CoreException.Network(message ?: javaClass.simpleName, Connection.isOffline)
+    get() = when {
+        this is LocalNetwork.LocalNetworkDeniedException -> CoreException.Source(SourceFault.LOCAL_NETWORK_DENIED, null, null)
+        // The second is for a certificate of another host.
+        cause is CertificateException || this is SSLPeerUnverifiedException -> untrustedCertificateError()
+        else -> CoreException.Network(message ?: javaClass.simpleName, Connection.isOffline)
+    }

@@ -74,6 +74,8 @@ fun materialSymbol(apple: String): Int? = when (apple) {
     "book.pages" -> R.drawable.ic_import_contacts
     "book.closed" -> R.drawable.ic_book_2
     "crop" -> R.drawable.ic_crop
+    "square.on.square" -> R.drawable.ic_content_copy
+    "textformat.size" -> R.drawable.ic_format_size
     "arrow.down.to.line" -> R.drawable.ic_vertical_align_bottom
     "hand.tap" -> R.drawable.ic_touch_app
     "timer" -> R.drawable.ic_timer
@@ -116,8 +118,9 @@ fun materialSymbol(apple: String): Int? = when (apple) {
     "square.and.arrow.down" -> R.drawable.ic_download
     "antenna.radiowaves.left.and.right" -> R.drawable.ic_cell_tower
     "forward.end" -> R.drawable.ic_skip_next
-    "rectangle.split.1x2" -> R.drawable.ic_splitscreen
+    "rectangle.split.1x2", "square.split.1x2" -> R.drawable.ic_splitscreen
     "forward" -> R.drawable.ic_fast_forward
+    "line.3.horizontal.decrease" -> R.drawable.ic_filter_list
     "arrow.counterclockwise" -> R.drawable.ic_restart_alt
     "clock" -> R.drawable.ic_schedule
     "speaker.wave.2" -> R.drawable.ic_volume_up
@@ -127,6 +130,7 @@ fun materialSymbol(apple: String): Int? = when (apple) {
     "square.grid.3x3" -> R.drawable.ic_apps
     "play.fill" -> R.drawable.ic_play_arrow_fill
     "slider.horizontal.3" -> R.drawable.ic_tune
+    "rectangle.dashed" -> R.drawable.ic_crop_free
     "bookmark" -> R.drawable.ic_bookmark
     "heart" -> R.drawable.ic_favorite
     "bubble" -> R.drawable.ic_chat_bubble

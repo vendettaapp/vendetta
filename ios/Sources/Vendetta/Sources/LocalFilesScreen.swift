@@ -24,7 +24,7 @@ struct LocalFilesScreen: View {
                     Button(T.files.addFolder, systemImage: "folder.badge.plus") { picks = .folder }
                 }
             } footer: {
-                Text(T.files.help)
+                Text(T.files.help).muted()
             }
             if !files.all.isEmpty {
                 SwiftUI.Section(T.counts.series(files.all.count)) { ForEach(files.all, id: \.id, content: row) }
@@ -34,10 +34,10 @@ struct LocalFilesScreen: View {
         .background { FilePicker(picks: $picks) { $0 == .folder ? files.add(folder: $1[0]) : files.add($1) } }
         .navigationTitle(T.files.files)
         .navigationBarTitleDisplayMode(.inline)
-        .alert(files.report?.title ?? "", isPresented: Binding(get: { files.report != nil }, set: { if !$0 { files.report = nil } }), presenting: files.report) { report in
+        .alert(files.report?.text.title ?? "", isPresented: Binding(get: { files.report != nil }, set: { if !$0 { files.report = nil } }), presenting: files.report) { report in
             if let series = report.series { Button(T.downloads.openSeries) { app.show(source: series) } }
             Button(T.common.ok, role: .cancel) {}
-        } message: { Text($0.text) }
+        } message: { if let text = $0.text.text { Text(text) } }
         .confirmation($removing, { T.files.deleteQuestion(name: $0.title) }, message: T.files.deleteText, button: T.common.delete) { series in
             do { try files.remove(series) } catch { self.error = error.core }
         }
@@ -50,7 +50,7 @@ struct LocalFilesScreen: View {
                 Cover(url: series.cover, width: Sizes.cover)
                 VStack(alignment: .leading, spacing: Sizes.lines) {
                     Text(series.title).font(.subheadline.weight(.semibold)).lineLimit(2)
-                    Text("\(T.counts.chapters(series.chapters.count)) · \(size(series.size))").font(.footnote).foregroundStyle(.secondary)
+                    Text("\(T.counts.chapters(series.chapters.count)) · \(size(series.size))").font(.footnote).muted()
                 }
             }
         }
@@ -81,7 +81,7 @@ private struct LocalSeriesScreen: View {
                     Button(T.downloads.openSeries, systemImage: "book") { app.show(source: series.listedId) }
                     Button(T.files.rename, systemImage: "pencil") { (title, isRenaming) = (series.title, true) }
                 } footer: {
-                    Text(T.files.renameText)
+                    Text(T.files.renameText).muted()
                 }
                 SwiftUI.Section(T.counts.chapters(series.chapters.count)) {
                     ForEach(series.chapters, id: \.id) { chapter in

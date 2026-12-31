@@ -34,7 +34,7 @@ struct SourcesScreen: View {
                         .badge(place == app.defaultBackend ? app.extensionUpdates : 0)
                     NavigationLink { ExtensionRepositoriesScreen(place: place) } label: { Label(T.sources.sourceRepositories, systemImage: "shippingbox.fill").labelStyle(TileLabel(color: .brown)) }
                 } footer: {
-                    if sources?.isEmpty == true { Text(T.sources.addARepositoryThenGet) }
+                    if sources?.isEmpty == true { Text(T.sources.addARepositoryThenGet).muted() }
                 }
                 SourceProblems(place: place, problems: problems, changed: load, move: sources?.isEmpty == false ? { problemToMigrate = $0 } : nil)
                 list
@@ -42,7 +42,7 @@ struct SourcesScreen: View {
                     SwiftUI.Section {
                         Toggle(T.settings.linkSourcesAutomatically, isOn: $settings.options.linksSourcesAutomatically)
                     } footer: {
-                        Text(T.settings.linkSourcesAutomaticallyText)
+                        Text(T.settings.linkSourcesAutomaticallyText).muted()
                     }
                     // Both are for the series of the library.
                     if app.library?.entries.isEmpty == false { SwiftUI.Section {
@@ -53,7 +53,7 @@ struct SourcesScreen: View {
                             Label(T.sources.moveSeries, systemImage: "arrow.left.arrow.right").labelStyle(TileLabel(color: .green))
                         }
                     } footer: {
-                        Text(T.sources.linksEverythingYouReadWith)
+                        Text(T.sources.linksEverythingYouReadWith).muted()
                     } }
                 }
                 if place == app.defaultBackend {
@@ -68,7 +68,7 @@ struct SourcesScreen: View {
                     Picker(T.sources.encryptedLookup, selection: $settings.options.dnsProvider) {
                         ForEach([DnsProvider.system, .cloudflare, .google, .quad9], id: \.self) { Text(Texts.observed($0.label())).tag($0) }
                     }
-                } footer: { Text(Texts.joinSentences(T.sources.encryptedLookupText, T.sources.encryptedLookupHome)) }
+                } footer: { Text(Texts.joinSentences(T.sources.encryptedLookupText, T.sources.encryptedLookupHome)).muted() }
                 SwiftUI.Section {
                     NavigationLink { LocalFilesScreen() } label: {
                         LabeledContent { if !app.files.all.isEmpty { Text(T.counts.series(app.files.all.count)) } } label: { Label(T.files.files, systemImage: "folder.fill").labelStyle(TileLabel(color: .blue)) }
@@ -78,9 +78,9 @@ struct SourcesScreen: View {
                     }
                     NavigationLink { ServerScreen() } label: { Label(T.servers.addServer, systemImage: "plus").labelStyle(TileLabel(color: .gray)) }
                 } header: {
-                    Text(T.files.yourOwn)
+                    Text(T.files.yourOwn).muted()
                 } footer: {
-                    Text(T.files.yourOwnText)
+                    Text(T.files.yourOwnText).muted()
                 }
             }
         }
@@ -130,6 +130,7 @@ struct SourcesScreen: View {
                             if shown.count < sources.count { Text(T.sources.hiddenCount(sources.count - shown.count)) }
                         } label: { Label(T.sources.languages, systemImage: "globe").labelStyle(TileLabel(color: .blue)) }
                     }
+                    NavigationLink { SourceTestScreen(place: place) } label: { Label(T.health.testSources, systemImage: "gauge.with.needle").labelStyle(TileLabel(color: .green)) }
                     if shown.contains(where: { settings.pinnedSources.contains($0.id) }) { Toggle(T.sources.searchOnlyPinned, isOn: $settings.options.searchesPinnedOnly) }
                 }
             }
@@ -144,8 +145,8 @@ struct SourcesScreen: View {
         let label = HStack {
             SourceLabel(source: source).opacity(isOff ? 0.45 : 1)
             Spacer(minLength: 0)
-            if isPinned { Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary).accessibilityLabel(T.sources.pinned) }
-            if isOff { Text(T.sources.isOff).foregroundStyle(.secondary) }
+            if isPinned { Image(systemName: "pin.fill").font(.caption).muted().accessibilityLabel(T.sources.pinned) }
+            if isOff { Text(T.sources.isOff).muted() }
         }
         let pin = Button(isPinned ? T.sources.unpin : T.sources.pin, systemImage: isPinned ? "pin.slash" : "pin") {
             withAnimation { settings.pinnedSources.toggle(source.id) }
@@ -208,7 +209,7 @@ struct SourceLabel: View {
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(source.name)
-                Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                Text(subtitle).font(.caption).muted()
             }
         }
     }

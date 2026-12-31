@@ -9,15 +9,24 @@ import party.cleo.vendetta.core.Chapter
 import party.cleo.vendetta.core.OfflineChapter
 import party.cleo.vendetta.core.ChapterLookup
 import party.cleo.vendetta.core.CoreException
+import party.cleo.vendetta.core.OpenChapter
 import party.cleo.vendetta.core.OpenedChapter
 import party.cleo.vendetta.core.ReaderMode
 import party.cleo.vendetta.core.ReaderNotice
+import party.cleo.vendetta.core.ReaderPart
+import party.cleo.vendetta.core.ReaderTransition
 import party.cleo.vendetta.core.ReadingPosition
+import party.cleo.vendetta.core.ReturnPosition
 import party.cleo.vendetta.core.SourceChapter
 import party.cleo.vendetta.core.SourceLink
+import party.cleo.vendetta.core.sourceNotice
+import party.cleo.vendetta.core.sourceOrder
 
-fun ReaderModel.next(chapter: Chapter) = session.nextChapter(chapter.id, options.skipsRead, libraryEntry?.tracking)?.let { chapters[it.toInt()] }
-fun ReaderModel.previous(chapter: Chapter) = session.previousChapter(chapter.id, options.skipsRead, libraryEntry?.tracking)?.let { chapters[it.toInt()] }
+// parity: reader.skip-filtered
+fun ReaderModel.next(chapter: Chapter) =
+    session.nextChapter(chapter.id, options.skipsRead, options.skipsFiltered, libraryEntry?.tracking)?.let { chapters[it.toInt()] }
+fun ReaderModel.previous(chapter: Chapter) =
+    session.previousChapter(chapter.id, options.skipsRead, options.skipsFiltered, libraryEntry?.tracking)?.let { chapters[it.toInt()] }
 fun ReaderModel.isRead(chapter: Chapter) = session.isRead(chapter.id, libraryEntry?.tracking)
 fun ReaderModel.chapter(id: String?) = openChapters.firstOrNull { it.id == id }
 
@@ -36,28 +45,29 @@ fun ReaderModel.open(chapter: Chapter) {
 /** Opens a chapter from the chapter list, with a way back. */
 // parity: reader.back
 fun ReaderModel.jump(chapter: Chapter) {
-    val jumpStart = returnPosition ?: currentReturnPosition
+    val jumpStart = jumpStart
     open(chapter)
     returnPosition = jumpStart
 }
 
-val ReaderModel.currentReturnPosition get() = if (current.isReady) ReturnPosition(current.chapter, page, sourceIndex(page), current.sourcePageCount, offset) else null
+/** Where the way back leads after the next jump. */
+val ReaderModel.jumpStart get() = session.jumpStart(returnPosition, if (current.isReady) ReturnPosition(current.chapter, page.toUInt(), positionInSource) else null)
 
 /** Whether the way back would lead to the current page. It is hidden then. */
-val ReaderModel.isAtReturnPosition get() = returnPosition?.chapter?.id == current.id && returnPosition?.page == page
+val ReaderModel.isAtReturnPosition get() = returnPosition?.isAt(current.id, page.toUInt()) == true
 
 /** Returns to the position before the last jump. */
 fun ReaderModel.goBack() {
     val position = returnPosition ?: return
     val viewer = viewer
-    val target = chapter(position.chapter.id)?.takeIf { it.isReady && it.sourcePageCount == position.sourcePageCount }
+    val target = chapter(position.chapter.id)?.takeIf { it.isReady }
+    val page = target?.let { position.pageIn(it.sessionChapter) }
     isReading = false
     returnPosition = null
-    if (target != null && viewer != null) {
+    if (page != null && viewer != null) {
         session.startSkimming()
-        // The page may be hidden by now.
-        viewer.goTo(target.pages.firstOrNull { it.sourceIndex >= position.sourceIndex } ?: target.pages.last(), position.offset)
-    } else showFromStart(ReaderChapter(position.chapter), ReadingPosition(position.sourceIndex.toUInt(), position.sourcePageCount.toUInt(), position.offset))
+        viewer.goTo(target.pages[page.toInt()], position.position.pageOffset)
+    } else showFromStart(ReaderChapter(position.chapter), position.position)
 }
 
 private fun ReaderModel.showFromStart(chapter: ReaderChapter, position: ReadingPosition? = null) {
@@ -66,8 +76,8 @@ private fun ReaderModel.showFromStart(chapter: ReaderChapter, position: ReadingP
     startPosition = position
     isAutomatic = false
     scheduleAutomaticStop()
-    openChapters.forEach { it.loadTask?.cancel() }
-    loader.cancel(openChapters.flatMap { it.allPages })
+    openChapters.forEach { it.cancelTasks() }
+    loader.cancel(openChapters.flatMap { it.loadedPages })
     current = chapter
     openChapters = listOf(chapter)
     isAtTransition = false
@@ -82,21 +92,32 @@ fun ReaderModel.retry(chapter: ReaderChapter) = load(chapter)
 /** Other sources for the chapter of a page. Empty for a download. */
 fun ReaderModel.otherSources(page: ReaderPage): List<SourceLink> {
     val link = chapter(page.chapter)?.link
-    return if (page.url == null || link == null) emptyList() else links - link
+    return if (!page.isFromSource || link == null) emptyList() else links - link
 }
 
-/** Continues at the same page from another source. */
+/** Continues from another source, at the same page unless there is a [position]. */
 // parity: reader.keep-source
-fun ReaderModel.switchSource(link: SourceLink) {
-    if (link != preferredLink) showNotice(ReaderNotice.SourceChanged(link))
-    links = listOf(link) + (links - link)
+fun ReaderModel.switchSource(link: SourceLink, position: ReadingPosition? = null) {
+    links = sourceOrder(links, link)
     pickedLink = link
-    showFromStart(ReaderChapter(current.chapter).also { it.link = link }, currentPosition)
+    untestedLink = link
+    showFromStart(ReaderChapter(current.chapter).also { it.link = link }, position ?: currentPosition)
 }
-/** Opens the chapter again at the same page. Pages that a download lacks can only come from its source. */
-fun ReaderModel.loadMissingPages() = showFromStart(ReaderChapter(current.chapter).also { it.link = current.link }, currentPosition)
+/** Says which source the pages are from after the user picked one. One that didn't answer isn't asked again for the next chapter. */
+private fun ReaderModel.checkPickedSource(shown: SourceLink) {
+    val picked = untestedLink ?: return
+    untestedLink = null
+    sourceNotice(picked, shown, preferredLink)?.let(::showNotice)
+    if (picked == shown) return
+    links = sourceOrder(links, shown)
+    pickedLink = null
+}
+/** Opens the chapter again at the same page. */
+fun ReaderModel.reopen() = showFromStart(ReaderChapter(current.chapter).also { it.link = current.link }, currentPosition)
 /** The position to continue at when the chapter is loaded again, or from another source. */
-private val ReaderModel.currentPosition get() = if (current.isReady) ReadingPosition(sourceIndex(page).toUInt(), current.sourcePageCount.toUInt(), offset) else startPosition
+private val ReaderModel.currentPosition get() = if (current.isReady) current.rebuilder?.inImages(positionInSource) ?: positionInSource else startPosition
+/** The current position among all pages of the source. */
+private val ReaderModel.positionInSource get() = ReadingPosition(sourceIndex(page).toUInt(), current.sourcePageCount.toUInt(), offset)
 
 // parity: reader.releases
 fun ReaderModel.openRelease(release: SourceChapter) { if (release != current.sourceChapter) matchChapter(release, current, currentPosition) }
@@ -104,6 +125,7 @@ fun ReaderModel.openRelease(release: SourceChapter) { if (release != current.sou
 fun ReaderModel.matchChapter(picked: SourceChapter, chapter: ReaderChapter, position: ReadingPosition? = null) {
     val link = chapter.link ?: return
     chapterToMatch = null
+    comparison?.let { if (it.unmatchedChapters[link] === chapter) return it.match(picked, link) }
     try { app.core.chooseSourceChapter(tracker, item.id, link, chapter.chapter, picked) } catch (e: CoreException) {
         chapter.state = ReaderChapter.State.Failed(e)
         return
@@ -123,8 +145,12 @@ fun ReaderModel.load(chapter: ReaderChapter) {
         failure { loadPages(chapter) }?.let { chapter.state = ReaderChapter.State.Failed(it) }
         if (chapter === current && openChapters.size == 1) {
             if (chapter.state == ReaderChapter.State.Unmatched) chapterToMatch = chapter
-            if (chapter.isReady) startReading(chapter)
+            if (chapter.isReady) {
+                startReading(chapter)
+                chapter.link?.let(::checkPickedSource)
+            }
         } else if (chapter.isReady) session.addChapter(chapter.sessionChapter)
+        if (chapter.isReady) rebuildPages(chapter)
         if (chapter.isCachedVersion) refreshPageUrls(chapter)
         chapter.url = app.runInBackground { chapterWebsite(chapter.chapter, chapter.link, chapter.sourceChapter) }
     }
@@ -132,7 +158,7 @@ fun ReaderModel.load(chapter: ReaderChapter) {
 
 // parity: reader.keeps
 suspend fun ReaderModel.loadPages(chapter: ReaderChapter) {
-    val order = chapter.link?.let { link -> listOf(link) + (links - link) } ?: links
+    val order = sourceOrder(links, chapter.link)
     var offlineChapter: OfflineChapter? = null
     // An error here isn't shown, as the source can still have the chapter.
     failure { offlineChapter = app.runInBackground { offlineChapter(tracker, item.id, chapter.id, order, pickedLink, chapter.isMatchedByUser) } }
@@ -140,7 +166,7 @@ suspend fun ReaderModel.loadPages(chapter: ReaderChapter) {
         is OfflineChapter.Downloaded -> showPages(chapter, result.link, result.source, result.files.mapIndexed { index, file -> ReaderPage(chapter.id, index, file) })
         is OfflineChapter.Cached -> {
             val pages = result.pages.mapIndexed { index, page -> ReaderPage(chapter.id, index, page) }
-            val firstIndex = if (chapter.wasEnteredFromEnd) pages.lastIndex else session.startingPosition(chapter.id, pages.size.toUInt(), startPosition.takeIf { chapter === current }).page.toInt()
+            val firstIndex = session.firstPage(chapter.id, pages.size.toUInt(), startPosition.takeIf { chapter === current }, chapter.wasEnteredFromEnd).toInt()
             // With the first page in the cache, the chapter opens at once. If the source fails, any cached page is enough.
             if (!loader.isCached(pages[firstIndex])) {
                 val error = failure { openFromSources(chapter, order) } ?: return
@@ -157,11 +183,8 @@ private suspend fun ReaderModel.showPages(chapter: ReaderChapter, link: SourceLi
     app.runInBackground { startChapter(tracker, item.id, chapter.chapter, link, sourceChapter, isPrivate) }?.let(session::setRemoteProgress)
     chapter.link = link
     chapter.sourceChapter = sourceChapter
-    chapter.allPages = pages
-    chapter.sourcePageCount = pages.size
-    loadPageMarks(chapter)
-    chapter.pages = chapter.visiblePages
-    chapter.pages.forEachIndexed { index, page -> page.index = index }
+    chapter.images = pages
+    startRebuilding(chapter)
     // The mode has to be known first. Otherwise a long strip would open in the paged mode and then switch.
     if (openChapters.size == 1) {
         loader.spreadDetectionRatio = options.spreadDetectionRatio(mode)
@@ -194,12 +217,12 @@ suspend fun ReaderModel.refreshPageUrls(chapter: ReaderChapter) {
     var result: OpenedChapter? = null
     failure { result = app.runInBackground { openChapter(tracker, item.id, chapter.chapter, listOf(link), chapter.sourceChapter?.group, isPrivate) } }
     val found = result as? OpenedChapter.Found ?: return
-    if (chapter !in openChapters || found.pages.size != chapter.allPages.size) return
+    if (chapter !in openChapters || found.pages.size != chapter.images.size) return
     chapter.lookup = reuseLookup(found.lookup, link)
     chapter.sourceChapter = found.lookup.chapters[found.index.toInt()]
     chapter.releases = found.releases
-    chapter.allPages.zip(found.pages) { page, image -> page.url = image.url }
-    loader.urlsRenewed(chapter.allPages)
+    chapter.images.zip(found.pages) { page, image -> page.url = image.url }
+    loader.urlsRenewed(chapter.loadedPages)
 }
 
 /** Shares one chapter list between the open chapters, as it can have thousands of entries. */
@@ -208,23 +231,14 @@ private fun ReaderModel.reuseLookup(lookup: ChapterLookup, link: SourceLink): Ch
     return lookup.copy(chapters = sharedLookup.chapters)
 }
 
-/** Loads the next chapter behind the last open one. */
-fun ReaderModel.appendChapter(chapter: ReaderChapter) {
-    val next = next(chapter.chapter)
-    if (openChapters.last() !== chapter || next == null) return
-    val nextChapter = ReaderChapter(next).also { it.link = pickedLink ?: chapter.link }
-    openChapters = openChapters + nextChapter
-    load(nextChapter)
-}
-
-fun ReaderModel.prependChapter(chapter: ReaderChapter) {
-    val previous = previous(chapter.chapter)
-    if (openChapters.first() !== chapter || previous == null) return
-    val previousChapter = ReaderChapter(previous)
-    previousChapter.link = pickedLink ?: chapter.link
-    previousChapter.wasEnteredFromEnd = true
-    openChapters = listOf(previousChapter) + openChapters
-    load(previousChapter)
+/** Loads the chapter behind the last open one, or the one before the first. */
+fun ReaderModel.openNeighbor(chapter: ReaderChapter, isNext: Boolean) {
+    val index = updatedSession.chapterToOpen(openChapters.map { it.id }, chapter.id, isNext) ?: return
+    val neighbor = ReaderChapter(chapters[index.toInt()])
+    neighbor.link = pickedLink ?: chapter.link
+    neighbor.wasEnteredFromEnd = !isNext
+    openChapters = if (isNext) openChapters + neighbor else listOf(neighbor) + openChapters
+    load(neighbor)
 }
 
 /** The index of a page among all pages of the source. */
@@ -233,34 +247,35 @@ fun ReaderModel.sourceIndex(page: Int) = current.pages.getOrNull(page)?.sourceIn
 /** Updates the pages of a chapter after some were hidden or shown again. */
 fun ReaderModel.updateVisiblePages(chapter: ReaderChapter) {
     val pages = chapter.visiblePages
-    if (pages == chapter.pages) return
-    val currentIndex = sourceIndex(page)
-    fun newIndex(sourceIndex: Int) = pages.indexOfFirst { it.sourceIndex >= sourceIndex }.let { if (it < 0) pages.lastIndex else it }
+    if (pages == chapter.pages) {
+        // The number of all pages may be known now.
+        session.addChapter(chapter.sessionChapter)
+        return
+    }
     chapter.pages = pages
     pages.forEachIndexed { index, page -> page.index = index }
-    session.addChapter(chapter.sessionChapter)
+    val newPage = session.addChapter(chapter.sessionChapter)
     unpairedPages = unpairedPages - chapter.allPages.filter { !it.isVisible }.toSet()
-    returnPosition?.let { if (it.chapter.id == chapter.id) returnPosition = it.copy(page = newIndex(it.sourceIndex)) }
-    if (chapter === current) {
-        page = newIndex(currentIndex)
+    returnPosition?.let { position -> position.pageIn(chapter.sessionChapter)?.let { returnPosition = position.copy(page = it) } }
+    if (chapter === current && newPage != null) {
+        page = newPage.toInt()
         lastPage = page
     }
 }
 
-/** The transition after a chapter. Null if it has nothing to show. */
-fun ReaderModel.transitionAfter(chapter: ReaderChapter): ReaderTransition? {
-    val next = openChapters.getOrNull(openChapters.indexOf(chapter) + 1) ?: return ReaderTransition(chapter.id, null)
-    val transition = options.chapterTransition(mode, missingChapterCount(chapter.chapter, next.chapter).toUInt(), next.isReady && chapter.isReady) ?: return null
-    return ReaderTransition(chapter.id, next.id, transition)
-}
-
-val ReaderModel.leadingTransition: ReaderTransition?
+/** The open chapters and the transitions around them, as they follow each other. */
+val ReaderModel.parts: List<ReaderPart>
     get() {
-        val index = openChapters.indexOfFirst { it.isReady }
-        val first = openChapters.getOrNull(index) ?: return null
-        if (index > 0) return ReaderTransition(openChapters[index - 1].id, first.id)
-        return if (previous(first.chapter) == null) null else ReaderTransition(null, first.id)
+        // What is before the first chapter depends on the chapter list, which the session has, too.
+        chapters
+        return session.parts(openChapters.map { OpenChapter(it.id, it.isReady) }, options, mode, libraryEntry?.tracking)
     }
+
+/** The index of the same transition in [items], after another chapter was opened. -1 if it was removed. */
+fun <T> ReaderTransition.indexIn(items: List<T>, transition: (T) -> ReaderTransition?): Int {
+    val transitions = items.mapIndexedNotNull { index, item -> transition(item)?.let { index to it } }
+    return indexAmong(transitions.map { it.second })?.let { transitions[it.toInt()].first } ?: -1
+}
 
 /** The number of chapters missing from the tracker's list. Chapters that the settings skip aren't missing. */
 fun ReaderModel.missingChapterCount(from: Chapter, to: Chapter) = session.missingChapterCount(from.id, to.id).toInt()

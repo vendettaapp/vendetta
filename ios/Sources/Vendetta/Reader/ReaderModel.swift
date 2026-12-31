@@ -37,6 +37,7 @@ final class ReaderModel: Identifiable {
     /// The selection of what to hide everywhere.
     var eraseDraft: EraseDraft?
     var pageCrop: PageCrop?
+    var comparison: SourceComparison?
     /// Only the first one is visible. The others wait.
     var notices: [ReaderNotice] = []
     /// The picture of the tap zones, in the user's first chapter.
@@ -116,13 +117,15 @@ final class ReaderModel: Identifiable {
     /// The sources of the series, in the order in which they are tried.
     var links: [SourceLink]
     /// The source that the series uses by default.
-    @ObservationIgnored lazy var preferredLink = links.first
+    @ObservationIgnored var preferredLink: SourceLink?
     /// The source that the user picked in the reader. It is preferred over a download from another source.
     @ObservationIgnored var pickedLink: SourceLink?
+    /// The same until a chapter is open, which shows whether it works.
+    @ObservationIgnored var untestedLink: SourceLink?
     private(set) var bookmarks: Set<String> = []
     private var favorites: [FavoritePage] = []
     /// The mode that "Automatic" stands for in this series.
-    private(set) var defaultMode: ReaderMode
+    var defaultMode: ReaderMode
     /// The average reading time of a page in this series.
     @ObservationIgnored private(set) lazy var secondsPerPage: Double? = app.core.logErrors { try $0.averageSecondsPerPage(tracker: tracker, series: item.id) }
     /// The group of the chapter that was read before this one.
@@ -132,14 +135,6 @@ final class ReaderModel: Identifiable {
     var chapterUrl: URL? { current.url }
 
     /// The position before a jump.
-    struct ReturnPosition {
-        let chapter: Chapter
-        /// Counts from 0, without hidden pages.
-        var page: Int
-        /// The position in the pages of the source, as it is stored.
-        let sourceIndex: Int, sourcePageCount: Int
-        let offset: Double
-    }
     var returnPosition: ReturnPosition?
 
     let item: SeriesItem
@@ -159,6 +154,9 @@ final class ReaderModel: Identifiable {
     /// Whether the current chapter already has progress. The session needs no more reports from within a page then.
     @ObservationIgnored var hasCountedProgress = false
     @ObservationIgnored let loader = PageLoader()
+    /// Whether pages are put back together from the images of this series.
+    @ObservationIgnored var rebuildsPages: Bool
+    @ObservationIgnored let direction: ReadingDirection?
     /// What was hidden everywhere at the last lookup.
     @ObservationIgnored var hiddenHashes: [ImageHash] = []
     /// Whether inpainting was possible at the last lookup.
@@ -181,19 +179,23 @@ final class ReaderModel: Identifiable {
 
     init(app: AppModel, tracker: String, item: SeriesItem, isMature: Bool, direction: ReadingDirection?, chapters: [Chapter], links: [SourceLink], chapter: Chapter, isPrivate: Bool = false) {
         (isAlwaysPrivate, self.isMature) = (isPrivate, isMature)
-        (self.app, self.tracker, self.item, self.chapters, self.links) = (app, tracker, item, chapters, links)
+        (self.app, self.tracker, self.item, self.chapters, self.links, preferredLink) = (app, tracker, item, chapters, links, links.first)
         current = ReaderChapter(chapter)
         openChapters = []
+        rebuildsPages = app.core.logErrors { try $0.rebuildsPages(tracker: tracker, series: item.id, direction: direction) } ?? false
+        self.direction = direction
         session = ReadingSession(chapters: chapters, history: app.core.logErrors { try $0.seriesHistory(tracker: tracker, series: item.id) } ?? [],
-                                 unread: app.core.logErrors { try $0.chaptersMarkedUnread(tracker: tracker, series: item.id) } ?? [], direction: direction,
-                                 wasLongStrip: app.core.logErrors { try $0.wasLongStrip(tracker: tracker, series: item.id) } ?? false)
+                                 unread: app.core.logErrors { try $0.chaptersMarkedUnread(tracker: tracker, series: item.id) } ?? [],
+                                 filtered: app.core.logErrors { try $0.filteredChapters(tracker: tracker, series: item.id, chapters: chapters) } ?? [], direction: direction,
+                                 // Several pages in one image have the shape of a long strip.
+                                 wasLongStrip: !rebuildsPages && app.core.logErrors { try $0.wasLongStrip(tracker: tracker, series: item.id) } == true)
         defaultMode = session.defaultMode()
         bookmarks = Set((app.core.logErrors { try $0.bookmarks(tracker: tracker, series: item.id) } ?? []).map(\.chapter))
         openChapters = [current]
         loadFavorites()
         loader.onSizeChanged = { [weak self] page in
             guard let self else { return }
-            if let heightRatio = page.heightRatio, session.recordPageSize(chapter: page.chapter, page: UInt32(page.sourceIndex), pageCount: UInt32(self.chapter(page.chapter)?.sourcePageCount ?? 0), heightRatio: heightRatio) {
+            if let heightRatio = page.heightRatio, session.recordPageSize(chapter: page.chapter, page: UInt32(page.sourceIndex), pageCount: UInt32(self.chapter(page.chapter)?.allPages.count ?? 0), heightRatio: heightRatio) {
                 defaultMode = session.defaultMode()
                 if !isPrivate { app.core.logErrors { try $0.cacheLongStrip(tracker: tracker, series: item.id, isLongStrip: defaultMode.isLongStrip()) } }
                 if options.mode == .automatic, let notice = session.modeNotice() { showNotice(notice) }
@@ -222,18 +224,16 @@ final class ReaderModel: Identifiable {
         let selectedMode = options.mode
         return selectedMode == .automatic ? defaultMode : selectedMode
     }
-    func renderOptions(_ region: PageRegion = .whole) -> RenderOptions {
+    func renderOptions(_ page: ReaderPage, _ region: PageRegion = .whole) -> RenderOptions {
         let options = options
-        return RenderOptions(region: region, processing: options.pageProcessing(mode: mode), sharpensImage: options.sharpensImages, fullSize: options.fullSize)
+        let processing = options.pageProcessing(mode: mode)
+        let neighbor = processing.matchesChapter ? viewer?.adjacentPages(page).pages.first { $0 != page } : nil
+        return RenderOptions(region: region, processing: processing, sharpensImage: options.sharpensImages, fullSize: options.fullSize, neighbor: neighbor.map { UInt32($0.sourceIndex) })
     }
 
     func toggleBookmark(_ chapter: Chapter) {
         let isNew = !bookmarks.contains(chapter.id)
-        let isDone = app.core.showErrors { core in
-            if isNew { try core.addBookmark(tracker: tracker, bookmark: Bookmark(item: item, chapter: chapter.id, name: chapter.name, addedAt: 0)) } else {
-                _ = try core.removeBookmark(tracker: tracker, series: item.id, chapter: chapter.id)
-            }
-        } != nil
+        let isDone = app.core.showErrors { try $0.setBookmarks(tracker: tracker, item: item, chapters: [NamedChapter(id: chapter.id, name: chapter.name)], isOn: isNew) } != nil
         guard isDone else { return }
         if isNew { bookmarks.insert(chapter.id) } else { bookmarks.remove(chapter.id) }
     }
@@ -300,7 +300,7 @@ final class ReaderModel: Identifiable {
     }
 
     /// The file name for a shared page.
-    func fileName(of page: ReaderPage) -> String { "\(item.title) \(chapter(page.chapter)?.chapter.name ?? "") \(page.sourceIndex + 1)" }
+    func fileName(of page: ReaderPage) -> String { sharedPageName(series: item.title, chapter: chapter(page.chapter)?.chapter.name, page: UInt32(page.sourceIndex)) }
 
     // parity: reader.cover
     func useAsCover(_ page: ReaderPage) async {
@@ -328,16 +328,16 @@ final class ReaderModel: Identifiable {
         if app.reader === self { app.reader = nil }
         Logbook.add(.normal, .reader, "The reader is closed on page \(page + 1) of \(current.pages.count)")
         saveProgress()
-        openChapters.forEach { $0.loadTask?.cancel() }
+        openChapters.forEach { $0.cancelTasks() }
         openReaderTasks.values.forEach { $0.cancel() }
         isAutomatic = false
         isIdle = false
-        loader.close(openChapters.flatMap(\.allPages))
+        loader.close(openChapters.flatMap(\.loadedPages))
         let (limit, app, tracker, series) = (Int(AppSettings.shared.pageCacheLimitBytes), app, tracker, item.id)
         Task {
             // Waits for the last write.
             await withCheckedContinuation { done in Self.writeQueue.async { done.resume() } }
-            app.historyChanged()
+            app.readElsewhere()
             app.downloads.cleanUpAfterReading(tracker, series)
             app.downloads.queueAutoDownloads(tracker)
             await PageLoader.trim(to: limit)
@@ -347,11 +347,11 @@ final class ReaderModel: Identifiable {
     // MARK: What fingers and keys do
 
     /// Whether a view covers the pages.
-    var hasOverlay: Bool { tapZonesTutorial != nil || eraseDraft != nil || pageCrop != nil }
-    func closeOverlay() { (tapZonesTutorial, eraseDraft, pageCrop) = (nil, nil, nil) }
+    var hasOverlay: Bool { tapZonesTutorial != nil || eraseDraft != nil || pageCrop != nil || comparison != nil }
+    func closeOverlay() { (tapZonesTutorial, eraseDraft, pageCrop, comparison) = (nil, nil, nil, nil) }
 
     var state: ReaderState {
-        ReaderState(mode: mode, showsControls: showsControls, isAutomatic: isAutomatic, isZoomed: viewer?.isZoomed == true, hasJustHiddenControls: controlsHiddenAt.timeIntervalSinceNow > -0.8)
+        ReaderState(mode: mode, showsControls: showsControls, isAutomatic: isAutomatic, isZoomed: viewer?.isZoomed == true, secondsSinceControlsHid: -controlsHiddenAt.timeIntervalSinceNow)
     }
     /// Runs an action. Those that need a point on a page are handled by the gestures.
     func perform(_ action: InputAction) {

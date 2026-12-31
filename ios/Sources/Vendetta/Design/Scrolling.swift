@@ -5,12 +5,15 @@ import VendettaCore
 struct Sideways<Content: View>: View {
     var margin = Sizes.margin
     @ViewBuilder let content: Content
+    @Environment(\.verticalBarEdge) private var verticalBarEdge
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) { content }
             .contentMargins(.horizontal, margin, for: .scrollContent)
             .scrollBounceBehavior(.basedOnSize, axes: .vertical)
             .withoutRefresh()
+            // A row that reaches the column continues below the clock and the buttons there, which nobody can read on a cover.
+            .padding(verticalBarEdge == .leading ? .leading : .trailing, verticalBarEdge == nil ? 0 : 1)
     }
 }
 
@@ -112,6 +115,19 @@ extension View {
         visualEffect { content, place in
             let gap = max(0, place.frame(in: .global).minY), height = max(1, place.size.height)
             return content.scaleEffect((height + gap) / height, anchor: .bottom)
+        }
+    }
+}
+
+extension View {
+    /// Rows in a sheet that opens in the middle of them.
+    func opens<ID: Hashable>(at row: ID?, _ proxy: ScrollViewProxy) -> some View {
+        task {
+            guard let row else { return }
+            proxy.scrollTo(row, anchor: .center)
+            // Before that the sheet may have no size, as on iPad and unfolded, and then nothing scrolls.
+            try? await Task.sleep(for: .seconds(0.05))
+            proxy.scrollTo(row, anchor: .center)
         }
     }
 }

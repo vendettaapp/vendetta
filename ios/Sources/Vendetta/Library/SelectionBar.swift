@@ -27,7 +27,7 @@ struct SelectionBar: View {
             if let scale = options.score {
                 Menu {
                     Button(T.categories.noScore) { change(entries) { tracking, _ in scored(tracking, nil) } }
-                    ForEach(scale.options(including: nil), id: \.self) { value in Button(score(value)) { change(entries) { tracking, _ in scored(tracking, value) } } }
+                    ForEach(scale.choices(current: nil), id: \.self) { value in Button(score(value)) { change(entries) { tracking, _ in scored(tracking, value) } } }
                 } label: { SelectionLabel(T.categories.score, "star") }
             }
             Button { isSorting = true } label: { SelectionLabel(T.categories.categories, "folder") }
@@ -43,7 +43,8 @@ struct SelectionBar: View {
         .disabled(entries.isEmpty)
         .selectionBar(palette)
         .sheet(isPresented: $isMoving, onDismiss: done) {
-            NavigationStack { MigrateSeriesScreen(tracker: tracker, candidateSeries: entries.map(\.item.id)).toolbar { ToolbarItem(placement: .confirmationAction) { Button(T.common.done) { isMoving = false } } } }.environment(\.palette, palette)
+            NavigationStack { MigrateSeriesScreen(tracker: tracker, candidateSeries: entries.map(\.item.id).filter(app.isLinked)).toolbar { ToolbarItem(placement: .confirmationAction) { Button(T.common.done) { isMoving = false } } } }
+                .modifier(UndoBar(bottom: 8)).environment(\.palette, palette)
         }
         .sheet(item: $linking, onDismiss: done) { TrackerMatchReview(tracker: tracker, other: $0, entries: entries) }
         .sheet(isPresented: $isSorting, onDismiss: done) { CategoryPicker(library: library, series: entries.map(\.item.id)).environment(\.palette, palette) }

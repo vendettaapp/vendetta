@@ -102,8 +102,10 @@ val Component.isIntro get() = this is Component.Text && v1.layout == TextLayout.
 /** The only thing on a page that is empty otherwise. */
 val Component.isPageText get() = this is Component.Text && v1.layout == TextLayout.PAGE
 
-/** Parts of the library hide while there is nothing in them. */
+/** Parts of the library hide while there is nothing in them, and people when there are none, or until it is known that there are. */
 fun AppModel.shows(model: SectionModel): Boolean {
+    val content = model.content ?: model.section.placeholder.takeIf { model.error == null }
+    if ((content as? Component.People)?.v1?.items?.isEmpty() == true) return false
     val kind = (model.section.component as? Component.Series)?.v1?.library ?: return true
     return !library?.rail(kind).isNullOrEmpty()
 }

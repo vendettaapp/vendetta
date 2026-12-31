@@ -60,6 +60,7 @@ pub enum FormControl {
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct FormQuestion {
     pub title: String,
+    /// Can be empty.
     pub message: String,
     pub button: String,
 }
@@ -77,8 +78,12 @@ pub enum SettingsLink {
     IgnoredSeries,
     /// Recent changes that can be undone.
     RecentChanges,
-    /// When trackers were reached, and what checks in the background found.
+    /// When trackers were reached, and which changes they refused.
     Activity,
+    /// What checks in the background found.
+    LastChecks,
+    /// The series without notifications, by the reason.
+    SilentSeries,
     /// What the app did.
     Log,
     /// Sends the log to a computer while it is written.
@@ -230,6 +235,9 @@ pub(crate) const SYMBOLS: &[(&str, &str)] = &[
     ("coverAlone", "book.closed"),
     ("cropsPages", "crop"),
     ("pageCropStrength", "slider.horizontal.3"),
+    ("cropByHand", "rectangle.dashed"),
+    ("cropsAlike", "square.on.square"),
+    ("rebuildsPages", "square.split.1x2"),
     ("swipeCloses", "arrow.down.to.line"),
     ("pageTaps", "hand.tap"),
     ("pageTapSize", "arrow.up.left.and.arrow.down.right"),
@@ -255,6 +263,8 @@ pub(crate) const SYMBOLS: &[(&str, &str)] = &[
     ("showsPercent", "percent"),
     ("showsChapter", "book.closed"),
     ("showsTimeLeft", "hourglass"),
+    ("linePlace", "rectangle.bottomthird.inset.filled"),
+    ("lineSize", "textformat.size"),
     ("volumeKeys", "speaker.wave.2"),
     ("disablesZoomOut", "minus.magnifyingglass"),
     ("cutsGaps", "scissors"),
@@ -289,6 +299,8 @@ pub(crate) const SYMBOLS: &[(&str, &str)] = &[
     ("aheadOnMobile", "antenna.radiowaves.left.and.right"),
     ("showsTurns", "rectangle.split.1x2"),
     ("skipsRead", "forward"),
+    ("skipsFiltered", "line.3.horizontal.decrease"),
     ("reset", "arrow.counterclockwise"),
     ("resetSeries", "arrow.counterclockwise"),
+    ("useForAll", "checkmark.circle"),
 ];

@@ -61,6 +61,7 @@ import party.cleo.vendetta.R
 import party.cleo.vendetta.components.SeriesMenuSheets
 import party.cleo.vendetta.core.AppShortcutKind
 import party.cleo.vendetta.core.CoreException
+import party.cleo.vendetta.core.LogOption
 import party.cleo.vendetta.core.setAppInForeground
 import party.cleo.vendetta.design.EinkMotion
 import party.cleo.vendetta.design.EinkScrolling
@@ -80,6 +81,7 @@ import party.cleo.vendetta.settings.AppLock
 import party.cleo.vendetta.settings.AppSettings
 import party.cleo.vendetta.settings.BackupFolder
 import party.cleo.vendetta.settings.LockView
+import party.cleo.vendetta.settings.MissingLockDialog
 import party.cleo.vendetta.settings.Notifications
 import party.cleo.vendetta.settings.StartupPrompts
 import party.cleo.vendetta.sources.SiteCheck
@@ -98,15 +100,19 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         current = this
+        FrameMeter.add(window.decorView)
         enableEdgeToEdge()
         EinkMotion.usual = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         window.decorView.compositionContext = window.decorView.createLifecycleAwareWindowRecomposer(EinkMotion, lifecycle)
         // Not again when Android brings back what it had closed.
         if (savedInstanceState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) onNewIntent(intent)
         val calls = VendettaApp.context.model?.getOrNull()?.externalRequestCount ?: 0
+        // Not when only the window was closed: then the app still has its sheet, or closed it since.
+        val sheet = savedInstanceState?.getInt(SHEET, -1)?.takeIf { VendettaApp.context.model == null }?.let(AppSheet.restorable::getOrNull)
         savedInstanceState?.getInt(OPENINGS)?.takeIf { it > 0 }?.let(VendettaApp.context::restoreOpenCount)
         lifecycleScope.launch {
             val app = VendettaApp.context.start().getOrNull()
+            if (sheet != null && app?.externalRequestCount == calls) app.sheet = sheet
             // After the app was swiped away it starts anew.
             if (savedInstanceState != null) app?.restoreOpenChapter(calls)
         }
@@ -125,6 +131,7 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(OPENINGS, VendettaApp.context.openCount)
+        outState.putInt(SHEET, AppSheet.restorable.indexOf(VendettaApp.context.model?.getOrNull()?.sheet))
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -174,11 +181,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        FrameMeter.isAway = false
         setAppInForeground(true)
         AppLock.entered()
     }
     override fun onStop() {
         super.onStop()
+        FrameMeter.isAway = true
         setAppInForeground(false)
         AppLock.left()
         val model = VendettaApp.context.model ?: return
@@ -203,6 +212,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val OPENINGS = "openings"
+        private const val SHEET = "sheet"
         /** What's on screen, for things that have to open on top of it. */
         var current: MainActivity? = null
             private set
@@ -242,10 +252,12 @@ private fun RootView() {
     LaunchedEffect(app) {
         snapshotFlow { listOf(app.tracker.id, AppSettings.revision, app.library?.revision, app.historyRevision) }.collectLatest { updateShortcuts(app) }
     }
-    SystemBars(palette.isDark, statusIsDark = statusBars.lastOrNull()?.second?.takeIf { app.sheet == null } ?: palette.isDark)
+    SystemBars(palette.isDark, statusIsDark = statusBars.lastOrNull()?.isDark?.takeIf { app.sheet == null } ?: palette.isDark)
     // The next start begins in the brightness of this theme. Older versions only know that of the device.
     LaunchedEffect(palette.isDark) { if (Build.VERSION.SDK_INT >= 31) MainActivity.current?.splashScreen?.setSplashScreenTheme(if (palette.isDark) R.style.App_Dark else R.style.App_Light) }
     EinkTextSize()
+    val (isShown, isLogged) = AppSettings.options.run { showsFrames to (LogOption.FRAMES in logOptions) }
+    LaunchedEffect(isShown, isLogged) { FrameMeter.set(isShown, isLogged) }
     val overlay = rememberSheetPerformer()
     Themed(palette) { CompositionLocalProvider(LocalActionHandler provides overlay) {
         Surface(Modifier.fillMaxSize().nestedScroll(EinkScrolling)) {
@@ -265,7 +277,8 @@ private fun RootView() {
                 BackHandler(onBack = app::closeSheet)
                 SheetView(sheet, app::closeSheet)
             }
-            if (app.fullScreen == null) {
+            // The reader has its own.
+            if ((app.fullScreen == null || app.sheet != null) && app.openSheets.isEmpty()) {
                 UndoBar(app)
             }
         }
@@ -296,6 +309,9 @@ private fun RootView() {
         val isCovered = AppSettings.options.hidesInAppSwitcher
         LaunchedEffect(isCovered) { MainActivity.current?.let { AppLock.setCovered(it, isCovered) } }
         // Dialogs would be above the lock.
-        if (AppLock.isLocked) LockView() else StartupPrompts(app)
+        if (AppLock.isLocked) LockView() else {
+            StartupPrompts(app)
+            MissingLockDialog()
+        }
     } }
 }

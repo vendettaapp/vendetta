@@ -4,11 +4,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.VendettaApp
+import party.cleo.vendetta.core.erasedCopyFileName
 
 /** The page cache on disk. */
 object PageFiles {
@@ -16,8 +16,7 @@ object PageFiles {
     private val folder by lazy { File(VendettaApp.context.cacheDir, "Pages") }
     fun path(name: String) = File(folder, name)
     /** The path for a copy without hidden parts. Downloaded pages aren't changed themselves. For them, [file] is a path. */
-    fun erasedCopyPath(file: String, name: String) = path((if ('/' in file) sha(file) else file) + "-$name")
-    private fun sha(text: String) = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+    fun erasedCopyPath(file: String, name: String) = path(erasedCopyFileName(file, name))
 
     fun write(data: ByteArray, to: File) {
         folder.mkdirs()

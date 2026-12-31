@@ -51,6 +51,7 @@ import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -88,7 +89,6 @@ import party.cleo.vendetta.design.rememberSharing
 import party.cleo.vendetta.design.rememberZoom
 import party.cleo.vendetta.design.semibold
 import party.cleo.vendetta.reader.coverImage
-import party.cleo.vendetta.reader.notAnImageError
 
 /** All covers of a series, large, to look at, share or use. `current` is the one that shows now. */
 // parity: series.covers, series.own-cover
@@ -184,7 +184,7 @@ fun CoverViewer(tracker: Tracker, series: String, title: String, current: String
 private fun readPhoto(context: Context, address: Uri): ByteArray {
     val file = File.createTempFile("photo", null, context.cacheDir)
     return try {
-        (context.contentResolver.openInputStream(address) ?: throw notAnImageError).use { from -> file.outputStream().use(from::copyTo) }
+        (context.contentResolver.openInputStream(address) ?: throw IOException(T.android.theFileCantBeRead)).use { from -> file.outputStream().use(from::copyTo) }
         coverImage(file, 0.5)
     } finally { file.delete() }
 }

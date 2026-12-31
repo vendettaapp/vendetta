@@ -17,6 +17,7 @@ import party.cleo.vendetta.core.PageRegion
 import party.cleo.vendetta.core.PageLocation
 import party.cleo.vendetta.core.ReaderBackground
 import party.cleo.vendetta.core.SessionUpdate
+import party.cleo.vendetta.core.ReaderTransition
 import party.cleo.vendetta.core.ReadingSession
 import party.cleo.vendetta.core.SessionConditions
 import party.cleo.vendetta.settings.AppLock
@@ -27,7 +28,7 @@ val writeDispatcher = Dispatchers.IO.limitedParallelism(1)
 
 private val now get() = SystemClock.elapsedRealtime() / 1000.0
 /** The session with the current conditions. They are compared before every call that depends on them, so it never uses old ones. */
-private val ReaderModel.updatedSession: ReadingSession get() {
+val ReaderModel.updatedSession: ReadingSession get() {
     val current = SessionConditions(
         options, isPrivate, Connection.isExpensive, downloadsNextChapters = AppSettings.options.downloadAheadCount > 0u, isLocked = AppLock.isLocked, tracking = libraryEntry?.tracking,
     )
@@ -41,20 +42,22 @@ private val ReaderModel.updatedSession: ReadingSession get() {
 /** Does what the session asks for. */
 private fun ReaderModel.handle(update: SessionUpdate) {
     hasCountedProgress = update.hasCountedProgress
+    if (update.endsWayBack) returnPosition = null
     for (progressUpdate in update.progressUpdates) app.scope.launch(writeDispatcher) { logErrors { app.core.recordReading(tracker, item, progressUpdate.progress, progressUpdate.seconds) } }
-    update.finishedChapter?.let(::chapter)?.let { finishChapter(it.chapter) }
+    update.finishedChapter?.let(::chapter)?.let { finishChapter(it.chapter, update.hasFinishedNewest) }
     if (update.shouldDownloadNext) app.scope.launch {
         val current = current.id
         withContext(writeDispatcher) { logErrors { app.core.downloadAhead(tracker, item, chapters, current) } }
         app.downloads.run("the next chapters are downloaded while reading")
     }
-    if (update.shouldOpenNext) appendChapter(current)
+    if (update.shouldOpenNext) openNeighbor(current, isNext = true)
 }
-private fun ReaderModel.finishChapter(chapter: Chapter) = app.scope.launch {
-    val isNewest = next(chapter) == null
+private fun ReaderModel.finishChapter(chapter: Chapter, isNewest: Boolean) = app.scope.launch {
     // Waits until the last pages are saved.
     failure {
         val completion = withContext(writeDispatcher) { app.core.finishChapter(tracker, item, chapter, isNewest) }
+        // The server of the source learns about it now, not only when the reader is closed.
+        app.downloads.run("a chapter is finished")
         if (completion.isSaved) {
             app.librariesChanged()
             updateHistory()
@@ -77,12 +80,8 @@ fun ReaderModel.startReading(chapter: ReaderChapter) {
     handle(start.update)
 }
 
-/** The visible point of a page, from 0 to 1. For a page above the middle of the screen it is the end, for one below it the start. */
-fun ReaderModel.visibleCenter(page: ReaderPage): Double {
-    fun position(chapter: String, page: Int) = openChapters.indexOfFirst { it.id == chapter } * 10_000 + page
-    val distance = position(page.chapter, page.index) - position(current.id, this.page)
-    return if (distance == 0) offset else if (distance < 0) 1.0 else 0.0
-}
+/** The visible point of a page, from 0 to 1. */
+fun ReaderModel.visibleCenter(page: ReaderPage) = session.visibleCenter(page.location, offset)
 
 // parity: reader.opening
 /** `lastPage` is the last one if two pages are side by side. */
@@ -95,7 +94,9 @@ fun ReaderModel.pageReached(page: ReaderPage, offset: Double, lastPage: ReaderPa
     if (!isElsewhere && hasCountedProgress) return
     if (isElsewhere) {
         // parity: reader.chapter-names
-        if (chapter !== current) options.chapterStartNotice(mode, chapter.chapter.name, current.sourceChapter?.group, chapter.sourceChapter?.group)?.let(::showNotice)
+        if (chapter !== current) {
+            options.chapterStartNotice(mode, chapter.chapter.name, current.sourceChapter?.group, chapter.sourceChapter?.group)?.let(::showNotice)
+        }
         current = chapter
         this.page = page.index
         isAtTransition = false
@@ -108,7 +109,8 @@ fun ReaderModel.pageReached(page: ReaderPage, offset: Double, lastPage: ReaderPa
 fun ReaderModel.updatePaperColor(page: ReaderPage) {
     if (options.background != ReaderBackground.PAGE || current.pages.getOrNull(this.page) !== page) return
     // Both halves of a split page have the same color.
-    PageRegion.entries.firstNotNullOfOrNull { loader.cachedPage(page, renderOptions(it))?.paperColor }?.let { paperColor = it }
+    val neighbor = neighbor(page)
+    PageRegion.entries.firstNotNullOfOrNull { loader.cachedPage(page, renderOptions(it, neighbor))?.paperColor }?.let { paperColor = it }
 }
 
 fun ReaderModel.transitionReached(transition: ReaderTransition) {
@@ -123,8 +125,8 @@ fun ReaderModel.transitionReached(transition: ReaderTransition) {
 
 /** Has to be called when a transition gets visible. Loads the chapter behind it. */
 fun ReaderModel.transitionShown(transition: ReaderTransition) {
-    if (transition.after == null) chapter(transition.before)?.let(::appendChapter)
-    if (transition.before == null) chapter(transition.after)?.let(::prependChapter)
+    if (transition.after == null) chapter(transition.before)?.let { openNeighbor(it, isNext = true) }
+    if (transition.before == null) chapter(transition.after)?.let { openNeighbor(it, isNext = false) }
 }
 
 /** Loads the visible pages, and the ones that the session expects next. */
@@ -133,13 +135,14 @@ fun ReaderModel.loadAround(visiblePages: List<ReaderPage>) {
     val plan = updatedSession.loadPlan(firstPage.location, visiblePages.last().location, now, DeviceLoad.isHigh)
     fun pages(locations: List<PageLocation>) = locations.mapNotNull { chapter(it.chapter)?.pages?.getOrNull(it.page.toInt()) }
     loader.spreadDetectionRatio = options.spreadDetectionRatio(mode)
-    loader.load(pages(plan.pages), pages(plan.pagesToDecode), renderOptions())
+    loader.load(pages(plan.pages), pages(plan.pagesToDecode).associateWith { renderOptions(neighbor = neighbor(it)) })
 }
 
-/** Has to be called when the end of a loaded page was visible. */
+// parity: reader.missing-pages
+/** Has to be called when the end of a loaded or missing page was visible. */
 fun ReaderModel.pageEndSeen(page: ReaderPage) {
     val chapter = chapter(page.chapter) ?: return
-    if (page !== chapter.pages.lastOrNull() || !page.isLoaded) return
+    if (page !== chapter.pages.lastOrNull() || !page.isSettled || chapter.pages.none { it.isLoaded }) return
     checkRepeatedParts(chapter)
     if (chapter.isFinished) return
     handle(updatedSession.markEndSeen(chapter.id, now))
@@ -150,16 +153,15 @@ fun ReaderModel.pageEndSeen(page: ReaderPage) {
 fun ReaderModel.scrubTo(index: Int) {
     val page = current.pages.getOrNull(index) ?: return
     if (index == this.page && !isAtTransition) return
+    returnPosition = jumpStart
     isReading = false
     session.startSkimming()
-    if (returnPosition == null) returnPosition = currentReturnPosition
     viewer?.goTo(page, 0.0)
 }
 
 fun ReaderModel.continueReading() {
     isReading = true
     session.stopSkimming()
-    returnPosition = null
     recordInteraction()
 }
 

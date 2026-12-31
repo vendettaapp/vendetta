@@ -27,6 +27,7 @@ struct CommentsSheet: View {
                 PageScreen(tracker: tracker, ref: page)
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button(T.common.done) { dismiss() } } }
             }
+            .modifier(UndoBar(bottom: 8))
             .opaqueSheet()
         }
     }

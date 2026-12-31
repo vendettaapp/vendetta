@@ -25,12 +25,12 @@ struct FindSourcesScreen: View {
                             Text(T.finding.left(Int(search.pendingCount))).monospacedDigit()
                         }
                         Button(T.common.cancel, role: .destructive) { change { try $0.endSourceSearch(tracker: tracker.id) } }
-                    } footer: { if let pause = app.downloads.pauseReason { Text(pause) } }
+                    } footer: { if let pause = app.downloads.pauseReason { Text(pause).muted() } }
                 } else if search.unsearchedCount > 0 {
                     SwiftUI.Section {
                         Text(T.finding.withoutSource(Int(search.unsearchedCount)))
                         Button(T.finding.findSources) { change { _ = try $0.startSourceSearch(tracker: tracker.id) } }
-                    } footer: { Text(T.finding.whatHappens) }
+                    } footer: { Text(T.finding.whatHappens).muted() }
                 } else if search.ambiguous.isEmpty, search.found.isEmpty {
                     ContentUnavailableView(T.finding.everythingHasOne, systemImage: "checkmark.circle")
                 } else if !search.ambiguous.isEmpty {
@@ -38,8 +38,8 @@ struct FindSourcesScreen: View {
                 }
                 if !search.ambiguous.isEmpty {
                     SwiftUI.Section { ForEach(search.ambiguous, id: \.item.id) { row in line(row) { linking = SeriesToLink(item: row.item) } } } header: {
-                        Text("\(T.matching.checkThese) · \(search.ambiguous.count)")
-                    } footer: { Text(T.finding.chooseTheSource) }
+                        Text("\(T.matching.checkThese) · \(search.ambiguous.count)").muted()
+                    } footer: { Text(T.finding.chooseTheSource).muted() }
                 }
                 if !search.found.isEmpty {
                     SwiftUI.Section("\(T.matching.found) · \(search.found.count)") { ForEach(search.found, id: \.item.id) { row in line(row) { app.show(row.item.id, of: tracker.id) } } }
@@ -66,7 +66,7 @@ struct FindSourcesScreen: View {
                 Cover(url: row.item.cover, width: Sizes.cover, isMature: row.item.mature)
                 VStack(alignment: .leading, spacing: Sizes.lines) {
                     Text(row.item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
-                    Text(row.text).font(.footnote).foregroundStyle(.secondary)
+                    Text(row.text).font(.footnote).muted()
                 }
                 .multilineTextAlignment(.leading)
             }

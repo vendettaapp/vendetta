@@ -191,7 +191,7 @@ fn assert_library_is_complete(core: &Vendetta) {
 
     let history = core.history(all(), String::new(), HistoryFilter::All, 0, 10).unwrap();
     assert_eq!(history.iter().map(|h| (h.item.title.as_str(), h.progress.chapter.as_str())).collect::<Vec<_>>(), [("Left", "c7"), ("A of two", "c1"), ("A", "c1")], "chapter 1 was read on both trackers");
-    let spent = core.reading_statistics(all(), StatisticsPeriod::All, vec![]).unwrap();
+    let spent = core.reading_statistics(all(), StatisticsPeriod::All, 0, vec![]).unwrap();
     assert_eq!((spent.seconds, spent.chapter_count), (710, 8));
 
     let options = core.app_options().unwrap();
@@ -254,6 +254,39 @@ fn migrates_library_of_0_1_1() {
     futures::executor::block_on(here.restore_backup(backup, None)).unwrap();
     let after = here.store.export_tables().unwrap();
     assert_eq!((after.readings.len(), after.chapter_marks), (before.readings.len(), before.chapter_marks), "restoring must not add anything twice");
+}
+
+#[test]
+fn library_from_before_an_update_knows_its_backups() {
+    let f = Fixture::new();
+    let data = std::path::PathBuf::from(f.data());
+    std::fs::create_dir_all(data.join("backups")).unwrap();
+    database(&data.join("vendetta.db")).execute_batch(LIBRARY_0_1_1).unwrap();
+    // Names had no id then.
+    std::fs::write(data.join(format!("backups/{}.gz", crate::store::now() - 60)), "a backup").unwrap();
+    f.open().create_local_backup_if_due().unwrap();
+    crate::backup::local_backups::restore_pre_update_library(f.data()).unwrap();
+    let core = f.open();
+    assert_eq!(core.local_backups().into_iter().map(|b| b.label).collect::<Vec<_>>(), [None]);
+    assert!(core.latest_regular_backup().is_some());
+}
+
+/// It is the only file of that library, and the copy from before an update belongs to the open one.
+#[test]
+fn export_of_an_older_library_changes_nothing() {
+    let f = Fixture::new();
+    let core = f.open();
+    let (path, copy) = (core.data_dir().join("aside-5.db"), core.data_dir().join("before-5.db"));
+    let db = database(&path);
+    db.execute_batch(LIBRARY_0_1_1).unwrap();
+    std::fs::write(&copy, "of the open library").unwrap();
+    assert!(!core.export_set_aside_library(5).unwrap().is_empty());
+    assert_eq!(db.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap(), MIGRATIONS_IN_0_1_1 as i64);
+    assert_eq!(std::fs::read(&copy).unwrap(), b"of the open library");
+    drop(db);
+    // Once it is the open one, that copy would bring back the wrong library.
+    core.open_set_aside_library(5).unwrap();
+    assert!(!copy.exists());
 }
 
 #[test]
@@ -418,7 +451,7 @@ fn timings() {
         time("history of all, each series once", 5, &|| assert_eq!(core.store.history(&[one()], &HistoryQuery { latest_only: true, ..Default::default() }, 0, 100).unwrap().len(), 100));
         time("chapters read of one series", 20, &|| assert!(!core.series_history(one(), "s1".into()).unwrap().is_empty()));
         time("remember a page", 20, &|| core.record_reading(one(), SeriesItem { id: "s1".into(), title: "S".into(), ..Default::default() }, reading(3), 5).unwrap());
-        time("statistics of all", 5, &|| drop(core.reading_statistics(all(), StatisticsPeriod::Year, vec![]).unwrap()));
+        time("statistics of all", 5, &|| drop(core.reading_statistics(all(), StatisticsPeriod::Year, 0, vec![]).unwrap()));
         time("make a backup", 2, &|| drop(core.create_backup().unwrap()));
         let backup = core.create_backup().unwrap();
         report += &format!("{:<34}{:>9.2} MB\n", "size of the backup", backup.len() as f64 / 1e6);
@@ -431,4 +464,54 @@ fn timings() {
         report += &format!("{:<34}{:>9.2} MB\n", "size of the database", size as f64 / 1e6);
     }
     panic!("{report}");
+}
+
+/// The options of categories came later than the log.
+#[test]
+fn logged_changes_of_categories_can_still_be_undone() {
+    let f = Fixture::new();
+    std::fs::create_dir_all(f.data()).unwrap();
+    let db = database(&Path::new(&f.data()).join("vendetta.db"));
+    let migration_count = MIGRATIONS.iter().position(|sql| sql.contains("ALTER TABLE categories ADD COLUMN options")).unwrap();
+    db.execute_batch(&format!("BEGIN; {} COMMIT;", MIGRATIONS[MIGRATIONS_IN_0_1_1..migration_count].join(";\n"))).unwrap();
+    db.pragma_update(None, "user_version", migration_count as i64).unwrap();
+    db.execute_batch(r#"
+        INSERT INTO categories VALUES ('one', 'Later', 2, '"hidden"');
+        INSERT INTO actions VALUES (1, unixepoch() - 60, ''), (2, unixepoch() - 30, '');
+        INSERT INTO changes (action, place, key, before, after) VALUES
+            (1, 'categories', '["one","Best"]', '{"tracker":"one","name":"Best","position":1,"rule":"\"locked\""}', NULL),
+            (2, 'categories', '["one","Later"]', '{"tracker":"one","name":"Later","position":2,"rule":"\"shown\""}', NULL),
+            (2, 'categories', '["one","Later"]', NULL, '{"tracker":"one","name":"Later","position":2,"rule":"\"hidden\""}');
+    "#).unwrap();
+    drop(db);
+    let core = f.open();
+    for change in core.recent_changes().unwrap() {
+        assert!(change.can_undo, "{}", change.label);
+        core.undo_change(change.id).unwrap();
+    }
+    let categories: Vec<_> = core.categories("one".into()).unwrap().into_iter().map(|c| (c.name, c.rule)).collect();
+    assert_eq!(categories, [("Best".to_owned(), crate::CategoryRule::Locked), ("Later".to_owned(), crate::CategoryRule::Shown)]);
+}
+
+/// A development version kept these in the cache, which an update of the plugin clears.
+#[test]
+fn pages_changed_by_hand_leave_the_cache() {
+    let f = Fixture::new();
+    std::fs::create_dir_all(f.data()).unwrap();
+    let db = database(&Path::new(&f.data()).join("vendetta.db"));
+    let migration_count = MIGRATIONS.iter().position(|sql| sql.contains("CREATE TABLE rebuilt_pages")).unwrap();
+    db.execute_batch(&format!("BEGIN; {} COMMIT;", MIGRATIONS[MIGRATIONS_IN_0_1_1..migration_count].join(";\n"))).unwrap();
+    db.pragma_update(None, "user_version", migration_count as i64).unwrap();
+    db.execute_batch(r#"
+        INSERT INTO members (tracker, id, series, item) VALUES ('one', 'a/b_', 1, '{}'), ('one', 'a', 2, '{}');
+        INSERT INTO page_cache VALUES
+            ('one', 'pages/a/b_/v1 c1', '{"images":2,"is_by_hand":true,"heights":[9,9],"pages":[[[0,0,9],[1,0,9]]],"next":[2,0]}', unixepoch()),
+            ('one', 'pages/a/c2', '{"images":2,"is_searched":true,"heights":[9,9],"pages":[[[0,0,9]],[[1,0,9]]],"next":[2,0]}', unixepoch()),
+            ('one', 'pages/a/c3', 'broken', unixepoch()), ('one', '["chapters",["a"]]', '[]', unixepoch());
+    "#).unwrap();
+    drop(db);
+    let core = f.open();
+    core.clear_cache().unwrap();
+    let pages = |series: &str, chapter: &str| core.store.rebuilt_pages("one", series, chapter).unwrap().into_iter().map(|saved| saved.images).collect::<Vec<_>>();
+    assert_eq!((pages("a/b_", "v1 c1"), pages("a", "c2")), (vec![2], vec![]));
 }

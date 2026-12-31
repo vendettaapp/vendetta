@@ -128,6 +128,7 @@ class Tile(@DrawableRes val icon: Int, val color: Color) {
         val find get() = Tile(R.drawable.ic_search, Color(0xff007aff))
         val move get() = Tile(R.drawable.ic_swap_horiz, Color(0xff34c759))
         val languages get() = Tile(R.drawable.ic_language, Color(0xff007aff))
+        val test get() = Tile(R.drawable.ic_speed, Color(0xff34c759))
         val files get() = Tile(R.drawable.ic_folder_fill, Color(0xff007aff))
         val komga get() = Tile(R.drawable.ic_library_books_fill, Color(0xff5856d6))
         val kavita get() = Tile(R.drawable.ic_library_books_fill, Color(0xff34c759))

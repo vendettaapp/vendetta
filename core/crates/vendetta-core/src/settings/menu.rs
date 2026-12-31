@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::backup::account_import::IMPORTERS;
 use crate::library::text_search::normalize_text;
 use crate::settings::options::choices;
 use crate::t;
@@ -68,7 +69,12 @@ impl SettingsScreen {
 
 impl SettingsScreen {
     /// The settings on screens that the apps implement themselves, with search keywords.
-    fn native_rows(self) -> &'static [(crate::texts::Text, &'static str)] {
+    fn native_rows(self) -> Vec<(String, &'static str)> {
+        let accounts = if self == Self::Backup { IMPORTERS } else { &[] };
+        let accounts = accounts.iter().map(|importer| (t::import::from_app(importer.name()), "account library"));
+        self.fixed_native_rows().iter().map(|(title, words)| (title.get().to_owned(), *words)).chain(accounts).collect()
+    }
+    fn fixed_native_rows(self) -> &'static [(crate::texts::Text, &'static str)] {
         match self {
             Self::Sources => &[
                 (t::settings_menu::GET_SOURCES, "extensions install plugins mihon tachiyomi"),
@@ -82,7 +88,7 @@ impl SettingsScreen {
                 (t::servers::SERVERS, "komga kavita suwayomi tachidesk own comics self-hosted address"),
             ],
             Self::Comments => &[(t::settings_menu::SHOW_COMMENTS_FROM, "comick provider talk discussion turn off")],
-            Self::Backup => &[(t::settings_menu::BACK_UP_NOW, ""), (t::settings_menu::EXPORT_A_BACKUP, "save file"), (t::settings_menu::RESTORE_A_BACKUP, "import file"), (t::settings_menu::COPY_TO_A_FOLDER, "icloud drive files automatic"), (t::backup::BACKUP_PASSWORD, "encrypt encryption protect files"), (t::settings_menu::IMPORT_FROM_ANOTHER_APP, "mihon tachiyomi aidoku paperback migrate tachibk")],
+            Self::Backup => &[(t::settings_menu::BACK_UP_NOW, ""), (t::settings_menu::EXPORT_A_BACKUP, "save file"), (t::settings_menu::RESTORE_A_BACKUP, "import file"), (t::settings_menu::COPY_TO_A_FOLDER, "icloud drive files automatic"), (t::backup::BACKUP_SERVER, "webdav nextcloud owncloud nas cloud upload automatic copy"), (t::backup::BACKUP_PASSWORD, "encrypt encryption protect files"), (t::backup::EXPORT_FOR_MIHON, "tachiyomi tachibk fork switch app"), (t::settings_menu::IMPORT_FROM_ANOTHER_APP, "mihon tachiyomi aidoku paperback migrate tachibk")],
             Self::Storage => &[
                 (t::settings_menu::CHAPTER_PAGES, "clear cache"),
                 (t::settings_menu::COVERS, "clear cache images"),
@@ -156,7 +162,9 @@ const KEYWORDS: &[(&str, &str)] = &[
     ("logs:interface", "touches navigation verbose debug"),
     ("logs:database", "sql slow verbose debug"),
     ("logs:background", "jobs battery notifications verbose debug"),
+    ("logs:frames", "fps lag slow stutter performance verbose debug"),
     ("showsTouches", "fingers taps pointer screenshot recording debug demo"),
+    ("showsFrames", "fps lag slow stutter performance dropped debug"),
     ("showsPageNumber", "show count"),
     ("showsClock", "time battery"),
     ("stopsAtBreaks", "next pull infinite webtoon scroll"),
@@ -211,7 +219,9 @@ const KEYWORDS: &[(&str, &str)] = &[
     ("notifiesWhen", "quiet hours night do not disturb daily digest summary"),
     ("activity", "sync status refused waiting changes failed errors"),
     ("lastChecks", "why no notification alert missing background"),
+    ("silentSeries", "why no notification alert missing muted quiet"),
     ("checksEvery", "background refresh interval battery"),
+    ("checksOnlyWhenDue", "smart update schedule release battery data background"),
     ("afterReading", "delete remove offline downloads"),
     ("dim", "custom brightness filter color"),
     ("warmth", "custom night blue light filter color"),
@@ -231,7 +241,8 @@ const KEYWORDS: &[(&str, &str)] = &[
     ("pageInvert", "invert tap zones"),
     ("stripInvert", "invert tap zones"),
     ("paddingUse", "landscape portrait webtoon side padding"),
-    ("skipsRead", "skip chapters marked read filtered duplicate"),
+    ("skipsRead", "skip chapters marked read duplicate"),
+    ("skipsFiltered", "hidden bookmarked downloaded unread extras"),
     ("buttons", "toolbar bottom bar customize reorder"),
     ("backdrop", "color colour theme"),
     ("fullSize", "quality image high resolution downsample"),
@@ -294,8 +305,8 @@ impl Vendetta {
                     look((screen, page), Some(&row.id), [&row.label, &in_english.label], [&place, &english], &format!("{words} {} {}", choices(row), choices(in_english)));
                 }
             }
-            for (title, words) in screen.native_rows() {
-                look((screen, None), None, [title.get(), title.english()], [&[&called], &[&english]], words);
+            for ((title, words), (in_english, _)) in screen.native_rows().iter().zip(with_language(Some("en"), || screen.native_rows())) {
+                look((screen, None), None, [title, &in_english], [&[&called], &[&english]], words);
             }
         }
         named.append(&mut others);
@@ -343,7 +354,7 @@ mod tests {
         let json = |value: serde_json::Result<String>| value.unwrap();
         let known = json(serde_json::to_string(&core.app_options().unwrap())) + &json(serde_json::to_string(&core.reader_options(crate::ReaderScope::All).unwrap()));
         for (id, _) in KEYWORDS {
-            let elsewhere = ["matureContent", "theme", "lightTheme", "darkTheme", "themes", "pages", "ownAccent", "groups", "clearHistory", "tabs", "unwanted", "updatesTracker", "addsWhenReading", "changesStatus", "linksNew", "appIcon", "doubleTapZooms", "changes", "showsTurns", "activity", "lastChecks", "log"];
+            let elsewhere = ["matureContent", "theme", "lightTheme", "darkTheme", "themes", "pages", "ownAccent", "groups", "clearHistory", "tabs", "unwanted", "updatesTracker", "addsWhenReading", "changesStatus", "linksNew", "appIcon", "doubleTapZooms", "changes", "showsTurns", "activity", "lastChecks", "silentSeries", "log"];
             assert!(elsewhere.contains(id) || id.starts_with("logs:") || known.contains(&format!("\"{id}\":")), "{id} is no setting");
         }
     }
@@ -354,7 +365,7 @@ mod tests {
         let missing: Vec<_> = [
             ("default reading mode", "mode"), ("default rotation type", "rotation"), ("double tap to zoom", "doubleTapZooms"), ("disable zoom out", "disablesZoomOut"), ("keep screen on", "keepsAwake"),
             ("show page number", "showsPageNumber"), ("background color", "backdrop"), ("animate page transitions", "animatesTurns"),
-            ("skip chapters marked read", "skipsRead"), ("always show chapter transition", "showsTurns"), ("tap zones", "pageTaps"), ("invert tap zones", "stripInvert"),
+            ("skip chapters marked read", "skipsRead"), ("skip filtered chapters", "skipsFiltered"), ("always show chapter transition", "showsTurns"), ("tap zones", "pageTaps"), ("invert tap zones", "stripInvert"),
             ("scale type", "fit"), ("zoom start position", "fit"), ("crop borders", "cropsStrips"), ("automatically zoom into wide images", "wide"), ("split wide pages", "wide"),
             ("invert split page placement", "wide"), ("rotate wide pages", "stripWide"), ("side padding", "padding"), ("volume keys", "volumeKeys"),
             ("invert volume keys", "volumeKeys"), ("long tap", "hold"), ("custom brightness", "ownBrightness"), ("color filter", "warmth"), ("grayscale", "grayscale"),
@@ -471,7 +482,7 @@ mod tests {
                 }).collect();
                 json!({ "title": title, "footer": footer, "rows": rows })
             }).collect();
-            json!({ "name": screen.label(), "sections": sections, "others": screen.native_rows().iter().map(|(name, _)| name.get()).collect::<Vec<_>>() })
+            json!({ "name": screen.label(), "sections": sections, "others": screen.native_rows().into_iter().map(|(name, _)| name).collect::<Vec<_>>() })
         }).collect();
         let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../spec/settings.json");
         // The folder is missing when only the core was copied.

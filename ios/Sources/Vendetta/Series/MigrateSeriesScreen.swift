@@ -33,6 +33,8 @@ struct MigrateSeriesScreen: View {
         let from: LinkedSource
         let to: MigrationTarget
         let series: [MigratableSeries]
+        /// The sheet would show an old state of the switch.
+        let keepsOldSource: Bool
     }
 
     var body: some View {
@@ -48,17 +50,18 @@ struct MigrateSeriesScreen: View {
                     ForEach(sources.filter { $0.id != from?.source || $0.backend != from?.backend }, id: \.self) { Text(name($0)).tag(Optional(MigrationTarget.one($0))) }
                 }
             } footer: {
-                let notes = [from.flatMap { $0.isInstalled ? nil : T.moving.notInstalled(source: $0.name) }, to == .all ? T.moving.toAnyOfThem : nil]
-                if notes.contains(where: { $0 != nil }) { Text(Texts.joinSentences(notes[0], notes[1])) }
+                let problem = !candidateSeries.isEmpty && linkedSources.isEmpty ? T.moving.noneHasASource : from.flatMap { $0.isInstalled ? nil : T.moving.notInstalled(source: $0.name) }
+                let notes = [problem, to == .all ? T.moving.toAnyOfThem : nil]
+                if notes.contains(where: { $0 != nil }) { Text(Texts.joinSentences(notes[0], notes[1])).muted() }
             }
             SwiftUI.Section {
                 Toggle(T.moving.keepTheOldSourceToo, isOn: $keepsOldSource)
             } footer: {
-                Text(T.moving.theNewOneIsUsed)
+                Text(T.moving.theNewOneIsUsed).muted()
             }
             Button(from.map { T.moving.lookFor($0.seriesCount) } ?? T.moving.lookForSeries) {
                 guard let from, let to else { return }
-                do { plan = MigrationPlan(from: from, to: to, series: try app.core.seriesOnSource(tracker: tracker.id, place: from.backend, source: from.source, among: candidateSeries)) } catch { self.error = error.core }
+                do { plan = MigrationPlan(from: from, to: to, series: try app.core.seriesOnSource(tracker: tracker.id, place: from.backend, source: from.source, among: candidateSeries), keepsOldSource: keepsOldSource) } catch { self.error = error.core }
             }
             .disabled(from == nil || to == nil)
         }
@@ -67,6 +70,7 @@ struct MigrateSeriesScreen: View {
         // The other list leaves it out, but it may have been picked there before.
         .onChange(of: from) { if let source = to?.source, source.id == from?.source, source.backend == from?.backend { to = nil } }
         .onAppear(perform: reload)
+        .onChange(of: app.undoCount, reload)
         .task {
             guard sources.isEmpty else { return }
             do { sources = try await app.core.migrationTargets() } catch { self.error = error.core }
@@ -98,11 +102,12 @@ struct MigrateSeriesScreen: View {
                 })
             },
             search: { try await app.core.searchForMigration(query: $0, from: m.from, to: m.to.source).map { option($0, in: m.to, nil) } },
-            warning: !keepsOldSource ? T.moving.isUnlinked(old: m.from.name) : m.to.source.map { T.moving.staysLinked(new: $0.name, old: m.from.name) } ?? T.moving.theNewOneIsUsed
+            explain: { explainMigration(moved: UInt32($0), left: UInt32($1), old: m.from.name, new: m.to.source?.name, keepsOld: m.keepsOldSource) }
         ) { picks in
             let moves = picks.map { series, link in SeriesMigration(series: series, link: link) }
-            try app.core.migrateSeries(tracker: tracker.id, place: m.from.backend, source: m.from.source, moves: moves, keepsOld: keepsOldSource)
+            let step = try app.core.migrateSeries(tracker: tracker.id, place: m.from.backend, source: m.from.source, moves: moves, keepsOld: m.keepsOldSource)
             app.linksChanged()
+            app.offerUndo(step)
         }
     }
 

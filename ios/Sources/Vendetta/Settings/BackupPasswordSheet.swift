@@ -16,6 +16,7 @@ struct BackupPasswordSheet: View {
     @State private var repeated = ""
     @State private var isWrong = false
     @State private var isBusy = false
+    @State private var confirmsRemoval = false
     @State private var error: CoreError?
     @FocusState private var focus: Field?
     @Environment(\.dismiss) private var dismiss
@@ -37,16 +38,19 @@ struct BackupPasswordSheet: View {
                     if isNew {
                         SecureField(T.backup.repeatPassword, text: $repeated).focused($focus, equals: .repeated).submitLabel(.done).onSubmit { send() }
                     }
-                } footer: { Text(footer) }
+                } footer: { Text(footer).muted() }
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 if case .set(let remove?) = purpose {
                     SwiftUI.Section {
-                        Button(T.backup.removePassword, role: .destructive) {
-                            do {
-                                try remove()
-                                dismiss()
-                            } catch { self.error = error.core }
-                        }
+                        Button(T.backup.removePassword, role: .destructive) { confirmsRemoval = true }
+                            .confirmationDialog(T.backup.removePasswordQuestion, isPresented: $confirmsRemoval, titleVisibility: .visible) {
+                                Button(T.backup.removePassword, role: .destructive) {
+                                    do {
+                                        try remove()
+                                        dismiss()
+                                    } catch { self.error = error.core }
+                                }
+                            } message: { Text(T.backup.removePasswordText) }
                     }
                 }
             }

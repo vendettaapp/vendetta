@@ -3,14 +3,15 @@
 use std::collections::HashMap;
 
 use super::app::AppOptions;
-use super::colors::{parse_rgb, luminance, theme_color};
+use super::colors::{luminance, mix, parse_rgb, readable, readable_on, theme_color};
 use super::options::CornerStyle;
 use super::styles::{Style, resolve_style};
 use crate::trackers::manifest::{Theme, ThemeVariant, Tracker};
 
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Appearance {
-    /// `#rrggbb` or `#rrggbbaa` by name. Only `bar` and the colors of ranks can be missing.
+    /// `#rrggbb` or `#rrggbbaa` by name. Only `bar` and the colors of ranks can be missing. `mark` is `primary` where it is drawn on the
+    /// background, such as for checkmarks and bars, and `onMark` is for text on it.
     pub colors: HashMap<String, String>,
     pub is_dark: bool,
     /// Whether the user selected this theme for both modes, so that it doesn't follow the device.
@@ -53,19 +54,25 @@ pub fn resolve_appearance(tracker: &Tracker, options: &AppOptions, is_dark: bool
     }
     remove_invalid_colors(&mut variant.colors);
 
-    if let Some(accent) = options.accent.as_ref().filter(|a| parse_rgb(a).is_some()) {
-        let on = if luminance(accent) > 0.4 { "#000000" } else { "#ffffff" };
-        variant.colors.extend([("primary", accent.as_str()), ("link", accent), ("onPrimary", on)].map(|(k, v)| (k.to_owned(), v.to_owned())));
-    }
     if options.black_background && variant.dark {
         variant.colors.insert("background".into(), "#000000".into());
     }
+    if let Some(accent) = options.accent.as_ref().filter(|a| parse_rgb(a).is_some()) {
+        let on = if luminance(accent) > 0.4 { "#000000" } else { "#ffffff" };
+        let mut backgrounds = ["background", "card", "fill"].map(|part| theme_color(&variant, part)).to_vec();
+        // Some styles tint what is selected.
+        backgrounds.push(mix(&backgrounds[0], accent, 0.1));
+        let mark = readable(accent, &backgrounds);
+        variant.colors.extend([("primary", accent.as_str()), ("link", &mark), ("mark", &mark), ("onPrimary", on)].map(|(k, v)| (k.to_owned(), v.to_owned())));
+    }
     let mut colors = variant.colors.clone();
     colors.extend(REQUIRED_COLORS.map(|part| (part.to_owned(), theme_color(&variant, part))));
-    for (status, like) in STATUS_COLORS {
+    for (name, like) in STATUS_COLORS.into_iter().chain([("mark", "primary")]) {
         let color = colors[like].clone();
-        colors.entry(status.into()).or_insert(color);
+        colors.entry(name.into()).or_insert(color);
     }
+    let on_mark = if parse_rgb(&colors["mark"]) == parse_rgb(&colors["primary"]) { colors["onPrimary"].clone() } else { readable_on(&colors["mark"]).to_owned() };
+    colors.entry("onMark".into()).or_insert(on_mark);
     colors.insert("group".into(), colors[group_color(&colors)].clone());
 
     let mut genres = if options.shows_genre_colors { options.genre_colors.get(&tracker.id).cloned().unwrap_or_default() } else { HashMap::new() };
@@ -87,8 +94,8 @@ pub fn resolve_appearance(tracker: &Tracker, options: &AppOptions, is_dark: bool
 #[uniffi::export]
 pub fn eink_appearance(theme: Option<Theme>, options: &AppOptions) -> Appearance {
     let theme = theme.unwrap_or_default();
-    let white = ["background", "card", "fill", "group", "onPrimary"].map(|part| (part, "#ffffff"));
-    let black = ["border", "text", "mutedText", "primary", "link", "star", "positive", "destructive", "onBar"].map(|part| (part, "#000000"));
+    let white = ["background", "card", "fill", "group", "onPrimary", "onMark"].map(|part| (part, "#ffffff"));
+    let black = ["border", "text", "mutedText", "primary", "mark", "link", "star", "positive", "destructive", "onBar"].map(|part| (part, "#000000"));
     let statuses = STATUS_COLORS.map(|(status, _)| (status, "#000000"));
     Appearance {
         colors: white.into_iter().chain(black).chain(statuses).map(|(k, v)| (k.to_owned(), v.to_owned())).collect(),
@@ -124,6 +131,7 @@ fn group_color(colors: &HashMap<String, String>) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::colors::contrast;
     use crate::settings::styles::{CardLook, HeaderLook, SelectorLook};
     use crate::trackers::manifest::SignIn;
 
@@ -169,6 +177,15 @@ mod tests {
         assert_eq!(night.corner_radius, 5.0);
         assert_eq!(resolve_appearance(&of, &options, false, None).colors["background"], "#222222", "only a dark one turns black");
         assert_eq!(resolve_appearance(&of, &AppOptions { accent: Some("#000080".into()), ..Default::default() }, true, None).colors["onPrimary"], "#ffffff");
+        // Links stay readable, and what the user picked stays behind buttons.
+        for (accent, is_dark) in [("#000000", true), ("#92400e", true), ("#ffffff", false), ("#facc15", false)] {
+            let colors = resolve_appearance(&tracker(&[]), &AppOptions { accent: Some(accent.into()), ..Default::default() }, is_dark, None).colors;
+            assert_eq!((colors["primary"].as_str(), &colors["mark"]), (accent, &colors["link"]));
+            assert!(["background", "card", "fill"].iter().all(|part| contrast(&colors["link"], &colors[*part]) >= 4.5), "{accent}: {}", colors["link"]);
+            assert!(contrast(&colors["mark"], &colors["onMark"]) >= 4.5, "{accent}: {} on {}", colors["onMark"], colors["mark"]);
+        }
+        assert_eq!(resolve_appearance(&of, &AppOptions::default(), true, None).colors["mark"], "#112233");
+        assert_eq!(resolve_appearance(&tracker(&[("primary", "#ff8800"), ("onPrimary", "#ffeedd")]), &AppOptions::default(), true, None).colors["onMark"], "#ffeedd", "the theme has chosen it");
         let colors = |color: &str| [("background", color), ("primary", color)].map(|(k, v)| (k.to_owned(), v.to_owned())).into();
         let dynamic_colors = Some(DynamicColors { light: colors("#eeeeee"), dark: colors("#333333") });
         let of_phone = resolve_appearance(&of, &AppOptions::default(), true, dynamic_colors.clone()).colors;
@@ -190,7 +207,7 @@ mod tests {
             let look = resolve_appearance(&tracker, &options, true, None);
             assert!(look.is_eink && !look.is_dark && look.genres.is_empty());
             assert!(look.colors.values().all(|c| c == "#ffffff" || c == "#000000"), "{:?}", look.colors);
-            assert!(REQUIRED_COLORS.iter().chain(STATUS_COLORS.iter().map(|(s, _)| s)).chain(&["group"]).all(|part| look.colors.contains_key(*part)));
+            assert!(REQUIRED_COLORS.iter().chain(STATUS_COLORS.iter().map(|(s, _)| s)).chain(&["group", "mark", "onMark"]).all(|part| look.colors.contains_key(*part)));
             let style = look.style;
             assert!(style.is_outlined && !style.is_tinted && !style.is_striped && !style.has_glow, "boxes need an edge, and nothing is tinted");
             assert!(style.tabs != SelectorLook::Folder && style.selector != SelectorLook::Folder, "the chosen one is more than another shade");

@@ -1,14 +1,19 @@
 //! Moves many linked series from one source to another at once.
 
-use std::collections::HashSet;
+use std::cmp::Reverse;
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use futures_util::future::join_all;
 
 use crate::all_sources::{BUILT_IN, listed_id, latest_chapter};
+use crate::library::text_search::NameKey;
+use crate::library::undo::Undo;
 use crate::sources::search::{latest_if_plausible, single_title_match};
 use crate::sources::chapter_matching::comparison_key;
 use crate::sources::{ReadingSource, SourceLink, SourceManga, SourceBackend, title_similarity};
 use crate::store::begin_action;
+use crate::texts::{join_sentences, t};
 use crate::{Result, Vendetta};
 
 /// A source that series are linked to.
@@ -49,6 +54,19 @@ pub struct SeriesMigration {
     pub link: SourceLink,
 }
 
+/// What `migrate_series` does to the series that move and to the `left` ones that don't, for the question before it. `new` is `None` if each
+/// one goes to whichever source has it.
+#[uniffi::export]
+fn explain_migration(moved: u32, left: u32, old: &str, new: Option<String>, keeps_old: bool) -> String {
+    let moved = u64::from(moved);
+    let moving = match new {
+        _ if !keeps_old => t::moving::moved_lose_old(moved, old),
+        Some(new) => t::moving::moved_keep_old(moved, new, old),
+        None => t::moving::moved_to_any_keep_old(moved, old),
+    };
+    join_sentences([Some(moving), (left > 0).then(|| t::moving::others_stay(left.into(), old))])
+}
+
 #[uniffi::export]
 impl Vendetta {
     /// The sources that series can be moved to.
@@ -63,7 +81,7 @@ impl Vendetta {
             match sources.iter_mut().find(|u| u.backend == link.backend && u.source == link.source) {
                 Some(u) => u.series_count += 1,
                 None => sources.push(LinkedSource {
-                    is_installed: link.backend != SourceBackend::Device || extensions.iter().any(|e| e.has_source(&link.source)),
+                    is_installed: self.demo || link.backend != SourceBackend::Device || extensions.iter().any(|e| e.has_source(&link.source)),
                     backend: link.backend,
                     source: link.source,
                     name: link.source_name,
@@ -71,17 +89,14 @@ impl Vendetta {
                 }),
             }
         }
-        sources.sort_by(|a, b| b.series_count.cmp(&a.series_count).then_with(|| a.name.cmp(&b.name)));
+        sources.sort_by_cached_key(|s| (Reverse(s.series_count), NameKey::new(&s.name)));
         Ok(sources)
     }
 
     /// The series that are linked to a source, sorted by title.
     pub fn series_on_source(&self, tracker: String, place: SourceBackend, source: String, among: Vec<String>) -> Result<Vec<MigratableSeries>> {
         let library = self.library(tracker.clone())?;
-        let mut seen = HashSet::new();
-        let links = self.links_in_library(&tracker)?.into_iter().filter(|(series, l)| {
-            l.backend == place && l.source == source && (among.is_empty() || among.contains(series)) && seen.insert(series.clone())
-        });
+        let links = self.links_in_library(&tracker)?.into_iter().filter(|(series, l)| l.backend == place && l.source == source && (among.is_empty() || among.contains(series)));
         let mut series_list: Vec<_> = links.map(|(series, link)| {
             let entry = library.iter().find(|e| e.item.id == series);
             MigratableSeries {
@@ -91,7 +106,7 @@ impl Vendetta {
                 series,
             }
         }).collect();
-        series_list.sort_by_cached_key(|m| m.title.to_lowercase());
+        series_list.sort_by_cached_key(|m| NameKey::of_title(&m.title));
         Ok(series_list)
     }
 
@@ -151,33 +166,78 @@ impl Vendetta {
 
     /// Links the series to their new sources, which are used first. With `keeps_old`, the old source stays linked for chapters that the new
     /// one doesn't have.
-    pub fn migrate_series(&self, tracker: String, place: SourceBackend, source: String, moves: Vec<SeriesMigration>, keeps_old: bool) -> Result<()> {
-        let _action = begin_action()?;
+    pub fn migrate_series(&self, tracker: String, place: SourceBackend, source: String, moves: Vec<SeriesMigration>, keeps_old: bool) -> Result<Arc<Undo>> {
+        let (action, count) = (begin_action()?, moves.len() as u64);
+        let library = if tracker == BUILT_IN { self.merged_library()? } else { vec![] };
         for m in moves {
-            let (tracker, series) = self.resolve_series(tracker.clone(), m.series);
-            self.store.add_source_link(&tracker, &series, &m.link)?;
-            // Failed downloads may work with the new source.
-            self.store.retry_jobs(Some((&tracker, &series)))?;
-            if !keeps_old {
-                for old in self.store.source_links(&tracker, &series)?.iter().filter(|l| l.backend == place && l.source == source && **l != m.link) {
+            // The library lists a series once, but several trackers can have a link to the old source.
+            let ids = library.iter().find(|e| e.item.id == m.series).map_or_else(|| vec![m.series.clone()], |e| e.all_ids().cloned().collect());
+            let mut owners = vec![];
+            for id in ids {
+                let (tracker, series) = self.resolve_series(tracker.clone(), id);
+                let old: Vec<_> = self.store.source_links(&tracker, &series)?.into_iter().filter(|l| l.backend == place && l.source == source).collect();
+                if !old.is_empty() {
+                    owners.push((tracker, series, old));
+                }
+            }
+            if owners.is_empty() {
+                let (tracker, series) = self.resolve_series(tracker.clone(), m.series);
+                owners.push((tracker, series, vec![]));
+            }
+            for (tracker, series, old) in owners {
+                self.store.add_source_link(&tracker, &series, &m.link)?;
+                // Failed downloads may work with the new source.
+                self.store.retry_jobs(Some((&tracker, &series)))?;
+                for old in old.iter().filter(|l| !keeps_old && **l != m.link) {
                     self.store.remove_source_link(&tracker, &series, old)?;
                 }
             }
         }
-        Ok(())
+        Ok(Undo::for_action(&action, t::undo::moved_series(count)))
     }
 }
 
 impl Vendetta {
-    /// All links of a library. For the built-in tracker's library, those of all trackers, with the ids as listed there.
+    /// The links of a library, one for each series and source. For the built-in tracker's library, those of all trackers, with the ids as listed there.
     fn links_in_library(&self, tracker: &str) -> Result<Vec<(String, SourceLink)>> {
-        if tracker != BUILT_IN {
-            return self.store.all_source_links(tracker);
-        }
         let mut all = vec![];
-        for owner in self.library_tracker_ids()? {
-            all.extend(self.store.all_source_links(&owner)?.into_iter().map(|(series, link)| (listed_id(&owner, &series), link)));
+        if tracker == BUILT_IN {
+            // The library lists a series once, under the id of one of its trackers.
+            let listed_ids: HashMap<_, _> = self.merged_library()?.into_iter().flat_map(|e| e.other_ids.into_iter().map(move |id| (id, e.item.id.clone()))).collect();
+            for owner in self.library_tracker_ids()? {
+                all.extend(self.store.all_source_links(&owner)?.into_iter().map(|(series, link)| {
+                    let id = listed_id(&owner, &series);
+                    (listed_ids.get(&id).cloned().unwrap_or(id), link)
+                }));
+            }
+        } else {
+            all = self.store.all_source_links(tracker)?;
         }
+        let mut seen = HashSet::new();
+        all.retain(|(series, link)| seen.insert((series.clone(), link.backend, link.source.clone())));
         Ok(all)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::explain_migration;
+    use crate::texts::{languages, with_language};
+
+    #[test]
+    fn the_question_says_what_happens_to_which_series() {
+        let explain = |moved, left, new: Option<&str>, keeps_old| explain_migration(moved, left, "Old", new.map(Into::into), keeps_old);
+        assert_eq!(explain(1, 0, Some("New"), false), "This series will no longer be linked to Old.");
+        assert_eq!(explain(1, 0, Some("New"), true), "This series will use New first, and Old for chapters that New lacks.");
+        assert_eq!(explain(3, 6, Some("New"), false), "These 3 series will no longer be linked to Old. The other 6 aren't moved and stay linked to Old.");
+        assert_eq!(explain(3, 1, None, true), "These 3 series will use their new source first, and Old for chapters missing there. The other one isn't moved and stays linked to Old.");
+        assert_eq!(explain(2, 0, None, false), "These 2 series will no longer be linked to Old.");
+        for (language, _) in languages() {
+            with_language(Some(language), || {
+                let (kept, lost) = (explain(35, 47, Some("New"), true), explain(35, 47, Some("New"), false));
+                assert!(kept.contains("New") && !lost.contains("New"), "{language}: {kept} / {lost}");
+                assert!([&kept, &lost].iter().all(|s| s.contains("35") && s.contains("47") && s.matches("Old").count() == 2), "{language}: {kept} / {lost}");
+            });
+        }
     }
 }

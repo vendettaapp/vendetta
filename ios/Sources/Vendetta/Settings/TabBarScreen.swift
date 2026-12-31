@@ -6,6 +6,7 @@ import VendettaCore
 struct TabBarScreen: View {
     let tracker: Tracker
     @State private var error: CoreError?
+    @State private var isResetting = false
     @State private var cachedTabs = Memoized<Int, [TabBarItem]>()
     @Environment(AppModel.self) private var app
     @Environment(AppSettings.self) private var settings
@@ -23,8 +24,8 @@ struct TabBarScreen: View {
                         set(ids)
                     }
                     .onDelete { gone in set(shown.enumerated().filter { !gone.contains($0.offset) }.map(\.element.id)) }
-            } header: { Text(T.tabBar.inTheBar) } footer: {
-                if shown.count == Self.maxTabs, !hidden.isEmpty { Text(T.tabBar.room(Self.maxTabs)) }
+            } header: { Text(T.tabBar.inTheBar).muted() } footer: {
+                if shown.count == 1 { Text(T.tabBar.atLeastOneTabHasTo).muted() } else if shown.count == Self.maxTabs, !hidden.isEmpty { Text(T.tabBar.room(Self.maxTabs)).muted() }
             }
             if !hidden.isEmpty {
                 SwiftUI.Section(T.common.more) {
@@ -42,7 +43,8 @@ struct TabBarScreen: View {
                 }
             }
             SwiftUI.Section {
-                Button(T.tabBar.resetTabBar, role: .destructive) { update { try app.core.resetTabBar(tracker: tracker.id) } }
+                Button(T.tabBar.resetTabBar, role: .destructive) { isResetting = true }
+                    .confirmationDialog(T.tabBar.resetTabBar, isPresented: $isResetting, titleVisibility: .visible) { Button(T.common.reset, role: .destructive) { update { try app.core.resetTabBar(tracker: tracker.id) } } }
             }
         }
         .environment(\.editMode, .constant(.active))

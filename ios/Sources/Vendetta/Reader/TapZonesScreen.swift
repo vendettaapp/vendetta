@@ -7,6 +7,7 @@ struct TapZonesScreen: View {
     let isStrip: Bool
     @State private var grid: TapZoneGrid?
     @State private var error: CoreError?
+    @State private var isResetting = false
     @Environment(AppModel.self) private var app
     private static let height: CGFloat = 440
 
@@ -15,7 +16,10 @@ struct TapZonesScreen: View {
             SwiftUI.Section {
                 if let grid { zonesOverScreen(grid).frame(maxWidth: .infinity).padding(.vertical, 8) }
             } footer: { Text(T.settings.eachPartOfTheScreen) }
-            SwiftUI.Section { Button(T.settings.resetZones, role: .destructive) { set(nil) } }
+            SwiftUI.Section {
+                Button(T.settings.resetZones, role: .destructive) { isResetting = true }
+                    .confirmationDialog(T.settings.resetZones, isPresented: $isResetting, titleVisibility: .visible) { Button(T.common.reset, role: .destructive) { set(nil) } }
+            }
         }
         .navigationTitle(T.settings.ownZones)
         .navigationBarTitleDisplayMode(.inline)

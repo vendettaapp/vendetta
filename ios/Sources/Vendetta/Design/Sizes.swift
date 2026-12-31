@@ -21,7 +21,7 @@ enum Sizes {
     /// The widest that lines of text and forms get, on an iPad.
     static let readable: CGFloat = 640
     /// From this on, a second row of a list stands beside the first.
-    static let rowMinimum: CGFloat = 380
+    static let rowMinimum: CGFloat = 340
 
     static let rowPadding = EdgeInsets(top: row, leading: margin, bottom: row, trailing: margin)
     /// Where a row's text starts, and with it the line below.

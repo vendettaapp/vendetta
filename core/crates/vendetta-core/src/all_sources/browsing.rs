@@ -85,24 +85,27 @@ impl Vendetta {
         ];
         let sources = self.visible_sources().await?;
         if sources.is_empty() {
-            let has_tracker = !self.installed_plugins(crate::PluginKind::Tracker)?.is_empty();
             let button = |title: &str, icon: &str, prominent, action| ActionButton { title: title.into(), icon: Some(icon.into()), prominent, action };
-            let text = if has_tracker {
-                t::everything::ADD_SOURCES_TO_SEARCH_AND_READ.get()
+            let has_tracker = !self.installed_plugins(crate::PluginKind::Tracker)?.is_empty();
+            let (title, text, buttons) = if let Some(reason) = self.hidden_sources().await? {
+                let action = match reason {
+                    HiddenSources::NotSelected => Action::OpenSources,
+                    HiddenSources::Mature => Action::OpenMatureContentSetting,
+                };
+                (t::everything::ALL_SOURCES_ARE_HIDDEN, reason.explanation(), vec![ActionButton { title: reason.button(), icon: None, prominent: true, action }])
+            } else if has_tracker {
+                (t::everything::NO_SOURCES_YET, t::everything::ADD_SOURCES_TO_SEARCH_AND_READ.into(), vec![button(t::everything::ADD_SOURCES.get(), "plus", true, Action::OpenSources)])
             } else {
-                t::everything::A_TRACKER_FINDS_NEW_SERIES_AND.get()
+                let buttons = vec![button(t::everything::ADD_A_TRACKER.get(), "plus", true, Action::AddTracker), button(t::everything::ADD_SOURCES.get(), "plus", false, Action::OpenSources)];
+                (t::everything::WELCOME_TO_VENDETTA, t::everything::A_TRACKER_FINDS_NEW_SERIES_AND.into(), buttons)
             };
             sections.push(section(WELCOME_SECTION, Component::Text(TextSet {
-                title: Some(if has_tracker { t::everything::NO_SOURCES_YET.get() } else { t::everything::WELCOME_TO_VENDETTA.get() }.into()),
-                text: text.into(),
+                title: Some(title.into()),
+                text,
                 icon: Some("book".into()),
                 layout: TextLayout::Page,
                 ..Default::default()
             })));
-            let mut buttons = vec![button(t::everything::ADD_SOURCES.get(), "plus", has_tracker, Action::OpenSources)];
-            if !has_tracker {
-                buttons.insert(0, button(t::everything::ADD_A_TRACKER.get(), "plus", true, Action::AddTracker));
-            }
             sections.push(section("start", Component::buttons(buttons)));
             return Ok(Page { title: Some(t::everything::SOURCES.get().into()), tabs: vec![], sections, follow: None });
         }
@@ -197,36 +200,23 @@ impl Vendetta {
         limit(&|s| !exclude.contains(&source_key(s.backend, &s.id)));
         Ok(sources)
     }
-    pub(super) async fn search_sources(&self, query: String, filters: HashMap<String, FilterValue>, cursor: Option<String>) -> Result<SearchResults> {
-        let query = query.trim();
-        if let Some(selected) = selected_source(&filters) {
-            let source = self.find_source(&selected).await?;
-            let provider = self.provider(source.backend)?;
-            let number = page_number(&cursor);
-            let (changes, missing) = if filters.len() > 1 { self.fetch_filter_changes(&source, &filters, number == 1).await? } else { Default::default() };
-            let note = (number == 1 && !missing.is_empty()).then(|| t::everything::filters_not_found(missing.join(", ")));
-            let results = if query.is_empty() && changes.is_empty() {
-                provider.fetch_listing(&source.id, SourceListing::Popular, number).await?
-            } else {
-                provider.search_with_filters(&source.id, query, &changes, number).await?
-            };
-            let cursor = next_cursor(&results, number);
-            return Ok(SearchResults { items: self.save_and_list_items(&source, results.items, false)?, cursor, note, ..Default::default() });
-        }
-
-        let sources = self.sources_to_search(&filters).await?;
-        if sources.is_empty() {
-            return Err(CoreError::NoSources);
-        }
-        // The cursor has the index of the next source, then those of the sources that were too slow.
-        let mut indices = cursor.as_deref().unwrap_or("0").split(',').filter_map(|p| p.parse::<usize>().ok());
-        let start = indices.next().unwrap_or(0).min(sources.len());
-        let mut slow_indices: Vec<usize> = indices.filter(|p| *p < sources.len()).collect();
-        let is_retry = start == sources.len();
-        let next = sources.len().min(start + SOURCES_PER_REQUEST);
-        let batch: Vec<usize> = if is_retry { slow_indices.drain(..slow_indices.len().min(SOURCES_PER_REQUEST)).collect() } else { (start..next).collect() };
-
-        let mut searches: FuturesUnordered<_> = batch.iter().map(|&i| {
+    async fn search_selected_source(&self, selected: &str, query: &str, filters: &HashMap<String, FilterValue>, cursor: &Option<String>) -> Result<SearchResults> {
+        let source = self.find_source(selected).await?;
+        let provider = self.provider(source.backend)?;
+        let number = page_number(cursor);
+        let (changes, missing) = if filters.len() > 1 { self.fetch_filter_changes(&source, filters, number == 1).await? } else { Default::default() };
+        let note = (number == 1 && !missing.is_empty()).then(|| t::everything::filters_not_found(missing.join(", ")));
+        let results = if query.is_empty() && changes.is_empty() {
+            provider.fetch_listing(&source.id, SourceListing::Popular, number).await?
+        } else {
+            provider.search_with_filters(&source.id, query, &changes, number).await?
+        };
+        let cursor = next_cursor(&results, number);
+        Ok(SearchResults { items: self.save_and_list_items(&source, results.items, false)?, cursor, note, ..Default::default() })
+    }
+    /// Searches several sources, given by their index. Once one has found something, the others get little time, unless they were too slow before.
+    async fn search_at_once(&self, sources: &[ReadingSource], indices: &[usize], query: &str, is_retry: bool) -> HashMap<usize, Result<SourceResults>> {
+        let mut searches: FuturesUnordered<_> = indices.iter().map(|&i| {
             let s = &sources[i];
             async move { (i, self.search_source(s.backend, s.id.clone(), query.to_owned(), 1).await) }
         }).collect();
@@ -240,8 +230,28 @@ impl Vendetta {
             }
             responses.insert(i, response);
         }
-        drop(searches);
+        responses
+    }
+    pub(super) async fn search_sources(&self, query: String, filters: HashMap<String, FilterValue>, cursor: Option<String>) -> Result<SearchResults> {
+        let query = query.trim();
+        if let Some(selected) = selected_source(&filters) {
+            return self.search_selected_source(&selected, query, &filters, &cursor).await;
+        }
 
+        let sources = self.sources_to_search(&filters).await?;
+        if sources.is_empty() {
+            return Err(CoreError::NoSources { hidden: self.hidden_sources().await? });
+        }
+        // The cursor has the index of the next source, then those of the sources that were too slow.
+        let mut indices = cursor.as_deref().unwrap_or("0").split(',').filter_map(|p| p.parse::<usize>().ok());
+        let start = indices.next().unwrap_or(0).min(sources.len());
+        let mut slow_indices: Vec<usize> = indices.filter(|p| *p < sources.len()).collect();
+        let is_retry = start == sources.len();
+        let next = sources.len().min(start + SOURCES_PER_REQUEST);
+        let batch: Vec<usize> = if is_retry { slow_indices.drain(..slow_indices.len().min(SOURCES_PER_REQUEST)).collect() } else { (start..next).collect() };
+
+        let mut responses = self.search_at_once(&sources, &batch, query, is_retry).await;
+        let has_results = !is_retry && responses.values().any(|r| r.as_ref().is_ok_and(|a| !a.items.is_empty()));
         let (mut results, mut last_error, mut has_response) = (vec![], None, false);
         let mut failed_names = vec![];
         let mut wanted_check: Option<WantedCheck> = None;
@@ -282,17 +292,22 @@ impl Vendetta {
         {
             return Err(e);
         }
-        // The first result of each source, then the second, and so on. Better matching titles come first.
-        let longest = results.iter().map(Vec::len).max().unwrap_or(0);
-        let mut lists: Vec<_> = results.into_iter().map(Vec::into_iter).collect();
-        let mut items: Vec<SeriesItem> = (0..longest).flat_map(|_| lists.iter_mut().filter_map(Iterator::next).collect::<Vec<_>>()).collect();
-        if !query.is_empty() {
-            let titles = [query.to_owned()];
-            items.sort_by_key(|i| std::cmp::Reverse(title_similarity(&i.title, &titles)));
-        }
+        let items = take_turns(results, query);
         let note = (!failed_names.is_empty()).then(|| t::everything::couldnt_search(failed_names.join(", ")));
         Ok(SearchResults { items, cursor, note, wanted_check, ..Default::default() })
     }
+}
+
+/// The first result of each source, then the second, and so on. Better matching titles come first.
+fn take_turns(results: Vec<Vec<SeriesItem>>, query: &str) -> Vec<SeriesItem> {
+    let longest = results.iter().map(Vec::len).max().unwrap_or(0);
+    let mut lists: Vec<_> = results.into_iter().map(Vec::into_iter).collect();
+    let mut items: Vec<SeriesItem> = (0..longest).flat_map(|_| lists.iter_mut().filter_map(Iterator::next).collect::<Vec<_>>()).collect();
+    if !query.is_empty() {
+        let titles = [query.to_owned()];
+        items.sort_by_key(|i| std::cmp::Reverse(title_similarity(&i.title, &titles)));
+    }
+    items
 }
 
 /// The name with the language, because sources often have one version per language under the same name.

@@ -71,7 +71,7 @@ private struct YearCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(String(review.year)).font(.system(size: 56, weight: .bold, design: .rounded)).foregroundStyle(palette.primary)
+                Text(String(review.year)).font(.system(size: 56, weight: .bold, design: .rounded)).foregroundStyle(palette.mark)
                 Text(T.statistics.yearInReview).font(.title3.weight(.semibold)).foregroundStyle(palette.text)
             }
             // Full rows only.

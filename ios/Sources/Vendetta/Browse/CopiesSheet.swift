@@ -31,6 +31,7 @@ struct CopiesSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(T.common.cancel) { dismiss() } } }
         }
         .tint(palette.link)
+        .modifier(UndoBar(bottom: 8))
         .opaqueSheet()
     }
 }

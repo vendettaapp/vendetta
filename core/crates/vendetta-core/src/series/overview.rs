@@ -1,6 +1,7 @@
 //! A short overview of a series, shown when the user holds it in a list.
 
 use crate::model::{SeriesItem, split_spoilers};
+use crate::series::chapter_tiles::number_as_date;
 use crate::t;
 use crate::{Result, Vendetta};
 use super::form::SeriesAnswer;
@@ -49,7 +50,7 @@ impl Vendetta {
         let form = form.as_deref();
         let first_non_empty = |from_item: &Option<String>, from_page: Option<&String>| from_item.as_ref().or(from_page).filter(|text| !text.is_empty()).cloned();
         let status = item.status.or(form.and_then(|form| form.status)).map(|status| status.label());
-        let chapter = first_non_empty(&item.chapter, form.and_then(|form| form.info.latest_chapter.as_ref())).map(|chapter| t::chapters::chapter(chapter));
+        let chapter = first_non_empty(&item.chapter, form.and_then(|form| form.info.latest_chapter.as_ref())).map(|chapter| number_as_date(&chapter).unwrap_or_else(|| t::chapters::chapter(chapter)));
         let facts: Vec<_> = [first_non_empty(&item.kind, form.and_then(|form| form.kind.as_ref()).map(|kind| &kind.text)), status, chapter].into_iter().flatten().collect();
         let genres = if item.genres.is_empty() { form.map(|form| &form.info.genres) } else { Some(&item.genres) };
         let hides_ratings = self.app_options().is_ok_and(|options| options.hides_ratings);

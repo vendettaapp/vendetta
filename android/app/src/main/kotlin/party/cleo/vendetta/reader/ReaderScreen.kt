@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -36,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,8 +56,10 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -131,6 +133,7 @@ fun ReaderScreen(model: ReaderModel, close: () -> Unit) {
         }
     }
     LaunchedEffect(model.mode) { model.switchAutomatic(false) }
+    LaunchedEffect(options) { model.updateRebuilding() }
     // parity: reader.shows-zones
     var zones by remember { mutableStateOf<Drawing?>(null) }
     if (sheet == ReaderSheet.SETTINGS) DisposableEffect(Unit) {
@@ -157,7 +160,7 @@ fun ReaderScreen(model: ReaderModel, close: () -> Unit) {
     LaunchedEffect(sheet, model.menuPage, model.chapterToMatch, model.openComments) { focus.requestFocus() }
 
     Themed(Palette.plain(isDark = isDark)) {
-        SystemBars(isDark = !isEink && showsControls || options.background != ReaderBackground.WHITE && isDark, isHidden = !showsControls || model.eraseDraft != null || model.pageCrop != null)
+        SystemBars(isDark = !isEink && showsControls || options.background != ReaderBackground.WHITE && isDark, isHidden = !showsControls || model.eraseDraft != null || model.pageCrop != null || model.comparison != null)
         val backdrop by animateColorAsState(options.backgroundColor(model.displayedPaperColor), tween(300))
         // Lets a swipe from the edge turn the page instead of going back.
         // parity: reader.edge-swipes
@@ -183,18 +186,19 @@ fun ReaderScreen(model: ReaderModel, close: () -> Unit) {
             when (val state = model.current.state) {
                 is ReaderChapter.State.Loading -> Spinner(Modifier.align(Alignment.Center))
                 is ReaderChapter.State.Failed -> ChapterErrorView(model, state.error, Modifier.align(Alignment.Center))
-                is ReaderChapter.State.Unmatched -> UnmatchedChapterView(model, Modifier.align(Alignment.Center))
+                is ReaderChapter.State.Unmatched -> UnmatchedChapterView(model, model.current, Modifier.align(Alignment.Center))
                 is ReaderChapter.State.Ready -> key(model.reloadToken, model.mode) {
-                    // parity: reader.camera
-                    val area = if (options.showsBehindCamera) Modifier.fillMaxSize() else Modifier.fillMaxSize().displayCutoutPadding()
-                    Box(area.colorFilters(options)) { if (model.mode.isLongStrip()) LongStripReader(model) else PagedReader(model) }
+                    // Left and right are those of the pages, whatever the language.
+                    CompositionLocalProvider(LocalDirectionOfTexts provides LocalLayoutDirection.current, LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Box(Modifier.fillMaxSize().colorFilters(options)) { if (model.mode.isLongStrip()) LongStripReader(model) else PagedReader(model) }
+                    }
                 }
             }
             FullRefresh(model.current.id to model.page)
             if (options.dimming > 0) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = options.dimming.toFloat())))
             if (!showsControls) {
                 if (options.showsProgress && isReading) ProgressLine(model, Modifier.align(Alignment.BottomCenter))
-                StatusLine(model, options, Modifier.align(Alignment.BottomCenter))
+                StatusLine(model, options)
                 if (model.isAutomatic) Themed(Palette.plain(isDark = true)) { AutomaticBar(model, Modifier.align(Alignment.BottomCenter)) }
             }
             AnimatedVisibility(showsControls, enter = fadeIn(), exit = fadeOut()) {
@@ -212,6 +216,7 @@ fun ReaderScreen(model: ReaderModel, close: () -> Unit) {
                 AnimatedContent(model.tapZonesTutorial, transitionSpec = { fadeIn() togetherWith fadeOut() }) { if (it != null) TapZonesTutorial(it) { model.tapZonesTutorial = null } }
                 AnimatedContent(model.eraseDraft, transitionSpec = { fadeIn() togetherWith fadeOut() }) { if (it != null) EraseScreen(model, it) }
                 AnimatedContent(model.pageCrop, transitionSpec = { fadeIn() togetherWith fadeOut() }) { if (it != null) CropScreen(model, it) }
+                AnimatedContent(model.comparison, transitionSpec = { fadeIn() togetherWith fadeOut() }) { if (it != null) SourceComparisonScreen(model, it) }
             }
         }
         when (sheet) {

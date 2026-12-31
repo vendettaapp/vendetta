@@ -16,8 +16,7 @@ import party.cleo.vendetta.app.MainActivity
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.VendettaApp
 import party.cleo.vendetta.app.logText
-import party.cleo.vendetta.core.Download
-import party.cleo.vendetta.core.DownloadState
+import party.cleo.vendetta.core.DownloadProgress
 import party.cleo.vendetta.core.LogArea
 import party.cleo.vendetta.core.LogLevel
 
@@ -42,6 +41,7 @@ class DownloadService : Service() {
         super.onDestroy()
         Logbook.add(LogLevel.NORMAL, LogArea.DOWNLOADS, "The service that keeps downloads running ends")
         isRunning = false
+        total = 0u
         // The notification stays if progress was shown before Android refused to let this run in the foreground.
         manager.cancel(NOTIFICATION_ID)
     }
@@ -55,8 +55,9 @@ class DownloadService : Service() {
         private const val CHANNEL = "downloads"
         private const val NOTIFICATION_ID = 1
         private var isRunning = false
-        /** Chapters that were already done don't count. */
-        private var total = 0
+        /** How many chapters there are since it began. */
+        var total = 0u
+            private set
         private val manager get() = VendettaApp.context.getSystemService(NotificationManager::class.java)
         private fun createChannel() = manager.createNotificationChannel(NotificationChannel(CHANNEL, T.downloads.downloads, NotificationManager.IMPORTANCE_LOW))
         /** Android's settings show it, so it follows the language. */
@@ -70,18 +71,12 @@ class DownloadService : Service() {
             try {
                 context.startService(intent)
                 isRunning = true
-                total = 0
             } catch (e: IllegalStateException) { Logbook.add(LogLevel.WARNING, LogArea.DOWNLOADS, "Android doesn't start the service that keeps downloads running: ${e.logText}") }
         }
-        /** How far they are. [isNamed] is whether others may see which series it is. */
-        fun show(loading: Download, all: List<Download>, isNamed: Boolean) {
+        fun show(progress: DownloadProgress) {
             if (!isRunning) return
-            val open = all.count { it.state !is DownloadState.Failed && it.state !is DownloadState.Completed }
-            total = maxOf(total, open)
-            val number = total - open + 1
-            val text = if (!isNamed) T.counts.of(number, total) else if (total == 1) loading.name else T.downloads.progress(loading.name, number, total)
-            val part = loading.downloadedPageCount.toFloat() / maxOf(loading.pageCount, 1u).toFloat()
-            manager.notify(NOTIFICATION_ID, notification(loading.item.title.takeIf { isNamed }, text, ((total - open + part) / total * 100).toInt()))
+            total = progress.total
+            manager.notify(NOTIFICATION_ID, notification(progress.current?.title, progress.current?.text, progress.percent.toInt()))
         }
         private fun notification(title: String? = null, text: String? = null, percent: Int? = null) = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_download).setOnlyAlertOnce(true).setOngoing(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
@@ -92,6 +87,7 @@ class DownloadService : Service() {
         fun stop() {
             context.stopService(intent)
             isRunning = false
+            total = 0u
             // Android may not have created the service yet, and then `onDestroy` isn't called.
             manager.cancel(NOTIFICATION_ID)
         }

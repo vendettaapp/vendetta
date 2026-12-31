@@ -73,6 +73,6 @@ fun ChapterPicker(model: ReaderModel, chapter: ReaderChapter, onClosed: () -> Un
 }
 
 @Composable
-fun UnmatchedChapterView(model: ReaderModel, modifier: Modifier) = EmptyView(
-    T.reader.whichChapterIsIt, R.drawable.ic_help, model.current.chapter.name.let { name -> model.current.link?.sourceName?.let { T.reader.nothingClear(chapter = name, source = it) } ?: T.reader.nothingClearOnSource(name) }, modifier,
-) { Pill(T.reader.chooseChapter, Modifier.padding(top = 4.dp)) { model.chapterToMatch = model.current } }
+fun UnmatchedChapterView(model: ReaderModel, chapter: ReaderChapter, modifier: Modifier = Modifier) = EmptyView(
+    T.reader.whichChapterIsIt, R.drawable.ic_help, chapter.chapter.name.let { name -> chapter.link?.sourceName?.let { T.reader.nothingClear(chapter = name, source = it) } ?: T.reader.nothingClearOnSource(name) }, modifier,
+) { Pill(T.reader.chooseChapter, Modifier.padding(top = 4.dp)) { model.chapterToMatch = chapter } }

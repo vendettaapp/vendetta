@@ -40,18 +40,21 @@ nonisolated enum BackupFolder {
             do {
                 if try core.createLocalBackupIfDue() != nil { await copyToCustomFolder(core) }
             } catch { Logbook.add(.problem, .backups, "The automatic backup failed: \(error.logText)") }
+            // Also without a new one, because the last copy may have failed.
+            do { try await core.copyBackupToServer(clock: Dates.clock) } catch { error.core.log() }
         }
     }
 
-    /// Copies the newest regular backup to the folder. As many stay there as in the app.
+    /// Copies the newest regular backup to the folder. As many of each library stay there as in the app.
     @concurrent
     static func copyToCustomFolder(_ core: Vendetta) async {
         guard hasCustomFolder, let newest = core.latestRegularBackup() else { return }
-        let (limit, name) = (await MainActor.run { Int(AppSettings.shared.maxBackupCount) }, name(Date(timeIntervalSince1970: TimeInterval(newest.createdAt))) + ".gz")
         let folder = customFolder()
         let isScoped = folder?.startAccessingSecurityScopedResource() == true
         defer { if isScoped { folder?.stopAccessingSecurityScopedResource() } }
+        let name: String
         do {
+            name = try core.folderCopyName(createdAt: newest.createdAt, clock: Dates.clock)
             let backup = try core.exportBackup(createdAt: newest.createdAt)
             guard let folder else { throw CocoaError(.fileNoSuchFile) }
             try backup.write(to: folder.appending(path: name), options: .atomic)
@@ -62,14 +65,12 @@ nonisolated enum BackupFolder {
         }
         guard let folder else { return }
         do {
-            // Only deletes backups that the app has made. Their names use the local time, which can go back when traveling.
-            let own = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.wholeMatch(of: /Vendetta \d{4}-\d\d-\d\d \d\d\.\d\d\.gz/) != nil }
-                .filter { $0 != name }
-                .map { file in
-                    let url = folder.appending(path: file)
-                    return (url, (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast)
-                }
-            for (old, _) in own.sorted(by: { $0.1 > $1.1 }).dropFirst(max(limit - 1, 0)) { try FileManager.default.removeItem(at: old) }
+            let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])
+            let copies = files.map { file in
+                let changedAt = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date(timeIntervalSince1970: 0)
+                return FolderFile(name: file.lastPathComponent, changedAt: Int64(changedAt.timeIntervalSince1970))
+            }
+            for index in try core.outdatedFolderCopies(files: copies, newest: name) { try FileManager.default.removeItem(at: files[Int(index)]) }
         } catch { Logbook.add(.warning, .backups, "Old copies of backups couldn't be deleted: \(error.logText)") }
     }
 }
@@ -121,12 +122,24 @@ extension URL {
             if isScoped { stopAccessingSecurityScopedResource() }
             if deletingLastPathComponent().lastPathComponent == "Inbox" { try? FileManager.default.removeItem(at: self) }
         }
+        return try backupContents()
+    }
+    /// The user can pick any file, such as a video that doesn't fit into the memory.
+    nonisolated func backupContents() throws -> Data {
+        if let size = try resourceValues(forKeys: [.fileSizeKey]).fileSize, UInt64(size) > maxBackupFileBytes() { throw CoreError.Plugin(reason: T.backup.thisBackupIsTooLarge) }
         return try Data(contentsOf: self)
     }
 }
 
+nonisolated extension UTType {
+    /// The name by which Mihon and its forks recognize their backups.
+    static let mihonBackup = UTType(filenameExtension: "tachibk") ?? .gzip
+    /// A library file. The system's own type for databases has no file extension, so the file would be saved without one.
+    static let libraryFile = UTType(filenameExtension: "db") ?? .database
+}
+
 struct BackupFile: FileDocument {
-    static let readableContentTypes = [UTType.gzip, .commaSeparatedText]
+    static let readableContentTypes = [UTType.gzip, .commaSeparatedText, .libraryFile, .mihonBackup]
     let data: Data
     var date = Date.now
 

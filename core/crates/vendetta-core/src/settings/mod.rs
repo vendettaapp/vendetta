@@ -12,6 +12,7 @@ pub(crate) mod options;
 pub(crate) mod pages;
 pub(crate) mod illustrations;
 pub(crate) mod reader;
+pub(crate) mod reader_pages;
 pub(crate) mod styles;
 pub(crate) mod tabs;
 pub(crate) mod templates;

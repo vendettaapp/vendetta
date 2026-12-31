@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::all_sources::{BUILT_IN, listed_item};
 use crate::dates::{date_from_days, days_from_date};
 use crate::library::days::{DAY_SECONDS, LocalDays, UtcOffsetChange};
+use crate::library::text_search::NameKey;
 use crate::model::SeriesItem;
 use crate::settings::options::choices;
 use crate::store::ReadingTime;
@@ -56,9 +57,16 @@ pub struct ReadingStatistics {
     pub breakdowns: Vec<ReadingBreakdown>,
     /// Whether any year has enough reading for `year_in_review`.
     pub has_year_in_review: bool,
+    /// The first and the last day of the period, in the format of `ReadingBar::starts_at`.
+    pub starts_at: i64,
+    pub ends_at: i64,
+    /// Whether the user read anything before the period.
+    pub has_earlier: bool,
+    /// The difference to the reading time in the period before, if there was any.
+    pub change_seconds: Option<i64>,
 }
 
-/// The reading time by time of day, or by genre.
+/// The reading time by time of day, by genre or by author.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ReadingBreakdown {
     pub title: String,
@@ -143,7 +151,8 @@ fn first_day_of_month(month: i64) -> i64 {
 /// A reading time with its local day.
 type DatedReading = (i64, ReadingTime);
 
-fn calculate_statistics(rows: &[DatedReading], today: i64, period: StatisticsPeriod) -> ReadingStatistics {
+/// `back` is the number of periods before the current one.
+fn calculate_statistics(rows: &[DatedReading], today: i64, period: StatisticsPeriod, back: i64) -> ReadingStatistics {
     let reading_days: BTreeSet<i64> = rows.iter().map(|(day, _)| *day).collect();
     let last_day = if reading_days.contains(&today) { today } else { today - 1 };
     // The number of consecutive days up to each day.
@@ -156,9 +165,9 @@ fn calculate_statistics(rows: &[DatedReading], today: i64, period: StatisticsPer
     let first = reading_days.first().copied().unwrap_or(today).min(today);
     // The index of a bar is a day, a month or a year.
     let (span, from, to) = match period {
-        StatisticsPeriod::Week => (BarSpan::Day, today - 6, today),
-        StatisticsPeriod::Month => (BarSpan::Day, today - 29, today),
-        StatisticsPeriod::Year => (BarSpan::Month, month_index(today) - 11, month_index(today)),
+        StatisticsPeriod::Week => (BarSpan::Day, today - 7 * back - 6, today - 7 * back),
+        StatisticsPeriod::Month => (BarSpan::Day, today - 30 * back - 29, today - 30 * back),
+        StatisticsPeriod::Year => (BarSpan::Month, month_index(today) - 12 * back - 11, month_index(today) - 12 * back),
         StatisticsPeriod::All if month_index(today) - month_index(first) < 24 => (BarSpan::Month, month_index(first).min(month_index(today) - 5), month_index(today)),
         StatisticsPeriod::All => (BarSpan::Year, month_index(first).div_euclid(12), month_index(today).div_euclid(12)),
     };
@@ -182,22 +191,36 @@ fn calculate_statistics(rows: &[DatedReading], today: i64, period: StatisticsPer
         chapter_count += r.chapters;
         active_days.insert(*day);
     }
+    let start = bar_start(from) / DAY_SECONDS;
+    let end = (bar_start(to + 1) / DAY_SECONDS - 1).min(today);
+    // The current year isn't over, so it is compared with the same part of the one before.
+    let (earlier_start, earlier_end) = match period {
+        StatisticsPeriod::Week => (start - 7, end - 7),
+        StatisticsPeriod::Month => (start - 30, end - 30),
+        StatisticsPeriod::Year => (first_day_of_month(from - 12), (end - 365).min(start - 1)),
+        StatisticsPeriod::All => (start, start - 1),
+    };
+    let earlier: Vec<_> = rows.iter().filter(|(day, _)| (earlier_start..=earlier_end).contains(day)).collect();
+    let change_seconds = (!earlier.is_empty()).then(|| seconds - earlier.iter().map(|(_, r)| r.seconds).sum::<i64>());
     ReadingStatistics { seconds, chapter_count, series_count: 0, active_day_count: active_days.len() as u32, streak, longest_streak, span,
-        bars: bars.into_values().collect(), most_read: vec![], breakdowns: vec![], has_year_in_review: false }
+        bars: bars.into_values().collect(), most_read: vec![], breakdowns: vec![], has_year_in_review: false,
+        starts_at: start * DAY_SECONDS, ends_at: end * DAY_SECONDS, has_earlier: first < start, change_seconds }
 }
 
 #[uniffi::export]
 impl Vendetta {
-    /// `clock` has the user's offsets from UTC, oldest first.
-    pub fn reading_statistics(&self, tracker: String, period: StatisticsPeriod, clock: Vec<UtcOffsetChange>) -> Result<ReadingStatistics> {
+    /// `back` is the number of periods before the current one, which ends today. `clock` has the user's offsets from UTC, oldest first.
+    pub fn reading_statistics(&self, tracker: String, period: StatisticsPeriod, back: u32, clock: Vec<UtcOffsetChange>) -> Result<ReadingStatistics> {
         let days = self.local_days(clock)?;
         let rows = self.reading_times_by_day(&tracker, &days)?;
-        let mut statistics = calculate_statistics(&rows, days.today(), period);
+        let mut statistics = calculate_statistics(&rows, days.today(), period, back.into());
         statistics.has_year_in_review = !years_to_review(&rows).is_empty();
-        let first = statistics.bars.first().map_or(0, |b| b.starts_at / DAY_SECONDS);
-        let rows: Vec<_> = rows.into_iter().filter(|(day, _)| *day >= first).collect();
-        (statistics.series_count, statistics.most_read) = self.top_series_by_time(&tracker, rows.iter().cloned(), usize::MAX)?;
-        statistics.breakdowns = vec![self.by_time_of_day(&tracker, &rows, &days)?, by_genre(&statistics.most_read)];
+        let (first, last) = (statistics.starts_at / DAY_SECONDS, statistics.ends_at / DAY_SECONDS);
+        let rows: Vec<_> = rows.into_iter().filter(|(day, _)| (first..=last).contains(day)).collect();
+        let items = self.items_of_readings(&tracker, &rows)?;
+        statistics.series_count = rows.iter().map(|(_, r)| r.series).collect::<HashSet<_>>().len() as u32;
+        statistics.most_read = series_by_time(&rows, &items);
+        statistics.breakdowns = vec![by_time_of_day(&rows, &items, &days), by_genre(&statistics.most_read), by_author(&statistics.most_read)];
         statistics.breakdowns.retain(|b| !b.shares.is_empty());
         statistics.most_read.truncate(10);
         Ok(statistics)
@@ -209,16 +232,17 @@ impl Vendetta {
         let years = years_to_review(&rows);
         let Some(year) = year.map(i64::from).filter(|year| years.contains(year)).or_else(|| years.last().copied()) else { return Ok(None) };
         rows.retain(|(day, _)| year_of(*day) == year);
-        let all = calculate_statistics(&rows, first_day_of_month(year * 12 + 11), StatisticsPeriod::All);
-        let (series_count, read) = self.top_series_by_time(&tracker, rows.iter().cloned(), usize::MAX)?;
-        let time_of_day = self.by_time_of_day(&tracker, &rows, &days)?.shares.into_iter().max_by_key(|share| share.seconds);
+        let all = calculate_statistics(&rows, first_day_of_month(year * 12 + 11), StatisticsPeriod::All, 0);
+        let items = self.items_of_readings(&tracker, &rows)?;
+        let read = series_by_time(&rows, &items);
+        let time_of_day = by_time_of_day(&rows, &items, &days).shares.into_iter().max_by_key(|share| share.seconds);
         Ok(Some(YearInReview {
             year: year as i32,
             earlier_year: years.range(..year).next_back().map(|y| *y as i32),
             later_year: years.range(year + 1..).next().map(|y| *y as i32),
             seconds: all.seconds,
             chapter_count: all.chapter_count,
-            series_count,
+            series_count: rows.iter().map(|(_, r)| r.series).collect::<HashSet<_>>().len() as u32,
             active_day_count: all.active_day_count,
             longest_streak: all.longest_streak,
             busiest_month: all.bars.iter().max_by_key(|bar| bar.seconds).filter(|bar| bar.seconds > 0).map(|bar| bar.starts_at),
@@ -237,7 +261,7 @@ impl Vendetta {
         let rows: Vec<_> = self.store.reading_times_of(&numbers)?.into_iter().map(|r| (days.day_of(r.at), r)).collect();
         let (Some(first), Some(last)) = (rows.iter().map(|r| r.0).min(), rows.iter().map(|r| r.0).max()) else { return Ok(None) };
         let today = days.today();
-        let statistics = calculate_statistics(&rows, today, if today - first < 30 { StatisticsPeriod::Month } else { StatisticsPeriod::All });
+        let statistics = calculate_statistics(&rows, today, if today - first < 30 { StatisticsPeriod::Month } else { StatisticsPeriod::All }, 0);
         let per_chapter = (statistics.chapter_count > 0).then(|| statistics.seconds / i64::from(statistics.chapter_count));
         Ok(Some(SeriesReadingStatistics { statistics, seconds_per_chapter: per_chapter, first_read_day: first * DAY_SECONDS, last_read_day: last * DAY_SECONDS }))
     }
@@ -263,13 +287,14 @@ impl Vendetta {
             // Day 0, 1 January 1970, was a Thursday.
             leading_blank_count: (from + 3 - i64::from(week_start)).rem_euclid(7) as u8,
             has_earlier_months: has_earlier,
-            read_series: self.top_series_by_time(&tracker, rows.into_iter(), usize::MAX)?.1,
+            read_series: series_by_time(&rows, &self.items_of_readings(&tracker, &rows)?),
         })
     }
     /// The series that were read on a day of a `ReadingMonth`, longest reading time first.
     pub fn series_read_on_day(&self, tracker: String, starts_at: i64, clock: Vec<UtcOffsetChange>) -> Result<Vec<SeriesReadingTime>> {
-        let rows = self.reading_times_by_day(&tracker, &self.local_days(clock)?)?;
-        Ok(self.top_series_by_time(&tracker, rows.into_iter().filter(|(day, _)| *day == starts_at.div_euclid(DAY_SECONDS)), usize::MAX)?.1)
+        let mut rows = self.reading_times_by_day(&tracker, &self.local_days(clock)?)?;
+        rows.retain(|(day, _)| *day == starts_at.div_euclid(DAY_SECONDS));
+        Ok(series_by_time(&rows, &self.items_of_readings(&tracker, &rows)?))
     }
 }
 
@@ -283,69 +308,66 @@ fn years_to_review(rows: &[DatedReading]) -> BTreeSet<i64> {
     days.into_iter().filter(|(_, days)| days.len() >= 30).map(|(year, _)| year).collect()
 }
 
-/// The five genres with the most reading time. A series counts for each of its genres.
 fn by_genre(read: &[SeriesReadingTime]) -> ReadingBreakdown {
-    let mut genres: HashMap<&str, Vec<SeriesReadingTime>> = HashMap::new();
+    ReadingBreakdown { title: t::library::GENRES.get().to_owned(), shares: longest_read(read, |item| &item.genres) }
+}
+fn by_author(read: &[SeriesReadingTime]) -> ReadingBreakdown {
+    ReadingBreakdown { title: t::series_page::AUTHORS.get().to_owned(), shares: longest_read(read, |item| &item.authors) }
+}
+/// The five names with the most reading time. A series counts for each of its names.
+fn longest_read(read: &[SeriesReadingTime], names: impl Fn(&SeriesItem) -> &Vec<String>) -> Vec<ReadingShare> {
+    let mut by_name: HashMap<&str, Vec<&SeriesReadingTime>> = HashMap::new();
     for one in read.iter().filter(|one| one.seconds > 0) {
-        one.item.genres.iter().for_each(|genre| genres.entry(genre).or_default().push(one.clone()));
+        names(&one.item).iter().for_each(|name| by_name.entry(name).or_default().push(one));
     }
     let all: i64 = read.iter().map(|one| one.seconds).sum();
-    let mut shares: Vec<_> = genres.into_iter().map(|(name, series)| {
-        let seconds = series.iter().map(|one| one.seconds).sum();
-        ReadingShare { name: name.to_owned(), seconds, share: seconds as f64 / all as f64, series }
-    }).collect();
-    shares.sort_by(|a, b| b.seconds.cmp(&a.seconds).then_with(|| a.name.cmp(&b.name)));
-    shares.truncate(5);
-    ReadingBreakdown { title: t::library::GENRES.get().to_owned(), shares }
+    let mut sorted: Vec<_> = by_name.into_iter().map(|(name, series)| (std::cmp::Reverse(series.iter().map(|one| one.seconds).sum::<i64>()), name, series)).collect();
+    sorted.sort_by_cached_key(|(seconds, name, _)| (*seconds, NameKey::new(name)));
+    sorted.into_iter().take(5).map(|(std::cmp::Reverse(seconds), name, series)| {
+        ReadingShare { name: name.to_owned(), seconds, share: seconds as f64 / all as f64, series: series.into_iter().cloned().collect() }
+    }).collect()
+}
+
+fn by_time_of_day(rows: &[DatedReading], items: &HashMap<i64, SeriesItem>, days: &LocalDays) -> ReadingBreakdown {
+    let parts = [(5..12, t::statistics::MORNING), (12..18, t::statistics::AFTERNOON), (18..23, t::statistics::EVENING), (0..0, t::statistics::NIGHT)];
+    let place = |at: i64| parts.iter().position(|(hours, _)| hours.contains(&days.hour_of(at))).unwrap_or(parts.len() - 1);
+    let all: i64 = rows.iter().map(|(_, r)| r.seconds).sum();
+    let mut shares = vec![];
+    for (index, (_, name)) in parts.iter().enumerate() {
+        let rows: Vec<_> = rows.iter().filter(|(_, r)| r.seconds > 0 && place(r.at) == index).cloned().collect();
+        let seconds: i64 = rows.iter().map(|(_, r)| r.seconds).sum();
+        if seconds > 0 {
+            shares.push(ReadingShare { name: name.get().to_owned(), seconds, share: seconds as f64 / all as f64, series: series_by_time(&rows, items) });
+        }
+    }
+    ReadingBreakdown { title: t::statistics::TIME_OF_DAY.get().to_owned(), shares }
+}
+/// The series with the longest reading time first. Leaves out those without a title, which aren't in `items`.
+fn series_by_time(rows: &[DatedReading], items: &HashMap<i64, SeriesItem>) -> Vec<SeriesReadingTime> {
+    let mut by_series: HashMap<i64, (i64, u32)> = HashMap::new();
+    for (_, r) in rows {
+        let total = by_series.entry(r.series).or_default();
+        *total = (total.0 + r.seconds, total.1 + r.chapters);
+    }
+    let mut sorted: Vec<_> = by_series.into_iter().collect();
+    sorted.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    sorted.into_iter().filter_map(|(series, (seconds, chapter_count))| Some(SeriesReadingTime { item: items.get(&series)?.clone(), seconds, chapter_count })).collect()
 }
 
 impl Vendetta {
-    fn by_time_of_day(&self, tracker: &str, rows: &[DatedReading], days: &LocalDays) -> Result<ReadingBreakdown> {
-        let parts = [(5..12, t::statistics::MORNING), (12..18, t::statistics::AFTERNOON), (18..23, t::statistics::EVENING), (0..0, t::statistics::NIGHT)];
-        let place = |at: i64| parts.iter().position(|(hours, _)| hours.contains(&days.hour_of(at))).unwrap_or(parts.len() - 1);
-        let all: i64 = rows.iter().map(|(_, r)| r.seconds).sum();
-        let mut shares = vec![];
-        for (index, (_, name)) in parts.iter().enumerate() {
-            let rows: Vec<_> = rows.iter().filter(|(_, r)| r.seconds > 0 && place(r.at) == index).cloned().collect();
-            let seconds: i64 = rows.iter().map(|(_, r)| r.seconds).sum();
-            if seconds > 0 {
-                let series = self.top_series_by_time(tracker, rows.into_iter(), usize::MAX)?.1;
-                shares.push(ReadingShare { name: name.get().to_owned(), seconds, share: seconds as f64 / all as f64, series });
-            }
-        }
-        Ok(ReadingBreakdown { title: t::statistics::TIME_OF_DAY.get().to_owned(), shares })
-    }
     /// Leaves out restricted series, so that the statistics don't reveal them.
     fn reading_times_by_day(&self, tracker: &str, days: &LocalDays) -> Result<Vec<DatedReading>> {
         let (rows, locked) = (self.store.reading_times(&self.trackers_in(tracker.to_owned())?)?, self.restricted_series()?.locked_series_numbers);
         Ok(rows.into_iter().filter(|r| !locked.contains(&r.series)).map(|r| (days.day_of(r.at), r)).collect())
     }
-    /// The number of series, and the series with the longest reading time.
-    fn top_series_by_time(&self, tracker: &str, rows: impl Iterator<Item = DatedReading>, limit: usize) -> Result<(u32, Vec<SeriesReadingTime>)> {
-        let mut by_series: HashMap<i64, (i64, u32)> = HashMap::new();
-        for (_, r) in rows {
-            let total = by_series.entry(r.series).or_default();
-            *total = (total.0 + r.seconds, total.1 + r.chapters);
-        }
-        let mut sorted: Vec<_> = by_series.into_iter().collect();
-        sorted.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-        let (trackers, mut items, mut totals) = (self.trackers_in(tracker.to_owned())?, vec![], vec![]);
-        // Series without a title are left out, so each query loads more than `limit` can need.
-        for chunk in sorted.chunks(limit.clamp(50, 500)) {
-            let mut items_by_series = self.store.items_by_series(&chunk.iter().map(|(series, _)| *series).collect::<Vec<_>>(), &trackers)?;
-            for (series, total) in chunk {
-                if let Some(item) = items_by_series.remove(series).filter(|(_, item)| !item.title.is_empty()) {
-                    items.push(item);
-                    totals.push(*total);
-                }
-            }
-            if items.len() >= limit {
-                break;
-            }
-        }
-        items.truncate(limit);
+    /// The items of all series in `rows` by our number, without those that have no title.
+    fn items_of_readings(&self, tracker: &str, rows: &[DatedReading]) -> Result<HashMap<i64, SeriesItem>> {
+        let series: Vec<_> = rows.iter().map(|(_, r)| r.series).collect::<HashSet<_>>().into_iter().collect();
+        let mut items = self.store.items_by_series(&series, &self.trackers_in(tracker.to_owned())?)?;
+        items.retain(|_, (_, item)| !item.title.is_empty());
+        let (numbers, items): (Vec<_>, Vec<_>) = items.into_iter().unzip();
         let items = self.with_display_details_for_all(items)?.into_iter().map(|(owner, item)| if tracker == BUILT_IN { listed_item(&owner, item) } else { item });
-        Ok((sorted.len() as u32, items.zip(totals).map(|(item, (seconds, chapters))| SeriesReadingTime { item, seconds, chapter_count: chapters }).collect()))
+        Ok(numbers.into_iter().zip(items).collect())
     }
 }
 
@@ -374,17 +396,17 @@ mod tests {
         // The last hour of day 100 in UTC is already day 101 two hours further east.
         let rows = [row(100 * 24 + 23, 60, 1), row(102 * 24, 30, 2), row(103 * 24 + 1, 10, 0)];
         let on = |offset: i64| rows.iter().map(|r| ((r.at + offset).div_euclid(DAY_SECONDS), r.clone())).collect::<Vec<_>>();
-        let of = |offset, today| calculate_statistics(&on(offset), today, StatisticsPeriod::Week);
+        let of = |offset, today| calculate_statistics(&on(offset), today, StatisticsPeriod::Week, 0);
         assert_eq!((of(0, 103).streak, of(2 * HOUR, 103).streak), (2, 3));
         assert_eq!((of(0, 104).streak, of(0, 105).streak), (2, 0));
         let week = of(0, 103);
         assert_eq!((week.seconds, week.chapter_count, week.active_day_count, week.bars.len()), (100, 3, 3, 7));
         assert_eq!(week.bars.iter().map(|b| b.seconds).collect::<Vec<_>>(), [0, 0, 0, 60, 0, 30, 10]);
-        assert_eq!(calculate_statistics(&on(0), 200, StatisticsPeriod::Week).seconds, 0);
-        let all = calculate_statistics(&on(0), 103, StatisticsPeriod::All);
+        assert_eq!(calculate_statistics(&on(0), 200, StatisticsPeriod::Week, 0).seconds, 0);
+        let all = calculate_statistics(&on(0), 103, StatisticsPeriod::All, 0);
         assert_eq!((all.seconds, all.bars.len()), (100, 6));
         assert_eq!((of(0, 200).longest_streak, of(2 * HOUR, 200).longest_streak), (2, 3));
-        assert!(matches!(calculate_statistics(&on(0), 2000, StatisticsPeriod::All).span, BarSpan::Year));
+        assert!(matches!(calculate_statistics(&on(0), 2000, StatisticsPeriod::All, 0).span, BarSpan::Year));
     }
 
     fn month_now() -> i64 {
@@ -419,11 +441,92 @@ mod tests {
             let item = SeriesItem { id: id.into(), title: id.into(), genres: genres.into_iter().map(Into::into).collect(), ..Default::default() };
             core.store.record_reading("test", &item, &reading, seconds).unwrap();
         }
-        let found = core.reading_statistics("test".into(), StatisticsPeriod::Week, vec![]).unwrap().breakdowns;
+        let found = core.reading_statistics("test".into(), StatisticsPeriod::Week, 0, vec![]).unwrap().breakdowns;
         let shares = |b: &ReadingBreakdown| b.shares.iter().map(|s| (s.name.clone(), s.seconds, s.series.len())).collect::<Vec<_>>();
         assert_eq!(shares(&found[0]), [("Morning".to_owned(), 60, 1), ("Night".to_owned(), 40, 2)]);
         assert_eq!(shares(&found[1]), [("Drama".to_owned(), 100, 2), ("Action".to_owned(), 90, 1)]);
         assert_eq!(found[1].shares[1].share, 0.9);
+    }
+
+    #[test]
+    fn earlier_periods_have_their_own_statistics() {
+        let fixture = Fixture::new();
+        let core = fixture.open();
+        let today = now().div_euclid(DAY_SECONDS);
+        for (id, ago, seconds) in [("a", 0, 60), ("a", 6, 40), ("b", 7, 500), ("b", 13, 20), ("a", 21, 5)] {
+            let reading = ChapterProgress { chapter: ago.to_string(), name: "1".into(), page: 1, page_offset: 0.0, page_count: 9, is_finished: true, read_at: (today - ago) * DAY_SECONDS };
+            let item = SeriesItem { id: id.into(), title: id.into(), authors: vec![format!("Author {id}")], ..Default::default() };
+            core.store.record_reading("test", &item, &reading, seconds).unwrap();
+        }
+        let of = |period, back| core.reading_statistics("test".into(), period, back, vec![]).unwrap();
+        let weeks = [0, 1, 2, 3, 4].map(|back| of(StatisticsPeriod::Week, back));
+        assert_eq!(weeks.each_ref().map(|w| (w.seconds, w.chapter_count, w.series_count, w.change_seconds, w.has_earlier)),
+            [(100, 2, 1, Some(-420), true), (520, 2, 1, None, true), (0, 0, 0, Some(-5), true), (5, 1, 1, None, false), (0, 0, 0, None, false)]);
+        assert_eq!((weeks[1].starts_at / DAY_SECONDS, weeks[1].ends_at / DAY_SECONDS), (today - 13, today - 7));
+        assert_eq!((weeks[1].bars.len(), weeks[1].most_read.len(), weeks[1].most_read[0].item.id.as_str()), (7, 1, "b"));
+        let authors = weeks[1].breakdowns.iter().find(|b| b.title == "Authors").unwrap();
+        assert_eq!(authors.shares.iter().map(|s| (s.name.as_str(), s.seconds)).collect::<Vec<_>>(), [("Author b", 520)]);
+        let (year, before, all) = (of(StatisticsPeriod::Year, 0), of(StatisticsPeriod::Year, 1), of(StatisticsPeriod::All, 0));
+        assert_eq!((year.seconds, year.ends_at / DAY_SECONDS, before.bars.len(), before.ends_at + DAY_SECONDS), (625, today, 12, year.starts_at));
+        assert_eq!((all.change_seconds, all.has_earlier), (None, false));
+    }
+
+    #[test]
+    fn periods_end_on_the_local_day_in_every_time_zone() {
+        let day = |year, month, day| days_from_date(year, month, day);
+        let days = |(hours, minutes): (i32, i32), change: Option<(i64, i32)>| {
+            let offset_seconds = hours * 3600 + minutes * 60;
+            LocalDays::new([UtcOffsetChange { starts_at: 0, offset_seconds }].into_iter()
+                .chain(change.map(|(starts_at, hours)| UtcOffsetChange { starts_at, offset_seconds: offset_seconds + hours * 3600 })).collect())
+        };
+        let check = |days: &LocalDays, at: i64, today: i64| {
+            assert_eq!(days.day_of(at), today, "{at}");
+            // Read long ago, so that all time has bars of years.
+            let rows = [(day(2020, 5, 5), ReadingTime { series: 1, at: 0, seconds: 60, chapters: 1 })];
+            let of = |period, back| {
+                let found = calculate_statistics(&rows, days.day_of(at), period, back);
+                assert_eq!(found.bars[0].starts_at, found.starts_at, "the first bar is the first day");
+                (found.starts_at / DAY_SECONDS, found.ends_at / DAY_SECONDS, found.bars.last().unwrap().starts_at / DAY_SECONDS)
+            };
+            assert_eq!([0, 1].map(|back| of(StatisticsPeriod::Week, back)), [(today - 6, today, today), (today - 13, today - 7, today - 7)]);
+            assert_eq!([0, 1].map(|back| of(StatisticsPeriod::Month, back)), [(today - 29, today, today), (today - 59, today - 30, today - 30)]);
+            let month = month_index(today);
+            assert_eq!([0, 1].map(|back| of(StatisticsPeriod::Year, back)), [
+                (first_day_of_month(month - 11), today, first_day_of_month(month)),
+                (first_day_of_month(month - 23), first_day_of_month(month - 11) - 1, first_day_of_month(month - 12)),
+            ]);
+            assert_eq!(of(StatisticsPeriod::All, 0), (day(2020, 1, 1), today, day(date_from_days(today).0, 1, 1)));
+        };
+        let times = [0, 1, 12 * 3600, DAY_SECONDS - 1];
+        // The last days of a month and of a year, and a leap day.
+        for today in [day(2026, 12, 29), day(2026, 12, 31), day(2027, 1, 1), day(2028, 2, 29), day(2028, 3, 1)] {
+            for (hours, minutes) in [(-11, 0), (-4, 0), (-3, -30), (0, 0), (5, 45), (14, 0)] {
+                let midnight = today * DAY_SECONDS - i64::from(hours * 3600 + minutes * 60);
+                for time in times {
+                    check(&days((hours, minutes), None), midnight + time, today);
+                }
+            }
+        }
+        // Clocks change by an hour at two at night, forwards and backwards, west and east of UTC.
+        for (hours, change) in [(-4, -1), (-5, 1), (10, 1), (11, -1)] {
+            let today = day(2027, 3, 14);
+            let midnight = today * DAY_SECONDS - i64::from(hours) * 3600;
+            let days = days((hours, 0), Some((midnight + 2 * 3600, change)));
+            let end = midnight + DAY_SECONDS - i64::from(change) * 3600;
+            for (at, today) in [(midnight - 1, today - 1), (midnight, today), (midnight + 2 * 3600, today), (end - 1, today), (end, today + 1)] {
+                check(&days, at, today);
+            }
+        }
+    }
+
+    #[test]
+    fn a_year_is_compared_with_the_same_part_of_the_one_before() {
+        let day = |year, month, day| days_from_date(year, month, day);
+        let row = |day: i64, seconds| (day, ReadingTime { series: 1, at: day * DAY_SECONDS, seconds, chapters: 1 });
+        let rows = [row(day(2023, 7, 1), 10), row(day(2024, 6, 10), 20), row(day(2024, 6, 20), 400), row(day(2025, 6, 1), 100)];
+        let of = |back| calculate_statistics(&rows, day(2025, 6, 15), StatisticsPeriod::Year, back);
+        assert_eq!((of(0).seconds, of(0).change_seconds), (100, Some(70)), "20 June wasn't yet this year");
+        assert_eq!((of(1).seconds, of(1).change_seconds, of(1).ends_at), (430, None, (day(2024, 7, 1) - 1) * DAY_SECONDS));
     }
 
     #[test]
@@ -449,7 +552,7 @@ mod tests {
         assert_eq!((last.busiest_month, last.time_of_day.as_deref(), last.genres), (Some(start(2024, 12) * DAY_SECONDS), Some("Evening"), vec!["Drama".to_owned()]));
         assert_eq!(last.most_read.iter().map(|r| r.item.id.as_str()).collect::<Vec<_>>(), ["b", "a"]);
         assert_eq!((review(Some(2022)).year, review(Some(2022)).later_year), (2022, Some(2024)));
-        assert!(core.reading_statistics("test".into(), StatisticsPeriod::Week, vec![]).unwrap().has_year_in_review);
+        assert!(core.reading_statistics("test".into(), StatisticsPeriod::Week, 0, vec![]).unwrap().has_year_in_review);
         assert_eq!(core.year_in_review("other".into(), None, vec![]).unwrap(), None);
     }
 
@@ -464,7 +567,7 @@ mod tests {
         core.add_category(t(), "Mine".into()).unwrap();
         core.set_category_membership(t(), "Mine".into(), vec!["secret".into()], true).unwrap();
         let all = || {
-            let (found, month, sum) = (core.reading_statistics(t(), StatisticsPeriod::All, vec![]).unwrap(), core.reading_month(t(), 0, 0, vec![]).unwrap(), core.reading_totals(t()).unwrap());
+            let (found, month, sum) = (core.reading_statistics(t(), StatisticsPeriod::All, 0, vec![]).unwrap(), core.reading_month(t(), 0, 0, vec![]).unwrap(), core.reading_totals(t()).unwrap());
             [(found.series_count, found.seconds), (month.read_series.len() as u32, month.seconds), (sum.series_count, sum.seconds)]
         };
         assert_eq!(all(), [(2, 660); 3]);
@@ -489,7 +592,7 @@ mod tests {
         // Reading a chapter again adds time, but no chapter.
         read("a", true, 5);
         read("b", false, 100);
-        let of = || core.reading_statistics("test".into(), StatisticsPeriod::Week, vec![]).unwrap();
+        let of = || core.reading_statistics("test".into(), StatisticsPeriod::Week, 0, vec![]).unwrap();
         let found = of();
         assert_eq!((found.seconds, found.chapter_count, found.series_count, found.streak), (145, 1, 2, 1));
         assert_eq!(found.most_read.iter().map(|s| (s.item.id.as_str(), s.seconds)).collect::<Vec<_>>(), [("b", 100), ("a", 45)]);
@@ -518,6 +621,6 @@ mod tests {
         for _ in 0..2 {
             other.store.import_tables(&tables, |_| true).unwrap();
         }
-        assert_eq!(other.reading_statistics("test".into(), StatisticsPeriod::Week, vec![]).unwrap(), found);
+        assert_eq!(other.reading_statistics("test".into(), StatisticsPeriod::Week, 0, vec![]).unwrap(), found);
     }
 }

@@ -58,3 +58,16 @@ func readingTime(_ seconds: Int64) -> String {
     let units: Set<Duration.UnitsFormatStyle.Unit> = seconds < 60 ? [.seconds] : [.days, .hours, .minutes]
     return Duration.seconds(seconds).formatted(.units(allowed: units, width: .abbreviated, maximumUnitCount: 2).locale(Texts.locale))
 }
+
+/// Writes the dates in texts of the core.
+nonisolated final class SystemDateWriter: DateWriter {
+    func writeDate(startsAt: Int64, parts: DateParts) -> String {
+        let day = Date.FormatStyle(locale: Texts.locale, timeZone: .gmt).day(parts == .numbers ? .twoDigits : .defaultDigits)
+        let style = switch parts {
+        case .dayAndMonth: day.month(.abbreviated)
+        case .withYear: day.month(.abbreviated).year()
+        case .numbers: day.month(.twoDigits).year()
+        }
+        return Date(timeIntervalSince1970: TimeInterval(startsAt)).formatted(style)
+    }
+}

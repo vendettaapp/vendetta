@@ -9,13 +9,22 @@ use crate::error::Result;
 use crate::sources::chapter_matching::comparison_key;
 use super::*;
 
+/// The archives of current versions, and the single JSON file of versions before 0.8.
+pub(super) fn parse(contents: &Contents) -> Result<Option<ImportedLibrary>> {
+    Ok(match contents {
+        Contents::Zip(data) => read_archive(data)?.map(parse_library),
+        Contents::Json(backup) if backup.get("sourceMangas").is_some() => Some(parse_legacy_library(backup)),
+        _ => None,
+    })
+}
+
 /// Converts seconds since 2001 to seconds since 1970. Apple's distant past, which means "never", gives `None`.
 pub(super) fn from_apple_time(v: &Value) -> Option<i64> {
     v.as_f64().filter(|t| *t > 0.0).map(|t| t as i64 + 978_307_200)
 }
 
-/// The objects in the archive, by kind and id. A kind with many objects is split into several files.
-pub(super) fn read_archive(data: &[u8]) -> Result<HashMap<String, Map<String, Value>>> {
+/// The objects in the archive, by kind and id. `None` if it is from another app. A kind with many objects is split into several files.
+fn read_archive(data: &[u8]) -> Result<Option<HashMap<String, Map<String, Value>>>> {
     let mut zip = zip::ZipArchive::new(Cursor::new(data)).map_err(|_| unknown_format())?;
     let mut remaining_bytes = MAX_UNPACKED_BYTES;
     let mut kinds: HashMap<String, Map<String, Value>> = HashMap::new();
@@ -30,10 +39,10 @@ pub(super) fn read_archive(data: &[u8]) -> Result<HashMap<String, Map<String, Va
             kinds.entry(kind.to_owned()).or_default().extend(rows);
         }
     }
-    if kinds.contains_key("LIBRARY_MANGA") { Ok(kinds) } else { Err(unknown_format()) }
+    Ok(kinds.contains_key("LIBRARY_MANGA").then_some(kinds))
 }
 
-pub(super) fn parse_paperback(mut kinds: HashMap<String, Map<String, Value>>) -> Result<ImportedLibrary> {
+fn parse_library(mut kinds: HashMap<String, Map<String, Value>>) -> ImportedLibrary {
     let mut take = |kind: &str| kinds.remove(kind).unwrap_or_default();
     let (library, sources, infos) = (take("LIBRARY_MANGA"), take("SOURCE_MANGA"), take("MANGA_INFO"));
     let (chapters, markers) = (take("CHAPTER"), take("CHAPTER_PROGRESS_MARKER"));
@@ -54,11 +63,10 @@ pub(super) fn parse_paperback(mut kinds: HashMap<String, Map<String, Value>>) ->
     }).collect();
     series.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.title.cmp(&b.1.title)));
     let tabs = library.values().flat_map(|e| array(e, "libraryTabs"));
-    Ok(ImportedLibrary { app: "Paperback", created_at: None, categories: category_names(tabs), series: series.into_iter().map(|s| s.1).collect() })
+    ImportedLibrary { app: "Paperback", created_at: None, categories: category_names(tabs), series: series.into_iter().map(|s| s.1).collect(), ..Default::default() }
 }
 
-/// Parses the single JSON file of versions before 0.8.
-pub(super) fn parse_legacy_paperback(backup: &Value) -> Result<ImportedLibrary> {
+fn parse_legacy_library(backup: &Value) -> ImportedLibrary {
     let mut sources: HashMap<&str, Vec<&Value>> = HashMap::new();
     for s in array(backup, "sourceMangas") {
         sources.entry(s["manga"]["id"].as_str().unwrap_or_default()).or_default().push(s);
@@ -80,7 +88,7 @@ pub(super) fn parse_legacy_paperback(backup: &Value) -> Result<ImportedLibrary> 
     });
     let series = series.collect();
     let tabs = array(backup, "library").iter().flat_map(|e| array(e, "libraryTabs"));
-    Ok(ImportedLibrary { app: "Paperback", created_at: from_apple_time(&backup["date"]), series, categories: category_names(tabs) })
+    ImportedLibrary { app: "Paperback", created_at: from_apple_time(&backup["date"]), series, categories: category_names(tabs), ..Default::default() }
 }
 
 /// The names of the library tabs, in their order.

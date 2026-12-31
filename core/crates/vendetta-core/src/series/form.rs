@@ -276,6 +276,7 @@ pub(crate) fn part_title(part: &str) -> Option<&'static str> {
         "tags" => t::series_page::TAGS.get(),
         "scores" => t::series_page::RATING.get(),
         "lists" => t::series_page::ON_LISTS.get(),
+        "friends" => t::series_page::PEOPLE_YOU_FOLLOW.get(),
         "links" => t::series_page::LINKS.get(),
         "releases" => t::series_page::RELEASES.get(),
         "covers" => t::series_page::COVERS.get(),

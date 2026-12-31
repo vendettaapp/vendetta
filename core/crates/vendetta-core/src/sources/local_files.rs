@@ -1,6 +1,6 @@
 //! Comics that the user adds as files. They are copied into the app as CBZ and form one source, called "Files".
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
@@ -10,32 +10,25 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use url::Url;
 use zip::ZipArchive;
-use zip::result::ZipError;
 
 use crate::error::{CoreError, Result};
+use crate::library::text_search::NameKey;
 use crate::model::ReadingDirection;
-use crate::sources::catalog::{FilterChange, SourceListing, SourceFilter, SourceDetails, split_names};
+use crate::sources::catalog::{FilterChange, SourceListing, SourceFilter, SourceDetails};
 use crate::sources::extensions::SCHEME;
 use crate::sources::chapter_matching::{SourceChapter, comparison_key};
 use crate::sources::file_names::{chapter_label, parse_file_name, natural_sort_key};
-use crate::sources::archives::convert_to_cbz;
+use crate::sources::comic_archives::{ArchiveContents, ComicInfo, MAX_COMIC_INFO_BYTES, file_stem, max_unpacked_bytes, open_archive, zip_error, file_extension};
+use crate::sources::archives::{convert_to_cbz, too_large_error, unpack_error};
 use crate::store::{Store, now};
-use crate::{Vendetta, dates, t};
+use crate::{Vendetta, t};
 use super::*;
 
 /// The id of the source, which is also the host in the urls of its images.
 pub(crate) const LOCAL_FILES_ID: &str = "files";
 /// Images are cut off at this size.
-const MAX_PAGE_BYTES: u64 = 256 << 20;
+const MAX_PAGE_BYTES: u64 = 64 << 20;
 const PER_PAGE: usize = 40;
-
-/// The maximum size of a ComicInfo.xml.
-const MAX_COMIC_INFO_BYTES: u64 = 1 << 20;
-/// How many bytes may be unpacked from a file. Images hardly compress, so an archive that unpacks to far more than its own size is
-/// malicious.
-pub(super) fn max_unpacked_bytes(path: &Path) -> Result<u64> {
-    Ok(if path.is_dir() { u64::MAX } else { fs::metadata(path)?.len() * 20 + (1 << 20) })
-}
 
 /// A file or folder that the user has picked.
 #[derive(Debug, Clone, uniffi::Record)]
@@ -69,6 +62,28 @@ pub struct AddFileResult {
     pub added_chapter_count: u32,
     /// The series of the chapters, new or not, by their ids in the built-in tracker.
     pub series_ids: Vec<String>,
+}
+/// What to say after files were added.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct AddFilesReport {
+    pub title: String,
+    pub text: Option<String>,
+}
+/// `failures` has a line for each file that couldn't be added.
+#[uniffi::export]
+pub fn add_files_report(added_chapter_count: u32, failures: Vec<String>, found_files: bool) -> AddFilesReport {
+    if !found_files && failures.is_empty() {
+        return AddFilesReport { title: t::files::NOTHING_FOUND.get().to_owned(), text: None };
+    }
+    let failed = (!failures.is_empty()).then(|| t::files::not_added(failures.len() as u64));
+    let mut lines: Vec<_> = (added_chapter_count > 0).then(|| t::files::added(added_chapter_count.into())).into_iter().chain(failed).collect();
+    if lines.is_empty() { lines.push(t::files::NOTHING_NEW.get().to_owned()) }
+    let title = lines.remove(0);
+    // More than a few say nothing new.
+    let has_more = failures.len() > 5;
+    lines.extend(failures.into_iter().take(5));
+    if has_more { lines.push("…".into()) }
+    AddFilesReport { title, text: (!lines.is_empty()).then(|| lines.join("\n")) }
 }
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct LocalFile {
@@ -115,146 +130,6 @@ pub struct LocalMetadata {
     pub url: Option<String>,
 }
 
-/// ComicInfo.xml, the metadata file that comic managers add to archives.
-#[derive(Debug, Default, Deserialize)]
-#[serde(rename_all = "PascalCase", default)]
-struct ComicInfo {
-    title: Option<String>,
-    series: Option<String>,
-    number: Option<String>,
-    volume: Option<String>,
-    summary: Option<String>,
-    writer: Option<String>,
-    penciller: Option<String>,
-    genre: Option<String>,
-    web: Option<String>,
-    manga: Option<String>,
-    year: Option<String>,
-    month: Option<String>,
-    day: Option<String>,
-}
-impl ComicInfo {
-    fn parse(text: &str) -> Self {
-        let mut info: Self = quick_xml::de::from_str(text.trim_start_matches('\u{feff}')).unwrap_or_default();
-        let fields = [
-            &mut info.title, &mut info.series, &mut info.number, &mut info.volume, &mut info.summary, &mut info.writer, &mut info.penciller,
-            &mut info.genre, &mut info.web,
-        ];
-        for field in fields {
-            *field = field.take().map(|t| t.trim().to_owned()).filter(|t| !t.is_empty());
-        }
-        // Some programs write the year of the first release into this field.
-        info.volume = info.volume.filter(|v| v.parse::<f64>().is_ok_and(|v| (0.0..1000.0).contains(&v)));
-        info
-    }
-    fn release_date(&self) -> Option<i64> {
-        let parse = |t: &Option<String>| t.as_deref()?.trim().parse::<i64>().ok();
-        let year = parse(&self.year).filter(|y| (1800..3000).contains(y))?;
-        let (month, day) = (parse(&self.month).filter(|m| (1..=12).contains(m)), parse(&self.day).filter(|d| (1..=31).contains(d)));
-        Some(dates::days_from_date(year, month.unwrap_or(1), day.unwrap_or(1)) * 24 * 3600)
-    }
-    fn metadata(&self) -> LocalMetadata {
-        LocalMetadata {
-            authors: split_names([self.writer.clone(), self.penciller.clone()]),
-            description: self.summary.clone(),
-            genres: self.genre.iter().flat_map(|g| g.split(',')).map(|g| g.trim().to_owned()).filter(|g| !g.is_empty()).collect(),
-            direction: self.manga.as_deref().filter(|m| m.trim() == "YesAndRightToLeft").map(|_| ReadingDirection::RightToLeft),
-            url: self.web.as_deref().and_then(|w| w.split_whitespace().next()).filter(|w| w.starts_with("http")).map(str::to_owned),
-        }
-    }
-}
-
-/// The contents of an archive.
-struct ArchiveContents {
-    archive: ZipArchive<BufReader<File>>,
-    /// The images of each folder in reading order, with their index in the archive.
-    folders: BTreeMap<String, Vec<(usize, String)>>,
-    archives: Vec<(usize, String)>,
-    info: Option<usize>,
-    /// A hash of the contents. It is the same for copies with another file name.
-    key: String,
-}
-
-pub(super) fn is_image_name(name: &str) -> bool {
-    file_extension(name).is_some_and(|e| ["jpg", "jpeg", "png", "webp", "gif", "avif", "heic", "jxl", "bmp"].contains(&e.as_str()))
-}
-/// Whether the file name is that of an archive with images.
-pub(super) fn is_archive_name(name: &str) -> bool {
-    file_extension(name).is_some_and(|e| ["cbz", "zip", "cbr", "rar", "cb7", "7z", "cbt", "tar"].contains(&e.as_str()))
-}
-pub(super) fn is_comic_info(name: &str) -> bool {
-    name.rsplit('/').next().is_some_and(|n| n.eq_ignore_ascii_case("ComicInfo.xml"))
-}
-pub(super) fn file_extension(name: &str) -> Option<String> {
-    Some(name.rsplit_once('.')?.1.to_lowercase())
-}
-fn file_stem(name: &str) -> &str {
-    let name = name.rsplit('/').next().unwrap_or(name);
-    name.rsplit_once('.').filter(|(start, _)| !start.is_empty()).map_or(name, |(start, _)| start)
-}
-pub(super) fn zip_error(e: ZipError) -> CoreError {
-    CoreError::plugin(match e {
-        ZipError::UnsupportedArchive(ZipError::PASSWORD_REQUIRED) => t::files::LOCKED.get().to_owned(),
-        ZipError::Io(e) if e.kind() != std::io::ErrorKind::UnexpectedEof => return e.into(),
-        e => t::files::damaged(e),
-    })
-}
-
-fn open_archive(path: &Path) -> Result<ArchiveContents> {
-    let mut archive = ZipArchive::new(BufReader::new(File::open(path)?)).map_err(zip_error)?;
-    let (mut folders, mut archives, mut info) = (BTreeMap::<_, Vec<_>>::new(), vec![], None);
-    let mut key = Sha256::new();
-    for i in 0..archive.len() {
-        let entry = archive.by_index_raw(i).map_err(zip_error)?;
-        // Some programs start every path with "./".
-        let name = entry.name().replace('\\', "/").split('/').filter(|part| *part != ".").collect::<Vec<_>>().join("/");
-        if entry.is_dir() || name.split('/').any(|part| part.starts_with('.') || part == "__MACOSX") {
-            continue;
-        }
-        if entry.encrypted() {
-            return Err(CoreError::plugin(t::files::LOCKED.get()));
-        }
-        key.update(format!("{name}\n{}\n{}\n", entry.crc32(), entry.size()));
-        if is_image_name(&name) {
-            folders.entry(name.rsplit_once('/').map_or(String::new(), |(f, _)| f.to_owned())).or_default().push((i, name));
-        } else if is_archive_name(&name) {
-            archives.push((i, name));
-        } else if is_comic_info(&name) {
-            info.get_or_insert(i);
-        }
-    }
-    for pages in folders.values_mut() {
-        pages.sort_by_cached_key(|(_, name)| natural_sort_key(name));
-    }
-    let key = key.finalize()[..16].iter().map(|b| format!("{b:02x}")).collect();
-    Ok(ArchiveContents { archive, folders, archives, info, key })
-}
-impl ArchiveContents {
-    /// The indices of the images in a folder, or of all images if the archive is one chapter.
-    fn page_indices(&self, folder: Option<&str>) -> Vec<usize> {
-        match folder {
-            Some(folder) => self.folders.get(folder).into_iter().flatten().map(|(i, _)| *i).collect(),
-            None => {
-                let mut images: Vec<_> = self.folders.values().flatten().collect();
-                images.sort_by_cached_key(|(_, name)| natural_sort_key(name));
-                images.into_iter().map(|(i, _)| *i).collect()
-            }
-        }
-    }
-    /// Folder, volume, number and title of each chapter, if every folder is a chapter. `None` if the whole archive is one.
-    fn chapters_by_folder(&self) -> Option<Vec<(String, Option<String>, Option<String>, String)>> {
-        let parse_folder = |folder: &String| {
-            let mut parts = folder.rsplit('/');
-            let parsed = parse_file_name(parts.next()?);
-            let volume = parsed.volume.or_else(|| parts.find_map(|p| parse_file_name(p).volume));
-            Some((folder.clone(), volume, Some(parsed.number?), parsed.title))
-        };
-        let chapters: Vec<_> = self.folders.keys().map(parse_folder).collect::<Option<_>>()?;
-        let unique_chapters: HashSet<_> = chapters.iter().map(|(_, volume, number, _)| (volume, number)).collect();
-        (chapters.len() > 1 && unique_chapters.len() == chapters.len()).then_some(chapters)
-    }
-}
-
 pub(crate) struct LocalFileStore {
     pub store: Arc<Store>,
     pub folder: PathBuf,
@@ -290,7 +165,7 @@ impl LocalFileStore {
                 id: s.id,
             })
         }).collect();
-        series.sort_by_cached_key(|s| natural_sort_key(&s.title));
+        series.sort_by_cached_key(|s| NameKey::of_title(&s.title));
         Ok(series)
     }
 
@@ -382,7 +257,7 @@ impl LocalFileStore {
             let path = self.folder.join(format!("{}.inner", contents.key));
             let unpacked = contents.archive.by_index(index).map_err(zip_error).and_then(|entry| {
                 let size = std::io::copy(&mut entry.take(*remaining_bytes + 1), &mut File::create(&path)?)?;
-                *remaining_bytes = remaining_bytes.checked_sub(size).ok_or_else(|| CoreError::plugin(t::sources::THE_FILE_IS_TOO_LARGE.get()))?;
+                *remaining_bytes = remaining_bytes.checked_sub(size).ok_or_else(too_large_error)?;
                 Ok(())
             });
             let mut folders = picked.folders.clone();
@@ -443,8 +318,8 @@ impl LocalFileStore {
         let chapter = self.store.local_chapter(id)?.ok_or_else(not_found)?;
         let mut archive = ZipArchive::new(BufReader::new(File::open(self.folder.join(chapter.file)).map_err(|_| not_found())?)).map_err(zip_error)?;
         let mut data = vec![];
-        archive.by_index(index.parse().map_err(|_| not_found())?).map_err(zip_error)?.take(MAX_PAGE_BYTES).read_to_end(&mut data)?;
-        Ok(data)
+        let size = archive.by_index(index.parse().map_err(|_| not_found())?).map_err(zip_error)?.take(MAX_PAGE_BYTES + 1).read_to_end(&mut data).map_err(unpack_error)?;
+        if size as u64 > MAX_PAGE_BYTES { Err(too_large_error()) } else { Ok(data) }
     }
 
     /// Newest first.
@@ -615,6 +490,30 @@ mod tests {
         }
         zip.finish().unwrap().into_inner()
     }
+    #[test]
+    fn the_report_names_what_was_added_and_what_failed() {
+        let report = |added, failures: usize, found| { let r = add_files_report(added, (1..=failures).map(|n| format!("{n}.zip: damaged")).collect(), found); (r.title, r.text) };
+        assert_eq!(report(0, 0, false), (t::files::NOTHING_FOUND.get().into(), None));
+        assert_eq!(report(0, 0, true), (t::files::NOTHING_NEW.get().into(), None));
+        assert_eq!(report(3, 0, true), (t::files::added(3), None));
+        assert_eq!(report(0, 1, false), (t::files::not_added(1), Some("1.zip: damaged".into())), "the folder couldn't be read");
+        let (title, text) = report(3, 7, true);
+        assert_eq!((title, text.unwrap()), (t::files::added(3), format!("{}\n1.zip: damaged\n2.zip: damaged\n3.zip: damaged\n4.zip: damaged\n5.zip: damaged\n…", t::files::not_added(7))));
+    }
+
+    #[test]
+    fn a_page_that_unpacks_to_an_absurd_size_is_refused() {
+        let files = LocalFilesFixture::new();
+        let huge = vec![0; MAX_PAGE_BYTES as usize + 1];
+        let archive = zip_of(&[("1.jpg", &huge[1..]), ("2.jpg", &huge)]);
+        assert!(archive.len() < 1 << 20);
+        files.add("One 1.cbz", &[], &archive).unwrap();
+        let store = files.core.files();
+        let id = files.core.local_files().unwrap()[0].chapters[0].id.clone();
+        let sizes = [0, 1].map(|index| store.read_page(&Url::parse(&page_url(&id, index)).unwrap()).map(|data| data.len() as u64));
+        assert_eq!(sizes, [Ok(MAX_PAGE_BYTES), Err(too_large_error())]);
+    }
+
     struct LocalFilesFixture {
         core: Arc<Vendetta>,
         _fixture: Fixture,
@@ -681,8 +580,8 @@ mod tests {
         assert_eq!(s.add("The Lamp.zip", &[], &zip_of(&[("v01.cbz", &one), ("v02.cbz", &two)])).unwrap(), 2);
         // These folders are parts of one chapter.
         assert_eq!(s.add("Ash 1.cbz", &[], &zip_of(&[("cover/1.jpg", b"1"), ("pages/1.jpg", b"2")])).unwrap(), 1);
-        assert_eq!(s.titles_and_chapters(), [("Ash".into(), names(&["Ch.1"])), ("Night Trains".into(), names(&["Ch.2", "Ch.1"])), ("The Lamp".into(), names(&["Vol.2", "Vol.1"]))]);
-        let link = s.link(1);
+        assert_eq!(s.titles_and_chapters(), [("Ash".into(), names(&["Ch.1"])), ("The Lamp".into(), names(&["Vol.2", "Vol.1"])), ("Night Trains".into(), names(&["Ch.2", "Ch.1"]))]);
+        let link = s.link(2);
         let chapters = block_on(s.core.fetch_source_chapters(link.clone(), false)).unwrap();
         assert_eq!(block_on(s.core.fetch_chapter_pages(link, chapters[1].clone())).unwrap().len(), 2);
     }
@@ -753,6 +652,27 @@ mod tests {
         assert_eq!((s.titles_and_chapters()[0].1.len(), s.file_count()), (3, 3));
         s.core.remove_local_files(old.manga, vec![]).unwrap();
         assert_eq!((s.titles_and_chapters().len(), s.file_count()), (0, 0));
+    }
+
+    #[test]
+    fn a_replaced_file_opens_with_its_own_pages() {
+        let s = LocalFilesFixture::new();
+        let tracker = || crate::all_sources::BUILT_IN.to_owned();
+        s.add("Boats 1.cbz", &[], &zip_of(&[("1.jpg", b"old")])).unwrap();
+        let (link, series) = (s.link(0), s.core.local_files().unwrap()[0].listed_id.clone());
+        let open = || {
+            let chapter = crate::series::chapters::group_uploads(crate::all_sources::to_uploads(&s.core.files().source_chapters(&link.manga).unwrap())).remove(0);
+            let cached = s.core.offline_chapter(tracker(), series.clone(), chapter.id.clone(), vec![link.clone()], None, false).unwrap();
+            let opened = block_on(s.core.open_chapter(tracker(), series.clone(), chapter, vec![link.clone()], None, false)).unwrap();
+            let crate::OpenedChapter::Found { pages, .. } = opened else { panic!() };
+            (cached.is_some(), pages[0].cache_name.clone())
+        };
+        let (_, old) = open();
+        assert_eq!(open(), (true, old.clone()));
+        s.core.remove_local_files(link.manga.clone(), vec![]).unwrap();
+        s.add("Boats 1.cbz", &[], &zip_of(&[("1.jpg", b"new")])).unwrap();
+        let (was_cached, new) = open();
+        assert!(!was_cached && new != old);
     }
 
     #[test]

@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::library::text_search::NameKey;
 use crate::model::{Filter, FilterOption, FilterValue, ReadingDirection};
 use crate::sources::SourceLink;
 use crate::t;
@@ -191,7 +192,7 @@ pub fn missing_choices(filters: &[Filter], values: &HashMap<String, FilterValue>
         let missing = chosen.into_iter().filter(|c| !c.is_empty() && !options.iter().any(|o| o.id == **c));
         names.extend(missing.map(|c| format!("{name}: {}", c.trim_end_matches(" down").trim_end_matches(" up"))));
     }
-    names.sort();
+    names.sort_by_cached_key(|name| NameKey::new(name));
     names
 }
 

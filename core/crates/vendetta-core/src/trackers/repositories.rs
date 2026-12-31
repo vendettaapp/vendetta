@@ -260,6 +260,7 @@ impl Vendetta {
         if previous.is_none_or(|b| login_urls(&b) != login_urls(&manifest)) {
             // The user signed in for other addresses, or it is unknown for which.
             self.platform.set_secret(format!("login:{id}"), None)?;
+            self.forget_login(id)?;
             self.store.remove_account(id)?;
         }
         let files = install::checksum(&install::read_plugin_files(&self.trackers_dir.join(id))?);

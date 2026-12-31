@@ -23,11 +23,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import party.cleo.vendetta.R
 import party.cleo.vendetta.app.T
+import party.cleo.vendetta.app.Texts
 import party.cleo.vendetta.components.GenreSquares
 import party.cleo.vendetta.components.SeriesCard
 import party.cleo.vendetta.core.CardLook
 import party.cleo.vendetta.core.LibraryEntry
 import party.cleo.vendetta.core.UnreadMark
+import party.cleo.vendetta.core.libraryCaption
+import party.cleo.vendetta.core.libraryProgressText
 import party.cleo.vendetta.design.Cover
 import party.cleo.vendetta.design.Fonts
 import party.cleo.vendetta.design.RowLine
@@ -61,7 +64,7 @@ fun LibraryRow(index: Int, entry: LibraryEntry, isPinned: Boolean, isSelected: B
                     if (isPinned) Symbol(R.drawable.ic_keep_fill, T.library.pinned, size = 15.dp, tint = palette.muted)
                     if (entry.isPending) Symbol(R.drawable.ic_sync, T.library.waitingToBeSent, size = 15.dp, tint = palette.muted)
                 }
-                Text(entry.place, style = Fonts.caption.digits, color = palette.muted)
+                Text(Texts.observed(libraryProgressText(entry.lastRead, entry.volumes, entry.item.chapter, entry.unreadCount)), style = Fonts.caption.digits, color = palette.muted)
             }
         }
         RowLine(Sizes.text())
@@ -75,13 +78,7 @@ fun Labelled(icon: Int, text: String, color: Color, style: androidx.compose.ui.t
         Text(text, style = style, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 
-val LibraryEntry.place: String
-    get() {
-        val latest = item.chapter ?: return tracking.chapter?.let { T.library.chapter(it) } ?: T.library.notStarted
-        val read = tracking.chapter ?: return T.library.notStartedLatest(latest)
-        val unread = unreadCount?.toInt() ?: 0
-        return T.library.chapterOf(number = read, total = latest) + if (unread > 0) " · " + T.library.unread(unread.toInt()) else ""
-    }
+val LibraryEntry.lastRead get() = lastReadDate ?: tracking.chapter
 
 // parity: library.unread
 @Composable
@@ -89,7 +86,7 @@ fun LibraryCell(entry: LibraryEntry, isPinned: Boolean, isSelected: Boolean?, on
     val unread = entry.unreadCount ?: 0u
     val style = palette.style
     Box(Modifier.pressable(onHold = onHold, onClick = onClick)) {
-        SeriesCard(entry.item, entry.tracking.chapter?.let { T.library.chapterShort(it) } ?: entry.tracking.status.title) {
+        SeriesCard(entry.item, Texts.observed(libraryCaption(entry.lastRead, entry.volumes) ?: entry.tracking.status.title)) {
             Row(Modifier.align(Alignment.TopEnd), verticalAlignment = Alignment.CenterVertically) {
                 // parity: library.pin
                 if (isPinned) Box(Modifier.padding(5.dp).size(18.dp).background(palette.primary, CircleShape), Alignment.Center) {

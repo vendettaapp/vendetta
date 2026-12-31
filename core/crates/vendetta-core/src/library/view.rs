@@ -6,7 +6,6 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::all_sources::{BUILT_IN, listed_id};
-use crate::dates::format_iso;
 use crate::library::filters::*;
 use crate::library::history::ChapterProgress;
 use crate::library::order::ShelfOrder;
@@ -14,8 +13,11 @@ use crate::library::organization::CategoryRule;
 use crate::library::shelf_list::shelves_in_order;
 use crate::library::text_search::*;
 use crate::library::undo::Undo;
+use crate::library::volumes::VolumeProgress;
 use crate::model::{Filter, FilterValue, LibraryRailKind, SeriesItem};
 use crate::series::chapter_list::last_opened;
+use crate::series::chapter_numbers::{CHAPTER_NUMBER_LIMIT, is_date_number};
+use crate::series::chapter_tiles::number_as_date;
 use crate::series::chapters::Chapter;
 use crate::settings::options::choices;
 use crate::series::options::SeriesOptions;
@@ -34,6 +36,14 @@ choices! {
         Unread = t::library_sort::UNREAD,
         Title = t::library_sort::TITLE,
         Score = t::library_sort::SCORE,
+        /// The average score on the tracker.
+        AverageScore = t::library_sort::AVERAGE_SCORE,
+        /// By the number of released chapters.
+        ChapterCount = t::library_sort::CHAPTER_COUNT,
+        /// By the share of the released chapters that the user has read.
+        ReadFraction = t::library_sort::READ_FRACTION,
+        /// In another order each day.
+        Random = t::library_sort::RANDOM,
         /// In the user's manual order.
         #[serde(rename = "own")]
         Manual = t::library_sort::OWN,
@@ -105,14 +115,40 @@ pub struct LibraryGroup {
     pub is_collapsed: bool,
 }
 
-impl Tracking {
-    pub(crate) fn unread_count(&self, latest: Option<&str>) -> Option<u32> {
-        let last_read = parse_number(Some(self.chapter.as_deref().unwrap_or("0")))?;
-        Some((parse_number(latest)? - last_read).ceil().max(0.0) as u32)
+impl LibraryEntry {
+    /// The last chapter that was read according to the tracker or, if the chapters have dates as numbers, to this device.
+    pub(crate) fn last_read_chapter(&self) -> Option<&String> {
+        self.last_read_date.as_ref().or(self.tracking.chapter.as_ref())
     }
+    /// Its number, or its `position` in volumes. `None` if nothing was read or the label isn't a number.
+    pub(crate) fn last_read_number(&self) -> Option<f64> {
+        if let Some(volumes) = &self.volumes {
+            return volumes.last_read.map(|at| volumes.position(at).into());
+        }
+        parse_number(self.last_read_chapter().map(String::as_str))
+    }
+    /// The number of released chapters after the last read one. `None` if one of the labels isn't a number. `dates` are those that are dates, or
+    /// none if nobody has listed them yet.
+    pub(crate) fn count_unread(&self, dates: &[f64]) -> Option<u32> {
+        if let Some(volumes) = &self.volumes {
+            return Some(volumes.chapter_count() - volumes.last_read.map_or(0, |at| volumes.position(at)));
+        }
+        let latest = self.item.chapter.as_deref();
+        let last_read = parse_number(Some(self.last_read_chapter().map_or("0", String::as_str)))?;
+        let count = (parse_number(latest)? - last_read).ceil().max(0.0) as u32;
+        match (is_date_number(latest), last_read) {
+            (false, _) => Some(count),
+            // The latest date only says that there is something new. Dates say nothing at all about progress that is a number.
+            (true, read) if read > 0.0 && read < CHAPTER_NUMBER_LIMIT => None,
+            (true, _) if dates.is_empty() => Some(count.min(1)),
+            (true, read) => Some(dates.iter().filter(|date| **date > read).count() as u32),
+        }
+    }
+}
+impl Tracking {
     pub(crate) fn read_fraction(&self, latest: Option<&str>) -> Option<f64> {
         let (last_read, latest) = (parse_number(self.chapter.as_deref())?, parse_number(latest)?);
-        (last_read > 0.0 && latest > 0.0).then(|| (last_read / latest).min(1.0))
+        (last_read > 0.0 && latest > 0.0 && latest < CHAPTER_NUMBER_LIMIT).then(|| (last_read / latest).min(1.0))
     }
 }
 impl TrackingStatus {
@@ -121,11 +157,55 @@ impl TrackingStatus {
     }
 }
 
+/// How far a series was read, for a row of the library. Only takes what it needs, because rows ask for it while the user scrolls.
+#[uniffi::export]
+pub fn library_progress_text(last_read: Option<String>, volumes: Option<VolumeProgress>, latest: Option<String>, unread_count: Option<u32>) -> String {
+    let not_started = || t::library::NOT_STARTED.get().to_owned();
+    let text = match (volumes, last_read, latest) {
+        (Some(volumes), ..) => volumes.last_read_text().unwrap_or_else(not_started),
+        (None, Some(read), _) if let Some(date) = number_as_date(&read) => t::library::read_up_to(date),
+        (None, Some(read), Some(latest)) if is_date_number(Some(&latest)) => t::library::chapter(read),
+        (None, Some(read), Some(latest)) => t::library::chapter_of(read, latest),
+        // The number of unread chapters is all of them, or unknown.
+        (None, None, Some(latest)) => return number_as_date(&latest).map_or_else(|| t::library::not_started_latest(&latest), t::library::not_started_latest_date),
+        (None, Some(read), None) => return t::library::chapter(read),
+        (None, None, None) => return not_started(),
+    };
+    match unread_count {
+        None | Some(0) => text,
+        Some(count) => format!("{text} · {}", t::library::unread(count.into())),
+    }
+}
+/// The last read chapter, for a cover of the library. `None` if nothing was read.
+#[uniffi::export]
+pub fn library_caption(last_read: Option<String>, volumes: Option<VolumeProgress>) -> Option<String> {
+    volumes.map_or_else(|| last_read.map(|read| number_as_date(&read).unwrap_or_else(|| t::library::chapter_short(read))), |volumes| volumes.last_read_text())
+}
+
+/// A chapter without the word for it, for a place that says what it is.
+#[uniffi::export]
+pub fn chapter_number_text(number: Option<String>, volumes: Option<VolumeProgress>) -> String {
+    let text = volumes.map_or_else(|| number.map(|number| number_as_date(&number).unwrap_or(number)), |volumes| volumes.last_read_text());
+    text.unwrap_or_else(|| "–".into())
+}
+/// How many chapters there are, to stand beside the last read one. `None` if the number of the latest one doesn't say it.
+#[uniffi::export]
+pub fn chapter_total(latest: Option<String>, volumes: Option<VolumeProgress>) -> Option<String> {
+    latest.filter(|latest| volumes.is_none() && !is_date_number(Some(latest)))
+}
+
 /// The tracking with every released chapter read. Returns `None` if nothing is left to read, or if the number of chapters is unknown.
 #[uniffi::export]
 pub fn caught_up_tracking(entry: LibraryEntry) -> Option<Tracking> {
-    let newest = parse_number(entry.item.chapter.as_deref())?;
-    (newest > parse_number(entry.tracking.chapter.as_deref()).unwrap_or(0.0)).then(|| Tracking { chapter: entry.item.chapter, ..entry.tracking })
+    let newest = entry.latest_position()?;
+    let has_unread = newest > entry.last_read_number().unwrap_or(0.0);
+    match &entry.volumes {
+        _ if !has_unread => None,
+        // A tracker that counts on gets its own number, unless the user counts in volumes there.
+        Some(volumes) if entry.tracking.volume.is_none() && volumes.is_below(entry.item.chapter.as_deref()) => Some(Tracking { chapter: entry.item.chapter, ..entry.tracking }),
+        Some(volumes) => volumes.caught_up(entry.tracking),
+        None => Some(Tracking { chapter: entry.item.chapter, ..entry.tracking }),
+    }
 }
 
 #[uniffi::export]
@@ -137,7 +217,7 @@ impl Vendetta {
 
     /// The library in the order of the settings. `text` is a search text.
     /// `visit` changes each time the user opens the library, and `edits` increases with every change they make there. Edited series
-    /// keep their position until the next visit.
+    /// keep their position until the next visit. On a `SavedFilter`, `filter` takes the place of the saved ones unless it is empty.
     pub fn library_view(&self, tracker: String, shelf: LibraryShelf, text: String, filter: HashMap<String, FilterValue>, visit: u32, edits: u32) -> Result<LibraryView> {
         let options = self.app_options()?;
         let key = LibraryViewKey { tracker: tracker.clone(), shelf: shelf.clone(), text: text.clone(), filter: filter.clone(), order: options.shelf_order(&tracker, &shelf), priority: options.library_priority, visit };
@@ -155,7 +235,7 @@ impl Vendetta {
     /// Call this when the page of a series opens. Its current chapters no longer count as new.
     pub fn mark_series_visited(&self, tracker: String, series: String) -> Result<()> {
         let (tracker, series) = self.resolve_series(tracker, series);
-        match self.store.entry(&tracker, &series)?.and_then(|e| parse_number(e.item.chapter.as_deref())) {
+        match self.store.entry(&tracker, &series)?.and_then(|e| e.latest_known()) {
             Some(newest) => self.store.save_last_seen_chapter(&tracker, &series, newest),
             None => Ok(()),
         }
@@ -185,23 +265,22 @@ impl Vendetta {
                 entries.sort_by_key(|e| std::cmp::Reverse((e.read_at.clone(), e.item.id.clone())));
             }
             LibraryRailKind::Inactive => {
-                // Not every tracker has the date of the last reading, so the history of this device counts as well.
-                let last_read_times = self.last_read_times(&tracker)?;
-                let last_activity = |e: &LibraryEntry| {
-                    let read_here = e.all_ids().filter_map(|id| last_read_times.get(id)).max().map(|at| format_iso(*at));
-                    read_here.max(e.read_at.clone()).or_else(|| e.updated_at.clone())
-                };
-                let limit = format_iso(now() - INACTIVE_AFTER_SECONDS);
-                entries.retain(|e| has_unread_chapters(e) && e.tracking.chapter.is_some() && last_activity(e).is_some_and(|date| date < limit));
+                let last_activities = self.last_activities(&tracker, &entries)?;
+                let last_activity = |e: &LibraryEntry| last_activities.get(&e.item.id).copied();
+                let limit = now() - INACTIVE_AFTER_SECONDS;
+                entries.retain(|e| has_unread_chapters(e) && e.last_read_chapter().is_some() && last_activity(e).is_some_and(|at| at < limit));
                 entries.sort_by_key(|e| std::cmp::Reverse((last_activity(e), e.item.id.clone())));
             }
         }
         Ok(entries.into_iter().take(30).map(|e| {
             let subtitle = match kind {
                 LibraryRailKind::NewChapters | LibraryRailKind::Inactive => {
-                    Some(t::library::with_new(e.item.chapter.as_deref().unwrap_or_default(), e.unread_count.unwrap_or_default().into()))
+                    let (latest, count) = (e.item.chapter.clone().unwrap_or_default(), e.unread_count.unwrap_or_default().into());
+                    let in_volume = e.volumes.as_ref().and_then(VolumeProgress::latest).map(|at| t::chapters::volume_chapter(at.chapter, at.volume));
+                    let name = in_volume.or_else(|| number_as_date(&latest));
+                    Some(name.map_or_else(|| t::library::with_new(&latest, count), |name| format!("{name} · {}", t::library::unread(count))))
                 }
-                LibraryRailKind::History => e.tracking.chapter.map(|c| t::library::chapter_short(c)),
+                LibraryRailKind::History => library_caption(e.last_read_chapter().cloned(), e.volumes.clone()),
             };
             SeriesItem { subtitle, ..e.item }.with_caption()
         }).collect())
@@ -223,7 +302,9 @@ impl Vendetta {
         if let Some(item) = self.cached_sequel(&tracker, &series)? {
             return Ok(Some(NextSeries { label: t::reader::sequel_title(&item.title), item }));
         }
-        let (entries, linked) = (self.unrestricted_library(&tracker)?, self.source_names_by_series(&tracker)?);
+        let (mut entries, restricted) = (self.library(tracker.clone())?, self.restricted_series()?);
+        let linked = self.source_names_of(&tracker, &entries)?;
+        entries.retain(|e| !self.is_restricted(&restricted, &tracker, e));
         Ok(entries.into_iter()
             .filter(|e| has_unread_chapters(e) && e.item.id != series && !e.other_ids.contains(&series) && is_readable(&tracker, e, &linked))
             .max_by_key(|e| (e.item.updated_at.clone(), e.item.id.clone())).map(|e| NextSeries { label: t::reader::continue_with(&e.item.title), item: e.item }))
@@ -263,13 +344,13 @@ impl StableLibraryOrder {
 impl Vendetta {
     /// `previous_order` has the series of the previous view, which keep their position.
     fn build_view(&self, tracker: String, shelf: LibraryShelf, text: String, filter: HashMap<String, FilterValue>, previous_order: &[String]) -> Result<LibraryView> {
-        let (options, categories, mut entries) = (self.app_options()?, self.categories(tracker.clone())?, self.library(tracker.clone())?);
+        let (options, categories, entries) = (self.app_options()?, self.categories(tracker.clone())?, self.library(tracker.clone())?);
         let tracking = self.trackers()?.into_iter().find(|t| t.id == tracker).and_then(|t| t.tracking);
         let saved_filters = options.saved_library_filters.get(&tracker).cloned().unwrap_or_default();
         let uses_read_times = std::iter::once(&filter).chain(saved_filters.iter().map(|v| &v.filters)).any(|f| f.contains_key("read"));
         let mut context = FilterContext {
             categories: categories.iter().map(|c| (c.name.as_str(), c.series.iter().map(String::as_str).collect())).collect(),
-            linked: self.source_names_by_series(&tracker)?,
+            linked: self.source_names_of(&tracker, &entries)?,
             saved_filters: HashMap::new(),
             last_read_times: if uses_read_times { self.last_read_times(&tracker)? } else { HashMap::new() },
             downloaded: self.store.series_with_downloads()?.into_iter().filter_map(|(t, series)| self.listed_series_id(tracker.clone(), t, series)).collect(),
@@ -277,20 +358,37 @@ impl Vendetta {
         let filters = available_filters(&entries, &categories, context.linked.values().flatten().collect(), tracking.as_ref().and_then(|t| t.score.as_ref()).map(|s| (s.max, s.step)));
         // These filters stay as they are: one for a removed category must match nothing instead of the whole library.
         context.saved_filters = saved_filters.iter().map(|v| (v.name.clone(), v.filters.clone())).collect();
-        // A remembered filter can refer to a category or facet that no longer exists.
-        let filter = without_unavailable_filters(filter, &filters);
+        let filter = match &shelf {
+            // The user is trying other filters on this shelf.
+            LibraryShelf::SavedFilter { name } => {
+                if !filter.is_empty() && let Some(saved) = context.saved_filters.get_mut(name) {
+                    *saved = filter;
+                }
+                HashMap::new()
+            }
+            // A remembered filter can refer to a category or facet that no longer exists.
+            LibraryShelf::All | LibraryShelf::Status { .. } | LibraryShelf::Category { .. } => without_unavailable_filters(filter, &filters),
+        };
         let total = entries.len();
         let restricted = self.restricted_series()?;
         let is_searching = !text.trim().is_empty();
-        let notes = if is_searching { self.user_notes(&tracker)? } else { HashMap::new() };
+        let texts = if is_searching { searchable_texts(&entries, &self.user_notes(&tracker)?) } else { HashMap::new() };
+        let matches = |mut entries: Vec<_>| {
+            if is_searching {
+                retain_matches(&mut entries, &text, &texts);
+            }
+            entries
+        };
+        let filtered: Vec<_> = entries.iter().filter(|e| context.matches(e, &filter)).collect();
+        let counted: Vec<_> = filtered.iter().copied().filter(|e| !self.is_restricted(&restricted, &tracker, e)).collect();
+        let found = matches(filtered.clone());
         let all_matches = if !is_searching {
             vec![]
+        } else if counted.len() == total {
+            found.clone()
         } else {
-            let mut matches: Vec<_> = entries.iter().filter(|e| !self.is_restricted(&restricted, &tracker, e)).collect();
-            retain_matches(&mut matches, &text, &notes);
-            matches.into_iter().map(|e| e.item.id.clone()).collect::<Vec<_>>()
+            matches(entries.iter().filter(|e| !self.is_restricted(&restricted, &tracker, e)).collect())
         };
-        entries.retain(|e| context.matches(e, &filter));
         // Series of hidden and locked categories are only on the shelf of that category.
         let rule = |name: &str| categories.iter().find(|c| c.name == name).map_or(CategoryRule::Shown, |c| c.rule);
         let is_on_shelf = |e: &LibraryEntry, shelf: &LibraryShelf| {
@@ -303,12 +401,22 @@ impl Vendetta {
         let statuses = tracking.as_ref().map_or(&[][..], |t| &t.statuses);
         let shelves = shelves_in_order(&categories, &saved_filters, statuses).into_iter().filter(|(other, _)| is_visible(other));
         let shelves = std::iter::once((LibraryShelf::All, t::library::ALL.get().to_owned())).chain(shelves);
-        let mut found: Vec<_> = entries.iter().collect();
-        retain_matches(&mut found, &text, &notes);
-        let count = |shelf: &LibraryShelf| found.iter().filter(|e| is_on_shelf(e, shelf)).count() as u32;
+        let found_by_id: HashMap<&str, usize> = found.iter().enumerate().flat_map(|(index, e)| e.all_ids().map(move |id| (id.as_str(), index))).collect();
+        let limit = |shelf: &LibraryShelf| match shelf {
+            LibraryShelf::SavedFilter { name } => context.saved_filters.get(name).map_or(usize::MAX, limit_of),
+            LibraryShelf::All | LibraryShelf::Status { .. } | LibraryShelf::Category { .. } => limit_of(&filter),
+        };
+        let count = |shelf: &LibraryShelf| match shelf {
+            // Looking up the series of each category is faster than looking for the whole library in each of them.
+            LibraryShelf::Category { name } => {
+                let members: HashSet<_> = context.categories.get(name.as_str()).into_iter().flatten().filter_map(|id| found_by_id.get(id)).collect();
+                members.into_iter().filter(|index| is_on_shelf(found[**index], shelf)).count() as u32
+            }
+            _ => found.iter().filter(|e| is_on_shelf(e, shelf)).count() as u32,
+        };
         let shelves = shelves.map(|(shelf, title)| {
             let is_locked = matches!(&shelf, LibraryShelf::Category { name } if rule(name) == CategoryRule::Locked);
-            ShelfCount { count: count(&shelf), shelf, title, is_locked }
+            ShelfCount { count: count(&shelf).min(limit(&shelf) as u32), shelf, title, is_locked }
         }).collect();
 
         let (order, positions) = (options.shelf_order(&tracker, &shelf), self.library_positions(&tracker)?);
@@ -322,7 +430,7 @@ impl Vendetta {
                 LibraryPriority::Unread => e.unread_count.is_some_and(|n| n > 0),
                 LibraryPriority::NewChapters => {
                     let last_seen = last_seen_chapters.get(&self.resolve_series(tracker.clone(), e.item.id.clone())).copied();
-                    e.unread_count.is_some_and(|n| n > 0) && last_seen.is_none_or(|last_seen| parse_number(e.item.chapter.as_deref()) > Some(last_seen))
+                    e.unread_count.is_some_and(|n| n > 0) && last_seen.is_none_or(|last_seen| e.latest_position() > Some(e.position(last_seen)))
                 }
             };
             shown.sort_by_key(|e| !has_priority(e));
@@ -330,8 +438,9 @@ impl Vendetta {
         preserve_order(&mut shown, previous_order);
         // Pinning takes effect during edits, too.
         shown.sort_by_key(|e| !positions.is_pinned(e));
+        shown.truncate(limit(&shelf));
         let shown_ids: HashSet<_> = shown.iter().map(|e| &e.item.id).collect();
-        let other_match_count = all_matches.iter().filter(|id| !shown_ids.contains(id)).count() as u32;
+        let other_match_count = all_matches.iter().filter(|e| !shown_ids.contains(&e.item.id)).count() as u32;
         let is_whole_library = shelf == LibraryShelf::All && !is_searching && filter.is_empty();
         let continue_reading = if options.shows_continue_reading && is_whole_library { self.series_in_progress(&tracker, &shown, &context.linked)? } else { vec![] };
         let mut groups = context.group_entries(&shown, options.library_grouping, &categories, tracking.as_ref().map_or(&[], |t| &t.statuses));
@@ -343,7 +452,6 @@ impl Vendetta {
         let expanded_ids: HashSet<_> = groups.iter().filter(|g| !g.is_collapsed).flat_map(|g| &g.series_ids).collect();
         let pinned_ids = shown.iter().filter(|e| positions.is_pinned(e)).map(|e| e.item.id.clone()).collect();
         let series_ids: Vec<_> = shown.into_iter().map(|e| e.item.id.clone()).collect();
-        let counted: Vec<_> = entries.iter().filter(|e| !self.is_restricted(&restricted, &tracker, e)).cloned().collect();
         let max_score = tracking.as_ref().and_then(|t| t.score.as_ref()).map(|s| s.max);
         Ok(LibraryView {
             visible_ids: if groups.is_empty() { series_ids.clone() } else { series_ids.iter().filter(|id| expanded_ids.contains(id)).cloned().collect() },
@@ -355,7 +463,7 @@ impl Vendetta {
             shelves,
             other_match_count,
             filters,
-            statistics: library_statistics(&counted, &context.linked, &self.skipped_chapter_counts(&tracker)?, max_score, &filter, entries.len() < total),
+            statistics: library_statistics(&counted, &context.linked, &self.skipped_chapter_counts(&tracker)?, max_score, &filter, filtered.len() < total),
         })
     }
 }
@@ -414,9 +522,14 @@ impl Vendetta {
             if !seen.insert(&e.item.id) {
                 continue;
             }
+            let position = Tracking { chapter: e.last_read_chapter().cloned(), ..e.tracking.clone() };
             let counts_as_read = |progress: &ChapterProgress| {
+                if let Some(volumes) = &e.volumes {
+                    let at = volumes.find_by_id(&progress.chapter);
+                    return at.is_some_and(|at| Some(f64::from(volumes.position(at))) <= e.last_read_number());
+                }
                 let number = progress.chapter.strip_prefix('c').map(str::to_owned);
-                Chapter { number, ..Default::default() }.is_read_with(Some(&e.tracking))
+                Chapter { number, ..Default::default() }.is_read_with(Some(&position))
             };
             let reading = if e.unread_count.is_some_and(|n| n > 0) && !reading.is_finished && counts_as_read(&reading) {
                 // As on the page of the series: an old chapter that the user only looked into doesn't take over.
@@ -440,7 +553,9 @@ impl Vendetta {
 mod tests {
     use crate::all_sources::BUILT_IN;
     use crate::settings::options::LibraryGrouping;
+    use crate::library::volumes::VolumeChapter;
     use super::*;
+    use crate::dates::format_iso;
     use crate::sources::SourceLink;
     use crate::tests::Fixture;
     use serde_json::json;
@@ -450,6 +565,24 @@ mod tests {
     }
     fn tracked(status: TrackingStatus, chapter: Option<&str>, score: Option<f64>) -> Option<Tracking> {
         Some(Tracking { status, chapter: chapter.map(str::to_owned), score, ..Default::default() })
+    }
+
+    #[test]
+    fn a_row_says_how_far_a_series_was_read() {
+        let volumes = |last_read| VolumeProgress { released: vec![], last_read };
+        let text = |read: Option<&str>, volumes, latest: Option<&str>, unread| library_progress_text(read.map(Into::into), volumes, latest.map(Into::into), unread);
+        assert_eq!(text(None, None, None, None), "Not Started");
+        assert_eq!(text(Some("5"), None, None, None), "Chapter 5");
+        assert_eq!(text(None, None, Some("12"), Some(12)), "Not started · latest is 12");
+        assert_eq!(text(Some("5"), None, Some("12"), Some(7)), "Chapter 5 of 12 · 7 unread");
+        assert_eq!(text(Some("12"), None, Some("12"), Some(0)), "Chapter 12 of 12");
+        assert_eq!(text(Some("5"), None, Some("12"), None), "Chapter 5 of 12");
+        let last = Some(VolumeChapter { volume: 2.0, chapter: 5.0 });
+        assert_eq!(text(Some("5"), Some(volumes(last)), Some("12"), Some(7)), "Vol. 2, Chapter 5 · 7 unread");
+        assert_eq!(text(None, Some(volumes(None)), Some("12"), Some(12)), "Not Started · 12 unread");
+        assert_eq!(library_caption(Some("5".into()), None).unwrap(), "Ch. 5");
+        assert_eq!(library_caption(Some("5".into()), Some(volumes(last))).unwrap(), "Vol. 2, Chapter 5");
+        assert_eq!(library_caption(None, None), None);
     }
 
     #[test]
@@ -483,7 +616,8 @@ mod tests {
         let by = |sort| core.set_library_order(t(), LibraryShelf::All, ShelfOrder { sort, ..Default::default() }).unwrap();
         by(LibrarySort::Manual);
         assert_eq!(first(LibraryPriority::Unread), "bac", "the manual order has precedence");
-        by(LibrarySort::Updated);
+        // Not by the last change. Those here can be in the same second or not.
+        by(LibrarySort::Title);
         first(LibraryPriority::Off);
         assert_eq!(all.shelves.iter().map(|s| (s.title.as_str(), s.count)).collect::<Vec<_>>(), [("All", 3), ("Best", 2)]);
         let s = &all.statistics;
@@ -494,6 +628,10 @@ mod tests {
         }
         let Filter::MultiSelect { options, .. } = &all.filters[3] else { panic!() };
         assert_eq!(options.iter().map(|o| o.id.as_str()).collect::<Vec<_>>(), ["Manga", "Other"], "Other comes last, whatever its count");
+
+        by(LibrarySort::ReadFraction);
+        assert_eq!(view(LibraryShelf::All, "", HashMap::new()).series_ids, ["b", "a", "c"], "5 of 5, 9.5 of 12, none");
+        by(LibrarySort::Updated);
 
         assert_eq!(view(LibraryShelf::All, "CAFE", HashMap::new()).series_ids, ["b", "a"]);
         assert_eq!(view(LibraryShelf::All, "kohi", HashMap::new()).series_ids, ["a"]);
@@ -536,6 +674,12 @@ mod tests {
         assert_eq!((alone.groups.len(), alone.visible_ids), (0, alone.series_ids), "a single group can't be collapsed");
         assert_eq!(divided.shelves[2], ShelfCount { shelf: LibraryShelf::SavedFilter { name: "Scored".into() }, title: "Scored".into(), count: 2, is_locked: false });
         assert_eq!(view(LibraryShelf::SavedFilter { name: "Scored".into() }, "", HashMap::new()).series_ids, ["a", "c"]);
+        let changed = view(LibraryShelf::SavedFilter { name: "Scored".into() }, "", filter("more", &[], &["score"]));
+        assert_eq!(changed.series_ids, ["b"], "other filters take the place of the saved ones");
+        assert_eq!(changed.shelves.iter().map(|s| s.count).collect::<Vec<_>>()[..3], [3, 2, 1], "the other shelves don't have these filters");
+        core.change_library_filter(t(), "Scored".into(), filter("more", &[], &["score"])).unwrap();
+        assert_eq!(view(LibraryShelf::SavedFilter { name: "Scored".into() }, "", HashMap::new()).series_ids, ["b"]);
+        core.change_library_filter(t(), "Scored".into(), filter("more", &["score"], &[])).unwrap();
         assert_eq!(view(LibraryShelf::All, "", filter("category", &["Deleted"], &[])).series_ids.len(), 3, "a removed category doesn't filter");
         assert_eq!(view(LibraryShelf::Category { name: "Best".into() }, "", HashMap::new()).series_ids, ["a", "c"]);
         assert_eq!(view(LibraryShelf::Status { status: Planned }, "", HashMap::new()).series_ids, ["c"]);
@@ -543,7 +687,7 @@ mod tests {
         assert_eq!(view(LibraryShelf::All, "", filter("facet Type", &[], &["Other"])).series_ids, ["a"]);
         assert!(view(LibraryShelf::All, "", filter("more", &["score", "source"], &[])).series_ids.is_empty());
 
-        let keep = |name: &str, filters| core.save_library_filter(t(), name.into(), filters).unwrap();
+        let keep = |name: &str, filters| core.save_library_filter(t(), name.into(), filters, LibraryShelf::All).unwrap();
         keep("Good", filter("category", &["Best"], &[]));
         core.rename_category(t(), "Best".into(), "Top".into()).unwrap();
         assert_eq!(view(LibraryShelf::SavedFilter { name: "Good".into() }, "", HashMap::new()).series_ids, ["a", "c"]);
@@ -580,7 +724,7 @@ mod tests {
         // Clearing the history keeps the progress of chapters.
         core.clear_history(t(), None, vec![]).unwrap();
         assert_eq!(row().len(), 1);
-        let done = crate::ChapterProgress { chapter: "c10".into(), name: "10".into(), page: 0, page_offset: 0.0, page_count: 0, is_finished: true, read_at: 0 };
+        let done = crate::NamedChapter { id: "c10".into(), name: "10".into() };
         core.mark_chapters_read(t(), item(json!({ "id": "a", "title": "a" })), vec![done]).unwrap();
         assert_eq!(row()[0].subtitle.as_deref(), Some("3 unread"), "the chapter is finished now");
         let step = core.set_series_aside(t(), "a".into()).unwrap();
@@ -664,7 +808,7 @@ mod tests {
             item: item(json!({ "id": id, "title": id, "chapter": "9" })),
             tracking: tracked(status, chapter, None).unwrap(),
             updated_at: day(updated), added_at: None, read_at: read.and_then(day),
-            previous_tracking: None, is_pending: false, unread_count: None, progress: None, other_ids: vec![], tracker_names: vec![],
+            previous_tracking: None, is_pending: false, unread_count: None, progress: None, last_read_date: None, volumes: None, other_ids: vec![], tracker_names: vec![],
         };
         use TrackingStatus::*;
         core.store.replace_library("test", &[

@@ -80,7 +80,7 @@ val Stat.text get() = value.ifEmpty { Texts.short(height) }
 val Stat.height get() = amount ?: 0.0
 
 @Composable
-private fun Stat.color() = palette.colorNamed(accent) ?: palette.primary
+private fun Stat.color() = palette.colorNamed(accent) ?: palette.mark
 
 /** Two numbers next to each other. */
 @Composable

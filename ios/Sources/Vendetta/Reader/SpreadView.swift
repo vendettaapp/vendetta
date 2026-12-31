@@ -11,7 +11,9 @@ final class SpreadView: UIView, UIScrollViewDelegate {
     private let pageViews: [PageView]
     private let startsAtEnd: Bool
     private var laidOutSize = CGSize.zero
-    private var layout = SpreadLayout(height: 0, doubleTapZoom: 2.5, showsHalves: false)
+    private var layout = SpreadLayout(height: 0, doubleTapZoom: 2.5, showsHalves: false, fold: nil)
+    /// Watches for the camera to change its side.
+    private var cameraObservation: NSKeyValueObservation?
     /// The panels of all pages in reading order. Empty if panels aren't shown one by one.
     private var panels: [CGRect] = []
     /// The index of the panel that was shown last.
@@ -50,7 +52,7 @@ final class SpreadView: UIView, UIScrollViewDelegate {
         scroll.addSubview(content)
         addSubview(scroll)
         for pageView in pageViews {
-            pageView.onLoad = { [weak self] in
+            pageView.onSettled = { [weak self] in
                 self?.updateLayout()
                 self?.visibleAreaChanged()
             }
@@ -61,10 +63,17 @@ final class SpreadView: UIView, UIScrollViewDelegate {
     override func layoutSubviews() {
         super.layoutSubviews()
         guard laidOutSize != bounds.size else { return }
-        scroll.frame = bounds
         updateLayout()
         // A loaded page may be visible to its end now.
         Task { [weak self] in self?.visibleAreaChanged() }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        cameraObservation = CameraArea.observe(self) { [weak self] in
+            guard let self, !model.options.showsBehindCamera, laidOutSize != .zero else { return }
+            updateLayout()
+        }
     }
 
     private func updateLayout() {
@@ -78,7 +87,23 @@ final class SpreadView: UIView, UIScrollViewDelegate {
         scroll.maximumZoomScale = 4
         let options = model.options
         let originalHeight = pageViews.compactMap { $0.page.size?.height }.max().map { Double($0 / max(traitCollection.displayScale, 1)) }
-        layout = layOutSpread(heightRatios: pageViews.map { Double($0.heightRatio) }, originalHeight: originalHeight, width: screenSize.width, height: screenSize.height, fit: options.pageFit(width: screenSize.width, height: screenSize.height), widePages: options.widePages)
+        let heightRatios = pageViews.map { Double($0.heightRatio) }
+        // parity: reader.wide-page
+        let widePages = pageViews.contains { $0.page.widePageChoice != nil } ? .whole : options.widePages
+        func layOut(_ size: CGSize) -> SpreadLayout {
+            layOutSpread(heightRatios: heightRatios, originalHeight: originalHeight, frame: size.readerFrame, fit: options.pageFit(width: size.width, height: size.height), widePages: widePages)
+        }
+        layout = layOut(screenSize)
+        scroll.frame = bounds
+        if !options.showsBehindCamera {
+            let width = heightRatios.reduce(0) { $0 + layout.height / max($1, 0.01) }
+            let picture = CGRect(x: (screenSize.width - width) / 2, y: (screenSize.height - layout.height) / 2, width: width, height: layout.height)
+            let insets = CameraArea.insets(for: picture, in: self)
+            if insets != .zero {
+                scroll.frame = bounds.inset(by: insets)
+                layout = layOut(scroll.bounds.size)
+            }
+        }
         let height = layout.height
         var x: CGFloat = 0
         for pageView in pageViews {
@@ -223,18 +248,19 @@ final class SpreadView: UIView, UIScrollViewDelegate {
 
     /// The page and the part of it at an area of the screen. `y` counts from the top of the page.
     func mapArea(_ area: EraseArea) -> (ReaderPage, PageRegion, EraseArea)? {
-        let (from, to) = (area.left + scroll.contentOffset.x, area.right + scroll.contentOffset.x)
+        let corner = scroll.frame.origin
+        let (from, to) = (area.left - corner.x + scroll.contentOffset.x, area.right - corner.x + scroll.contentOffset.x)
         let scale = scroll.zoomScale
         let middle = (from + to) / 2 / scale
         guard let pageView = pageViews.first(where: { $0.frame.minX...$0.frame.maxX ~= middle }) ?? pageViews.first, pageView.page.isLoaded else { return nil }
         func horizontal(_ x: Double) -> Double { Double((x / scale - pageView.frame.minX) / max(pageView.frame.width, 1)) }
-        func vertical(_ y: Double) -> Double { Double((y / scale - pageView.frame.minY) / max(pageView.frame.height, 1)) }
+        func vertical(_ y: Double) -> Double { Double(((y - corner.y) / scale - pageView.frame.minY) / max(pageView.frame.height, 1)) }
         return (pageView.page, pageView.region, EraseArea(left: horizontal(from), top: vertical(area.top), right: horizontal(to), bottom: vertical(area.bottom)))
     }
 
     func zoom(by factor: CGFloat, at point: CGPoint) {
         isAtPanel = false
-        scroll.zoom(by: factor, at: point)
+        scroll.zoom(by: factor, at: CGPoint(x: point.x - scroll.frame.minX, y: point.y - scroll.frame.minY))
         updateResolution()
     }
     func toggleZoom(_ gesture: UIGestureRecognizer) {

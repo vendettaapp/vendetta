@@ -7,6 +7,7 @@ import kotlinx.coroutines.Job
 import party.cleo.vendetta.core.Chapter
 import party.cleo.vendetta.core.ChapterLookup
 import party.cleo.vendetta.core.CoreException
+import party.cleo.vendetta.core.PageRebuilder
 import party.cleo.vendetta.core.SessionChapter
 import party.cleo.vendetta.core.SourceChapter
 import party.cleo.vendetta.core.SourceLink
@@ -23,11 +24,18 @@ class ReaderChapter(val chapter: Chapter) {
 
     var state by mutableStateOf<State>(State.Loading)
     var pages by mutableStateOf(emptyList<ReaderPage>())
-    /** All pages from the source, with the hidden ones. */
+    /** The images from the source. Most of the time, each is a page. */
+    var images = emptyList<ReaderPage>()
+    /** Knows which parts of the images are a page. */
+    var rebuilder: PageRebuilder? = null
+    var rebuildTask: Job? = null
+    /** Everything that the loader may work on. */
+    val loadedPages get() = images + allPages.filter { it.pieces.isNotEmpty() }
+    /** All pages, with the hidden ones. */
     var allPages = emptyList<ReaderPage>()
     /** All pages that aren't hidden, but at least one. */
     val visiblePages get() = allPages.filter { it.isVisible }.ifEmpty { allPages.take(1) }
-    /** The number of pages from the source, with the hidden ones. */
+    /** The number of pages, with the hidden ones. 0 while more of them may be found. */
     var sourcePageCount = 0
     /** The chapters of the source that was asked last. */
     var lookup by mutableStateOf<ChapterLookup?>(null)
@@ -49,10 +57,14 @@ class ReaderChapter(val chapter: Chapter) {
     /** Opened by going back to its last page. Its end is visible then, but wasn't read. */
     var wasEnteredFromEnd = false
     var loadTask: Job? = null
+    fun cancelTasks() {
+        loadTask?.cancel()
+        rebuildTask?.cancel()
+    }
 
     val id get() = chapter.id
     val isReady get() = state == State.Ready
     val isLoading get() = state == State.Loading
     /** The chapter as the core's session needs it. */
-    val sessionChapter get() = SessionChapter(id, pages.map { it.sourceIndex.toUInt() }, sourcePageCount.toUInt(), wasEnteredFromEnd)
+    val sessionChapter get() = SessionChapter(id, pages.map { it.sourceIndex.toUInt() }, sourcePageCount.toUInt(), wasEnteredFromEnd, rebuilder)
 }

@@ -31,7 +31,7 @@ extension ReaderModel {
     func pageErased(_ page: ReaderPage) {
         if let chapter = openChapters.first(where: { $0.id == page.chapter }) { updateVisiblePages(chapter) }
         guard page.isLoaded, !page.isEmpty else { return }
-        let options = renderOptions()
+        let options = renderOptions(page)
         runWhileOpen { [self] in
             // The old image stays until the new one is decoded.
             _ = try? await loader.decodedPage(page, options)
@@ -61,7 +61,7 @@ extension ReaderModel {
             let (decodedPage, copy, file) = try await loader.loadForErasing(page)
             var target = PixelRect(x: 0, y: 0, width: copy.originalWidth, height: copy.originalHeight)
             if let area {
-                let processing = renderOptions(region).processing
+                let processing = await loader.withChapterCrop(page, renderOptions(page, region)).processing
                 target = try await app.core.runInBackground { _ in findEraseTarget(copy: copy, area: mapAreaToPage(copy: copy, area: area, region: region, processing: processing)) }
             }
             // The user may have opened another chapter meanwhile.
@@ -120,8 +120,9 @@ extension ReaderModel {
     }
 
     /// Shows hidden parts again in all chapters.
-    func unhide(_ hashes: [ImageHash]) {
-        app.core.showErrors { core in for hash in hashes { try core.unhidePage(hash: hash) } }
+    func unhide(_ hashes: [ImageHash], offersUndo: Bool = true) {
+        let step = app.core.showErrors { try $0.unhidePages(hashes: hashes) } ?? nil
+        if offersUndo { app.offerUndo(step) }
         updateHiddenParts()
     }
 

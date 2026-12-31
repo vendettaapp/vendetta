@@ -42,6 +42,7 @@ pub(crate) fn manual_order_key(tracker: &str) -> String {
 }
 
 /// The manual positions and the pinned series of a library.
+#[derive(Default)]
 pub(crate) struct LibraryPositions {
     /// The index of each series in the manual order.
     manual: HashMap<String, usize>,

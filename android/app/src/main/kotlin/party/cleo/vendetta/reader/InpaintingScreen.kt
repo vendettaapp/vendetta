@@ -27,7 +27,7 @@ fun InpaintingScreen() {
             group(footer = "${T.reader.logosOverDrawingsGo}\n\n${T.reader.itLoadsAFile(size = Texts.size(inpaintingModel().size.toLong()))}") {
                 row { SwitchRow(T.settings.repaintDrawings, Inpainting.state != Inpainting.State.Off, change = Inpainting::setEnabled) }
                 (Inpainting.state as? Inpainting.State.Loading)?.let { loading ->
-                    row { FormRowLayout { LinearProgressIndicator({ loading.progress }, Modifier.fillMaxWidth(), palette.primary, palette.fill, gapSize = 0.dp, drawStopIndicator = {}) } }
+                    row { FormRowLayout { LinearProgressIndicator({ loading.progress }, Modifier.fillMaxWidth(), palette.mark, palette.fill, gapSize = 0.dp, drawStopIndicator = {}) } }
                 }
             }
         }

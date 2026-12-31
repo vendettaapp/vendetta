@@ -18,6 +18,8 @@ use crate::{dates, t};
 use super::*;
 
 const PER_PAGE: usize = 40;
+/// No chapter or book has more pages. A server that says so is wrong, and each page is an entry in a list.
+const MAX_PAGES: u32 = 20_000;
 /// The number that Kavita uses if there is none, and the number of the volume with specials.
 const NO_NUMBER: f64 = -100_000.0;
 const SPECIALS_VOLUME: f64 = 100_000.0;
@@ -32,6 +34,7 @@ mod field {
     pub const STATUS: u32 = 2;
     pub const GENRE: u32 = 18;
     pub const LIBRARY: u32 = 19;
+    pub const FORMAT: u32 = 21;
 }
 /// The comparisons of filters, as in Kavita's API.
 mod comparison {
@@ -55,8 +58,6 @@ struct Series {
     id: u32,
     name: String,
     library_id: u32,
-    #[serde(default)]
-    format: Option<u32>,
 }
 #[derive(Deserialize)]
 struct Library {
@@ -124,7 +125,9 @@ struct ChapterInfo {
 }
 
 impl Kavita {
-    async fn search_series(&self, statements: Vec<Value>, order: SortState, page: u32) -> Result<SourceResults> {
+    async fn search_series(&self, mut statements: Vec<Value>, order: SortState, page: u32) -> Result<SourceResults> {
+        // The server has to leave out text books, as a page with nothing else would end the list.
+        statements.push(statement(field::FORMAT, comparison::NOT_CONTAINS, EPUB_FORMAT.to_string()));
         let search = json!({
             "id": 0, "name": "", "entityType": 0, "limitTo": 0, "statements": statements,
             // All statements have to match.
@@ -133,7 +136,7 @@ impl Kavita {
         });
         let found: Vec<Series> = self.0.fetch_json(&format!("/api/Series/v2?PageNumber={}&PageSize={PER_PAGE}", page.max(1)), Some(search)).await?;
         let has_more = found.len() == PER_PAGE;
-        let items = found.into_iter().filter(|s| s.format != Some(EPUB_FORMAT)).map(|s| SourceManga {
+        let items = found.into_iter().map(|s| SourceManga {
             cover: Some(self.cover_url(s.id)), id: s.id.to_string(), title: s.name,
             // The library id is part of the url of a series.
             detail: Some(s.library_id.to_string()),
@@ -155,6 +158,22 @@ impl Kavita {
     }
 }
 
+fn statement(field: u32, comparison: u32, value: String) -> Value {
+    json!({ "field": field, "comparison": comparison, "value": value })
+}
+fn parse_id(text: Option<&String>) -> Result<u32> {
+    text.and_then(|t| t.parse().ok()).ok_or_else(|| CoreError::internal("the server's own id is missing"))
+}
+impl Chapter {
+    /// `None` if it wasn't opened or was marked as unread.
+    fn progress(self) -> Option<RemoteProgress> {
+        let at = self.last_reading_progress_utc.filter(|d| !d.starts_with(UNSET_DATE_PREFIX)).and_then(|d| dates::parse_timestamp(&d));
+        // Kavita counts the pages read, so this is the index of the open page, unless all pages are read.
+        (self.pages_read > 0).then(|| RemoteProgress {
+            page: self.pages_read.min(self.pages.max(1) - 1), page_count: self.pages, is_finished: self.pages_read >= self.pages, read_at: at.unwrap_or(0),
+        })
+    }
+}
 fn format_number(n: f64) -> Option<String> {
     (n > NO_NUMBER && n < SPECIALS_VOLUME).then(|| normalize_number(&n.to_string()))
 }
@@ -170,12 +189,12 @@ fn to_source_chapters(volumes: Vec<Volume>) -> Vec<SourceChapter> {
             let number = format_number(c.min_number).filter(|_| !c.is_special);
             let title = [c.title_name, c.is_special.then_some(c.title).flatten()].into_iter().flatten().find(|t| !t.trim().is_empty()).unwrap_or_default();
             let name = chapter_label(volume.as_deref(), number.as_deref(), &title);
-            let date = [c.release_date, c.created_utc].into_iter().flatten().find(|d| !d.starts_with(UNSET_DATE_PREFIX));
+            let released = c.release_date.as_deref().filter(|d| !d.starts_with(UNSET_DATE_PREFIX)).and_then(dates::parse_day).map(|d| d * 24 * 3600);
             chapters.push(SourceChapter {
                 id: c.id.to_string(),
                 name: if name.is_empty() { c.range.unwrap_or_default() } else { name },
                 number, volume: volume.clone(), group: None,
-                released_at: date.as_deref().and_then(dates::parse_day).map(|d| d * 24 * 3600),
+                released_at: released.or_else(|| dates::parse_timestamp(c.created_utc.as_deref()?)),
                 // The volume id is needed to save the reading progress.
                 detail: Some(c.volume_id.to_string()),
             });
@@ -200,7 +219,6 @@ impl SourceProvider for Kavita {
     }
 
     async fn search_with_filters(&self, _: &str, query: &str, filters: &[FilterChange], page: u32) -> Result<SourceResults> {
-        let statement = |field: u32, comparison: u32, value: String| json!({ "field": field, "comparison": comparison, "value": value });
         let (mut statements, mut order) = (vec![], SortState { index: 0, ascending: true });
         if !query.is_empty() {
             statements.push(statement(field::NAME, comparison::MATCHES, query.to_owned()));
@@ -259,26 +277,33 @@ impl SourceProvider for Kavita {
         let id = validate_id(&chapter.id)?;
         // The server prepares the pages for this request. PDFs are only converted to images if requested.
         let info: ChapterInfo = self.0.fetch_json(&format!("/api/Reader/chapter-info?chapterId={id}&extractPdf=true"), None).await?;
-        Ok((0..info.pages).map(|page| self.0.image_url(&format!("/api/Reader/image?chapterId={id}&page={page}&extractPdf=true"))).collect())
+        Ok((0..info.pages.min(MAX_PAGES)).map(|page| self.0.image_url(&format!("/api/Reader/image?chapterId={id}&page={page}&extractPdf=true"))).collect())
     }
     async fn chapter_url(&self, link: &SourceLink, chapter: &SourceChapter) -> Result<Option<String>> {
         Ok(self.series_url(link).map(|site| format!("{site}/chapter/{}", chapter.id)))
     }
     async fn fetch_progress(&self, link: &SourceLink) -> Result<HashMap<String, RemoteProgress>> {
         let volumes: Vec<Volume> = self.0.fetch_json(&format!("/api/Series/volumes?seriesId={}", validate_id(&link.manga)?), None).await?;
-        Ok(volumes.into_iter().flat_map(|v| v.chapters).filter(|c| c.pages_read > 0).map(|c| {
-            let at = c.last_reading_progress_utc.filter(|d| !d.starts_with(UNSET_DATE_PREFIX)).and_then(|d| dates::parse_timestamp(&d));
-            // Kavita counts the pages read, so this is the index of the open page, unless all pages are read.
-            (c.id.to_string(), RemoteProgress { page: c.pages_read.min(c.pages.max(1) - 1), page_count: c.pages, is_finished: c.pages_read >= c.pages, read_at: at.unwrap_or(0) })
-        }).collect())
+        Ok(volumes.into_iter().flat_map(|v| v.chapters).filter_map(|c| Some((c.id.to_string(), c.progress()?))).collect())
+    }
+    async fn fetch_chapter_progress(&self, _: &SourceLink, chapter: &SourceChapter) -> Result<Option<RemoteProgress>> {
+        Ok(self.0.fetch_json::<Chapter>(&format!("/api/Series/chapter?chapterId={}", validate_id(&chapter.id)?), None).await?.progress())
     }
     async fn save_progress(&self, link: &SourceLink, chapter: &SourceChapter, progress: &RemoteProgress) -> Result<()> {
-        let parse_id = |text: Option<&String>| text.and_then(|t| t.parse::<u32>().ok()).ok_or_else(|| CoreError::internal("the server's own id is missing"));
+        if progress.is_finished {
+            // Pages would have to be as many as the server has.
+            return self.mark_chapters(link, &[chapter], true).await;
+        }
         let body = json!({
             "seriesId": parse_id(Some(&link.manga))?, "libraryId": parse_id(link.detail.as_ref())?, "volumeId": parse_id(chapter.detail.as_ref())?, "chapterId": parse_id(Some(&chapter.id))?,
-            "pageNum": if progress.is_finished { progress.page_count } else { progress.page },
+            "pageNum": progress.page,
         });
         self.0.send_update("POST", "/api/Reader/progress", body).await
+    }
+    async fn mark_chapters(&self, link: &SourceLink, chapters: &[&SourceChapter], is_read: bool) -> Result<()> {
+        let ids = chapters.iter().map(|c| parse_id(Some(&c.id))).collect::<Result<Vec<_>>>()?;
+        let path = if is_read { "/api/Reader/mark-multiple-read" } else { "/api/Reader/mark-multiple-unread" };
+        self.0.send_update("POST", path, json!({ "seriesId": parse_id(Some(&link.manga))?, "volumeIds": [], "chapterIds": ids })).await
     }
 }
 
@@ -301,6 +326,15 @@ mod tests {
         ]);
         let converted = to_source_chapters(serde_json::from_value(volumes).unwrap());
         assert_eq!(converted.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Ch.22.5", "Ch.21", "Vol.2 Ch.11", "Vol.1", "A Day Off"]);
-        assert_eq!(converted[0].released_at, dates::parse_day("2026-12-24").map(|d| d * 86_400));
+        assert_eq!(converted[0].released_at, dates::parse_timestamp("2026-12-24T18:01:04Z"));
+    }
+
+    /// Kavita 0.9.2.
+    #[test]
+    fn recorded_volumes_become_chapters() {
+        let volumes: Vec<Volume> = serde_json::from_str(include_str!("../tests/recorded/kavita-volumes.json")).unwrap();
+        let chapters = to_source_chapters(volumes);
+        assert_eq!(chapters.iter().map(|c| (c.name.as_str(), c.number.is_some())).collect::<Vec<_>>(), [("Vol.2", false), ("Vol.1", false)]);
+        assert_eq!(chapters[1].released_at, dates::parse_timestamp("2026-12-29T13:47:38Z"));
     }
 }

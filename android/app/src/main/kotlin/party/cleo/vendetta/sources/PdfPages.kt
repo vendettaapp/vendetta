@@ -6,15 +6,10 @@ import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import java.io.File
 import java.io.IOException
-import kotlin.math.max
-import kotlin.math.min
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.core.CoreException
 import party.cleo.vendetta.core.pdfLimits
-
-private const val MAX_WIDTH = 1600f
-/** Some are one long strip. */
-private const val MAX_HEIGHT = 10_000f
+import party.cleo.vendetta.core.pdfPageSize
 
 /** Draws the pages of a PDF, which the core can't read, as pictures in a folder. */
 fun drawPdf(file: File, folder: File) {
@@ -27,8 +22,9 @@ fun drawPdf(file: File, folder: File) {
             var left = limits.maxByteCount.toLong()
             repeat(book.pageCount) { index ->
                 val picture = book.openPage(index).use { page ->
-                    val scale = min(MAX_WIDTH / page.width, MAX_HEIGHT / page.height)
-                    Bitmap.createBitmap(max((page.width * scale).toInt(), 1), max((page.height * scale).toInt(), 1), Bitmap.Config.ARGB_8888).also {
+                    // Android itself refuses pages without an area.
+                    val size = pdfPageSize(page.width.toDouble(), page.height.toDouble()) ?: throw tooLarge
+                    Bitmap.createBitmap(size.width.toInt(), size.height.toInt(), Bitmap.Config.ARGB_8888).also {
                         it.eraseColor(Color.WHITE)
                         page.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                     }

@@ -19,7 +19,7 @@ struct SourceWebsite: View {
             VStack(spacing: 0) {
                 Text(T.siteCheck.readWithYourAccount)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .muted()
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
                     .padding(.bottom, 12)

@@ -3,7 +3,8 @@
 use std::collections::HashMap;
 
 use crate::all_sources::single_source;
-use crate::model::{Filter, FilterValue};
+use crate::library::text_search::NameKey;
+use crate::model::{Filter, FilterOption, FilterValue};
 use crate::t;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
@@ -137,16 +138,26 @@ pub fn without_filter(values: HashMap<String, FilterValue>, chosen: ActiveFilter
     values
 }
 
+/// The options of the filter for genres, by name.
+pub(crate) fn genres(filters: Vec<Filter>) -> Vec<FilterOption> {
+    let options = filters.into_iter().find_map(|f| match f {
+        Filter::MultiSelect { id, options, .. } if id == "genres" => Some(options),
+        _ => None,
+    });
+    let mut genres = options.unwrap_or_default();
+    genres.sort_by_cached_key(|g| NameKey::new(&g.title));
+    genres
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::FilterOption;
 
     #[test]
     fn active_filters_can_be_removed() {
         let option = |id: &str, title: &str| FilterOption { id: id.into(), title: title.into(), group: None };
         let sort = Filter::Select { id: "sort".into(), title: "Sort".into(), options: vec![option("new", "New")] };
-        let genres = Filter::MultiSelect { id: "genres".into(), title: "Genres".into(), options: vec![option("1", "Action"), option("2", "Drama")], can_exclude: true };
+        let genres = Filter::MultiSelect { id: "genres".into(), title: "Genres".into(), options: vec![option("2", "drama"), option("1", "Action")], can_exclude: true };
         let year = Filter::Range { id: "year".into(), title: "Year".into(), min: 1900.0, max: 2030.0, step: 1.0 };
         let values: HashMap<_, _> = [
             ("sort".into(), FilterValue::Select { value: "new".into() }),
@@ -154,8 +165,9 @@ mod tests {
             ("year".into(), FilterValue::Range { min: Some(1999.0), max: None }),
         ]
         .into();
+        assert_eq!(super::genres(vec![sort.clone(), genres.clone()]), [option("1", "Action"), option("2", "drama")]);
         let active = active_filters(vec![sort, genres, year], values.clone());
-        assert_eq!(active.iter().map(|filter| filter.text.as_str()).collect::<Vec<_>>(), ["Action", &t::filters::not("Drama"), "Year ≥ 1999"]);
+        assert_eq!(active.iter().map(|filter| filter.text.as_str()).collect::<Vec<_>>(), ["Action", &t::filters::not("drama"), "Year ≥ 1999"]);
         let remaining = without_filter(without_filter(values, active[0].clone()), active[2].clone());
         assert_eq!(remaining["genres"], FilterValue::MultiSelect { include: vec![], exclude: vec!["2".into()] });
         assert!(!remaining.contains_key("year"));

@@ -76,6 +76,12 @@ struct IllustrationPicker: View {
     let options: [FormOption]
     let pick: (String) -> Void
 
+    /// The same for all, or the drawings would stand at different heights. "Automatic (Right to Left)" needs three in some languages.
+    private var lines: Int {
+        let longest = options.map(\.label.count).max() ?? 0
+        return longest > 25 ? 3 : longest > 14 ? 2 : 1
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
             Sideways(margin: 20) {
@@ -94,7 +100,7 @@ struct IllustrationPicker: View {
         return Button { pick(option.value) } label: {
             VStack(spacing: 7) {
                 if let picture = option.illustration { IllustrationView(picture: picture, isChosen: isChosen) }
-                Text(option.label).font(.caption).multilineTextAlignment(.center).lineLimit(options.contains { $0.label.count > 14 } ? 2 : 1, reservesSpace: true)
+                Text(option.label).font(.caption).multilineTextAlignment(.center).lineLimit(lines, reservesSpace: true)
                 Image(systemName: isChosen ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(isChosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
             }
             .frame(width: 92)

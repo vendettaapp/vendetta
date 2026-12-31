@@ -9,15 +9,17 @@ use crate::Vendetta;
 use crate::backup::other_apps::ImportedSeries;
 use crate::error::Result;
 use crate::jobs::lock;
+use crate::library::due_checks::SeriesToCheck;
 use crate::library::text_search::parse_number;
 use crate::library::{LibraryEntry, Tracking, TrackingStatus};
 use crate::model::*;
 use crate::series::form::SeriesAnswer;
-use crate::sources::chapter_matching::comparison_key;
+use crate::sources::chapter_lists::SourceChapters;
 use crate::sources::{SourceLink, SourceBackend};
 use crate::store::is_within;
 use crate::t;
 use super::*;
+use super::same_series::{SeriesIndex, SeriesKeys};
 
 /// A library update skips series that were checked less than this many seconds ago.
 pub(super) const CHECK_INTERVAL_SECONDS: i64 = 15 * 60;
@@ -36,10 +38,12 @@ impl Vendetta {
         self.store.save_edit(BUILT_IN, SeriesItem { subtitle: None, ..item }, tracking)
     }
     /// Saves the latest chapter. Returns whether it is a new one of a series in the library.
-    pub(crate) fn save_latest_chapter(&self, series: &str, newest: Option<(String, String)>) -> Result<bool> {
-        let Some((newest, date)) = newest else { return Ok(false) };
+    pub(crate) fn save_latest_chapter(&self, series: &str, lists: &[SourceChapters]) -> Result<bool> {
         let Some(entry) = self.store.entry(BUILT_IN, series)? else { return Ok(false) };
-        if parse_number(entry.item.chapter.as_deref()) == parse_number(Some(&newest)) {
+        let (newest, released) = self.released_chapters(BUILT_IN, series, lists)?;
+        let has_changed = self.save_released(BUILT_IN, series, &released)?;
+        let Some((newest, date)) = newest else { return Ok(false) };
+        if !has_changed && parse_number(entry.item.chapter.as_deref()) == parse_number(Some(&newest)) {
             return Ok(false);
         }
         self.store.update_item(BUILT_IN, SeriesItem { chapter: Some(newest), updated_at: Some(date), ..entry.item })?;
@@ -50,17 +54,22 @@ impl Vendetta {
     pub(crate) async fn update_chapters_of_series(&self, marks_seen: bool) -> Result<()> {
         use TrackingStatus::*;
         let _guard = self.updating.lock().await;
-        let check_times = self.store.chapter_check_times()?;
+        let (check_times, unchecked) = (self.store.chapter_check_times()?, self.unchecked_series(BUILT_IN)?);
         let last_check = |id: &String| check_times.get(id).copied().unwrap_or(0);
         let mut due_series: Vec<_> = self.store.library(BUILT_IN)?.into_iter()
-            .filter(|e| matches!(e.tracking.status, Reading | Rereading | Planned | OnHold) && !is_within(last_check(&e.item.id), CHECK_INTERVAL_SECONDS))
+            .filter(|e| matches!(e.tracking.status, Reading | Rereading | Planned | OnHold) && !unchecked.contains(&e.item.id) && !is_within(last_check(&e.item.id), CHECK_INTERVAL_SECONDS))
             .map(|e| e.item.id)
             .collect();
         due_series.sort_by_key(last_check);
-        let links_by_series = due_series.into_iter().map(|series| Ok((self.source_links(BUILT_IN.to_owned(), series.clone())?, series))).collect::<Result<Vec<_>>>()?;
+        let mut due_series = due_series.into_iter()
+            .map(|series| Ok(SeriesToCheck { links: self.source_links(BUILT_IN.to_owned(), series.clone())?, checked_at: last_check(&series), series })).collect::<Result<Vec<_>>>()?;
+        if !marks_seen {
+            self.retain_due_series(&mut due_series)?;
+        }
+        let links_by_series = due_series.into_iter().map(|s| (s.links, s.series)).collect();
         let updated_series = Mutex::new(vec![]);
         let (has_worked, error) = self.fetch_chapters_of_many(BUILT_IN, links_by_series, |series, lists| {
-            self.save_latest_chapter(series, self.latest_corrected_chapter(BUILT_IN, series, lists)?)?;
+            self.save_latest_chapter(series, lists)?;
             if self.store.cached_source_link(series)?.is_none() {
                 self.store.cache_source_links(&[(series.to_owned(), self.original_link(series)?)])?;
             }
@@ -108,8 +117,7 @@ impl Vendetta {
     /// The library entries of all trackers. A series that several trackers have is listed once, with the entry that has the most progress.
     pub(crate) fn merged_library(&self) -> Result<Vec<LibraryEntry>> {
         let mut merged: Vec<LibraryEntry> = vec![];
-        let mut indices: HashMap<String, usize> = HashMap::new();
-        let series_numbers = self.store.series_numbers()?;
+        let mut known = SeriesIndex::default();
         for tracker in self.library_tracker_ids()? {
             let entries = self.with_display_details(&tracker, self.store.library(&tracker)?)?;
             if entries.is_empty() {
@@ -120,29 +128,21 @@ impl Vendetta {
             let max_score = manifest.and_then(|m| m.tracking?.score).map_or(10.0, |s| s.max);
             let mut links: HashMap<String, Vec<String>> = HashMap::new();
             for (series, link) in self.store.all_source_links(&tracker)? {
-                links.entry(series).or_default().push(format!("link {}", series_id(link.backend, &link.source, &link.manga)));
+                links.entry(series).or_default().push(series_id(link.backend, &link.source, &link.manga));
             }
             // Without a login nothing will be sent, so nothing is pending.
             let is_signed_in = self.store.account(&tracker)?.is_some();
-            let mut new_keys = vec![];
+            let series_numbers = self.store.series_numbers_of(&tracker)?;
+            // Only added after the loop, because the entries of one tracker are different series.
+            let mut added = vec![];
             for mut entry in entries {
                 entry.is_pending &= is_signed_in;
                 entry.tracking.score = entry.tracking.score.map(|s| s * 10.0 / max_score);
-                let mut keys: Vec<_> = links.remove(&entry.item.id).unwrap_or_default();
-                if tracker == BUILT_IN {
-                    keys.push(format!("link {}", entry.item.id));
-                }
-                keys.extend(series_numbers.get(&(tracker.clone(), entry.item.id.clone())).map(|n| format!("series {n}")));
-                let title_key = Some(comparison_key(&entry.item.title)).filter(|w| !w.is_empty()).unwrap_or_else(|| entry.item.id.clone());
-                let main_key = format!("title {title_key}");
-                // An alternative title only matches the main title of another entry, and short ones are too common to match.
-                let other_title_keys: Vec<_> = entry.item.other_titles.iter().map(|t| comparison_key(t)).filter(|w| w.chars().count() > 3).collect();
-                let same_series = keys.iter().chain([&main_key, &format!("other {title_key}")]).find_map(|k| indices.get(k))
-                    .or_else(|| other_title_keys.iter().find_map(|o| indices.get(&format!("title {o}"))))
-                    .copied();
+                let links = links.remove(&entry.item.id).unwrap_or_default();
+                let keys = SeriesKeys::new(&tracker, &entry.item, links, series_numbers.get(&entry.item.id).copied());
                 let id = listed_id(&tracker, &entry.item.id);
                 let entry = LibraryEntry { item: SeriesItem { id, ..entry.item }, tracker_names: vec![tracker_name.clone()], ..entry };
-                let index = match same_series {
+                let index = match known.find(&keys) {
                     Some(i) if !merged[i].tracker_names.contains(&tracker_name) => {
                         merged[i] = merge_entries(merged[i].clone(), entry);
                         i
@@ -152,11 +152,9 @@ impl Vendetta {
                         merged.len() - 1
                     }
                 };
-                new_keys.extend(keys.into_iter().chain([main_key]).chain(other_title_keys.into_iter().map(|o| format!("other {o}"))).map(|k| (k, index)));
+                added.push((index, keys));
             }
-            for (key, index) in new_keys {
-                indices.entry(key).or_insert(index);
-            }
+            added.into_iter().for_each(|(index, keys)| known.add(index, keys));
         }
         Ok(merged)
     }
@@ -165,6 +163,10 @@ impl Vendetta {
     }
     /// The names of the linked sources of each series, by the ids that the tracker's library uses.
     pub(crate) fn source_names_by_series(&self, tracker: &str) -> Result<HashMap<String, HashSet<String>>> {
+        self.source_names_of(tracker, &if tracker == BUILT_IN { self.merged_library()? } else { vec![] })
+    }
+    /// The same, with the library that the caller has loaded already.
+    pub(crate) fn source_names_of(&self, tracker: &str, library: &[LibraryEntry]) -> Result<HashMap<String, HashSet<String>>> {
         if tracker != BUILT_IN {
             return self.load_source_names(tracker);
         }
@@ -173,10 +175,10 @@ impl Vendetta {
             names_by_series.extend(self.load_source_names(&owner)?.into_iter().map(|(series, names)| (listed_id(&owner, &series), names)));
         }
         // A series that several trackers have can be read if any of its entries has a source.
-        for entry in self.merged_library()? {
+        for entry in library {
             let other_names: HashSet<String> = entry.other_ids.iter().filter_map(|id| names_by_series.get(id)).flatten().cloned().collect();
             if !other_names.is_empty() {
-                names_by_series.entry(entry.item.id).or_default().extend(other_names);
+                names_by_series.entry(entry.item.id.clone()).or_default().extend(other_names);
             }
         }
         Ok(names_by_series)
@@ -205,7 +207,7 @@ impl Vendetta {
 
 /// Merges two entries of the same series.
 pub(super) fn merge_entries(a: LibraryEntry, b: LibraryEntry) -> LibraryEntry {
-    let read_chapter = |e: &LibraryEntry| parse_number(e.tracking.chapter.as_deref()).unwrap_or(-1.0);
+    let read_chapter = |e: &LibraryEntry| e.last_read_number().unwrap_or(-1.0);
     let (mut main, rest) = if read_chapter(&b) > read_chapter(&a) { (b.clone(), a.clone()) } else { (a.clone(), b.clone()) };
     main.tracker_names = a.tracker_names.into_iter().chain(b.tracker_names).collect();
     main.other_ids.extend(rest.other_ids);

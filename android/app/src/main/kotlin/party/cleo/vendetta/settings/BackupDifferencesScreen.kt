@@ -74,7 +74,7 @@ fun BackupDifferencesScreen(backup: ByteArray, done: (String) -> Unit) {
                         FormRowLayout(Modifier.semantics { selected = isOn }, onClick = { picked = if (isOn) picked - series.id() else picked + series.id() }) {
                             val lines = listOfNotNull(series.backupText, series.currentText, series.trackerName.takeIf { app.trackers.size > 2 })
                             SeriesLine(series.item.cover, series.item.title, lines.joinToString("\n"), Modifier.weight(1f), series.item.mature, lines = 3)
-                            Symbol(if (isOn) R.drawable.ic_check_circle_fill else R.drawable.ic_circle, tint = if (isOn) palette.primary else palette.muted.faded(0.5f))
+                            Symbol(if (isOn) R.drawable.ic_check_circle_fill else R.drawable.ic_circle, tint = if (isOn) palette.mark else palette.muted.faded(0.5f))
                         }
                     }
                 }

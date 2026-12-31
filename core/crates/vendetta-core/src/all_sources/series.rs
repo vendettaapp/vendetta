@@ -11,6 +11,7 @@ use crate::series::form::SeriesForm;
 use crate::sources::catalog::to_app_filters;
 use crate::sources::chapter_matching::SourceChapter;
 use crate::sources::file_names::{leading_number, split_marked_number};
+use crate::sources::locked_chapters::LOCK_SIGNS;
 use crate::sources::moved_pages::is_page_gone;
 use crate::store::now;
 use crate::t;
@@ -84,7 +85,7 @@ impl Vendetta {
     }
     pub(super) async fn fetch_uploads(&self, series: String) -> Result<Uploads> {
         let lists = self.fetch_chapter_lists_of(BUILT_IN, &series, &self.source_links(BUILT_IN.to_owned(), series.clone())?).await?;
-        if self.save_latest_chapter(&series, self.latest_corrected_chapter(BUILT_IN, &series, &lists)?)? {
+        if self.save_latest_chapter(&series, &lists)? {
             // The user sees the chapters now, so they need no notification.
             self.mark_series_notified(BUILT_IN, &series)?;
         }
@@ -92,10 +93,13 @@ impl Vendetta {
     }
 }
 
-pub(crate) fn to_uploads(chapters: &[SourceChapter]) -> Uploads {
-    // Whether the first chapter of a volume has a lower number than the last one of the volume before it.
+/// Whether the first chapter of a volume has a lower number than the last one of the volume before it. `chapters` are the newest first.
+pub(crate) fn restarts_in_volumes(chapters: &[SourceChapter]) -> bool {
     let numbers: Vec<_> = chapters.iter().filter_map(|c| Some((parse_number(c.volume.as_deref())?, parse_number(c.number.as_deref())?))).collect();
-    let volumes_restart = numbers.windows(2).any(|w| w[0].0 > w[1].0 && w[0].1 <= 1.0 && w[1].1 > 1.0);
+    numbers.windows(2).any(|w| w[0].0 > w[1].0 && w[0].1 <= 1.0 && w[1].1 > 1.0)
+}
+
+pub(crate) fn to_uploads(chapters: &[SourceChapter]) -> Uploads {
     let to_upload = |c: &SourceChapter| Upload {
         id: c.id.clone(),
         number: c.number.clone(),
@@ -108,14 +112,14 @@ pub(crate) fn to_uploads(chapters: &[SourceChapter]) -> Uploads {
         stats: vec![],
         source: None,
     };
-    Uploads { uploads: chapters.iter().map(to_upload).collect(), volumes_restart, ..Default::default() }
+    Uploads { uploads: chapters.iter().map(to_upload).collect(), volumes_restart: restarts_in_volumes(chapters), ..Default::default() }
 }
 
 /// The title within a chapter's name: "Rain" from "Vol.3 Ch.12 - Rain". Sources only have the whole name.
 pub(super) fn parse_chapter_title(name: &str, number: Option<&str>) -> Option<String> {
-    let is_separator = |c: char| c.is_whitespace() || matches!(c, '-' | '–' | '—' | ':' | '.' | ',' | '|' | '~');
+    let is_separator = |c: char| c.is_whitespace() || matches!(c, '-' | '–' | '—' | ':' | '.' | ',' | '|' | '~') || LOCK_SIGNS.contains(&c);
     let Some(number) = number else { return Some(name.trim().to_owned()).filter(|n| !n.is_empty()) };
-    let mut rest = name.trim();
+    let mut rest = name.trim_start_matches(|c: char| c.is_whitespace() || LOCK_SIGNS.contains(&c)).trim_end();
     loop {
         let after = match split_marked_number(rest) {
             Some((_, after)) => after,
@@ -135,7 +139,7 @@ pub(super) fn parse_chapter_title(name: &str, number: Option<&str>) -> Option<St
         }
         rest = after.trim_start_matches(is_separator);
     }
-    Some(rest.trim().to_owned()).filter(|t| !t.is_empty())
+    Some(rest.trim_end_matches(LOCK_SIGNS).trim().to_owned()).filter(|t| !t.is_empty())
 }
 
 /// The number and release date of the chapter with the highest number.
@@ -153,6 +157,7 @@ mod tests {
     fn chapter_titles_are_parsed() {
         let title = |name, number| parse_chapter_title(name, Some(number)).unwrap_or_default();
         assert_eq!(title("Vol.3 Ch.12 - Rain", "12"), "Rain");
+        assert_eq!([title("🔒 Ch.12 - Rain", "12"), title("Chapter 12 🔒", "12"), title("Chapter 12 🔒 Rain", "12"), title("Ch.12 Rain 🔒", "12")], ["Rain", "", "Rain", "Rain"]);
         assert_eq!(title("Chapter 12: 100 Days", "12"), "100 Days");
         assert_eq!(title("12 - Rain", "12"), "Rain");
         assert_eq!(title("Episode 7", "7"), "");

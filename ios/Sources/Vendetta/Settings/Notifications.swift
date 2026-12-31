@@ -27,6 +27,15 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         guard (try? AppModel.shared?.core.shouldCheckInBackground()) ?? (AppSettings.shared.notifiesNewChapters || AppSettings.shared.showsBadge) else { return BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.task) }
         scheduleNextCheck()
     }
+    /// The time before which iOS won't start the next check, unless it has passed.
+    func nextCheck() async -> Date? {
+        let id = Self.task
+        let date: Date? = await withCheckedContinuation { result in
+            // iOS calls this on a thread of its own.
+            BGTaskScheduler.shared.getPendingTaskRequests { @Sendable requests in result.resume(returning: requests.first { $0.identifier == id }?.earliestBeginDate) }
+        }
+        return date.flatMap { $0 > .now ? $0 : nil }
+    }
     private func scheduleNextCheck() {
         let request = BGAppRefreshTaskRequest(identifier: Self.task)
         request.earliestBeginDate = .now.addingTimeInterval(TimeInterval(max(AppSettings.shared.checkIntervalHours, 1)) * 3600)

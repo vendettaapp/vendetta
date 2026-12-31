@@ -23,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlin.math.min
 import party.cleo.vendetta.R
 import party.cleo.vendetta.app.Browser
 import party.cleo.vendetta.app.Dates
@@ -37,9 +36,11 @@ import party.cleo.vendetta.components.StatLine
 import party.cleo.vendetta.core.Chapter
 import party.cleo.vendetta.core.ChapterListItem
 import party.cleo.vendetta.core.DownloadState
+import party.cleo.vendetta.core.ReadUpToOption
 import party.cleo.vendetta.core.ReleaseGroup
 import party.cleo.vendetta.core.Upload
 import party.cleo.vendetta.core.VolumeHeading
+import party.cleo.vendetta.core.chapterActions
 import party.cleo.vendetta.core.chapterCommentsPage
 import party.cleo.vendetta.design.BarTextButton
 import party.cleo.vendetta.design.ButtonRow
@@ -65,11 +66,17 @@ import party.cleo.vendetta.design.striped
 import party.cleo.vendetta.downloads.DownloadMark
 import party.cleo.vendetta.settings.AppSettings
 
+/** While selecting, the menu only selects up to a chapter, which the one that the range starts at has no use for. */
+fun ChapterListModel.hasMenu(row: ChapterListItem) = selection?.state?.anchor != row.id
+
 @Composable
 fun MenuScope.ChapterMenu(model: ChapterListModel, chapter: Chapter, row: ChapterListItem, listed: ChapterListModel.LoadedList) {
     model.selection?.let { return Item(T.chapters.selectUpToHere, R.drawable.ic_done_all) { it.selectRange(row.id) } }
+    val actions = remember(row) { chapterActions(listOf(row)) }
     if (model.links.isNotEmpty()) {
         Item(T.chapters.readIt, R.drawable.ic_menu_book) { model.open(chapter, listed.content) }
+        // parity: chapters.from-first-page
+        if (row.progressText != null) Item(T.chapters.readFromFirstPage, R.drawable.ic_restart_alt) { model.open(chapter, listed.content, fromFirstPage = true) }
         // parity: chapters.private
         if (!AppSettings.options.isPrivate) Item(T.chapters.readPrivately, R.drawable.ic_visibility_off) { model.open(chapter, listed.content, isPrivate = true) }
     }
@@ -84,9 +91,9 @@ fun MenuScope.ChapterMenu(model: ChapterListModel, chapter: Chapter, row: Chapte
         if (chapter.number != null) Item(T.chapters.doesntCount) { model.setNumber(chapter, null) }
         chapter.originalNumber?.let { Item(T.chapters.useNumber(it)) { model.setNumber(chapter, it) } }
     }
-    if (!row.isRead) Item(T.chapters.markAsRead, R.drawable.ic_check) { model.markRead(listOf(chapter)) }
+    if (actions.canMarkRead) Item(T.chapters.markAsRead, R.drawable.ic_check) { model.markRead(listOf(chapter)) }
     if (row.olderUnreadCount > 0u) Item(T.chapters.markOlderAsRead, R.drawable.ic_done_all) { model.markRead(listed.olderUnread(row)) }
-    if (row.isRead || row.hasHistory) Item(T.chapters.markAsUnread, R.drawable.ic_undo) { model.markUnread(listOf(chapter)) }
+    if (actions.canMarkUnread) Item(T.chapters.markAsUnread, R.drawable.ic_undo) { model.markUnread(listOf(chapter)) }
     if (chapter.id in model.downloads) Item(T.chapters.removeDownload, R.drawable.ic_delete, destructive = true) { model.removeDownload(chapter) }
     else if (model.links.isNotEmpty()) Item(T.chapters.downloadIt, R.drawable.ic_download_for_offline) { model.download(listOf(chapter)) }
     Item(T.chapters.select, R.drawable.ic_check_circle) { model.selection = ChapterSelection(listed.content.items, listOf(row.id)) }
@@ -110,10 +117,10 @@ fun VolumeRow(model: ChapterListModel, volume: VolumeHeading, listed: ChapterLis
             Symbol(R.drawable.ic_more_vert, T.common.more, tint = palette.muted)
             MenuList(isOpen, { isOpen = false }) {
                 val ids = volume.chapterIds.toSet()
-                val rows = listed.content.items.filter { it.id in ids }
+                val actions = remember(listed, volume) { chapterActions(listed.content.items.filter { it.id in ids }) }
                 val chapters = volume.chapterIds.mapNotNull { listed.chaptersById[it] }
-                if (rows.any { !it.isRead }) Item(T.chapters.markAsRead, R.drawable.ic_check) { model.markRead(chapters) }
-                if (rows.any { it.isRead || it.hasHistory }) Item(T.chapters.markAsUnread, R.drawable.ic_undo) { model.markUnread(chapters) }
+                if (actions.canMarkRead) Item(T.chapters.markAsRead, R.drawable.ic_check) { model.markRead(chapters) }
+                if (actions.canMarkUnread) Item(T.chapters.markAsUnread, R.drawable.ic_undo) { model.markUnread(chapters) }
                 if (model.links.isNotEmpty()) Item(T.chapters.downloadIt, R.drawable.ic_download_for_offline) { model.download(chapters) }
                 Item(T.chapters.select, R.drawable.ic_check_circle) { model.selection = ChapterSelection(listed.content.items, volume.chapterIds) }
             }
@@ -134,7 +141,7 @@ private fun MenuScope.GroupMenu(chapter: Chapter) {
 
 @Composable
 private fun SelectionCircle(isSelected: Boolean) {
-    if (isSelected) Symbol(R.drawable.ic_check_circle_fill, T.android.selected, tint = palette.primary) else Symbol(R.drawable.ic_circle, T.android.notSelected, tint = palette.muted)
+    if (isSelected) Symbol(R.drawable.ic_check_circle_fill, T.android.selected, tint = palette.mark) else Symbol(R.drawable.ic_circle, T.android.notSelected, tint = palette.muted)
 }
 
 // parity: chapters.bookmarks
@@ -151,6 +158,8 @@ fun ChapterRow(chapter: Chapter, row: ChapterListItem, index: Int, download: Dow
                 val details = listOfNotNull(row.progressText, chapter.releasedAt?.let(Dates::age), row.groups).joinToString(" · ")
                 if (details.isNotEmpty()) Text(details, style = Fonts.caption, color = palette.muted, maxLines = lines(1), overflow = TextOverflow.Ellipsis)
             }
+            // parity: chapters.locked
+            if (row.isLocked) Symbol(R.drawable.ic_lock_fill, T.chapters.isLocked, size = 16.dp, tint = palette.muted)
             if (download != null) DownloadMark(download)
             if (row.isBookmarked) Symbol(R.drawable.ic_bookmark_fill, T.chapters.bookmarked, size = 16.dp, tint = palette.link)
             if (row.isNext) {
@@ -185,20 +194,18 @@ fun ChapterSheet(chapter: Chapter, model: ChapterListModel, onClosed: () -> Unit
                 }
             }
         }
-        val number = chapter.number
-        if (library != null && number != null) {
-            val entry = library.entry(model.item.id)
-            val read = entry?.tracking?.chapter
-            if (entry != null || isSignedIn) {
-                group(
-                    footer = if (entry == null) T.chapters.thisAlsoAddsTheSeries
-                    else if (chapter.isRead(entry.tracking) && read != null && read != number) T.chapters.goesBack(from = read, to = number) else null,
-                ) {
-                    row {
-                        if (read == number && (chapter.volume == null || (entry?.tracking?.volume ?: "1") == chapter.volume)) FormRowLayout {
+        val entry = library?.entry(model.item.id)
+        val option = chapter.readUpToOption(entry?.tracking)
+        if (library != null && option != null && (entry != null || isSignedIn)) {
+            val from = (option as? ReadUpToOption.MarkRead)?.goesBackFrom
+            group(footer = if (entry == null) T.chapters.thisAlsoAddsTheSeries else from?.let { T.chapters.goesBack(from = it, to = chapter.number.orEmpty()) }) {
+                row {
+                    when (option) {
+                        ReadUpToOption.IsLastRead -> FormRowLayout {
                             Symbol(R.drawable.ic_check, tint = palette.muted)
                             Text(T.chapters.lastChapterYouRead, color = palette.muted)
-                        } else ButtonRow(T.chapters.markAsReadUpTo, R.drawable.ic_check) {
+                        }
+                        is ReadUpToOption.MarkRead -> ButtonRow(T.chapters.markAsReadUpTo, R.drawable.ic_check) {
                             library.readUpTo(chapter, entry?.item ?: model.item)
                             close()
                         }

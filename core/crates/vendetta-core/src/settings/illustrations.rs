@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use crate::reader::chapter_transitions::ChapterTransitionStyle;
 use crate::reader::inputs::zone;
-use crate::settings::options::{CornerStyle, PageFit, ReaderBackground, ReaderMode, TapSize, TapZones, TwoPageMode, WidePages};
+use crate::settings::options::{CornerStyle, PageFit, ReaderBackground, ReaderMode, StatusLinePosition, TapSize, TapZones, TwoPageMode, WidePages};
 use crate::settings::reader::ReaderOptions;
 use crate::settings::styles::{CardLook, ControlLook, HeadingLook, MoreLook, SelectorLook, Style};
 use crate::trackers::manifest::ThemeVariant;
@@ -102,6 +102,7 @@ impl Illustrated for WidePages {
             Self::Zoom => vec![page(0.1, 0.0, 0.88, 1.0), page(1.0, 0.0, 0.9, 1.0), page(-0.8, 0.0, 0.88, 1.0), label(0.54, 0.5, "1"), IllustrationShape::Arrow { x: 0.54, y: 0.86, direction: ArrowDirection::Right }],
             Self::Split => vec![page(0.12, 0.1, 0.76, 0.52), block(0.12, 0.68, 0.76, 0.52, IllustrationColor::Muted), label(0.5, 0.36, "1"), label(0.5, 0.84, "2")],
             Self::Rotate => vec![page(0.12, 0.05, 0.76, 0.44), page(0.12, 0.51, 0.76, 0.44), label(0.5, 0.27, "1"), label(0.5, 0.73, "2"), IllustrationShape::Arrow { x: 0.5, y: 0.5, direction: ArrowDirection::Down }],
+            Self::RotateLeft => vec![page(0.12, 0.05, 0.76, 0.44), page(0.12, 0.51, 0.76, 0.44), label(0.5, 0.27, "2"), label(0.5, 0.73, "1"), IllustrationShape::Arrow { x: 0.5, y: 0.5, direction: ArrowDirection::Up }],
         })
     }
 }
@@ -132,8 +133,24 @@ impl Illustrated for TwoPageMode {
         match self {
             Self::Never => illustration(one),
             Self::Landscape => Illustration { is_wide: true, ..illustration(two(0.06, 0.88)) },
+            // The line in the middle is the fold.
+            Self::Unfolded => Illustration { is_wide: true, ..illustration([two(0.06, 0.88), vec![block(0.4925, 0.0, 0.015, 1.0, IllustrationColor::Accent)]].concat()) },
             Self::Always => illustration(two(0.33, 0.34)),
         }
+    }
+}
+
+impl Illustrated for StatusLinePosition {
+    fn illustration(self) -> Illustration {
+        let (x, y) = match self {
+            Self::Bottom => (0.34, 0.92),
+            Self::BottomLeft => (0.08, 0.92),
+            Self::BottomRight => (0.6, 0.92),
+            Self::Top => (0.34, 0.05),
+            Self::TopLeft => (0.08, 0.05),
+            Self::TopRight => (0.6, 0.05),
+        };
+        illustration(vec![page(0.06, 0.18, 0.88, 0.64), block(x, y, 0.32, 0.03, IllustrationColor::Accent)])
     }
 }
 

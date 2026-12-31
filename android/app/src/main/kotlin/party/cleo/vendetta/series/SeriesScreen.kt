@@ -1,9 +1,6 @@
 package party.cleo.vendetta.series
 
 import android.os.Build
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -32,13 +29,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,7 +45,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -61,22 +53,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import party.cleo.vendetta.R
 import party.cleo.vendetta.app.AppModel
-import party.cleo.vendetta.app.Dates
 import party.cleo.vendetta.app.HideTabs
 import party.cleo.vendetta.app.LocalActionHandler
-import party.cleo.vendetta.app.LocalBack
 import party.cleo.vendetta.app.Place
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.app
 import party.cleo.vendetta.app.kept
-import party.cleo.vendetta.app.logErrors
 import party.cleo.vendetta.browse.SectionModel
 import party.cleo.vendetta.browse.sections
-import party.cleo.vendetta.components.HideItem
 import party.cleo.vendetta.components.ListStyle
 import party.cleo.vendetta.components.LocalGenres
 import party.cleo.vendetta.components.LocalIsBehindBar
@@ -96,9 +85,6 @@ import party.cleo.vendetta.core.SeriesItem
 import party.cleo.vendetta.core.Tracker
 import party.cleo.vendetta.core.Tracking
 import party.cleo.vendetta.core.seriesPreview
-import party.cleo.vendetta.core.seriesNotificationChoices
-import party.cleo.vendetta.design.BackButton
-import party.cleo.vendetta.design.BarMenuButton
 import party.cleo.vendetta.design.ChoiceBar
 import party.cleo.vendetta.design.ErrorView
 import party.cleo.vendetta.design.Fonts
@@ -110,7 +96,6 @@ import party.cleo.vendetta.design.RemoteImage
 import party.cleo.vendetta.design.Segments
 import party.cleo.vendetta.design.SelectionFeedback
 import party.cleo.vendetta.design.Sizes
-import party.cleo.vendetta.design.StatusBar
 import party.cleo.vendetta.design.Text
 import party.cleo.vendetta.design.TextPromptDialog
 import party.cleo.vendetta.design.contentWidth
@@ -119,16 +104,11 @@ import party.cleo.vendetta.design.isEink
 import party.cleo.vendetta.design.page
 import party.cleo.vendetta.design.palette
 import party.cleo.vendetta.design.pressable
-import party.cleo.vendetta.design.symbol
-import party.cleo.vendetta.downloads.DownloadMenu
-import party.cleo.vendetta.library.CategoryPicker
 import party.cleo.vendetta.library.LinkedTrackersScreen
-import party.cleo.vendetta.library.SeriesReadingScreen
 import party.cleo.vendetta.library.SignInButton
 import party.cleo.vendetta.library.StatusChoices
-import party.cleo.vendetta.library.TrackerMatchPrompt
+import party.cleo.vendetta.library.TrackerQuestion
 import party.cleo.vendetta.library.TrackingCard
-import party.cleo.vendetta.library.symbol
 import party.cleo.vendetta.settings.AppSettings
 
 // parity: series.tabs, series.about
@@ -158,6 +138,9 @@ fun SeriesScreen(tracker: Tracker, id: String, preview: SeriesItem?) {
             model.markVisited()
         }
     }
+    // The user may have added it again.
+    val isTracked = app.library?.entry(model.key) != null
+    LaunchedEffect(isTracked) { model.reload() }
     LaunchedEffect(app.coverRevision, app.linkRevision, app.contentRevision, app.trackers, app.pageRevision, AppSettings.options.customLinks) { model.refresh() }
     LaunchedEffect(chapters, view?.resume?.id, chapters?.links, app.fullScreen == null) { if (app.fullScreen == null) chapters?.preload(view?.resume?.id) }
 
@@ -177,8 +160,13 @@ fun SeriesScreen(tracker: Tracker, id: String, preview: SeriesItem?) {
         Box(Modifier.fillMaxSize().page(palette)) {
             val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 64.dp
             Refreshing({ model.load(force = true) }, PaddingValues(top = top)) {
-                if (!palette.isOnImage && !palette.style.hasGlow && !isEink) HeaderBackground(info?.cover ?: preview?.cover, list)
-                val space = PaddingValues(top = top + 4.dp, bottom = if (selection == null) 24.dp else 112.dp)
+                if (!palette.isOnImage && !palette.style.hasGlow && !isEink) HeaderBackground(info?.cover ?: preview?.cover, list, if (isSplit) start else null)
+                val space = PaddingValues(top = top + 4.dp, bottom = when {
+                    selection != null -> 112.dp
+                    // The last chapters can be scrolled out from under the button that floats there.
+                    view != null && view.jumps.isNotEmpty() -> 84.dp
+                    else -> 24.dp
+                })
                 val edges = horizontalInsets.asPaddingValues()
                 val direction = LocalLayoutDirection.current
                 Row { LazyColumn(Modifier.width(start).fillMaxHeight(), list, contentPadding = space + if (isSplit) PaddingValues(start = edges.calculateStartPadding(direction)) else edges) {
@@ -201,8 +189,20 @@ fun SeriesScreen(tracker: Tracker, id: String, preview: SeriesItem?) {
                     val stored = model.item
                     if (stored != null) item("buttons") { SeriesButtons(tracker, stored, chapters, view, Modifier.padding(top = sectionGap)) }
                     if (options.note.isNotEmpty()) item("note") { NoteBox(options.note, Modifier.padding(top = sectionGap)) { isNoting = true } }
-                    if (stored != null) model.linkedTrackers.firstOrNull { it.needsChoice }?.let { other ->
-                        item("link question") { TrackerMatchPrompt(other, Modifier.padding(top = sectionGap), { perform.open(Place.Own { LinkedTrackersScreen(tracker, stored) }) }) { model.dismissMatch(other) } }
+                    // parity: library.gone
+                    val gone = model.goneFrom.firstOrNull()
+                    if (gone != null) item("gone") {
+                        TrackerQuestion(
+                            gone.iconPath, T.library.goneFrom(gone.name), T.library.addAgain to { model.resolveGone(gone, true) },
+                            T.library.leaveOut to { model.resolveGone(gone, false) }, Modifier.padding(top = sectionGap),
+                        )
+                    } else if (stored != null) model.linkedTrackers.firstOrNull { it.needsChoice }?.let { other ->
+                        item("link question") {
+                            TrackerQuestion(
+                                other.iconPath, T.trackers.whichOneOn(other.name), T.trackers.choose to { perform.open(Place.Own { LinkedTrackersScreen(tracker, stored) }) },
+                                T.trackers.dontAskAgain to { model.dismissMatch(other) }, Modifier.padding(top = sectionGap),
+                            )
+                        }
                     }
                     if (!isSplit) seriesContents(model, look, app)
                 }
@@ -214,7 +214,7 @@ fun SeriesScreen(tracker: Tracker, id: String, preview: SeriesItem?) {
             } else if (chapters != null && view != null) ContinuePointButton(chapters, view, content, Modifier.align(Alignment.BottomEnd).windowInsetsPadding(horizontalInsets).padding(Sizes.margin))
             if (selection == null) SeriesBar(tracker, model, list, aside.takeIf { isSplit }, hasArt && !isSplit, { isNoting = true }) { isNaming = true }
         }
-        if (chapters != null) ChapterListEffects(chapters, content)
+        if (chapters != null) ChapterListEffects(chapters, content, if (isSplit) wide else look)
         // parity: series.own-title
         if (isNaming && info != null) {
             // With an own title, the tracker's is the first of the others.
@@ -279,7 +279,7 @@ private fun SeriesButtons(tracker: Tracker, item: SeriesItem, chapters: ChapterL
     }
     Column(modifier.fillMaxWidth().padding(horizontal = Sizes.margin), Arrangement.spacedBy(12.dp)) {
         if (options == null || library == null || entry != null) {
-            if (options != null && entry != null) TrackingCard(tracker.id, options, item, entry.tracking) { library.set(it, item) }
+            if (options != null && entry != null) TrackingCard(tracker.id, options, item, entry) { library.set(it, item) }
             if (canRead) read(Modifier.fillMaxWidth())
         } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (tracker.account == null) SignInButton(tracker, T.library.signInToTrack, Modifier.weight(1f), prominent = !canRead)
@@ -299,79 +299,14 @@ private fun SeriesButtons(tracker: Tracker, item: SeriesItem, chapters: ChapterL
     }
 }
 
-/** Shows the title once the header has scrolled away. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SeriesBar(tracker: Tracker, model: SeriesModel, list: LazyListState, /** Beside it, on a wide screen. */ aside: LazyListState?, hasArt: Boolean, note: () -> Unit, name: () -> Unit) {
-    val app = app
-    val library = app.library
-    val info = model.info
-    val id = info?.id ?: model.preview?.id
-    val entry = id?.let { library?.entry(it) }
-    val isTracked = entry != null
-    val far = with(LocalDensity.current) { 150.dp.roundToPx() }
-    val showsTitle by remember { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > far } }
-    val isMoved by remember(aside) { derivedStateOf { list.canScrollBackward || aside?.canScrollBackward == true } }
-    // White on the picture, as the words of the header.
-    val isOnArt = hasArt && !showsTitle
-    if (isOnArt) StatusBar(isDark = true)
-    val front = if (isOnArt) Color.White else palette.text
-    val options = model.options
-    var isCategorizing by remember { mutableStateOf(false) }
-    val back = LocalBack.current
-    Box {
-        // Where the name stands right below the bar, it would go under the buttons.
-        AnimatedVisibility(showsTitle || isMoved && !hasArt, Modifier.matchParentSize(), fadeIn(), fadeOut()) { Box(Modifier.fillMaxSize().page(palette)) }
-        TopAppBar(
-            { AnimatedVisibility(showsTitle, enter = fadeIn(), exit = fadeOut()) { Text(info?.title ?: model.preview?.title.orEmpty(), style = Fonts.headline, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
-            navigationIcon = { BackButton() },
-            actions = {
-                val perform = LocalActionHandler.current
-                val buttons = model.buttons
-                val item = model.item
-                if (item != null) BarMenuButton(T.library.more, R.drawable.ic_more_vert) {
-                    if (isTracked) Item(T.series.categories, R.drawable.ic_folder) { isCategorizing = true }
-                    Item(if (options.note.isEmpty()) T.series.addANote else T.series.editNote, R.drawable.ic_sticky_note_2, onClick = note)
-                    Item(T.series.ownTitle, R.drawable.ic_edit, onClick = name)
-                    if (model.linkedTrackers.isNotEmpty()) Item(if (tracker.isBuiltIn) T.series.linkToATracker else T.series.otherTrackers, R.drawable.ic_sync) { perform.open(Place.Own { LinkedTrackersScreen(tracker, item) }) }
-                    val chapters = model.chapters
-                    if (chapters != null && chapters.links.isNotEmpty()) DownloadMenu(chapters, options.autoDownload) { model.updateOptions(options.copy(autoDownload = it)) }
-                    val reading = remember(app.historyRevision, id) { id?.let { app.core.logErrors { seriesReadingStatistics(tracker.id, it, Dates.clock) } } }
-                    if (reading != null) Item(T.statistics.yourReading, R.drawable.ic_bar_chart) { perform.open(Place.Own { SeriesReadingScreen(reading) }) }
-                    // parity: series.reread
-                    if (entry?.previousTracking != null) Item(T.library.stopRereading, R.drawable.ic_undo) { model.cancelReread() }
-                    // parity: series.private, series.quiet
-                    Gap()
-                    Item(T.series.readPrivately, R.drawable.ic_visibility_off, checked = options.isPrivate) { model.updateOptions(options.copy(isPrivate = !options.isPrivate)) }
-                    if (isTracked && AppSettings.options.notifiesNewChapters) {
-                        val choices = seriesNotificationChoices()
-                        val chosen = options.notifyAfterCount.takeIf { !options.isMuted }
-                        Submenu(T.series.notifications, if (options.isMuted) R.drawable.ic_notifications_off else R.drawable.ic_notifications, choices.firstOrNull { it.afterCount == chosen }?.label) {
-                            Choices(choices.map { it.afterCount to it.label }, chosen) { after -> model.updateOptions(options.copy(isMuted = after == null, notifyAfterCount = after ?: 0u)) }
-                        }
-                    }
-                    if (buttons.isNotEmpty()) Gap()
-                    buttons.forEach { Item(it.title, symbol(it.icon) ?: R.drawable.ic_arrow_outward) { perform(it.action) } }
-                    Gap()
-                    Item(T.pageEditor.editPage, R.drawable.ic_tune) { perform.open(Place.Own { SeriesPartsScreen(tracker, model.id) }) }
-                    if (!isTracked) HideItem(item, back)
-                }
-                info?.let { SourcesButton(model.sources, tracker.id, it) }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(Color.Transparent, Color.Transparent, front, palette.text, front),
-        )
-    }
-    if (isCategorizing && library != null && id != null) CategoryPicker(library, listOf(id)) { isCategorizing = false }
-}
-
 /** The cover again, large and blurred, behind the header. */
 @Composable
-private fun HeaderBackground(cover: String?, list: LazyListState) {
+private fun HeaderBackground(cover: String?, list: LazyListState, /** Of the part beside the chapters. */ width: Dp?) {
     if (cover == null) return
     val pulled = LocalPullOffset.current
     val background = palette.background
     Box(
-        Modifier.fillMaxWidth().height(460.dp)
+        (if (width == null) Modifier.fillMaxWidth() else Modifier.width(width)).height(460.dp)
             .graphicsLayer {
                 translationY = if (list.firstVisibleItemIndex == 0) -list.firstVisibleItemScrollOffset.toFloat() else -size.height
                 scaleX = (size.height + pulled()) / size.height
@@ -381,6 +316,8 @@ private fun HeaderBackground(cover: String?, list: LazyListState) {
             .drawWithContent {
                 drawContent()
                 drawRect(Brush.verticalGradient(0f to background.copy(alpha = 0.55f), 0.5f to background.copy(alpha = 0.6f), 1f to background))
+                // So that it doesn't end in a hard edge there.
+                if (width != null) drawRect(Brush.horizontalGradient(0.75f to background.copy(alpha = 0f), 1f to background))
             },
     ) {
         // Android only blurs what is on screen since version 12. Before that, the picture itself is blurred.

@@ -128,7 +128,8 @@ impl CropStrength {
         let medium = CropRule { pixels_per_mark: 200, tolerance: PAPER_TOLERANCE, mark_size: (12, 3), margin: 0.0 };
         match self {
             Self::Light => CropRule { pixels_per_mark: 400, mark_size: (0, 0), margin: 0.015, ..medium },
-            Self::Medium => medium,
+            // A crop by hand needs no rule. This is only for settings without its margins.
+            Self::Medium | Self::Custom => medium,
             // More than this cuts off thin text and pale drawings.
             Self::Strong => CropRule { pixels_per_mark: 130, tolerance: 34, mark_size: (20, 4), margin: 0.0 },
         }

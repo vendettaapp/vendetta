@@ -24,8 +24,7 @@ struct HiddenPagesScreen: View {
                         }
                         Spacer(minLength: 0)
                         Button(T.reader.showAgain) {
-                            guard app.core.showErrors({ try $0.unhidePage(hash: page.hash) }) != nil else { return }
-                            withAnimation { self.hiddenPages?.removeAll { $0.hash == page.hash } }
+                            app.offerUndo(app.core.showErrors { try $0.unhidePages(hashes: [page.hash]) } ?? nil)
                             // The settings show the number of hidden pages.
                             settings.reload()
                         }
@@ -39,6 +38,9 @@ struct HiddenPagesScreen: View {
         .overlay { if self.hiddenPages?.isEmpty == true { ContentUnavailableView(T.reader.noHiddenPages, systemImage: "eye.slash") } }
         .navigationTitle(T.reader.hiddenPages)
         .navigationBarTitleDisplayMode(.inline)
-        .task { self.hiddenPages = ((try? await app.core.runInBackground { try $0.hiddenPages() }) ?? []).map { Row(hash: $0.hash, image: UIImage(data: $0.thumbnail)) } }
+        .task(id: settings.revision) {
+            let found = ((try? await app.core.runInBackground { try $0.hiddenPages() }) ?? []).map { Row(hash: $0.hash, image: UIImage(data: $0.thumbnail)) }
+            withAnimation(self.hiddenPages == nil ? nil : .default) { self.hiddenPages = found }
+        }
     }
 }

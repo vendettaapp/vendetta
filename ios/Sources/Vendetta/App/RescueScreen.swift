@@ -5,7 +5,7 @@ import VendettaCore
 // parity: app.rescue
 struct RecoveryScreen: View {
     let reason: String
-    @State private var libraryCopy = localBackupsIn(dataDir: Demo.folder.path).first
+    @State private var libraryCopy = latestBackupIn(dataDir: Demo.folder.path)
     @State private var preUpdateDate = preUpdateLibraryDate(dataDir: Demo.folder.path)
     @State private var log: URL?
     @State private var isBusy = false

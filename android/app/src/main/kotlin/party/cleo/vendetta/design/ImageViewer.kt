@@ -21,6 +21,7 @@ import party.cleo.vendetta.series.LargeCover
 @Composable
 fun ImageViewer(images: List<String>, first: Int, close: () -> Unit) = Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
     TouchIndicators.ShowInDialog()
+    DialogSystemBars(isDark = !isEink)
     val pager = rememberPagerState(first) { images.size }
     Themed(Palette.plain(isDark = true)) {
         Surface(color = BehindPicture) {

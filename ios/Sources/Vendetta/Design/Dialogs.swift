@@ -40,7 +40,7 @@ private struct ErrorAlert: ViewModifier {
                     }
                 }
                 Button(T.common.ok, role: .cancel) {}
-            } message: { Text($0.text) }
+            } message: { if !$0.text.isEmpty { Text($0.text) } }
             .onChange(of: error, initial: true) { if let error { error.logAlert() } }
             .sheet(item: $recoverySheet) { StartSheet(sheet: $0) }
     }

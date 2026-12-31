@@ -14,14 +14,14 @@ extension ReaderModel {
         dismissNotice(notice)
         switch notice {
         case .prompt(let kind, let chapter): answerPrompt(kind, after: chapter, isAccepted: isAccepted)
-        case .eraseHint, .chapterStarted, .favoriteRemoved, .copied: break
+        case .eraseHint, .sourceNotChanged, .chapterStarted, .favoriteRemoved, .copied: break
         case .favoriteAdded(let page):
             app.core.showErrors { try $0.removeFavoritePages(ids: [page.id]) }
             loadFavorites()
-        case .contentHidden(let hashes): unhide(hashes)
-        case .eraseSkipped(let hash): unhide([hash])
+        case .contentHidden(let hashes): unhide(hashes, offersUndo: false)
+        case .eraseSkipped(let hash): unhide([hash], offersUndo: false)
         case .pagesSkipped(let chapter, let pageCount, let pageIndices, let currentPage):
-            guard let chapter = openChapters.first(where: { $0.id == chapter && $0.sourcePageCount == Int(pageCount) }) else { return }
+            guard let chapter = openChapters.first(where: { $0.id == chapter && [0, $0.sourcePageCount].contains(Int(pageCount)) }) else { return }
             restorePages(chapter.allPages.filter { pageIndices.contains(UInt32($0.sourceIndex)) })
             if let page = chapter.pages.first(where: { UInt32($0.sourceIndex) == currentPage }) { viewer?.go(to: page, offset: 0) }
         case .coverChanged(let previous):
@@ -48,10 +48,6 @@ extension ReaderModel {
         app.librariesChanged()
         updateHistory()
     }
-    func undoLastChange() {
-        app.undoLastChange()
-        updateHistory()
-    }
     /// Passes the saved history to the session. Has to be called when the user changes the progress elsewhere.
     func updateHistory() {
         app.core.logErrors { try session.updateHistory(history: $0.seriesHistory(tracker: tracker, series: item.id), unread: $0.chaptersMarkedUnread(tracker: tracker, series: item.id)) }
@@ -61,12 +57,14 @@ extension ReaderModel {
 struct ReaderNotices: View {
     let model: ReaderModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var place = UUID()
 
     var body: some View {
+        let step = model.app.undoPlaces.last == place ? model.app.pendingUndo : nil
         Group {
             // parity: reader.saved
-            if let step = model.app.pendingUndo {
-                pill(Text(step.label()).lineLimit(3).minimumScaleFactor(0.8)) { Button(T.undo.undo) { model.undoLastChange() } }
+            if let step {
+                pill(Text(step.label()).lineLimit(3).minimumScaleFactor(0.8)) { Button(T.undo.undo) { model.app.undoLastChange() } }
             } else if let notice = model.notices.first {
                 pill(of: notice).task(id: notice) {
                     // The time only runs while the notice is visible.
@@ -83,7 +81,8 @@ struct ReaderNotices: View {
         .padding(.horizontal, Sizes.margin).padding(.bottom, model.showsControls || model.isAutomatic ? 150 : 24)
         .frame(maxHeight: .infinity, alignment: .bottom)
         .animation(reduceMotion ? nil : .snappy, value: model.notices)
-        .animation(reduceMotion ? nil : .snappy, value: model.app.pendingUndo.map(ObjectIdentifier.init))
+        .animation(reduceMotion ? nil : .snappy, value: step.map(ObjectIdentifier.init))
+        .modifier(UndoPlace(id: place))
     }
     @ViewBuilder private func pill(of notice: ReaderNotice) -> some View {
         if let actionLabel = notice.actionLabel() {

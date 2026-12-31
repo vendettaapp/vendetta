@@ -16,6 +16,7 @@ import party.cleo.vendetta.app.logErrors
 import party.cleo.vendetta.core.CategoryRule
 import party.cleo.vendetta.core.Chapter
 import party.cleo.vendetta.core.CoreException
+import party.cleo.vendetta.core.FormValue
 import party.cleo.vendetta.core.LibraryEntry
 import party.cleo.vendetta.core.LibraryRailKind
 import party.cleo.vendetta.core.RefreshProblem
@@ -105,7 +106,7 @@ class LibraryModel(val tracker: String, private val app: AppModel) {
         val mine = loadNumber
         val failed = failure {
             val (found, rails, removedAndPending) = app.runInBackground {
-                Triple(library(tracker), LibraryRailKind.entries.associateWith { libraryRail(tracker, it) }, removedSeries(tracker) to pendingChanges(tracker).size)
+                Triple(Entries(library(tracker)), LibraryRailKind.entries.associateWith { libraryRail(tracker, it) }, removedSeries(tracker) to pendingChanges(tracker).size)
             }
             val problems = app.runInBackground { refreshProblems(tracker) }
             if (mine == loadNumber) {
@@ -120,9 +121,14 @@ class LibraryModel(val tracker: String, private val app: AppModel) {
         loadError = failed
         isLoaded = true
     }
-    private fun show(found: List<LibraryEntry>, rails: Map<LibraryRailKind, List<SeriesItem>>) {
-        primaryIds = found.flatMap { entry -> entry.otherIds.map { it to entry.item.id } }.toMap()
-        entries = found.associateBy { it.item.id }
+    /** Made in the background, because it takes a while for thousands of series. */
+    private class Entries(found: List<LibraryEntry>) {
+        val byId = found.associateBy { it.item.id }
+        val primaryIds = found.flatMap { entry -> entry.otherIds.map { it to entry.item.id } }.toMap()
+    }
+    private fun show(found: Entries, rails: Map<LibraryRailKind, List<SeriesItem>>) {
+        primaryIds = found.primaryIds
+        entries = found.byId
         this.rails = rails
         reloadCategories()
     }
@@ -135,6 +141,10 @@ class LibraryModel(val tracker: String, private val app: AppModel) {
     fun renameCategory(name: String, to: String) = editCategories { core.renameCategory(tracker, name, to) }
     fun removeCategory(name: String) = editCategories { app.offerUndo(core.removeCategory(tracker, name)) }
     fun setRule(name: String, rule: CategoryRule) = editCategories { core.setCategoryRule(tracker, name, rule) }
+    fun changeCategory(name: String, id: String, value: FormValue) {
+        editCategories { core.changeCategory(tracker, name, id, value) }
+        app.downloads.queueAutoDownloads(tracker)
+    }
     fun reorderCategories(names: List<String>) = editCategories { core.reorderCategories(tracker, names) }
     fun setCategoryMembership(series: List<String>, category: String, member: Boolean) = editCategories { core.setCategoryMembership(tracker, category, series, member) }
     // parity: library.pin, library.own-order
@@ -203,10 +213,7 @@ class LibraryModel(val tracker: String, private val app: AppModel) {
     private suspend fun sync(fetch: Boolean, quiet: Boolean, linksNew: Boolean = true) {
         if (fetch) activeSyncCount += 1
         val problem = try {
-            failure {
-                app.runInBackground { sync(tracker, fetch) }
-                if (fetch) app.downloads.queueAutoDownloads(tracker)
-            }
+            failure { app.runInBackground { sync(tracker, fetch) } }
         } finally { if (fetch) activeSyncCount -= 1 }
         when {
             problem == null -> {}
@@ -215,6 +222,8 @@ class LibraryModel(val tracker: String, private val app: AppModel) {
             !quiet || !describeError(problem).isTemporary -> actionError = problem
         }
         loadEntries()
+        // Also after an error: there may be chapters out that should be here already.
+        if (fetch) app.downloads.queueAutoDownloads(tracker)
         // parity: trackers.link-new
         if (problem == null && linksNew) app.scope.launch {
             failure {

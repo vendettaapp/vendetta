@@ -42,16 +42,21 @@ struct LinkSourceScreen: View {
             .task(id: app.servers) { await load() }
             .navigationTitle(T.linking.linkSource)
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(T.common.cancel) { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(T.common.cancel) { dismiss() } }
+                ToolbarItem(placement: .primaryAction) {
+                    NavigationLink { SourcesScreen() } label: { Label(T.linking.readingSources, systemImage: "puzzlepiece.extension.fill").labelStyle(TileLabel(color: .orange)) }
+                }
+            }
         }
     }
 
     /// Those that are there can be turned off, or be in other languages.
     private func noSources(areHidden: Bool) -> some View {
         ContentUnavailableView {
-            Label(T.linking.noSources, systemImage: "puzzlepiece.extension")
+            Label(areHidden ? T.everything.allSourcesAreHidden : T.linking.noSources, systemImage: "puzzlepiece.extension")
         } description: {
-            if !areHidden { Text(T.linking.getSomeToReadHere) }
+            Text(areHidden ? T.everything.sourcesAreNotSelected : T.linking.getSomeToReadHere)
         } actions: {
             NavigationLink(areHidden ? T.linking.readingSources : T.linking.getSources) { if app.canRunExtensions, !areHidden { ExtensionsScreen(place: .device) } else { SourcesScreen() } }
         }
@@ -63,7 +68,7 @@ struct LinkSourceScreen: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 24) {
                 Text(T.linking.pickTheSameSeriesIts)
-                    .font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, Sizes.margin)
+                    .font(.subheadline).muted().padding(.horizontal, Sizes.margin)
                 ForEach(shown, id: \.self) { source in
                     SourceSearchResults(source: source, titles: titles, tracker: tracker.id, series: item.id) { manga in
                         linked(source.link(to: manga))
@@ -71,7 +76,7 @@ struct LinkSourceScreen: View {
                     }
                 }
                 if let failure {
-                    Text(T.linking.noAnswer(reason: failure.short)).font(.footnote).foregroundStyle(.secondary).padding(.horizontal, Sizes.margin)
+                    Text(T.linking.noAnswer(reason: failure.short)).font(.footnote).muted().padding(.horizontal, Sizes.margin)
                 }
             }
             .padding(.vertical, 12)
@@ -79,11 +84,6 @@ struct LinkSourceScreen: View {
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: item.title)
         .onSubmit(of: .search) { if !query.isEmpty { self.titles = [query] } }
         .onChange(of: query) { if query.isEmpty { self.titles = nil } }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                NavigationLink { SourcesScreen() } label: { Label(T.linking.readingSources, systemImage: "puzzlepiece.extension.fill").labelStyle(TileLabel(color: .orange)) }
-            }
-        }
     }
 
     private func load() async {
@@ -116,6 +116,7 @@ private struct SourceSearchResults: View {
     let pick: (SourceManga) -> Void
 
     @Environment(AppModel.self) private var app
+    @Environment(\.palette) private var palette
     @State private var results: [SourceManga]?
     @State private var searchedTitles: [String]?
     @State private var error: CoreError?
@@ -125,7 +126,7 @@ private struct SourceSearchResults: View {
             SourceLabel(source: source).padding(.horizontal, Sizes.margin)
             if let results, searchedTitles == titles {
                 if results.isEmpty {
-                    Text(T.linking.nothingFound).font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, Sizes.margin)
+                    Text(T.linking.nothingFound).font(.subheadline).muted().padding(.horizontal, Sizes.margin)
                 } else {
                     Sideways {
                         LazyHStack(alignment: .top, spacing: 12) {
@@ -136,9 +137,8 @@ private struct SourceSearchResults: View {
                     }
                 }
             } else if let error {
-                HStack {
-                    Text(error.short).font(.footnote).foregroundStyle(.secondary).lineLimit(3)
-                    Spacer()
+                LabelValueLayout(spacing: Sizes.gap) {
+                    Text(error.short).font(.footnote).muted().lines(3).frame(maxWidth: .infinity, alignment: .leading)
                     Button(error.check == nil ? T.common.tryAgain : T.common.openCheck) {
                         Task {
                             await SiteCheck.shared.open(error.check)
@@ -160,7 +160,7 @@ private struct SourceSearchResults: View {
             Text(manga.title).font(.caption).foregroundStyle(.primary).lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
             // parity: series.source-facts
             if manga.id == results?.first?.id, let summary {
-                Text(summary.text).font(.caption2).foregroundStyle(summary.isMissingChapters ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary)).lineLimit(3).multilineTextAlignment(.leading)
+                Text(summary.text).font(.caption2).foregroundStyle(summary.isMissingChapters ? AnyShapeStyle(.red) : AnyShapeStyle(palette.muted)).lineLimit(3).multilineTextAlignment(.leading)
             }
         }
         .frame(width: 100)

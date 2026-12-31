@@ -48,7 +48,7 @@ fun SelectionBar(tracker: Tracker, library: LibraryModel, options: TrackingOptio
         options.score?.let { scale ->
             Menu({
                 Item(T.categories.noScore) { change { tracking, _ -> tracking.copy(score = null) } }
-                scale.options(null).forEach { value -> Item(score(value)) { change { tracking, _ -> tracking.copy(score = value) } } }
+                scale.choices(null).forEach { value -> Item(score(value)) { change { tracking, _ -> tracking.copy(score = value) } } }
             }, cell) { open -> BottomBarButton(T.categories.score, R.drawable.ic_star, entries.isNotEmpty(), onClick = open) }
         }
         BottomBarButton(T.categories.categories, R.drawable.ic_folder, entries.isNotEmpty(), cell) { isSorting = true }

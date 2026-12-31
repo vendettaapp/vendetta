@@ -206,7 +206,7 @@ mod tests {
         let theme = |name: &str, color: &str| ThemeVariant { id: String::new(), name: name.into(), dark: true, colors: HashMap::from([("text".into(), color.into())]) };
         let series = |id: &str| ReaderScope::Series { tracker: t(), id: id.into() };
         let search = |name: &str| SavedSearch { name: name.into(), query: name.into(), filters: HashMap::new(), notifies_new_series: false };
-        let view = |core: &Vendetta, name: &str| core.save_library_filter(t(), name.into(), HashMap::new()).unwrap();
+        let view = |core: &Vendetta, name: &str| core.save_library_filter(t(), name.into(), HashMap::new(), crate::LibraryShelf::All).unwrap();
         block_on(source.install_tracker(t(), None)).unwrap();
         let source_theme = source.save_theme(theme("Theirs", "#111111")).unwrap();
         source.set_theme(BUILT_IN.into(), Some(source_theme.clone())).unwrap();
@@ -284,11 +284,11 @@ mod tests {
         let replaced = [
             "language", "start", "opensLinksInside", "vibrates", "checksReleases", "accent", "blackBackground", "phoneColors", "columns", "columnsSideways", "corners", "style", "titlesBelowCovers",
             "marksTracked", "titlesJapanese", "titlesKorean", "titlesChinese", "dates", "showsGenreColors", "hidesLibrary", "libraryStatus", "librarySort", "libraryReversed", "libraryFirst", "continuesInLibrary",
-            "libraryCovers", "unreadMark", "showsProgress", "libraryGrouping", "refreshesLibrary", "libraryTap", "groupsHistory", "chapterLanguage", "chapterFilter", "chapterSort", "oldestFirst", "groupsByVolume", "showsMissing",
-            "showsGroups", "chapterTitles", "swipeLeft", "swipeRight", "linksSources", "checksExtensions", "updatesExtensions", "searchesPinned", "nameLookup", "blursMature", "coversSwitcher", "showsTouches",
+            "libraryCovers", "unreadMark", "showsProgress", "libraryGrouping", "refreshesLibrary", "libraryTap", "groupsHistory", "chapterLanguage", "chapterFilter", "chapterSort", "chapterLayout", "oldestFirst", "groupsByVolume", "showsMissing",
+            "showsGroups", "chapterTitles", "swipeLeft", "swipeRight", "linksSources", "checksExtensions", "updatesExtensions", "searchesPinned", "nameLookup", "blursMature", "coversSwitcher", "showsTouches", "showsFrames",
             "isPrivate", "hidesMatureReading", "backupEvery", "backupsKept", "downloadsOnMobile", "downloadsCharging", "downloadsLimit", "downloadsReady",
             "downloadsAhead", "afterReading", "keepsBookmarked", "notifiesChapters",
-            "notifiesCaughtUp", "notifiesSequels", "namesNotifications", "notifiesWhen", "quietFrom", "quietUntil", "digestAt", "checksEvery", "showsBadge", "pageLimit", "libraryInLists", "dayEnds", "breakDays", "hidesRatings",
+            "notifiesCaughtUp", "notifiesSequels", "namesNotifications", "notifiesWhen", "quietFrom", "quietUntil", "digestAt", "checksEvery", "checksOnlyWhenDue", "showsBadge", "pageLimit", "libraryInLists", "dayEnds", "breakDays", "hidesRatings",
         ];
         // The current value stays.
         let excluded = ["logs", "logsUntil", "logServer", "sendsLog", "sendsLogUntil", "locks", "lockDelay", "eink", "boldText", "textSize", "pageContrast", "fullRefresh"];

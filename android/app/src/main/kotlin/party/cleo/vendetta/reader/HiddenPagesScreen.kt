@@ -49,7 +49,7 @@ fun HiddenPagesScreen() {
                                 if (image != null) Image(image, T.reader.hiddenPage, Modifier.widthIn(max = 160.dp).heightIn(max = 160.dp).clip(RoundedCornerShape(6.dp)), contentScale = ContentScale.Fit)
                             }
                             BarTextButton(T.reader.showAgain) {
-                                app.core.showErrors { unhidePage(page.hash) }
+                                app.offerUndo(app.core.showErrors { unhidePages(listOf(page.hash)) })
                                 AppSettings.reload()
                             }
                         }

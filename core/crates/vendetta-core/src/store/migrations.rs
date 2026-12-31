@@ -672,4 +672,57 @@ pub(crate) const MIGRATIONS: &[&str] = &[r"
         content TEXT NOT NULL,
         sent_at INTEGER NOT NULL
     ) WITHOUT ROWID;
+", r"
+    -- What a category decides about new chapters. The default is always '{}'.
+    ALTER TABLE categories ADD COLUMN options TEXT NOT NULL DEFAULT '{}';
+    -- Undo writes whole rows, so the logged ones need the column too. NULL stays NULL.
+    UPDATE changes SET before = json_set(before, '$.options', '{}'), after = json_set(after, '$.options', '{}') WHERE place = 'categories';
+", r"
+    -- Series whose source didn't answer when it was last asked for chapters.
+    CREATE TABLE failed_checks (
+        tracker TEXT NOT NULL,
+        series TEXT NOT NULL,
+        source_name TEXT NOT NULL,
+        error TEXT NOT NULL,
+        failed_at INTEGER NOT NULL,
+        PRIMARY KEY (tracker, series)
+    ) WITHOUT ROWID;
+    -- How the last requests to each source went.
+    CREATE TABLE source_records (
+        place TEXT NOT NULL,
+        source TEXT NOT NULL,
+        -- One bit for each of the last requests, the newest first. 1 is a failure.
+        failures INTEGER NOT NULL,
+        request_count INTEGER NOT NULL,
+        -- A moving average of those that were answered, in milliseconds.
+        response_time INTEGER,
+        PRIMARY KEY (place, source)
+    ) WITHOUT ROWID;
+", r"
+    -- What is out of each volume, for series whose chapter numbers start again in every volume.
+    CREATE TABLE released_volumes (
+        tracker TEXT NOT NULL,
+        series TEXT NOT NULL,
+        volumes TEXT NOT NULL,
+        PRIMARY KEY (tracker, series)
+    ) WITHOUT ROWID;
+    ALTER TABLE visits ADD COLUMN volume REAL;
+    -- Series that weren't checked since then are only known by their highest number, see `save_released`.
+    INSERT OR REPLACE INTO settings (scope, key, value, changed_at) VALUES ('', 'volumes-since', strftime('%s', 'now'), 0);
+", r"
+    -- The chapter numbers that are dates, for series that have some. The latest one doesn't say how many there are.
+    ALTER TABLE released_volumes ADD COLUMN dates TEXT NOT NULL DEFAULT '[]';
+", r"
+    -- Pages that the user joined or split. Those that were only found are cached. Uploads of a chapter have different numbers of images.
+    CREATE TABLE rebuilt_pages (
+        series INTEGER NOT NULL,
+        chapter TEXT NOT NULL,
+        images INTEGER NOT NULL,
+        pages TEXT NOT NULL,
+        PRIMARY KEY (series, chapter, images)
+    ) WITHOUT ROWID;
+    -- A development version cached them, too.
+    INSERT OR IGNORE INTO rebuilt_pages SELECT m.series, substr(key, length('pages/' || m.id || '/') + 1), value ->> '$.images', value
+        FROM page_cache p JOIN members m ON m.tracker = p.tracker AND instr(key, 'pages/' || m.id || '/') = 1
+        WHERE key GLOB 'pages/*' AND iif(json_valid(value), value ->> '$.is_by_hand', 0);
 "];

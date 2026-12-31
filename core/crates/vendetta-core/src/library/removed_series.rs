@@ -35,9 +35,16 @@ impl Vendetta {
         }
         ids_by_tracker.iter().try_for_each(|(owner, ids)| self.store.dismiss_removed_series(owner, ids))?;
         if !brings_back {
+            for (owner, ids) in &ids_by_tracker {
+                ids.iter().try_for_each(|id| self.set_removed(owner, id, true))?;
+            }
             return Ok(None);
         }
-        self.change_tracking(tracker, entries.into_iter().map(|e| TrackingChange { item: e.item, tracking: Some(e.tracking) }).collect())
+        let changes = entries.into_iter().map(|e| {
+            let (owner, id) = self.resolve_series(tracker.clone(), e.item.id.clone());
+            Ok(TrackingChange { tracking: Some(self.caught_up(&owner, &id, e.tracking)?), item: e.item })
+        }).collect::<Result<_>>()?;
+        self.change_tracking(tracker, changes)
     }
 }
 

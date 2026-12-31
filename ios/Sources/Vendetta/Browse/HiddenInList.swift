@@ -39,6 +39,7 @@ struct HiddenInListScreen: View {
                     HiddenSeriesScreen(tracker: tracker)
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button(T.common.done) { isChanging = false } } }
                 }
+                .modifier(UndoBar(bottom: 8))
             }
     }
 }

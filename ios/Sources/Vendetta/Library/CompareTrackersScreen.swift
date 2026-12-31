@@ -16,6 +16,8 @@ struct CompareTrackersScreen: View {
     @State private var linking: Tracker?
     /// Goes up when series were linked.
     @State private var reviews = 0
+    /// Why there is nothing to compare.
+    @State private var loadError: CoreError?
     @State private var error: CoreError?
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -32,11 +34,13 @@ struct CompareTrackersScreen: View {
                         Button(T.trackers.makeSame(picked)) { Task { await resolveDifferences() } }.disabled(picked == 0)
                     }
                 } footer: {
-                    if differences?.isEmpty == true { Text(T.trackers.allTheSame) }
+                    if differences?.isEmpty == true { Text(T.trackers.allTheSame).muted() }
                 }
                 if let differences {
                     if !differences.isEmpty { SwiftUI.Section { ForEach(differences, id: \.id, content: row) } }
-                } else if error == nil {
+                } else if let loadError {
+                    ErrorView(error: loadError, compact: true) { await reload() }.listRowBackground(Color.clear)
+                } else {
                     ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
                 }
                 if !unlinked.isEmpty {
@@ -47,7 +51,7 @@ struct CompareTrackersScreen: View {
                                     TrackerIcon(path: other.tracker.iconPath, size: 30)
                                     Text(other.tracker.name)
                                     Spacer(minLength: 0)
-                                    Text("\(other.entries.count)").foregroundStyle(.secondary).monospacedDigit()
+                                    Text("\(other.entries.count)").muted().monospacedDigit()
                                 }
                             }
                             .foregroundStyle(Color.primary)
@@ -78,7 +82,7 @@ struct CompareTrackersScreen: View {
                     ForEach(series.changes, id: \.name) { change in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             TrackerIcon(path: change.iconPath, size: 14).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
-                            Text("\(change.before) → \(change.after)").font(.footnote).foregroundStyle(.secondary)
+                            Text("\(change.before) → \(change.after)").font(.footnote).muted()
                         }
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("\(change.name): \(change.before) → \(change.after)")
@@ -86,7 +90,7 @@ struct CompareTrackersScreen: View {
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                Image(systemName: isPicked ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(isPicked ? palette.primary : palette.muted)
+                Image(systemName: isPicked ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(isPicked ? palette.mark : palette.muted)
             }
         }
         .foregroundStyle(Color.primary)
@@ -94,6 +98,7 @@ struct CompareTrackersScreen: View {
     }
 
     private func reload() async {
+        loadError = nil
         let others = app.linkedTrackers(of: tracker)
         do {
             let found = try await app.core.runInBackground { [main, own = tracker.id] core in
@@ -102,7 +107,7 @@ struct CompareTrackersScreen: View {
             guard !Task.isCancelled else { return }
             (trackers, differences, excludedSeries) = (found.0, found.1, [])
             unlinked = found.2.filter { !$0.1.isEmpty }.map { (tracker: $0.0, entries: $0.1) }
-        } catch { self.error = error.core }
+        } catch { if differences == nil { loadError = error.core } else { self.error = error.core } }
     }
     private func resolveDifferences() async {
         do {

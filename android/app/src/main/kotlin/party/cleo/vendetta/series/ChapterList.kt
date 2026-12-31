@@ -47,12 +47,14 @@ import party.cleo.vendetta.components.ListStyle
 import party.cleo.vendetta.components.placeholder
 import party.cleo.vendetta.components.placeholderShape
 import party.cleo.vendetta.core.Chapter
+import party.cleo.vendetta.core.ChapterLayout
 import party.cleo.vendetta.core.ChapterListContent
 import party.cleo.vendetta.core.ChapterListItem
 import party.cleo.vendetta.core.ChapterSwipe
 import party.cleo.vendetta.core.ChapterSwipeAction
 import party.cleo.vendetta.core.SeriesLayout
 import party.cleo.vendetta.core.chapterSwipeAction
+import party.cleo.vendetta.core.idsByName
 import party.cleo.vendetta.design.BarIconButton
 import party.cleo.vendetta.design.ChipBox
 import party.cleo.vendetta.design.EmptyView
@@ -77,7 +79,7 @@ import party.cleo.vendetta.settings.AppSettings
 
 /** Lights up, and goes back to how it was. */
 @Composable
-private fun Modifier.highlighted(isOn: Boolean): Modifier {
+fun Modifier.highlighted(isOn: Boolean): Modifier {
     val color = palette.link
     val light by animateFloatAsState(if (isOn) 0.25f else 0f, if (isOn) snap() else tween(600))
     return drawBehind { if (light > 0) drawRect(color.faded(light)) }
@@ -92,12 +94,15 @@ fun LazyListScope.chapters(model: ChapterListModel, look: ListStyle, app: AppMod
         if (error == null) return placeholder(placeholderShape(SeriesLayout.COMPACT), "chapters placeholder", look.copy(showsCovers = false), app)
         // Another language may still load.
         item(CONTROLS_KEY) { ChapterListControls(model, null, null) }
+        model.sourceWithoutSeries?.let { item("chapters lost") { LostSeriesNotice(model, it) } }
         return item("chapters error") { ErrorView(error, compact = true) { model.load() } }
     }
     val (view, known) = listed.content to listed.chaptersById
     val selection = model.selection
     item(CONTROLS_KEY) { ChapterListControls(model, view.readableIds.size, view.timeLeft) }
-    model.missingInSources?.let { item("chapters lack") { MissingInSourcesNotice(model, it.toInt()) } }
+    val source = model.sourceWithoutSeries
+    if (source != null) item("chapters lost") { LostSeriesNotice(model, source) }
+    else model.missingInSources?.let { item("chapters lack") { MissingInSourcesNotice(model, it.toInt()) } }
     if (view.items.isEmpty()) {
         item("chapters empty") {
             if (chapters.isEmpty()) EmptyView(T.chapters.noChapters, R.drawable.ic_book, T.chapters.nothingIsOutInThis.takeIf { model.languages.size > 1 })
@@ -105,6 +110,7 @@ fun LazyListScope.chapters(model: ChapterListModel, look: ListStyle, app: AppMod
             else EmptyView(view.emptyText, R.drawable.ic_filter_list) { Pill(T.chapters.showAll, Modifier.padding(top = 4.dp)) { model.change(model.options.copy(chapterFilter = null)) } }
         }
     }
+    if (listed.options.layout == ChapterLayout.GRID) return chapterTiles(model, listed, look)
     itemsIndexed(view.items, { _, row -> ROW_KEY_PREFIX + row.id }, { _, _ -> "chapter" }) { index, row ->
         val chapter = known[row.id] ?: return@itemsIndexed
         Column {
@@ -113,7 +119,7 @@ fun LazyListScope.chapters(model: ChapterListModel, look: ListStyle, app: AppMod
             val swipe = @Composable { swipe: ChapterSwipe -> if (selection == null) swipeAction(model, chapter, row, swipe) else null }
             // parity: chapters.swipe
             SwipeRow(swipe(AppSettings.options.swipeLeft), swipe(AppSettings.options.swipeRight)) {
-                LongPressMenu(modifier = Modifier.highlighted(row.id == model.highlightedChapter), menu = { ChapterMenu(model, chapter, row, listed) }) { hold ->
+                LongPressMenu(model.hasMenu(row), modifier = Modifier.highlighted(row.id == model.highlightedChapter), menu = { ChapterMenu(model, chapter, row, listed) }) { hold ->
                     ChapterRow(chapter, row, index, model.downloads[row.id], selection?.let { row.id in it.ids }, hold) { if (selection == null) model.open(chapter, view) else selection.toggle(row.id) }
                 }
             }
@@ -123,21 +129,36 @@ fun LazyListScope.chapters(model: ChapterListModel, look: ListStyle, app: AppMod
 
 /** What each row asks for as it scrolls in, by all that the answer depends on. There are few of them. */
 private val acts = HashMap<List<Any>, ChapterSwipeAction?>()
-private fun act(swipe: ChapterSwipe, row: ChapterListItem, isDownloadedOrQueued: Boolean, hasSource: Boolean): ChapterSwipeAction? {
-    val key = listOf(swipe, row.isRead, row.isBookmarked, isDownloadedOrQueued, hasSource)
-    if (key !in acts) acts[key] = chapterSwipeAction(swipe, row.isRead, row.isBookmarked, isDownloadedOrQueued, hasSource)
+fun swipeAct(swipe: ChapterSwipe, isRead: Boolean, isBookmarked: Boolean, isDownloadedOrQueued: Boolean, hasSource: Boolean): ChapterSwipeAction? {
+    val key = listOf(swipe, isRead, isBookmarked, isDownloadedOrQueued, hasSource)
+    if (key !in acts) acts[key] = chapterSwipeAction(swipe, isRead, isBookmarked, isDownloadedOrQueued, hasSource)
     return acts[key]
 }
 
+/** For a row that stands for chapters. */
 @Composable
-private fun swipeAction(model: ChapterListModel, chapter: Chapter, row: ChapterListItem, swipe: ChapterSwipe): SwipeAction? = when (act(swipe, row, chapter.id in model.downloads, model.links.isNotEmpty())) {
-    null -> null
-    ChapterSwipeAction.READ -> SwipeAction(T.chapters.markAsRead, R.drawable.ic_check, palette.primary) { model.markRead(listOf(chapter)) }
-    ChapterSwipeAction.UNREAD -> SwipeAction(T.chapters.markAsUnread, R.drawable.ic_undo, palette.muted) { model.markUnread(listOf(chapter)) }
-    ChapterSwipeAction.BOOKMARK -> SwipeAction(T.chapters.bookmark, R.drawable.ic_bookmark, palette.link) { model.bookmark(listOf(chapter), true) }
-    ChapterSwipeAction.REMOVE_BOOKMARK -> SwipeAction(T.chapters.removeBookmark, R.drawable.ic_bookmark_remove, palette.muted) { model.bookmark(listOf(chapter), false) }
-    ChapterSwipeAction.DOWNLOAD -> SwipeAction(T.chapters.downloadIt, R.drawable.ic_download_for_offline, palette.link) { model.download(listOf(chapter)) }
-    ChapterSwipeAction.REMOVE_DOWNLOAD -> SwipeAction(T.chapters.removeDownload, R.drawable.ic_delete, palette.destructive) { model.removeDownload(chapter) }
+fun ChapterSwipeAction.swipeAction(perform: () -> Unit) = when (this) {
+    ChapterSwipeAction.READ -> SwipeAction(T.chapters.markAsRead, R.drawable.ic_check, palette.primary, perform)
+    ChapterSwipeAction.UNREAD -> SwipeAction(T.chapters.markAsUnread, R.drawable.ic_undo, palette.muted, perform)
+    ChapterSwipeAction.BOOKMARK -> SwipeAction(T.chapters.bookmark, R.drawable.ic_bookmark, palette.link, perform)
+    ChapterSwipeAction.REMOVE_BOOKMARK -> SwipeAction(T.chapters.removeBookmark, R.drawable.ic_bookmark_remove, palette.muted, perform)
+    ChapterSwipeAction.DOWNLOAD -> SwipeAction(T.chapters.downloadIt, R.drawable.ic_download_for_offline, palette.link, perform)
+    ChapterSwipeAction.REMOVE_DOWNLOAD -> SwipeAction(T.chapters.removeDownload, R.drawable.ic_delete, palette.destructive, perform)
+}
+
+@Composable
+private fun swipeAction(model: ChapterListModel, chapter: Chapter, row: ChapterListItem, swipe: ChapterSwipe): SwipeAction? {
+    val act = swipeAct(swipe, row.isRead, row.isBookmarked, chapter.id in model.downloads, model.links.isNotEmpty()) ?: return null
+    return act.swipeAction {
+        when (act) {
+            ChapterSwipeAction.READ -> model.markRead(listOf(chapter))
+            ChapterSwipeAction.UNREAD -> model.markUnread(listOf(chapter))
+            ChapterSwipeAction.BOOKMARK -> model.bookmark(listOf(chapter), true)
+            ChapterSwipeAction.REMOVE_BOOKMARK -> model.bookmark(listOf(chapter), false)
+            ChapterSwipeAction.DOWNLOAD -> model.download(listOf(chapter))
+            ChapterSwipeAction.REMOVE_DOWNLOAD -> model.removeDownload(chapter)
+        }
+    }
 }
 
 /** Floats over a long list of chapters, once its beginning is above the screen. */
@@ -156,6 +177,14 @@ fun ContinuePointButton(model: ChapterListModel, view: ChapterListContent, list:
             Pill(T.chapters.jumpTo, Modifier.raised(6.dp, palette.control).background(palette.background, palette.control), R.drawable.ic_swap_vert, height = 44.dp, onClick = open)
         }
     }
+}
+
+// parity: sources.lost-series
+@Composable
+private fun LostSeriesNotice(model: ChapterListModel, source: String) = Column(Modifier.fillMaxWidth().padding(horizontal = Sizes.margin).padding(bottom = 10.dp)) {
+    val perform = LocalActionHandler.current
+    Text(T.chapters.sourceLostSeries(source), style = Fonts.footnote, color = palette.muted)
+    Text(T.chapters.findAgain, Modifier.pressable { perform.open(Place.Own { LinkSourceScreen(model.tracker, model.item.id, model.titles, model.sources::link) }) }.padding(vertical = 6.dp), style = Fonts.footnote.semibold, color = palette.link)
 }
 
 @Composable
@@ -192,7 +221,7 @@ private fun ChapterListControls(model: ChapterListModel, number: Int?, timeLeft:
         Text(number?.takeIf { hasChapters }?.let { T.counts.chapters(it) }.orEmpty(), Modifier.weight(1f), style = Fonts.subheadline.semibold, maxLines = 1)
         if (model.languages.size > 1) {
             Menu({
-                Choices(model.languages.map { it to languageName(it) }.sortedBy { it.second }, model.language) { model.chooseLanguage(it, forAll = false) }
+                Choices(idsByName(model.languages.associateWith(::languageName)).map { it to languageName(it) }, model.language) { model.chooseLanguage(it, forAll = false) }
                 if (AppSettings.options.chapterLanguage != model.language) {
                     Gap()
                     Item(T.chapters.useForAllSeries) { model.chooseLanguage(model.language, forAll = true) }
@@ -215,13 +244,13 @@ private fun ChapterListControls(model: ChapterListModel, number: Int?, timeLeft:
     }
 }
 
-private const val ROW_KEY_PREFIX = "chapter "
+const val ROW_KEY_PREFIX = "chapter "
 private const val CONTROLS_KEY = "chapters controls"
 fun languageName(code: String): String = Locale.forLanguageTag(code).getDisplayName(Texts.locale).ifEmpty { code }
 
 /** Loads the chapters, and shows what opens on top of their list. */
 @Composable
-fun ChapterListEffects(model: ChapterListModel, list: LazyListState) {
+fun ChapterListEffects(model: ChapterListModel, list: LazyListState, look: ListStyle) {
     val app = app
     val view = model.listed?.content
     model.ObserveUpdates()
@@ -229,10 +258,10 @@ fun ChapterListEffects(model: ChapterListModel, list: LazyListState) {
     LaunchedEffect(model.scrollTarget) {
         val wanted = model.scrollTarget ?: return@LaunchedEffect
         // The filter may have left it out.
-        val shown = snapshotFlow { model.listed?.takeIf { it.options == model.options }?.content?.items }.first { it != null }.orEmpty()
-        val at = shown.indexOfFirst { it.id == wanted }
+        val shown = snapshotFlow { model.listed?.takeIf { it.options == model.options }?.lines(look) }.first { it != null }.orEmpty()
+        val at = shown.indexOfFirst { line -> line.any { it.id == wanted } }
         // Something of the list is on screen when it is asked for, which says where it starts.
-        val places = shown.withIndex().associate { (place, row) -> ROW_KEY_PREFIX + row.id to place }
+        val places = shown.withIndex().associate { (place, line) -> ROW_KEY_PREFIX + line.first().id to place }
         val start = list.layoutInfo.visibleItemsInfo.firstNotNullOfOrNull { item -> if (item.key == CONTROLS_KEY) item.index else places[item.key]?.let { item.index - 1 - it } }
         if (at >= 0 && start != null) {
             list.animateScrollToItem(start + 1 + at, -(list.layoutInfo.viewportSize.height / 2 - list.layoutInfo.viewportSize.height / 12))

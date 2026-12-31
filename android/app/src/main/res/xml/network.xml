@@ -1,5 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Plain http is for a Suwayomi server at home and for old sites of reading sources. Trackers have to use https; the core refuses anything else. -->
+<!-- Plain http is for servers at home and for old sites of reading sources. Trackers have to use https; the core refuses anything else. -->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true" />
+    <base-config cleartextTrafficPermitted="true">
+        <!-- Servers at home often have a certificate of their own, which the user has installed on the device. On iPhones, those count too. -->
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+    <!-- Their logins never go through a server with a certificate of the user. scripts/parity.ts compares the hosts with the trackers. -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="false">api.bgm.tv</domain>
+        <domain includeSubdomains="false">api.comick.dev</domain>
+        <domain includeSubdomains="false">api.hikka.io</domain>
+        <domain includeSubdomains="false">api.mangabaka.org</domain>
+        <domain includeSubdomains="false">api.mangaupdates.com</domain>
+        <domain includeSubdomains="false">api.myanimelist.net</domain>
+        <domain includeSubdomains="false">comick.dev</domain>
+        <domain includeSubdomains="false">graphql.anilist.co</domain>
+        <domain includeSubdomains="false">kitsu.app</domain>
+        <domain includeSubdomains="false">mangabaka.org</domain>
+        <domain includeSubdomains="false">myanimelist.net</domain>
+        <domain includeSubdomains="false">shikimori.io</domain>
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </domain-config>
 </network-security-config>

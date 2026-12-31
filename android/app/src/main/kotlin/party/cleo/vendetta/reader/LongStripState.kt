@@ -29,10 +29,13 @@ import party.cleo.vendetta.core.PageRegion
 import party.cleo.vendetta.core.EraseArea
 import party.cleo.vendetta.core.LongStripTransition
 import party.cleo.vendetta.core.LongStripItem
+import party.cleo.vendetta.core.ReaderPart
+import party.cleo.vendetta.core.ReaderTransition
 import party.cleo.vendetta.core.doubleTapZoom
 import party.cleo.vendetta.core.visibleMiddleOffset
 import party.cleo.vendetta.core.minLongStripPinchScale
 import party.cleo.vendetta.core.snapToTransition
+import party.cleo.vendetta.core.ReaderFrame
 import party.cleo.vendetta.core.longStripScrollDistance
 import party.cleo.vendetta.settings.AppSettings
 
@@ -41,8 +44,11 @@ sealed interface LongStripRow {
     data class Transition(val transition: ReaderTransition) : LongStripRow
 }
 
-fun ReaderModel.rows() = listOfNotNull(leadingTransition?.let(LongStripRow::Transition)) + openChapters.filter { it.isReady }.flatMap { chapter ->
-    chapter.pages.map(LongStripRow::Page) + listOfNotNull(transitionAfter(chapter)?.let(LongStripRow::Transition))
+fun ReaderModel.rows() = parts.flatMap { part ->
+    when (part) {
+        is ReaderPart.Pages -> openChapters[part.chapter.toInt()].pages.map(LongStripRow::Page)
+        is ReaderPart.Transition -> listOf(LongStripRow.Transition(part.transition))
+    }
 }
 
 /**
@@ -160,7 +166,7 @@ class LongStripState(private val model: ReaderModel, private val scope: Coroutin
 
     private fun index(row: LongStripRow) = when (row) {
         is LongStripRow.Page -> rows.indexOf(row)
-        is LongStripRow.Transition -> rows.indexOf(row).takeIf { it >= 0 } ?: rows.indexOfFirst { it is LongStripRow.Transition && row.transition.isSameTransition(it.transition) }
+        is LongStripRow.Transition -> rows.indexOf(row).takeIf { it >= 0 } ?: row.transition.indexIn(rows) { (it as? LongStripRow.Transition)?.transition }
     }
 
     /** The row at the position [y]. */
@@ -185,8 +191,8 @@ class LongStripState(private val model: ReaderModel, private val scope: Coroutin
         val bottom = top + height - 1
         val visible = if (rows.isEmpty()) IntRange.EMPTY else rowAt(first)..rowAt(bottom)
         val pages = visible.mapNotNull { index -> (rows[index] as? LongStripRow.Page)?.let { index to it.page } }
-        // A page counts as seen once it is loaded and its end was visible.
-        val pagesWithVisibleEnd = pages.filter { (index, page) -> page.isLoaded && bottom >= tops[index + 1] - gap - margin }
+        // A page counts as seen once it is loaded or missing, and its end was visible.
+        val pagesWithVisibleEnd = pages.filter { (index, page) -> page.isSettled && bottom >= tops[index + 1] - gap - margin }
         return VisibleRows(pages.map { it.second }, pagesWithVisibleEnd.map { it.second }, visible.mapNotNull { (rows[it] as? LongStripRow.Transition)?.transition }, rows.size, model.isReading, model.options.preloadPageCount)
     }
 
@@ -278,9 +284,7 @@ class LongStripState(private val model: ReaderModel, private val scope: Coroutin
     // parity: reader.stop-at-panels
     /** The distance that a tap scrolls from [from]. */
     private fun scrollDistance(from: Double, isForward: Boolean): Double {
-        val defaultDistance = height * model.options.tapScrollDistance
-        if (rows.isEmpty()) return defaultDistance
-        val items = (rowAt(from - height * 2)..rowAt(from + height * 3)).map { index ->
+        val items = if (rows.isEmpty()) emptyList() else (rowAt(from - height * 2)..rowAt(from + height * 3)).map { index ->
             val rowTop = tops[index] - from
             val rowBottom = tops[index + 1] - from
             when (val row = rows[index]) {
@@ -288,7 +292,7 @@ class LongStripState(private val model: ReaderModel, private val scope: Coroutin
                 is LongStripRow.Transition -> LongStripItem(rowTop, rowBottom, emptyList())
             }
         }
-        return longStripScrollDistance(items, height, defaultDistance, isForward)
+        return longStripScrollDistance(items, height, isForward, model.options.longStripTap)
     }
 
     suspend fun scrollAutomatically(density: Float) {
@@ -302,12 +306,13 @@ class LongStripState(private val model: ReaderModel, private val scope: Coroutin
             if (top >= maxTop - 1) {
                 // The next chapter may still be loading.
                 if (!model.openChapters.last().isLoading) return model.switchAutomatic(false)
-            } else if ((rowInMiddle?.first as? LongStripRow.Page)?.page?.isLoaded != false) scrolling.dispatchRawDelta(-step.toFloat())
-            // Waits for pages that aren't loaded.
+            } else if ((rowInMiddle?.first as? LongStripRow.Page)?.page?.isSettled != false) scrolling.dispatchRawDelta(-step.toFloat())
+            // Waits for pages that are still loading.
         }
     }
 
     override val isZoomed get() = zoom > 1.01
+    override val frame get() = ReaderFrame(viewport.width.toDouble(), viewport.height.toDouble(), 1.0, null)
     fun zoomBy(centroid: Offset, pan: Offset, factor: Float) {
         pendingPosition = null
         val newZoom = (zoom * factor).coerceIn(minZoom, 3.0)

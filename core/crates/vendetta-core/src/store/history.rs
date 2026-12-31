@@ -19,12 +19,12 @@ use super::{Store, from_json, now, or_update, to_json};
 const SESSION_GAP_SECONDS: i64 = 3600;
 
 /// The number in the id of a chapter, such as "1.5" in "v2 c1.5".
-fn chapter_number(id: &str) -> Option<&str> {
+pub(super) fn chapter_number(id: &str) -> Option<&str> {
     id.strip_prefix('c').or_else(|| id.split_once(" c").map(|(_, number)| number))
 }
 
 /// Changes the ids of chapters in the user's corrections and ignored gaps of a series.
-fn rename_in_options(tx: &Connection, series: i64, renamed: &[(String, String)]) -> Result<()> {
+pub(super) fn rename_in_options(tx: &Connection, series: i64, renamed: &[(String, String)]) -> Result<()> {
     let options: Option<String> = tx.query_row("SELECT options FROM series_options WHERE series = ?1", [series], |r| r.get(0)).optional()?;
     let Some(options) = options else { return Ok(()) };
     let mut options: SeriesOptions = from_json(&options)?;
@@ -84,11 +84,11 @@ pub struct ReadingRow {
 /// The series that any of the trackers in the JSON list `?1` has.
 const SERIES_OF_TRACKERS: &str = "(SELECT series FROM members WHERE NOT former AND tracker IN (SELECT value FROM json_each(?1)))";
 /// Joins the tracker's id and data for the series of a row `r`. If several trackers in the JSON list `?1` have the series, the one that it
-/// was read on is preferred.
-pub(super) const JOIN_MEMBER_OF_TRACKERS: &str = "JOIN members m ON m.series = r.series AND NOT m.former AND m.tracker = (
+/// was read on is preferred. `CROSS` keeps SQLite from starting with the members, which takes this subquery for each of them.
+pub(super) const JOIN_MEMBER_OF_TRACKERS: &str = "CROSS JOIN members m ON m.series = r.series AND NOT m.former AND m.tracker = (
     SELECT o.tracker FROM members o JOIN json_each(?1) t ON t.value = o.tracker WHERE o.series = r.series AND NOT o.former ORDER BY o.tracker != r.tracker, t.key LIMIT 1)";
 /// The same for all trackers.
-pub(super) const JOIN_ORIGINAL_MEMBER: &str = "JOIN members m ON m.series = r.series AND NOT m.former AND m.tracker = (
+pub(super) const JOIN_ORIGINAL_MEMBER: &str = "CROSS JOIN members m ON m.series = r.series AND NOT m.former AND m.tracker = (
     SELECT o.tracker FROM members o WHERE o.series = r.series AND NOT o.former ORDER BY o.tracker != r.tracker, o.tracker LIMIT 1)";
 
 pub(super) fn parse_hidden_page(r: &Row) -> rusqlite::Result<HiddenPage> {
@@ -147,6 +147,13 @@ fn record_reading(tx: &Connection, tracker: &str, item: &SeriesItem, r: &Chapter
 impl Store {
     pub fn record_reading(&self, tracker: &str, item: &SeriesItem, r: &ChapterProgress, seconds: u32) -> Result<()> {
         self.write_transaction(|tx| record_reading(tx, tracker, item, r, seconds))
+    }
+    /// How long each chapter of a series was read, in seconds.
+    pub fn seconds_by_chapter(&self, tracker: &str, series: &str) -> Result<HashMap<String, i64>> {
+        let db = self.db();
+        let mut rows = db.prepare_cached(concat!("SELECT chapter, sum(seconds) FROM readings WHERE series = ", series!(), " AND chapter IS NOT NULL GROUP BY chapter"))?;
+        let times = rows.query_map([tracker, series], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
+        Ok(times)
     }
     /// The seconds per page in the latest finished readings of a series.
     pub fn recent_seconds_per_page(&self, tracker: &str, series: &str) -> Result<Vec<f64>> {
@@ -220,7 +227,7 @@ impl Store {
         // Most series have no chapters with old ids.
         let of_series = concat!("series = ", series!());
         let of_tracker = "tracker = ?1 AND series = ?2";
-        let queries = ["marks", "readings", "choices", "bookmarks", "favorite_pages", "page_marks"].map(|table| (table, "chapter", of_series)).into_iter();
+        let queries = ["marks", "readings", "choices", "bookmarks", "favorite_pages", "page_marks", "rebuilt_pages"].map(|table| (table, "chapter", of_series)).into_iter();
         let queries = queries.chain([("downloads", "chapter", of_tracker), ("jobs", "key", of_tracker)]);
         // A few numbers inside of JSON may look like old ids too. Then nothing is found to change.
         let queries = queries.chain([("series_options", "options", of_series), ("library", "entry ->> '$.tracking.chapter'", of_tracker)]);
@@ -240,7 +247,7 @@ impl Store {
                     params![series_number, old_id, new_id],
                 )?;
                 tx.execute("DELETE FROM marks WHERE series = ?1 AND chapter = ?2", params![series_number, old_id])?;
-                for table in ["readings", "bookmarks", "favorite_pages", "page_marks", "choices"] {
+                for table in ["readings", "bookmarks", "favorite_pages", "page_marks", "rebuilt_pages", "choices"] {
                     tx.execute(&format!("UPDATE OR IGNORE {table} SET chapter = ?3 WHERE series = ?1 AND chapter = ?2"), params![series_number, old_id, new_id])?;
                     tx.execute(&format!("DELETE FROM {table} WHERE series = ?1 AND chapter = ?2"), params![series_number, old_id])?;
                 }
@@ -260,7 +267,8 @@ impl Store {
                         tx.execute(sql, [tracker, series, old_number, new_number])?;
                     }
                 }
-                moved.extend(move_chapter_download(tx, tracker, series, old_id, |chapter| {
+                moved.extend(move_chapter_download(tx, tracker, series, old_id, |record| {
+                    let chapter = &mut record.chapter;
                     chapter.id = new_id.clone();
                     if let Some((old_number, new_number)) = numbers {
                         chapter.number = Some(new_number.to_owned());
@@ -297,15 +305,31 @@ impl Store {
             Ok(())
         })
     }
+    /// Gives chapters another name whose name is one of `previous`. In all of them, `{number}` stands for the number in the chapter's id.
+    pub fn rename_numbered_chapters(&self, previous: &[String], name: &str) -> Result<()> {
+        self.write_transaction(|tx| {
+            for table in ["marks", "readings", "bookmarks"] {
+                tx.execute(
+                    &format!("UPDATE {table} SET name = replace(?2, '{{number}}', substr(chapter, 2)) WHERE name IN (SELECT replace(value, '{{number}}', substr(chapter, 2)) FROM json_each(?1))"),
+                    params![to_json(&previous)?, name],
+                )?;
+            }
+            Ok(())
+        })
+    }
     /// The readings of the series that these trackers have, newest first.
     pub fn history(&self, trackers: &[String], query: &HistoryQuery, skip: u32, limit: u32) -> Result<Vec<StoredReading>> {
         let db = self.db();
         let latest_condition = if query.latest_only { "AND r.id = (SELECT l.id FROM readings l WHERE l.series = r.series AND l.chapter IS NOT NULL AND NOT l.continued ORDER BY l.ended_at DESC, l.id LIMIT 1)" } else { "" };
         // The first condition on the series is redundant, but it is the only cheap one if most readings belong to other trackers. The plus keeps
-        // SQLite from using it for another index than the one in the order of the result.
+        // SQLite from using it for another index than the one in the order of the result. The one with all matching titles keeps a search from
+        // reading the title of a series again for each of its chapters.
+        let title_condition = if query.title.is_empty() { "?2 = ''" } else {
+            "+r.series IN (SELECT series FROM members WHERE tracker IN (SELECT value FROM json_each(?1)) AND instr(lower(json_extract(item, '$.title')), lower(?2)) > 0) AND instr(lower(json_extract(m.item, '$.title')), lower(?2)) > 0"
+        };
         let mut q = db.prepare_cached(&format!(
             "SELECT r.chapter, r.name, r.page, r.offset, r.pages, r.finished, r.ended_at, r.id, m.tracker, m.item FROM readings r {JOIN_MEMBER_OF_TRACKERS}
-             WHERE r.chapter IS NOT NULL AND NOT r.continued AND +r.series IN {SERIES_OF_TRACKERS} AND (?2 = '' OR instr(lower(json_extract(m.item, '$.title')), lower(?2)) > 0) {latest_condition}
+             WHERE r.chapter IS NOT NULL AND NOT r.continued AND +r.series IN {SERIES_OF_TRACKERS} AND {title_condition} {latest_condition}
                  AND NOT (?5 AND r.finished) AND r.series NOT IN (SELECT value FROM json_each(?6))
              ORDER BY r.ended_at DESC, r.id LIMIT ?3 OFFSET ?4"
         ))?;
@@ -342,7 +366,7 @@ impl Store {
     /// The tracker's id of each series and the time when it was last read.
     pub fn last_read_times(&self, tracker: &str) -> Result<Vec<(String, i64)>> {
         let db = self.db();
-        let mut q = db.prepare("SELECT id, (SELECT max(ended_at) FROM readings r WHERE r.series = m.series AND chapter IS NOT NULL) AS at FROM members m WHERE tracker = ?1 AND NOT former AND at IS NOT NULL")?;
+        let mut q = db.prepare("SELECT id, (SELECT ended_at FROM readings r WHERE r.series = m.series AND chapter IS NOT NULL ORDER BY ended_at DESC LIMIT 1) AS at FROM members m WHERE tracker = ?1 AND NOT former AND at IS NOT NULL")?;
         Ok(q.query_map([tracker], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?)
     }
     pub fn reading_times(&self, trackers: &[String]) -> Result<Vec<ReadingTime>> {
@@ -391,9 +415,16 @@ impl Store {
         self.db().execute(&format!("INSERT INTO hidden_pages (bits, aspect, picture, added_at, piece) VALUES (?1, ?2, ?3, ?4, ?5) {}", or_update(&["bits"], &["aspect", "picture", "added_at", "piece"])), params![page.hash.bits, page.hash.aspect_ratio, page.thumbnail, at, page.pattern])?;
         Ok(())
     }
-    pub fn remove_hidden_page(&self, look: &ImageHash) -> Result<()> {
-        self.db().execute("DELETE FROM hidden_pages WHERE bits = ?1", [&look.bits])?;
-        Ok(())
+    /// Returns the removed pages with the times when they were added.
+    pub fn remove_hidden_pages(&self, hashes: &[ImageHash]) -> Result<Vec<(HiddenPage, i64)>> {
+        self.write_transaction(|tx| {
+            let mut q = tx.prepare("DELETE FROM hidden_pages WHERE bits = ?1 RETURNING bits, aspect, picture, piece, added_at")?;
+            let mut removed = vec![];
+            for hash in hashes {
+                removed.extend(q.query_map([&hash.bits], |r| Ok((parse_hidden_page(r)?, r.get(4)?)))?.collect::<Result<Vec<_>, _>>()?);
+            }
+            Ok(removed)
+        })
     }
     /// Whether more than one chapter was opened, so more than the first one that is open now.
     pub fn has_read_multiple_chapters(&self) -> Result<bool> {
@@ -428,7 +459,9 @@ pub(super) fn upsert_reading(db: &Connection, r: &ReadingRow) -> Result<()> {
                  WHERE excluded.chapter IS NOT NULL AND (readings.chapter IS NULL OR excluded.ended_at > readings.ended_at)
                  UNION ALL SELECT readings.chapter, readings.name, readings.page, readings.offset, readings.pages LIMIT 1),
              finished = max(finished, excluded.finished), continued = max(continued, excluded.continued), chapters = max(chapters, excluded.chapters),
-             seconds = max(seconds, excluded.seconds), ended_at = max(ended_at, excluded.ended_at)",
+             seconds = max(seconds, excluded.seconds), ended_at = max(ended_at, excluded.ended_at)
+         WHERE excluded.finished > finished OR excluded.continued > continued OR excluded.chapters > chapters OR excluded.seconds > seconds OR excluded.ended_at > ended_at
+             OR readings.chapter IS NULL AND excluded.chapter IS NOT NULL",
     )?
     .execute(params![r.id, series, r.tracker, r.chapter, r.name, r.page, r.offset, r.pages, r.finished, r.continued, r.chapters, r.seconds, r.started_at, r.ended_at])?;
     Ok(())

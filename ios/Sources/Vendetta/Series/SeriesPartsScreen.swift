@@ -32,8 +32,8 @@ struct SeriesPartsScreen: View {
                             set(group, shown.map(\.id).filter { !removed.contains($0) })
                         }
                     ForEach(hidden, id: \.id) { part in AddPartRow(title: part.title) { set(group, shown.map(\.id) + [part.id]) } }
-                } header: { Text(group.title) } footer: {
-                    if group.id == groups.first?.id { Text(T.pageEditor.seriesPageText(tracker: tracker.site)) }
+                } header: { Text(group.title).muted() } footer: {
+                    if group.id == groups.first?.id { Text(T.pageEditor.seriesPageText(tracker: tracker.site)).muted() }
                 }
             }
             SwiftUI.Section {

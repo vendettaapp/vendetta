@@ -103,7 +103,7 @@ private struct SiteCheckScreen: View {
             VStack(spacing: 0) {
                 Text(T.siteCheck.explained(site: host))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .muted()
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 24)
                     .padding(.bottom, 12)

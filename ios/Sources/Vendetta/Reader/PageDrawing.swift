@@ -11,6 +11,15 @@ private extension CGImage {
     }
 }
 
+extension CGImageSource {
+    /// Fails if the image has so many pixels that decoding it could end the app. A thumbnail needs all of them, too.
+    nonisolated func checkSize() throws {
+        guard let info = CGImageSourceCopyPropertiesAtIndex(self, 0, nil) as? [CFString: Any],
+              let width = info[kCGImagePropertyPixelWidth] as? Int, let height = info[kCGImagePropertyPixelHeight] as? Int else { return }
+        try checkImageSize(width: UInt32(clamping: width), height: UInt32(clamping: height))
+    }
+}
+
 /// Decodes images. All of it runs outside the main thread.
 extension PageLoader {
     @concurrent
@@ -18,6 +27,7 @@ extension PageLoader {
         guard let source = CGImageSourceCreateWithURL(path as CFURL, nil),
               let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               var width = info[kCGImagePropertyPixelWidth] as? CGFloat, var height = info[kCGImagePropertyPixelHeight] as? CGFloat, width > 0 else { throw notAnImageError }
+        try source.checkSize()
         // The EXIF orientation swaps width and height.
         if let orientation = info[kCGImagePropertyOrientation] as? Int, orientation >= 5 { swap(&width, &height) }
         let options: [CFString: Any] = [
@@ -64,6 +74,7 @@ extension PageLoader {
               let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let width = info[kCGImagePropertyPixelWidth] as? CGFloat, let height = info[kCGImagePropertyPixelHeight] as? CGFloat
         else { throw notAnImageError }
+        try source.checkSize()
         try Task.checkCancellation()
         // A wide page can fill two screens side by side.
         let limit = maxWidth.map { width > height ? $0 * 2 : $0 }
@@ -95,7 +106,8 @@ extension PageLoader {
         case .whole: break
         case .left: image = image.cropping(to: CGRect(x: 0, y: 0, width: halfWidth, height: image.height)) ?? image
         case .right: image = image.cropping(to: CGRect(x: halfWidth, y: 0, width: image.width - halfWidth, height: image.height)) ?? image
-        case .rotated: image = rotated(image) ?? image
+        // parity: reader.rotate-side
+        case .rotated, .rotatedLeft: image = rotated(image, toLeft: options.region == .rotatedLeft) ?? image
         case .stackedRightFirst, .stackedLeftFirst: image = stacked(image, isRightAbove: options.region == .stackedRightFirst) ?? image
         }
         return try unwrapped(DecodedPage(image, pageSize: pageSize, analysis: analysis, findsGaps: options.processing.detectsGaps, isReduced: scale < maxScale))
@@ -118,12 +130,12 @@ extension PageLoader {
 
     @concurrent
     nonisolated static func downscaledImage(_ path: URL, _ pixels: Int) async throws -> UIImage {
-        guard let source = CGImageSourceCreateWithURL(path as CFURL, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                  kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-                  kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: pixels,
-              ] as [CFString: Any] as CFDictionary)
-        else { throw notAnImageError }
+        guard let source = CGImageSourceCreateWithURL(path as CFURL, nil) else { throw notAnImageError }
+        try source.checkSize()
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: pixels,
+        ] as [CFString: Any] as CFDictionary) else { throw notAnImageError }
         return UIImage(cgImage: image)
     }
 
@@ -171,11 +183,12 @@ extension PageLoader {
         return context.makeImage()
     }
 
-    nonisolated static func rotated(_ image: CGImage) -> CGImage? {
+    nonisolated static func rotated(_ image: CGImage, toLeft: Bool) -> CGImage? {
         guard let context = CGContext(data: nil, width: image.height, height: image.width, bitsPerComponent: 8, bytesPerRow: 0,
                                       space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        context.translateBy(x: 0, y: CGFloat(image.width))
-        context.rotate(by: -.pi / 2)
+        // The y axis of Core Graphics points up.
+        context.translateBy(x: toLeft ? CGFloat(image.height) : 0, y: toLeft ? 0 : CGFloat(image.width))
+        context.rotate(by: toLeft ? .pi / 2 : -.pi / 2)
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         return context.makeImage()
     }

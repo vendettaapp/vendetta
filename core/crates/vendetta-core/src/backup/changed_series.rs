@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use crate::backup::local_backups::WayBack;
 use crate::library::privacy::{Disclosure, Surface};
-use crate::library::text_search::parse_number;
+use crate::library::text_search::{NameKey, parse_number};
 use crate::model::SeriesItem;
 use crate::store::begin_action;
 use crate::t;
@@ -67,7 +67,7 @@ impl Vendetta {
                 tracker: row.tracker,
             }));
         }
-        changed.sort_by_key(|(rank, s)| (*rank, s.item.title.to_lowercase()));
+        changed.sort_by_cached_key(|(rank, s)| (*rank, NameKey::of_title(&s.item.title)));
         Ok(changed.into_iter().map(|(_, s)| s).collect())
     }
 
@@ -77,7 +77,7 @@ impl Vendetta {
         let _action = begin_action()?;
         for s in series {
             // Linked trackers aren't changed: the user picks the series of each tracker separately.
-            self.save_tracking(s.tracker, s.item, Some(s.tracking), |_| false)?;
+            self.save_tracking(s.tracker, s.item, Some(s.tracking), true, |_| false)?;
         }
         Ok(())
     }
@@ -139,17 +139,17 @@ mod tests {
         core.set_tracking(BUILT_IN.into(), item(&source_series), Some(reading_at("5", "1"))).unwrap();
         core.store.link_series(("test", &item("a")), (BUILT_IN, &item(&source_series))).unwrap();
         let backup = core.create_backup().unwrap();
-        core.save_tracking(t(), item("a"), Some(reading_at("10", "1")), |_| false).unwrap();
-        core.save_tracking(BUILT_IN.into(), item(&source_series), Some(reading_at("12", "1")), |_| false).unwrap();
+        core.save_tracking(t(), item("a"), Some(reading_at("10", "1")), true, |_| false).unwrap();
+        core.save_tracking(BUILT_IN.into(), item(&source_series), Some(reading_at("12", "1")), true, |_| false).unwrap();
         let changed = core.series_changed_since(backup.clone()).unwrap();
         assert_eq!(changed.len(), 2, "each tracker has its own row");
         core.restore_series(changed.into_iter().filter(|s| s.tracker == "test").collect()).unwrap();
         let chapter = |tracker: &str, id: &str| core.tracking_of(tracker, id).unwrap().unwrap().chapter.unwrap();
         assert_eq!((chapter("test", "a"), chapter(BUILT_IN, &source_series)), ("5".to_owned(), "12".to_owned()));
 
-        core.save_tracking(t(), item("a"), Some(reading_at("5", "2")), |_| false).unwrap();
+        core.save_tracking(t(), item("a"), Some(reading_at("5", "2")), true, |_| false).unwrap();
         let backup = core.create_backup().unwrap();
-        core.save_tracking(t(), item("a"), Some(reading_at("5", "3")), |_| false).unwrap();
+        core.save_tracking(t(), item("a"), Some(reading_at("5", "3")), true, |_| false).unwrap();
         let changed = core.series_changed_since(backup.clone()).unwrap();
         assert_eq!((changed[0].backup_text.as_str(), changed[0].current_text.as_str()), ("Then: Reading · Volume 2 · Chapter 5", "Now: Reading · Volume 3 · Chapter 5"));
 

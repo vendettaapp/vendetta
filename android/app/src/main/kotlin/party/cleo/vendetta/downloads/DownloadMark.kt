@@ -47,7 +47,7 @@ fun DownloadMark(state: DownloadState) {
     when (state) {
         is DownloadState.Completed -> Symbol(R.drawable.ic_download_for_offline_fill, T.downloads.downloaded, size = size, tint = palette.muted)
         is DownloadState.Queued -> DownloadRing(0f, T.downloads.waitingToDownload, size)
-        is DownloadState.Downloading -> DownloadRing(if (state.pageCount == 0u) 0f else state.downloadedPageCount.toFloat() / state.pageCount.toFloat(), T.downloads.downloading, size)
+        is DownloadState.Downloading -> DownloadRing(if (state.pageCount == 0u) 0f else state.downloadedPageCount.toFloat() / state.pageCount.toFloat(), if (state.pageCount == 0u) T.downloads.downloading else T.downloads.downloadingPages(state.pageCount.toInt(), done = state.downloadedPageCount), size)
         is DownloadState.Failed -> Symbol(R.drawable.ic_error, T.downloads.couldntBeDownloaded, size = size, tint = palette.destructive)
     }
 }

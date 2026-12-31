@@ -53,9 +53,11 @@ private struct SourceLogos: View {
     private let size: CGFloat = 28
     private let step: CGFloat = 19
     private let gap: CGFloat = 2
+    @Environment(\.verticalBarEdge) private var verticalBarEdge
 
     var body: some View {
-        let count = min(links.count, 3)
+        // A column of buttons is as wide as one.
+        let count = min(links.count, verticalBarEdge == nil ? 3 : 1)
         ZStack(alignment: .leading) {
             ForEach(0..<count, id: \.self) { index in
                 logo(index)

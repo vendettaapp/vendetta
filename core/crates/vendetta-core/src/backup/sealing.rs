@@ -11,6 +11,7 @@
 //! The key comes from Argon2id, and the content is encrypted with XChaCha20-Poly1305, with the header as associated data.
 
 use std::io::{Read, Write};
+use std::sync::atomic::Ordering;
 
 use argon2::{Algorithm, Argon2, Block, Params, Version};
 use chacha20poly1305::aead::{Aead, Payload};
@@ -35,7 +36,7 @@ const MAX_COST: Cost = Cost { memory_kib: 256 << 10, iterations: 16, lanes: 8 };
 /// The password in the secure storage of the device.
 pub(super) const PASSWORD_KEY: &str = "backup-password";
 /// Set while exported backups are sealed. If the secure storage loses the password, no readable backup gets out by mistake.
-const IS_SEALED_SETTING: &str = "backup-sealed";
+pub(crate) const IS_SEALED_SETTING: &str = "backup-sealed";
 
 #[derive(Clone, Copy)]
 struct Cost {
@@ -77,18 +78,20 @@ fn seal(backup: &[u8], password: &str, cost: Cost) -> Result<Vec<u8>> {
 
 /// The content of a sealed backup, or `None` if the file isn't one.
 fn sealed_content(file: &[u8], max_bytes: u64) -> Result<Option<Vec<u8>>> {
-    let mut content = vec![];
-    let mut reader = GzDecoder::new(file).take(max_bytes + 1);
-    // Most files aren't sealed, so only the start is unpacked at first.
-    let start = (&mut reader).take(MAGIC.len() as u64).read_to_end(&mut content);
-    if start.is_err() || content != MAGIC {
+    if !is_sealed(file) {
         return Ok(None);
     }
-    reader.read_to_end(&mut content).map_err(|_| damaged())?;
+    let mut content = vec![];
+    GzDecoder::new(file).take(max_bytes + 1).read_to_end(&mut content).map_err(|_| damaged())?;
     if content.len() as u64 > max_bytes {
         return Err(CoreError::plugin(t::backup::THIS_BACKUP_IS_TOO_LARGE.get()));
     }
     Ok(Some(content))
+}
+/// Whether a file needs a password. Only unpacks its start, because most don't.
+pub(super) fn is_sealed(file: &[u8]) -> bool {
+    let mut start = vec![];
+    GzDecoder::new(file).take(MAGIC.len() as u64).read_to_end(&mut start).is_ok() && start == MAGIC
 }
 fn damaged() -> CoreError {
     CoreError::plugin(t::backup::IS_DAMAGED.get())
@@ -117,13 +120,21 @@ impl Vendetta {
     }
     /// Seals the backups that are exported from now on, or stops that without a password. Earlier files keep their password.
     pub fn set_backup_password(&self, password: Option<String>) -> Result<()> {
-        // In these orders, a failure can't leave the switch on without a password.
-        if password.is_none() {
-            self.store.set_setting(IS_SEALED_SETTING, None)?;
-            return Ok(self.platform.set_secret(PASSWORD_KEY.into(), None)?);
+        let is_sealed = password.is_some();
+        // In these orders, the switch is never on without a password, and stays on if this is interrupted: what is recorded for the device counts
+        // at the next start.
+        if is_sealed {
+            self.platform.set_secret(PASSWORD_KEY.into(), password)?;
+            self.record_backup_sealing(true)?;
         }
-        self.platform.set_secret(PASSWORD_KEY.into(), password)?;
-        self.store.set_setting(IS_SEALED_SETTING, Some("1"))
+        self.store.set_setting(IS_SEALED_SETTING, is_sealed.then_some("1"))?;
+        if !is_sealed {
+            self.record_backup_sealing(false)?;
+            self.platform.set_secret(PASSWORD_KEY.into(), None)?;
+        }
+        // Last, so that a copy that is being made with the old password doesn't count.
+        self.backup_password_changes.fetch_add(1, Ordering::SeqCst);
+        self.forget_server_copy()
     }
 
     /// A backup for a place outside of the app, sealed if the user set a password. Without a time, a new one is made, otherwise it is the

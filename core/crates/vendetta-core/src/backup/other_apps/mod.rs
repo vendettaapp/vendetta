@@ -3,28 +3,20 @@
 mod aidoku;
 pub(super) mod csv;
 mod kotatsu;
-mod mihon;
+pub(super) mod mihon;
 mod paperback;
 
 use std::collections::HashSet;
 use std::io::{Cursor, Read};
 
 use flate2::read::GzDecoder;
-use serde_json::Value;
+use serde_json::{Map, Value, json};
 
 use crate::{ReaderMode, TrackingStatus};
 use crate::error::{CoreError, Result};
 use crate::sources::chapter_matching::comparison_key;
 use crate::t;
-use self::aidoku::{parse_aidoku, plist_to_json};
-use self::csv::parse_list;
-use self::kotatsu::parse_kotatsu;
-use self::mihon::parse_mihon;
-use self::paperback::{parse_legacy_paperback, parse_paperback};
 use super::{MAX_UNPACKED_BYTES, possible_time};
-
-/// Sources that number their chapters by date have higher numbers, which aren't progress.
-pub(super) const PROGRESS_LIMIT: f64 = 1e6;
 
 /// The contents of another app's backup, in the same form for all apps.
 #[derive(Debug, Default)]
@@ -35,6 +27,8 @@ pub struct ImportedLibrary {
     pub series: Vec<ImportedSeries>,
     /// In the user's order.
     pub categories: Vec<String>,
+    /// How many series are missing, because the other place no longer has them.
+    pub left_out_count: u32,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -63,6 +57,10 @@ pub struct ImportedSeries {
     pub source: Option<ImportedSource>,
     /// The reading mode, if the user set one for the series.
     pub reader_mode: Option<ReaderMode>,
+    /// When the last chapter was read, or came out, if `chapters` doesn't say so.
+    pub read_at: Option<i64>,
+    /// Whether the user has probably read further, because some read chapters no longer exist.
+    pub is_progress_uncertain: bool,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -85,9 +83,25 @@ pub struct ImportedSource {
     pub manga: String,
 }
 
-/// Detects the format of a file and parses it.
-pub fn parse_import(data: &[u8]) -> Result<ImportedLibrary> {
-    let mut library = match data {
+/// A file, unpacked far enough that every format can tell whether it is one of its own.
+enum Contents<'a> {
+    /// What was in a file that was packed with gzip.
+    Unpacked(Vec<u8>),
+    /// An archive with several files.
+    Zip(&'a [u8]),
+    /// From JSON or a property list.
+    Json(Value),
+    Text(&'a [u8]),
+}
+
+/// Parses the backup of one app. `None` if the file is from another one.
+type Parser = fn(&Contents) -> Result<Option<ImportedLibrary>>;
+
+/// The formats, in the order in which they are tried. A new one only needs its own file, and its name in the texts.
+const PARSERS: &[Parser] = &[mihon::parse, kotatsu::parse, paperback::parse, aidoku::parse, csv::parse];
+
+fn open_contents(data: &[u8]) -> Result<Contents<'_>> {
+    Ok(match data {
         [0x1f, 0x8b, ..] => {
             let mut unpacked = vec![];
             GzDecoder::new(data).take(MAX_UNPACKED_BYTES + 1).read_to_end(&mut unpacked).map_err(|_| unknown_format())?;
@@ -98,22 +112,33 @@ pub fn parse_import(data: &[u8]) -> Result<ImportedLibrary> {
                 let error = crate::backup::backup_error(data);
                 return Err(error.unwrap_or_else(|| CoreError::plugin(t::import::THIS_IS_A_BACKUP_OF_VENDETTA.get())));
             }
-            parse_mihon(&unpacked)?
+            Contents::Unpacked(unpacked)
         }
-        [b'P', b'K', 3, 4, ..] => match kotatsu::read_archive(data)? {
-            Some(lists) => parse_kotatsu(&lists),
-            None => parse_paperback(paperback::read_archive(data)?)?,
-        },
-        [b'b', b'p', b'l', b'i', b's', b't', ..] | [b'<', ..] => {
-            let list: plist::Value = plist::from_reader(Cursor::new(data)).map_err(|_| unknown_format())?;
-            parse_aidoku(&plist_to_json(list))?
-        }
-        [b'{' | b'[', ..] => {
-            let value: Value = serde_json::from_slice(data).map_err(|_| unknown_format())?;
-            if value.get("sourceMangas").is_some() { parse_legacy_paperback(&value)? } else { parse_aidoku(&value)? }
-        }
-        _ => parse_list(data)?,
-    };
+        [b'P', b'K', 3, 4, ..] => Contents::Zip(data),
+        [b'b', b'p', b'l', b'i', b's', b't', ..] | [b'<', ..] => Contents::Json(plist_to_json(plist::from_reader(Cursor::new(data)).map_err(|_| unknown_format())?)),
+        [b'{' | b'[', ..] => Contents::Json(serde_json::from_slice(data).map_err(|_| unknown_format())?),
+        _ => Contents::Text(data),
+    })
+}
+
+/// Converts a property list to JSON. Dates become seconds since 1970.
+fn plist_to_json(value: plist::Value) -> Value {
+    match value {
+        plist::Value::Array(a) => a.into_iter().map(plist_to_json).collect(),
+        plist::Value::Dictionary(d) => Value::Object(d.into_iter().map(|(k, v)| (k, plist_to_json(v))).collect::<Map<_, _>>()),
+        plist::Value::Boolean(b) => json!(b),
+        plist::Value::Date(d) => json!(std::time::SystemTime::from(d).duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())),
+        plist::Value::Real(n) => json!(n),
+        plist::Value::Integer(n) => n.as_signed().map_or(Value::Null, |n| json!(n)),
+        plist::Value::String(s) => json!(s),
+        _ => Value::Null,
+    }
+}
+
+/// Detects the format of a file and parses it.
+pub fn parse_import(data: &[u8]) -> Result<ImportedLibrary> {
+    let contents = open_contents(data)?;
+    let mut library = PARSERS.iter().find_map(|parse| parse(&contents).transpose()).unwrap_or_else(|| Err(unknown_format()))?;
     if library.series.is_empty() {
         return Err(if library.app == t::import::YOUR_LIST.get() { unknown_format() } else { CoreError::plugin(t::import::no_series(library.app)) });
     }
@@ -153,7 +178,7 @@ fn status_from_category(category: &str) -> Option<TrackingStatus> {
     })
 }
 
-fn mangadex_url(id: &str) -> String {
+pub(super) fn mangadex_url(id: &str) -> String {
     format!("https://mangadex.org/title/{id}")
 }
 
@@ -177,15 +202,16 @@ pub(crate) mod tests {
     use std::io::Write;
 
     pub fn mihon_file() -> Vec<u8> {
-        let chapter = |n: f32, read: bool| Chapter { url: format!("/c/{n}"), name: format!("Ch {n}"), read, bookmark: n == 1.0, page: if read { 0 } else { 6 }, number: n };
+        let chapter = |n: f32, read: bool| Chapter { url: format!("/c/{n}"), name: format!("Ch {n}"), read, bookmark: n == 1.0, page: if read { 0 } else { 6 }, number: n, ..Default::default() };
         let backup = Backup {
             manga: vec![
                 Manga {
                     source: 7, url: "/manga/one".into(), title: "One".into(), status: 1, cover: None,
                     chapters: vec![chapter(3.0, false), chapter(2.1, true), chapter(1.0, true), chapter(-1.0, true)],
                     categories: vec![1, 0], favorite: None, viewer: 1, viewer_flags: Some(0x0c),
-                    tracking: vec![Track { service: 2, url: "https://anilist.co/manga/11".into(), chapter: 2.0, score: 85.0, status: 3 }],
+                    tracking: vec![Track { service: 2, url: "https://anilist.co/manga/11".into(), chapter: 2.0, score: 85.0, status: 3, ..Default::default() }],
                     history: vec![History { url: "/c/2.1".into(), read_at: 1_700_000_000_000, duration: 90_000 }],
+                    ..Default::default()
                 },
                 Manga { title: "Read but not kept".into(), favorite: Some(false), ..Default::default() },
                 Manga { source: 8, url: "/two".into(), title: "Two".into(), status: 2, chapters: vec![chapter(1.0, true)], ..Default::default() },
@@ -314,6 +340,10 @@ pub(crate) mod tests {
         for file in [&b""[..], b"hello", b"{}", b"PK\x03\x04", b"bplist00", b"<html>", &[0x1f, 0x8b, 1]] {
             assert!(parse_import(file).is_err());
         }
+        // An archive that none of the formats knows.
+        let mut zip = zip::ZipWriter::new(Cursor::new(vec![]));
+        zip.start_file::<_, ()>("notes", Default::default()).unwrap();
+        assert_eq!(parse_import(&zip.finish().unwrap().into_inner()).unwrap_err(), unknown_format());
     }
 
     /// Backups of real apps, which can't be in the repository: `VENDETTA_BACKUPS=dir cargo test -- --ignored --nocapture`

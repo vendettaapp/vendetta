@@ -45,11 +45,13 @@ pub enum Action {
     AddTracker,
     /// Opens the app's settings for reading sources.
     OpenSources,
+    /// Opens the app's general settings at the switch for mature content.
+    OpenMatureContentSetting,
     /// Lets the user choose which series on the provider's site the comments come from.
     ChooseCommentSeries { provider: String, series: String },
 }
 impl Action {
     /// Actions that plugins may not use. They are deserialized like the others because the app stores its own pages too.
-    pub(crate) const APP_ONLY: [&str; 3] = ["addTracker", "openSources", "chooseCommentSeries"];
+    pub(crate) const APP_ONLY: [&str; 4] = ["addTracker", "openSources", "openMatureContentSetting", "chooseCommentSeries"];
 }
 

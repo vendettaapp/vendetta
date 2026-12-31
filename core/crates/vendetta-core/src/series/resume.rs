@@ -7,7 +7,7 @@ use crate::library::history::ChapterProgress;
 use crate::model::{Component, SeriesInfo, SeriesItem, SeriesPage};
 use crate::series::chapters::Chapter;
 use crate::sources::SourceLink;
-use crate::store::now;
+use crate::store::{PAGE_FRESH_SECONDS, now};
 use crate::{Result, Vendetta};
 
 /// Everything that is needed to open the reader.
@@ -35,16 +35,11 @@ const INTERRUPTED_KEY: &str = "open-chapter";
 /// After this time, the chapter isn't opened again.
 const MAX_INTERRUPTED_AGE_SECONDS: i64 = 7 * 86_400;
 
-/// How long a cached chapter list is recent enough to start from.
-const FRESH_SECONDS: i64 = 600;
-
 #[uniffi::export]
 impl Vendetta {
     /// The language to show, out of those that a series has chapters in: the one chosen for the series, for all series, or that of the device.
     pub fn chapter_language(&self, tracker: String, series: String, languages: Vec<String>) -> Result<String> {
-        let (of_series, chosen) = (self.series_options(tracker, series)?.chapter_language, self.app_options()?.chapter_language);
-        let system_language = self.locale.split(['-', '_']).next().unwrap_or("en").to_owned();
-        let preferred = [of_series, chosen, system_language, "en".to_owned()];
+        let preferred = self.preferred_chapter_languages(tracker, series)?;
         Ok(preferred.into_iter().find(|language| languages.contains(language)).or_else(|| languages.first().cloned()).unwrap_or_else(|| "en".to_owned()))
     }
     /// The series that have a linked source and can be read.
@@ -82,14 +77,14 @@ impl Vendetta {
         let language = self.chapter_language(tracker.clone(), series.clone(), languages.unwrap_or_default())?;
         let cached = self.cached_chapters_with_age(tracker.clone(), series.clone(), &language);
         if is_quick
-            && let Some((outdated, _)) = cached.as_ref().filter(|(_, age)| *age >= FRESH_SECONDS)
+            && let Some((outdated, _)) = cached.as_ref().filter(|(_, age)| *age >= PAGE_FRESH_SECONDS)
             && let Some(next) = self.continuation_for(&tracker, &series, info.clone(), outdated.clone(), links.clone(), chapter.clone(), true)?
             && self.offline_chapter(tracker.clone(), series.clone(), next.chapter.id.clone(), links.clone(), None, false)?.is_some()
         {
             return Ok(Some(next));
         }
         let chapters = match cached {
-            Some((chapters, age)) if age < FRESH_SECONDS => chapters,
+            Some((chapters, age)) if age < PAGE_FRESH_SECONDS => chapters,
             cached => match (run_awaited(is_quick, self.load_chapters(tracker.clone(), series.clone(), language)).await, cached) {
                 (Ok(chapters), _) => chapters,
                 (Err(_), Some((outdated, _))) => outdated,
@@ -101,6 +96,11 @@ impl Vendetta {
 }
 
 impl Vendetta {
+    pub(crate) fn preferred_chapter_languages(&self, tracker: String, series: String) -> Result<[String; 4]> {
+        let (of_series, chosen) = (self.series_options(tracker, series)?.chapter_language, self.app_options()?.chapter_language);
+        let system_language = self.locale.split(['-', '_']).next().unwrap_or("en").to_owned();
+        Ok([of_series, chosen, system_language, "en".to_owned()])
+    }
     fn store_open_chapter(&self, chapter: Option<InterruptedChapter>) -> Result<()> {
         let Some(mut interrupted) = chapter else { return self.store.set_setting(INTERRUPTED_KEY, None) };
         let is_finished = |progress: &ChapterProgress| Some(&progress.chapter) == interrupted.chapter.as_ref() && progress.is_finished && progress.page + 1 >= progress.page_count;

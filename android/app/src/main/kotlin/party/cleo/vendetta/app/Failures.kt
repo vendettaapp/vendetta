@@ -15,6 +15,7 @@ import party.cleo.vendetta.core.LogLevel
 import party.cleo.vendetta.core.RecoveryTarget
 import party.cleo.vendetta.core.describeError
 import party.cleo.vendetta.downloads.DownloadsScreen
+import party.cleo.vendetta.settings.MatureContentSettingScreen
 import party.cleo.vendetta.sources.SiteCheck
 import party.cleo.vendetta.sources.SourceWebsite
 import party.cleo.vendetta.sources.SourcesScreen
@@ -38,6 +39,8 @@ fun CoreException.tell() {
 
 val CoreException.title get() = describeError(this).title
 val CoreException.detail get() = describeError(this).text
+/** Everything, for below a form. */
+val CoreException.sentences get() = describeError(this).sentences
 /** For where there is room for a line. */
 val CoreException.short get() = describeError(this).summary
 
@@ -62,5 +65,6 @@ fun RecoveryTarget.take(app: AppModel, perform: ActionHandler) {
         is RecoveryTarget.Server -> perform.open(Place.Own { SourcesScreen(id) })
         is RecoveryTarget.SystemSettings -> openSystemSettings()
         is RecoveryTarget.Downloads -> perform.open(Place.Own { DownloadsScreen(null) })
+        is RecoveryTarget.MatureContentSetting -> perform.open(Place.Own { MatureContentSettingScreen() })
     }
 }

@@ -135,6 +135,7 @@ private struct CommentView: View {
                 if let likes = comment.likes, likes != 0 {
                     Label(Texts.short(likes), systemImage: likes > 0 ? "hand.thumbsup" : "hand.thumbsdown")
                         .labelStyle(.titleAndIcon).font(.caption.monospacedDigit()).foregroundStyle(palette.muted)
+                        .accessibilityLabel(likes > 0 ? T.comments.likes(likes) : Texts.short(likes))
                 }
                 if let score = comment.score {
                     HStack(spacing: 3) {

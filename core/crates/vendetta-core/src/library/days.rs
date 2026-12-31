@@ -22,6 +22,10 @@ pub(crate) struct LocalDays {
 }
 
 impl LocalDays {
+    #[cfg(test)]
+    pub(crate) fn new(offsets: Vec<UtcOffsetChange>) -> Self {
+        Self { offsets, day_end_seconds: 0 }
+    }
     /// The local time at `at`, in seconds since 1970 as if it were UTC.
     fn local_time(&self, at: i64) -> i64 {
         local_seconds(&self.offsets, at)

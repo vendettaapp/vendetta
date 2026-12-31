@@ -3,15 +3,6 @@ import VendettaCore
 
 func score(_ value: Double) -> String { value.formatted(.number.precision(.fractionLength(0...1)).locale(Texts.locale)) }
 
-extension ScoreScale {
-    /// Highest first, with `current` in its place even when it is off the scale.
-    func options(including current: Double?) -> [Double] {
-        var all = Array(stride(from: min, through: max, by: step))
-        if let current, !all.contains(current) { all.append(current) }
-        return all.sorted(by: >)
-    }
-}
-
 extension TrackingStatus {
     var symbol: String {
         switch self {

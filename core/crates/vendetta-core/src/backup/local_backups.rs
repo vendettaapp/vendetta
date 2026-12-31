@@ -1,13 +1,19 @@
 //! Automatic backups in the app's private folder.
+//!
+//! All libraries on the device have their backups there. Each file is named after its time and the id of its library, because a library may only
+//! count, copy and delete its own.
 
 use std::fs::{self, DirEntry};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use crate::log::{LogArea, LogLevel, write_log};
+use crate::log::LogArea;
+use crate::backup::set_aside::move_library_aside;
 use crate::Vendetta;
-use crate::error::Result;
+use crate::device_state::read_device_state;
+use crate::error::{CoreError, Result};
 use crate::settings::options::BackupInterval;
-use crate::store::{list_copies, restore_copy, now};
+use crate::store::{LIBRARY_KEY, list_copies, random_id, restore_copy, now};
 use crate::t;
 use crate::texts::Text;
 
@@ -46,47 +52,67 @@ pub struct LocalBackup {
     /// Seconds since 1970, different for each backup. The file is named after it.
     pub created_at: i64,
     pub size: u64,
-    /// What the app was about to do when it created this one as a way back, such as "Before Restoring".
+    /// What the app was about to do when it created this one as a way back, such as "Before Restoring", and whether it is of another library.
     pub label: Option<String>,
 }
-impl LocalBackup {
+struct BackupFile {
+    created_at: i64,
+    size: u64,
+    way_back: Option<WayBack>,
+    /// The id of the library. Versions before 0.1.3 didn't write it.
+    library: Option<String>,
+    path: PathBuf,
+}
+impl BackupFile {
     fn from_file(file: &DirEntry) -> Option<Self> {
         let name = file.file_name();
         let name = name.to_str()?.strip_suffix(".gz")?;
         let marked = WayBack::ALL.into_iter().find_map(|w| Some((name.strip_suffix(w.suffix())?, w)));
-        let (time, way_back) = marked.map_or((name, None), |(time, w)| (time, Some(w)));
-        Some(Self { created_at: time.parse().ok()?, size: file.metadata().ok()?.len(), label: way_back.map(|w| w.label().get().to_owned()) })
+        let (name, way_back) = marked.map_or((name, None), |(name, w)| (name, Some(w)));
+        let (time, library) = name.split_once('-').map_or((name, None), |(time, library)| (time, Some(library.to_owned())));
+        Some(Self { created_at: time.parse().ok()?, size: file.metadata().ok()?.len(), way_back, library, path: file.path() })
     }
+    fn is_of(&self, library: &str) -> bool {
+        self.library.as_deref().is_none_or(|l| l == library)
+    }
+    fn describe(self, library: Option<&str>) -> LocalBackup {
+        let is_other = library.is_some_and(|library| !self.is_of(library));
+        let labels: Vec<_> = self.way_back.map(|w| w.label().get()).into_iter().chain(is_other.then(|| t::backup::OF_ANOTHER_LIBRARY.get())).collect();
+        LocalBackup { created_at: self.created_at, size: self.size, label: Some(labels.join(" · ")).filter(|l| !l.is_empty()) }
+    }
+}
+fn file_name(created_at: i64, library: &str, way_back: Option<WayBack>) -> String {
+    format!("{created_at}-{library}{}.gz", way_back.map_or("", WayBack::suffix))
+}
+
+/// Waits until the device has really saved it. Otherwise, an empty file could have the name of the backup after the battery ran out.
+fn write_to_disk(path: &Path, data: &[u8]) -> std::io::Result<()> {
+    let mut file = fs::File::create(path)?;
+    file.write_all(data)?;
+    file.sync_all()
 }
 
 /// Newest first.
-fn list_backups(folder: &Path) -> Vec<LocalBackup> {
+fn list_backups(folder: &Path) -> Vec<BackupFile> {
     let Ok(files) = fs::read_dir(folder) else { return vec![] };
-    let mut backups: Vec<_> = files.flatten().filter_map(|f| LocalBackup::from_file(&f)).collect();
+    let mut backups: Vec<_> = files.flatten().filter_map(|f| BackupFile::from_file(&f)).collect();
     backups.sort_by_key(|b| -b.created_at);
     backups
 }
 
-/// Like `local_backups`, but works when the library can't be opened.
-#[uniffi::export]
-pub fn local_backups_in(data_dir: String) -> Vec<LocalBackup> {
-    list_backups(&Path::new(&data_dir).join("backups"))
+/// Whether there is anything to go back to if the library can't be opened.
+pub(crate) fn has_copies(data_dir: &Path) -> bool {
+    !list_backups(&data_dir.join("backups")).is_empty() || !list_copies(data_dir).is_empty()
 }
 
-/// Renames the files of a library that can't be opened, so that the app can start with a new one. They aren't deleted, because the data may be recoverable.
+/// The newest backup of the library that was open last, for when it can't be opened, or of another one if it has none.
 #[uniffi::export]
-pub fn move_library_aside(data_dir: String) -> Result<()> {
+pub fn latest_backup_in(data_dir: String) -> Option<LocalBackup> {
     let folder = Path::new(&data_dir);
-    let moved_at = now();
-    write_log(LogLevel::Warning, LogArea::Library, "The library is moved aside, to begin with another one".into());
-    // The write-ahead log can have the latest changes, so it is moved as well.
-    for suffix in ["", "-wal", "-shm"] {
-        match fs::rename(folder.join(format!("vendetta.db{suffix}")), folder.join(format!("aside-{moved_at}.db{suffix}"))) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
-            _ => {}
-        }
-    }
-    Ok(())
+    let library = read_device_state(folder).library;
+    let mut backups = list_backups(&folder.join("backups"));
+    let index = backups.iter().position(|b| library.as_ref().is_none_or(|l| b.is_of(l))).unwrap_or(0);
+    (index < backups.len()).then(|| backups.swap_remove(index).describe(library.as_deref()))
 }
 
 /// The time of the library copy that the app made before its last migration, in seconds since 1970, or `None` without a copy.
@@ -103,13 +129,14 @@ pub fn restore_pre_update_library(data_dir: String) -> Result<()> {
 
 #[uniffi::export]
 impl Vendetta {
-    /// Newest first.
+    /// Newest first, also those of other libraries on this device.
     pub fn local_backups(&self) -> Vec<LocalBackup> {
-        list_backups(&self.backups_dir)
+        let library = self.library_id().inspect_err(|e| self.platform.log_problem(LogArea::Backups, e.log_text())).ok();
+        list_backups(&self.backups_dir).into_iter().map(|b| b.describe(library.as_deref())).collect()
     }
-    /// The one to copy to the user's folder. A way back doesn't have what the app did after it.
+    /// The one of this library to copy to the user's folder or server. A way back doesn't have what the app did after it.
     pub fn latest_regular_backup(&self) -> Option<LocalBackup> {
-        self.latest_regular_backup_at(now())
+        self.latest_regular_backup_at(now()).map(|b| b.describe(None))
     }
     pub fn read_local_backup(&self, made_at: i64) -> Result<Vec<u8>> {
         Ok(fs::read(self.backup_path(made_at))?)
@@ -123,6 +150,8 @@ impl Vendetta {
     }
     /// Creates a backup if one is due. The apps call this on every start.
     pub fn create_local_backup_if_due(&self) -> Result<Option<LocalBackup>> {
+        self.forget_abandoned_imports()?;
+        self.claim_backups()?;
         self.write_backup_if_due(now())
     }
     /// Creates a backup before the user updates the app, unless automatic backups are turned off or the last one is recent.
@@ -134,6 +163,27 @@ impl Vendetta {
     }
 }
 impl Vendetta {
+    /// Made up for each library.
+    pub(crate) fn library_id(&self) -> Result<String> {
+        if let Some(id) = self.store.setting(LIBRARY_KEY)? {
+            return Ok(id);
+        }
+        let id = random_id()?;
+        self.store.set_setting(LIBRARY_KEY, Some(&id))?;
+        Ok(id)
+    }
+    /// Gives this library the backups from before their names had an id. Otherwise the next library could count them as its own and delete them.
+    fn claim_backups(&self) -> Result<()> {
+        let _lock = self.backup_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let library = self.library_id()?;
+        for backup in list_backups(&self.backups_dir).into_iter().filter(|b| b.library.is_none()) {
+            // It stays everybody's then, which is no reason to go without a new backup.
+            if let Err(e) = fs::rename(&backup.path, self.backups_dir.join(file_name(backup.created_at, &library, backup.way_back))).map_err(CoreError::from) {
+                self.platform.log_warning(LogArea::Backups, format!("A backup couldn't be given to its library: {}", e.log_text()));
+            }
+        }
+        Ok(())
+    }
     /// Creates a backup as a way back. An empty library doesn't need one, unless settings are about to be replaced.
     pub(crate) fn create_way_back(&self, before: WayBack) -> Result<()> {
         if !self.store.is_empty()? || before == WayBack::Restoring && self.has_changed_settings()? {
@@ -142,16 +192,16 @@ impl Vendetta {
         Ok(())
     }
     /// A backup with a later time than `at` is from when the clock was wrong. It only counts if there is no other.
-    fn latest_regular_backup_at(&self, at: i64) -> Option<LocalBackup> {
-        let mut backups: Vec<_> = list_backups(&self.backups_dir).into_iter().filter(|b| b.label.is_none()).collect();
+    fn latest_regular_backup_at(&self, at: i64) -> Option<BackupFile> {
+        let library = self.library_id().ok()?;
+        let mut backups: Vec<_> = list_backups(&self.backups_dir).into_iter().filter(|b| b.way_back.is_none() && b.is_of(&library)).collect();
         let latest = backups.iter().position(|b| b.created_at <= at).unwrap_or(0);
         (latest < backups.len()).then(|| backups.swap_remove(latest))
     }
     fn backup_path(&self, made_at: i64) -> PathBuf {
-        let marked = WayBack::ALL.iter().map(|w| self.backups_dir.join(format!("{made_at}{}.gz", w.suffix()))).find(|file| file.exists());
-        marked.unwrap_or_else(|| self.backups_dir.join(format!("{made_at}.gz")))
+        list_backups(&self.backups_dir).into_iter().find(|b| b.created_at == made_at).map_or_else(|| self.backups_dir.join(format!("{made_at}.gz")), |b| b.path)
     }
-    fn write_backup(&self, at: i64, way_back: Option<WayBack>) -> Result<LocalBackup> {
+    pub(super) fn write_backup(&self, at: i64, way_back: Option<WayBack>) -> Result<LocalBackup> {
         let result = self.write_backup_file(at, way_back);
         match &result {
             Ok(backup) => self.platform.log_note(LogArea::Backups, format!("Made a backup with {} KB{}", backup.size / 1000, if way_back.is_some() { " to be able to go back" } else { "" })),
@@ -161,22 +211,23 @@ impl Vendetta {
     }
     fn write_backup_file(&self, at: i64, way_back: Option<WayBack>) -> Result<LocalBackup> {
         let _lock = self.backup_lock.lock().unwrap_or_else(|e| e.into_inner());
-        let data = self.create_backup()?;
+        let (data, library) = (self.create_backup()?, self.library_id()?);
         fs::create_dir_all(&self.backups_dir)?;
         let created_at = (at..).find(|at| !self.backup_path(*at).exists()).unwrap_or(at);
         // The backup is written to a temporary file first, so that a partial file never looks like a backup.
         let temp_file = self.backups_dir.join("draft");
-        let file = self.backups_dir.join(format!("{created_at}{}.gz", way_back.map_or("", WayBack::suffix)));
+        let file = self.backups_dir.join(file_name(created_at, &library, way_back));
         // If the disk is full, the unfinished file would use up what is left.
-        fs::write(&temp_file, &data).and_then(|()| fs::rename(&temp_file, file)).inspect_err(|_| drop(fs::remove_file(&temp_file)))?;
+        write_to_disk(&temp_file, &data).and_then(|()| fs::rename(&temp_file, file)).inspect_err(|_| drop(fs::remove_file(&temp_file)))?;
         let limit = self.app_options()?.max_backup_count.max(1) as usize;
         let mut backups = list_backups(&self.backups_dir);
+        backups.retain(|b| b.is_of(&library));
         // Those from when the clock was wrong go first. Otherwise they would stay forever, and new ones would be deleted instead.
         backups.sort_by_key(|b| b.created_at > created_at);
-        let (regular, ways_back): (Vec<_>, Vec<_>) = backups.into_iter().partition(|b| b.label.is_none());
+        let (regular, ways_back): (Vec<_>, Vec<_>) = backups.into_iter().partition(|b| b.way_back.is_none());
         for backup in regular.iter().skip(limit).chain(ways_back.iter().skip(MAX_WAYS_BACK)) {
             // The new backup is there anyway.
-            if let Err(e) = self.remove_local_backup(backup.created_at) {
+            if let Err(e) = fs::remove_file(&backup.path).map_err(CoreError::from) {
                 self.platform.log_warning(LogArea::Backups, format!("An old backup couldn't be deleted: {}", e.log_text()));
             }
         }
@@ -311,33 +362,6 @@ mod tests {
         assert_eq!(times(), [16, 15, 14, 6, 5, 4, 3, 2]);
         core.write_backup(20, None).unwrap();
         assert_eq!(times(), [20, 16, 15, 14, 6, 5, 4, 3], "a regular one doesn't replace a way back either");
-    }
-
-    #[test]
-    fn unreadable_library_can_be_moved_aside() {
-        let fixture = Fixture::new();
-        let core = fixture.open();
-        let item = serde_json::from_value(json!({ "id": "a", "title": "A" })).unwrap();
-        core.set_tracking("test".into(), item, serde_json::from_value(json!({ "status": "reading" })).unwrap()).unwrap();
-        core.create_local_backup().unwrap();
-        drop(core);
-        let folder = fixture.data();
-        let file = Path::new(&folder).join("vendetta.db");
-        // The checkpoint thread closes the library last. That copies the log into the file and deletes it.
-        while file.with_extension("db-wal").exists() {
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        fs::write(&file, "not a database".repeat(1200)).unwrap();
-        assert!(fixture.try_open().is_err());
-
-        let copy = local_backups_in(folder.clone()).remove(0);
-        move_library_aside(folder.clone()).unwrap();
-        let core = fixture.open();
-        assert!(core.library("test".into()).unwrap().is_empty());
-        futures::executor::block_on(core.restore_backup(core.read_local_backup(copy.created_at).unwrap(), None)).unwrap();
-        assert_eq!(core.library("test".into()).unwrap().len(), 1);
-        let aside: Vec<_> = fs::read_dir(folder).unwrap().filter(|f| f.as_ref().unwrap().file_name().to_string_lossy().starts_with("aside-")).collect();
-        assert_eq!(aside.len(), 1, "the damaged file isn't deleted");
     }
 
     #[test]

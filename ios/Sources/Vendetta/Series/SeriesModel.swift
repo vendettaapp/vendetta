@@ -20,6 +20,8 @@ final class SeriesModel {
     private(set) var chapters: ChapterListModel?
     /// Where else it could be tracked.
     private(set) var linkedTrackers: [OtherTracker] = []
+    /// Trackers that lost it, until the user decided about it.
+    private(set) var goneFrom: [GoneSeries] = []
     private(set) var options = SeriesOptions(isPrivate: false, isMuted: false, autoDownload: .default)
 
     /// Views make these all the time and mostly throw them away, so nothing is asked for yet.
@@ -49,6 +51,7 @@ final class SeriesModel {
     func reload() {
         sources.reload(key)
         linkedTrackers = app.core.logErrors { try $0.otherTrackers(tracker: tracker.id, series: key) } ?? []
+        goneFrom = app.core.logErrors { try $0.trackersWithout(tracker: tracker.id, series: key) } ?? []
         if let known = app.core.logErrors({ try $0.seriesOptions(tracker: tracker.id, series: key) }) { options = known }
     }
     /// After the user picked another cover or link of their own. `isChanged` is after a setting that can change what is on the page, such as comments.
@@ -104,6 +107,11 @@ final class SeriesModel {
         if new.title != old.title { app.coversChanged() }
         // What stands outside of the app, too.
         if new.isPrivate != old.isPrivate { app.historyChanged() }
+    }
+    func resolveGone(_ gone: GoneSeries, bringsBack: Bool) {
+        app.offerUndo(app.core.showErrors { try $0.resolveRemovedSeries(tracker: gone.tracker, series: [gone.series], bringsBack: bringsBack) } ?? nil)
+        app.librariesChanged()
+        reload()
     }
     func dismissMatch(_ other: OtherTracker) {
         app.core.showErrors { try $0.dismissTrackerMatch(tracker: tracker.id, series: key, other: other.id) }

@@ -8,11 +8,12 @@ mod browsing;
 mod copies;
 mod library;
 pub(crate) mod listed_ids;
+pub(crate) mod same_series;
 mod series;
 mod theme;
 
 pub(crate) use self::browsing::single_source;
-pub(crate) use self::series::{latest_chapter, to_uploads};
+pub(crate) use self::series::{latest_chapter, restarts_in_volumes, to_uploads};
 use std::collections::HashMap;
 
 use serde::Serialize;
@@ -25,7 +26,7 @@ use crate::library::details::TrackingField;
 use crate::library::{Tracking, TrackingStatus};
 use crate::model::*;
 use crate::sources::catalog::SourceDetails;
-use crate::sources::{ReadingSource, SourceLink, SourceManga, SourceBackend, SourceResults};
+use crate::sources::{HiddenSources, ReadingSource, SourceLink, SourceManga, SourceBackend, SourceResults};
 use crate::t;
 use crate::trackers::manifest::{Account, ScoreScale, Tracker, TrackerTab, TrackingOptions};
 use crate::{Vendetta, app_version};
@@ -73,6 +74,11 @@ fn to_json(value: impl Serialize) -> Result<Value> {
 #[uniffi::export]
 pub fn is_from_tracker(series: &str) -> bool {
     series.starts_with('@')
+}
+/// Whether the built-in tracker lists a series that belongs to this tracker.
+#[uniffi::export]
+pub fn is_listed_from(series: &str, tracker: &str) -> bool {
+    series.strip_prefix('@').and_then(|s| s.split_once('/')).is_some_and(|(owner, _)| owner == tracker)
 }
 
 impl Vendetta {
@@ -163,14 +169,37 @@ impl Vendetta {
 
     // Sources
 
-    /// The sources that the user's settings show: pinned ones first, then the most used.
-    pub(crate) async fn visible_sources(&self) -> Result<Vec<ReadingSource>> {
+    /// Returns a function that says why the user's settings hide a source, or `None` if they show it.
+    pub(crate) fn source_visibility(&self) -> Result<impl Fn(&ReadingSource) -> Option<HiddenSources> + use<>> {
         let options = self.app_options()?;
         let allows_mature = self.allows_mature_content()?;
         let mut languages = options.source_languages;
         if languages.is_empty() {
             languages = vec!["en".into(), self.locale.split(['-', '_']).next().unwrap_or("en").to_lowercase()];
         }
+        let hidden = options.hidden_sources;
+        Ok(move |s: &ReadingSource| {
+            if hidden.contains(&s.id) || s.language != "all" && !languages.contains(&s.language) {
+                Some(HiddenSources::NotSelected)
+            } else {
+                (s.is_mature && !allows_mature).then_some(HiddenSources::Mature)
+            }
+        })
+    }
+    /// Why no installed source is visible, or `None` if none is installed. Only for when `visible_sources` is empty.
+    pub(super) async fn hidden_sources(&self) -> Result<Option<HiddenSources>> {
+        let reason_to_hide = self.source_visibility()?;
+        let mut reasons = vec![];
+        for backend in self.source_backends()? {
+            reasons.extend(self.reading_sources(backend).await?.iter().filter_map(&reason_to_hide));
+        }
+        // The list of sources is the better place to start if only some of them are for adults.
+        Ok(reasons.iter().find(|r| **r == HiddenSources::NotSelected).or(reasons.first()).copied())
+    }
+    /// The sources that the user's settings show: pinned ones first, then the most used.
+    pub(crate) async fn visible_sources(&self) -> Result<Vec<ReadingSource>> {
+        let options = self.app_options()?;
+        let reason_to_hide = self.source_visibility()?;
         let mut visible = vec![];
         let mut error = None;
         for backend in self.source_backends()? {
@@ -179,9 +208,7 @@ impl Vendetta {
                 Err(e) => error = Some(e),
             }
         }
-        visible.retain(|s| {
-            (s.language == "all" || languages.contains(&s.language)) && !options.hidden_sources.contains(&s.id) && (allows_mature || !s.is_mature)
-        });
+        visible.retain(|s| reason_to_hide(s).is_none());
         if let (true, Some(e)) = (visible.is_empty(), error) {
             return Err(e);
         }
@@ -308,5 +335,8 @@ mod tests {
         let id = series_id(SourceBackend::Device, "42", "/m/a:b?c=d");
         assert_eq!(parse_series_id(&id), Some((SourceBackend::Device, "42", "/m/a:b?c=d")));
         assert_eq!(parse_series_id("abc"), None);
+        let listed = listed_id("app.one", "7/a");
+        assert!(is_from_tracker(&listed) && is_listed_from(&listed, "app.one"));
+        assert!(!is_listed_from(&listed, "app") && !is_listed_from("7", "app.one"));
     }
 }

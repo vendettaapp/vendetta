@@ -24,13 +24,11 @@ import party.cleo.vendetta.app.LocalBack
 import party.cleo.vendetta.app.LocalNetwork
 import party.cleo.vendetta.app.Place
 import party.cleo.vendetta.app.T
-import party.cleo.vendetta.app.Texts
 import party.cleo.vendetta.app.app
-import party.cleo.vendetta.app.detail
 import party.cleo.vendetta.app.failure
 import party.cleo.vendetta.app.logErrors
 import party.cleo.vendetta.app.openSystemSettings
-import party.cleo.vendetta.app.title
+import party.cleo.vendetta.app.sentences
 import party.cleo.vendetta.core.Action
 import party.cleo.vendetta.core.CoreException
 import party.cleo.vendetta.core.RecoveryTarget
@@ -138,7 +136,7 @@ fun ConnectServer(server: SourceServer?, done: () -> Unit = {}) {
         }
         Column(Modifier.padding(horizontal = 32.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
             error?.let {
-                Text(Texts.joinSentences(it.title, it.detail), style = Fonts.footnote, color = palette.destructive)
+                Text(it.sentences, style = Fonts.footnote, color = palette.destructive)
                 // Everything else is on this screen.
                 describeError(it).suggestedAction?.takeIf { step -> step.target is RecoveryTarget.SystemSettings }?.let { step ->
                     Text(step.label, Modifier.pressable { openSystemSettings() }.padding(vertical = 4.dp), style = Fonts.footnote.semibold, color = palette.link)

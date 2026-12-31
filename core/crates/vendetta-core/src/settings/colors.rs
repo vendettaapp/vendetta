@@ -3,6 +3,9 @@
 use crate::t;
 use crate::trackers::manifest::ThemeVariant;
 
+/// What WCAG asks for text.
+const MIN_TEXT_CONTRAST: f64 = 4.5;
+
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct NamedColor {
     pub name: String,
@@ -42,7 +45,7 @@ pub fn theme_color(theme: &ThemeVariant, part: &str) -> String {
     // Bright colors have too little contrast on white.
     match (part, theme.dark) {
         ("background", true) | ("text", false) => "#000000",
-        ("background", false) | ("text", true) | ("onPrimary" | "onBar", _) => "#ffffff",
+        ("background", false) | ("text", true) | ("onPrimary" | "onMark" | "onBar", _) => "#ffffff",
         ("card", true) => "#1c1c1e",
         ("card", false) => "#f2f2f7",
         ("fill", true) => "#2c2c2e",
@@ -70,7 +73,7 @@ pub fn theme_color(theme: &ThemeVariant, part: &str) -> String {
 #[uniffi::export]
 pub fn theme_contrast_warning(theme: &ThemeVariant) -> Option<String> {
     let contrast = |a: &str, b: &str| contrast(&theme_color(theme, a), &theme_color(theme, b));
-    if contrast("text", "background").min(contrast("text", "card")) < 4.5 {
+    if contrast("text", "background").min(contrast("text", "card")) < MIN_TEXT_CONTRAST {
         return Some(t::theme::TEXT_MAY_BE_HARD_TO.get().into());
     }
     (contrast("onPrimary", "primary") < 3.0).then(|| t::theme::TEXT_ON_BUTTONS_MAY_BE.get().into())
@@ -88,6 +91,19 @@ pub(crate) fn mix(a: &str, b: &str, share: f64) -> String {
     let (a, b) = (parse_rgb(a).unwrap_or_default(), parse_rgb(b).unwrap_or_default());
     let part = |i: usize| ((a[i] + (b[i] - a[i]) * share) * 255.0).round() as u8;
     format!("#{:02x}{:02x}{:02x}", part(0), part(1), part(2))
+}
+
+/// The color itself if it is readable on all backgrounds, otherwise the closest lighter or darker one that is.
+pub(crate) fn readable(color: &str, backgrounds: &[String]) -> String {
+    let lowest_contrast = |color: &str| backgrounds.iter().map(|b| contrast(color, b)).fold(f64::INFINITY, f64::min);
+    let end = if lowest_contrast("#ffffff") > lowest_contrast("#000000") { "#ffffff" } else { "#000000" };
+    let color = mix(color, color, 0.0);
+    (0..20).map(|step| mix(&color, end, f64::from(step) / 20.0)).find(|c| lowest_contrast(c) >= MIN_TEXT_CONTRAST).unwrap_or_else(|| end.into())
+}
+
+/// Black or white, whichever is easier to read on `color`.
+pub(crate) fn readable_on(color: &str) -> &'static str {
+    if contrast(color, "#ffffff") > contrast(color, "#000000") { "#ffffff" } else { "#000000" }
 }
 
 /// The relative luminance of WCAG, from 0 to 1.
@@ -114,5 +130,15 @@ mod tests {
         assert_eq!(theme_contrast_warning(&theme(&[("primary", "#ffff00")])).as_deref(), Some(t::theme::TEXT_ON_BUTTONS_MAY_BE.get()));
         assert!((contrast("#ffffff", "#000000") - 21.0).abs() < 0.001);
         assert_eq!(theme_color(&theme(&[("text", "red")]), "text"), "#ffffff");
+    }
+
+    #[test]
+    fn colors_become_readable() {
+        let (dark, light) = (["#000000", "#2c2c2e"].map(String::from), ["#ffffff", "#e5e5ea"].map(String::from));
+        assert_eq!((readable("#facc15", &dark).as_str(), readable("#1d4ed8ff", &light).as_str()), ("#facc15", "#1d4ed8"), "they were readable");
+        for (color, backgrounds) in [("#000000", &dark), ("#92400e", &dark), ("#ffffff", &light), ("#facc15", &light)] {
+            let found = readable(color, backgrounds);
+            assert!(backgrounds.iter().all(|b| contrast(&found, b) >= 4.5) && backgrounds.iter().any(|b| contrast(&found, b) < 8.0), "{color} became {found}");
+        }
     }
 }

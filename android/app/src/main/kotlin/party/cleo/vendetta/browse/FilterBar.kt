@@ -86,6 +86,7 @@ fun SavedSearches(tracker: Tracker, query: String, filters: Filters, open: (Save
         }
         // parity: search.notify
         if (saved.isNotEmpty() && AppSettings.options.notifiesNewChapters && !tracker.isBuiltIn) Submenu(T.filters.notifyAboutNew, R.drawable.ic_notifications) {
+            Title(T.filters.notifyAboutNewText)
             saved.forEach { search ->
                 Item(search.name, checked = search.notifiesNewSeries) {
                     core.showErrors { setSearchNotifications(tracker.id, search.name, !search.notifiesNewSeries) }

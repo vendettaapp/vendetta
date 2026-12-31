@@ -19,12 +19,12 @@ struct ThemeEditor: View {
                 SwiftUI.Section {
                     LabeledContent(T.theme.name) { TextField(T.theme.myTheme, text: $theme.name).multilineTextAlignment(.trailing) }
                     Toggle(T.theme.dark, isOn: $theme.dark)
-                } footer: { Text(T.theme.saysWhetherBarsMenusAnd) }
+                } footer: { Text(T.theme.saysWhetherBarsMenusAnd).muted() }
                 SwiftUI.Section {
                     ForEach(themeParts(), id: \.id) { part in
                         ColorPicker(part.label, selection: Binding(get: { Color(hex: themeColor(theme: theme, part: part.id)) ?? .clear }, set: { theme.colors[part.id] = $0.hex }), supportsOpacity: false)
                     }
-                } header: { Text(T.theme.colors) } footer: {
+                } header: { Text(T.theme.colors).muted() } footer: {
                     if let warning = themeContrastWarning(theme: theme) { Label(warning, systemImage: "exclamationmark.triangle") }
                 }
                 SwiftUI.Section { ShareLink(T.theme.shareTheme, item: exportTheme(theme: theme)) }

@@ -1,17 +1,21 @@
 //! Recent and expected chapter releases of the series that the user is reading, by day.
 
-use std::collections::{BTreeMap, HashMap};
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::all_sources::{BUILT_IN, parse_series_id, to_uploads};
-use crate::library::text_search::parse_number;
+use crate::library::text_search::{NameKey, parse_number};
 use crate::library::LibraryEntry;
 use crate::library::days::DAY_SECONDS;
+use crate::library::volumes::KnownChapter;
 use crate::model::{Publication, SeriesItem};
 use crate::series::chapter_numbers::{is_implausible_after, listed_chapter_ids};
 use crate::series::expected_release::release_interval;
+use crate::series::chapters::NamedChapter;
+use crate::series::options::SeriesOptions;
 use crate::store::{ChapterListKey, now};
 use crate::t;
-use crate::{GroupRule, Result, Vendetta};
+use crate::{CategoryRule, CoreError, GroupRule, Result, SourceFault, Vendetta};
 
 /// How many days `new_releases` goes back.
 const RECENT_DAYS: i64 = 30;
@@ -34,51 +38,98 @@ pub struct AgendaRow {
     /// The released chapters, or how often chapters are released.
     pub text: String,
     pub is_read: bool,
+    /// The chapters that the row stands for, for what can be done with all of them at once. Empty for expected ones.
+    pub chapters: Vec<NamedChapter>,
+    pub is_bookmarked: bool,
+    /// Whether they can be downloaded.
+    pub has_source: bool,
 }
 
 #[uniffi::export]
 impl Vendetta {
-    /// The chapters released in the last weeks, newest first. `offset` is the local offset from UTC in seconds.
-    pub fn new_releases(&self, tracker: String, offset: i32) -> Result<Vec<AgendaDay>> {
+    /// The categories by which the releases can be filtered. Series of hidden and locked ones are never among them.
+    pub fn release_categories(&self, tracker: String) -> Result<Vec<String>> {
+        Ok(self.categories(tracker)?.into_iter().filter(|c| c.rule == CategoryRule::Shown && !c.series.is_empty()).map(|c| c.name).collect())
+    }
+    /// The chapters released in the last weeks, newest first. `offset` is the local offset from UTC in seconds. `category` limits the series.
+    pub fn new_releases(&self, tracker: String, category: Option<String>, offset: i32) -> Result<Vec<AgendaDay>> {
         let offset = i64::from(offset);
         let today = local_day(now(), offset);
-        let mut released = self.store.releases_since(now() - (RECENT_DAYS + 1) * DAY_SECONDS)?;
+        let since = now() - (RECENT_DAYS + 1) * DAY_SECONDS;
+        let (mut list_ids, recent) = (self.store.chapter_list_ids()?, self.store.release_times(since)?);
+        let default_options = SeriesOptions::default();
         let mut days: BTreeMap<i64, Vec<(i64, AgendaRow)>> = BTreeMap::new();
-        let mut rules: HashMap<String, HashMap<String, Vec<GroupRule>>> = HashMap::new();
-        for (entry, lists) in self.active_series(&tracker)? {
-            // Several sources can have the same chapter. The earliest release counts.
-            let mut chapters: HashMap<String, (f64, i64)> = HashMap::new();
-            let (owner, series) = self.resolve_series(tracker.clone(), entry.item.id.clone());
-            if !rules.contains_key(&owner) {
-                rules.insert(owner.clone(), self.store.all_group_rules(&owner)?);
+        // The rules for groups and the options of the series on each tracker.
+        let mut settings: HashMap<String, (HashMap<String, Vec<GroupRule>>, HashMap<String, SeriesOptions>)> = HashMap::new();
+        let bookmarks: HashSet<_> = self.store.bookmarks(&self.trackers_in(tracker.clone())?, None)?.into_iter().map(|(owner, b)| (owner, b.item.id, b.chapter)).collect();
+        for (entry, lists) in self.active_series(&tracker, category.as_deref())? {
+            let has_source = lists.iter().any(|list| !list.is_of_tracker());
+            // The lists are removed, so that entries with the same source don't show its chapters twice.
+            let lists: Vec<_> = lists.iter().filter_map(|l| Some((l, list_ids.remove(l)?))).filter(|(_, id)| recent.contains_key(id)).collect();
+            if lists.is_empty() {
+                continue;
             }
-            let options = self.store.series_options(&owner, &series)?;
-            let rules = &rules[&owner];
-            let rules = rules.get(&series).unwrap_or(&rules[""]);
-            for release in lists.iter().filter_map(|l| released.remove(l)).flatten() {
+            // Several sources can have the same chapter. The earliest release counts.
+            let mut chapters: HashMap<String, (KnownChapter, i64, String)> = HashMap::new();
+            let volumes = entry.volumes.as_ref();
+            // Where the numbers start again, only the whole list says which chapter it is.
+            let mut ids_in_list = HashMap::new();
+            for (list, _) in lists.iter().filter(|_| volumes.is_some()) {
+                ids_in_list.extend(self.store.cached_chapter_list(list)?.map(|list| listed_chapter_ids(&list.chapters)).unwrap_or_default());
+            }
+            let (owner, series) = self.resolve_series(tracker.clone(), entry.item.id.clone());
+            if !settings.contains_key(&owner) {
+                settings.insert(owner.clone(), (self.store.all_group_rules(&owner)?, self.store.all_series_options(&owner)?));
+            }
+            let (rules, options) = &settings[&owner];
+            let (rules, options) = (rules.get(&series).unwrap_or(&rules[""]), options.get(&series).unwrap_or(&default_options));
+            for release in lists.into_iter().map(|(_, list)| self.store.releases_since(list, since)).collect::<Result<Vec<_>>>()?.into_iter().flatten() {
                 let latest = parse_number(entry.item.chapter.as_deref());
-                let id = listed_chapter_ids(std::slice::from_ref(&release.chapter)).remove(&release.chapter.id).unwrap_or_default();
+                let id = match volumes {
+                    Some(_) => ids_in_list.get(&release.chapter.id).cloned(),
+                    None => listed_chapter_ids(std::slice::from_ref(&release.chapter)).remove(&release.chapter.id),
+                };
+                let id = id.unwrap_or_default();
                 let label = options.correct_label(&id, release.chapter.number.as_deref(), |n| latest.is_some_and(|latest| is_implausible_after(latest, n)));
                 let Some(number) = parse_number(label.as_deref()) else { continue };
                 if to_uploads(std::slice::from_ref(&release.chapter)).uploads.iter().all(|u| u.is_hidden(rules)) {
                     continue;
                 }
-                let first = chapters.entry(crate::series::chapters::normalize_number(&number.to_string())).or_insert((number, release.out_at));
+                let (key, chapter) = match volumes {
+                    Some(volumes) => {
+                        let Some(at) = volumes.find_by_id(&id) else { continue };
+                        (id.clone(), KnownChapter::InVolume(at.volume, number))
+                    }
+                    None => (crate::series::chapters::normalize_number(&number.to_string()), KnownChapter::Number(number)),
+                };
+                let first = chapters.entry(key).or_insert((chapter, release.out_at, id));
                 first.1 = first.1.min(release.out_at);
             }
-            let mut by_day: BTreeMap<i64, (i64, Vec<f64>)> = BTreeMap::new();
-            for (number, out_at) in chapters.into_values() {
-                let day_entry = by_day.entry(local_day(out_at, offset).min(today)).or_default();
-                *day_entry = (day_entry.0.max(out_at), std::mem::take(&mut day_entry.1).into_iter().chain([number]).collect());
+            let mut by_day: BTreeMap<i64, (i64, Vec<(KnownChapter, String)>)> = BTreeMap::new();
+            for (chapter, out_at, id) in chapters.into_values() {
+                let (latest, of_day) = by_day.entry(local_day(out_at, offset).min(today)).or_default();
+                *latest = out_at.max(*latest);
+                of_day.push((chapter, id));
             }
-            for (day, (latest, mut numbers)) in by_day.into_iter().filter(|(day, _)| today - day < RECENT_DAYS) {
-                numbers.sort_by(f64::total_cmp);
-                let is_read = numbers.last() <= parse_number(entry.tracking.chapter.as_deref()).as_ref();
-                days.entry(-day).or_default().push((-latest, AgendaRow { item: entry.item.clone(), text: describe_chapters(&numbers), is_read }));
+            let (history, unread) = self.store.chapter_marks(&owner, &series)?;
+            let finished: HashSet<_> = history.into_iter().filter(|r| r.is_finished).map(|r| r.chapter).collect();
+            let progress = entry.last_read_number();
+            for (day, (latest, mut of_day)) in by_day.into_iter().filter(|(day, _)| today - day < RECENT_DAYS) {
+                of_day.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(Ordering::Equal));
+                // As in the list of the series: what was marked on this device, and otherwise the progress on the tracker.
+                let is_read = of_day.iter().all(|(chapter, id)| finished.contains(id) || Some(entry.position(*chapter)) <= progress && !unread.contains(id));
+                days.entry(-day).or_default().push((-latest, AgendaRow {
+                    item: entry.item.clone(),
+                    text: describe_chapters(&of_day.iter().map(|(chapter, _)| *chapter).collect::<Vec<_>>()),
+                    is_read,
+                    is_bookmarked: of_day.iter().all(|(_, id)| bookmarks.contains(&(owner.clone(), series.clone(), id.clone()))),
+                    has_source,
+                    chapters: of_day.into_iter().map(|(chapter, id)| NamedChapter { id, name: chapter.name() }).collect(),
+                }));
             }
         }
         Ok(days.into_iter().map(|(day, mut rows)| {
-            rows.sort_by(|a, b| (a.0, &a.1.item.title).cmp(&(b.0, &b.1.item.title)));
+            rows.sort_by_cached_key(|(latest, row)| (*latest, NameKey::of_title(&row.item.title)));
             let title = match today + day {
                 0 => Some(t::lists::TODAY),
                 1 => Some(t::lists::YESTERDAY),
@@ -87,18 +138,34 @@ impl Vendetta {
             agenda_day(title, -day, offset, rows.into_iter().map(|release| release.1).collect())
         }).collect())
     }
+    /// Downloads chapters of which only the ids are known. The list of the series is loaded if it is too old to have them.
+    pub async fn download_released_chapters(&self, tracker: String, item: SeriesItem, chapters: Vec<String>) -> Result<()> {
+        let found = self.continue_reading(tracker.clone(), item.id.clone(), chapters.first().cloned(), false).await?;
+        let picked: Vec<_> = found.into_iter().flat_map(|found| found.chapters).filter(|c| chapters.contains(&c.id)).collect();
+        if picked.is_empty() {
+            return Err(CoreError::Source { fault: SourceFault::NotFound, failed_source: None, reason: None });
+        }
+        self.download_chapters(tracker, item, picked.into_iter().rev().collect())
+    }
     /// When the next chapters are expected: first late ones, then coming days, then series on a break.
-    pub fn expected_releases(&self, tracker: String, offset: i32) -> Result<Vec<AgendaDay>> {
+    pub fn expected_releases(&self, tracker: String, category: Option<String>, offset: i32) -> Result<Vec<AgendaDay>> {
         let offset = i64::from(offset);
         let today = local_day(now(), offset);
-        let release_days = self.store.release_days(now() - INTERVAL_HISTORY_DAYS * DAY_SECONDS, offset)?;
+        let (list_ids, release_times) = (self.store.chapter_list_ids()?, self.store.release_times(now() - INTERVAL_HISTORY_DAYS * DAY_SECONDS)?);
+        // Newest first, each day once.
+        let release_days = |list: &ChapterListKey| {
+            let mut days: Vec<_> = release_times.get(list_ids.get(list)?)?.iter().map(|at| local_day(*at, offset)).collect();
+            days.sort_unstable_by_key(|day| std::cmp::Reverse(*day));
+            days.dedup();
+            Some(days)
+        };
         let mut days: BTreeMap<(u8, i64), Vec<AgendaRow>> = BTreeMap::new();
-        for (entry, lists) in self.active_series(&tracker)? {
+        for (entry, lists) in self.active_series(&tracker, category.as_deref())? {
             if matches!(entry.item.status, Some(Publication::Completed | Publication::Cancelled)) {
                 continue;
             }
             // Sources release on different days, so the interval comes from the first source that has enough releases.
-            let Some((last, interval)) = lists.iter().filter_map(|l| release_days.get(l)).find_map(|days| Some((*days.first()?, release_interval(days)?))) else { continue };
+            let Some((last, interval)) = lists.iter().filter_map(release_days).find_map(|days| Some((*days.first()?, release_interval(&days)?))) else { continue };
             let next = last + interval;
             let (position, text) = match next - today {
                 late if late < -interval.max(3) => ((3, 0), t::agenda::last_days_ago((today - last) as u64)),
@@ -106,11 +173,11 @@ impl Vendetta {
                 _ => ((1, next), t::agenda::every_days(interval as u64)),
             };
             if today - last <= MAX_INACTIVE_DAYS {
-                days.entry(position).or_default().push(AgendaRow { item: entry.item, text, is_read: false });
+                days.entry(position).or_default().push(AgendaRow { item: entry.item, text, is_read: false, chapters: vec![], is_bookmarked: false, has_source: false });
             }
         }
         Ok(days.into_iter().map(|((group, day), mut rows)| {
-            rows.sort_by(|a, b| a.item.title.cmp(&b.item.title));
+            rows.sort_by_cached_key(|row| NameKey::of_title(&row.item.title));
             let title = match (group, day - today) {
                 (0, _) => Some(t::agenda::LATE),
                 (3, _) => Some(t::agenda::ON_A_BREAK),
@@ -125,10 +192,12 @@ impl Vendetta {
 
 impl Vendetta {
     /// The unrestricted series that the user is reading, each with its chapter lists, the preferred source first and trackers last.
-    fn active_series(&self, tracker: &str) -> Result<Vec<(LibraryEntry, Vec<ChapterListKey>)>> {
+    fn active_series(&self, tracker: &str, category: Option<&str>) -> Result<Vec<(LibraryEntry, Vec<ChapterListKey>)>> {
         let restricted = self.restricted_series()?;
+        // A category that was removed in the meantime filters nothing.
+        let category = self.categories(tracker.to_owned())?.into_iter().find(|c| Some(c.name.as_str()) == category);
         let mut entries = self.library(tracker.to_owned())?;
-        entries.retain(|e| e.tracking.status.is_active() && !self.is_restricted(&restricted, tracker, e));
+        entries.retain(|e| e.tracking.status.is_active() && !self.is_restricted(&restricted, tracker, e) && category.as_ref().is_none_or(|c| e.all_ids().any(|id| c.series.contains(id))));
         let mut links: HashMap<(String, String), Vec<ChapterListKey>> = HashMap::new();
         for owner in if tracker == BUILT_IN { self.library_tracker_ids()? } else { vec![tracker.to_owned()] } {
             for (series, link) in self.store.all_source_links(&owner)? {
@@ -168,12 +237,13 @@ fn local_day(at: i64, offset: i64) -> i64 {
 fn agenda_day(title: Option<crate::texts::Text>, day: i64, offset: i64, rows: Vec<AgendaRow>) -> AgendaDay {
     AgendaDay { title: title.map(|t| t.get().to_owned()), timestamp: day * DAY_SECONDS + DAY_SECONDS / 2 - offset, rows }
 }
-/// `numbers` must be sorted.
-fn describe_chapters(numbers: &[f64]) -> String {
-    match numbers {
-        [one] => t::chapters::chapter(one),
-        [first, .., last] if numbers.windows(2).all(|w| w[1] - w[0] <= 1.0) => t::agenda::chapters_to(first, last),
-        _ => t::counts::chapters(numbers.len() as u64),
+/// `chapters` must be sorted.
+fn describe_chapters(chapters: &[KnownChapter]) -> String {
+    let is_next = |w: &[KnownChapter]| matches!(w, [KnownChapter::Number(a), KnownChapter::Number(b)] if b - a <= 1.0);
+    match chapters {
+        [one] => one.name(),
+        [KnownChapter::Number(first), .., KnownChapter::Number(last)] if chapters.windows(2).all(is_next) => t::agenda::chapters_to(first, last),
+        _ => t::counts::chapters(chapters.len() as u64),
     }
 }
 
@@ -223,17 +293,39 @@ mod tests {
         save_chapters("d", "1", &[chapter(4.0, "X", 60), chapter(3.0, "X", 67), chapter(2.0, "X", 74), chapter(1.0, "X", 81)]);
         save_chapters("e", "1", &[chapter(4.0, "X", 9), chapter(3.0, "X", 16), chapter(2.0, "X", 23), chapter(1.0, "X", 30)]);
 
-        let releases = to_text(core.new_releases(t(), 0).unwrap());
+        let releases = to_text(core.new_releases(t(), None, 0).unwrap());
         assert_eq!(releases[..4], ["Today: B 4 chapters", "Yesterday: A Chapter 10", "-9: A Chapter 9 read, E Chapter 4", "-15: A Chapter 8 read"]);
         assert!(releases.iter().all(|d| !d.contains('C') || d.contains("Chapter")));
         core.store.cache_chapter_list(&ChapterListKey::from(&link("1", "b1")), &[chapter(4.0, "X", 0), chapter(3.5, "X", 0), chapter(3.0, "X", 0)]).unwrap();
-        assert_eq!(to_text(core.expected_releases(t(), 0).unwrap()), ["Late: E Every 7 days", "6: A Every 7 days", "On Break: D The last one came out 60 days ago"]);
+        assert_eq!(to_text(core.expected_releases(t(), None, 0).unwrap()), ["Late: E Every 7 days", "6: A Every 7 days", "On Break: D The last one came out 60 days ago"]);
+
+        // What was marked on this device counts as it does in the list of the series.
+        let row = |title: &str, day: usize| core.new_releases(t(), None, 0).unwrap().into_iter().filter(|d| d.rows.iter().any(|r| r.item.title == title)).nth(day).unwrap().rows.into_iter().find(|r| r.item.title == title).unwrap();
+        let of_b = row("B", 0);
+        assert_eq!(of_b.chapters.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Chapter 1", "Chapter 3", "Chapter 3.5", "Chapter 4"]);
+        assert!(of_b.has_source && !of_b.is_bookmarked && !of_b.is_read);
+        core.mark_chapters_read(t(), of_b.item.clone(), of_b.chapters.clone()).unwrap();
+        core.set_bookmarks(t(), of_b.item, of_b.chapters, true).unwrap();
+        assert!(row("B", 0).is_read && row("B", 0).is_bookmarked);
+        let read_by_progress = row("A", 1);
+        assert!(read_by_progress.is_read);
+        core.mark_chapters_unread(t(), "a".into(), vec![read_by_progress.chapters[0].id.clone()]).unwrap();
+        assert!(!row("A", 1).is_read);
 
         // Series in hidden and locked categories are left out.
         core.add_category(t(), "Secret".into()).unwrap();
         core.set_category_membership(t(), "Secret".into(), vec!["e".into()], true).unwrap();
         core.set_category_rule(t(), "Secret".into(), crate::CategoryRule::Hidden).unwrap();
-        assert_eq!(core.expected_releases(t(), 0).unwrap().len(), 2);
+        assert_eq!(core.expected_releases(t(), None, 0).unwrap().len(), 2);
+
+        core.add_category(t(), "Weekly".into()).unwrap();
+        core.add_category(t(), "Empty".into()).unwrap();
+        core.set_category_membership(t(), "Weekly".into(), vec!["a".into(), "c".into()], true).unwrap();
+        assert_eq!(core.release_categories(t()).unwrap(), ["Weekly"]);
+        let weekly = || Some("Weekly".to_owned());
+        assert_eq!(to_text(core.expected_releases(t(), weekly(), 0).unwrap()), ["6: A Every 7 days"]);
+        assert!(core.new_releases(t(), weekly(), 0).unwrap().iter().flat_map(|day| &day.rows).all(|row| row.item.id == "a"));
+        assert_eq!(core.expected_releases(t(), Some("Removed".into()), 0).unwrap().len(), 2);
     }
 
     #[test]
@@ -251,7 +343,7 @@ mod tests {
         };
         for hours in [-8, 0, 9] {
             save_weekly_chapters(hours * 3600);
-            assert_eq!(to_text(core.expected_releases(t(), hours as i32 * 3600).unwrap()), ["Today: A Every 7 days"], "{hours}");
+            assert_eq!(to_text(core.expected_releases(t(), None, hours as i32 * 3600).unwrap()), ["Today: A Every 7 days"], "{hours}");
         }
     }
 
@@ -260,7 +352,8 @@ mod tests {
         let evening = 10 * DAY_SECONDS + 23 * 3600;
         assert_eq!((local_day(evening, 0), local_day(evening, 2 * 3600), local_day(evening, -8 * 3600)), (10, 11, 10));
         assert_eq!(local_day(10 * DAY_SECONDS, -8 * 3600), 10, "only a date");
-        assert_eq!(describe_chapters(&[5.0, 7.0]), "2 chapters");
-        assert_eq!(describe_chapters(&[5.0, 5.5, 6.0]), "Chapters 5 to 6");
+        let describe = |numbers: &[f64]| describe_chapters(&numbers.iter().map(|n| KnownChapter::Number(*n)).collect::<Vec<_>>());
+        assert_eq!(describe(&[5.0, 7.0]), "2 chapters");
+        assert_eq!(describe(&[5.0, 5.5, 6.0]), "Chapters 5 to 6");
     }
 }

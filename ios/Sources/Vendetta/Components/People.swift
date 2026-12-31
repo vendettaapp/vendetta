@@ -1,8 +1,8 @@
 import SwiftUI
 import VendettaCore
 
-/// Characters and authors.
-// parity: page.people
+/// Characters, authors and people whom the user follows.
+// parity: page.people, series.friends
 struct PeopleView: View {
     let items: [Person]
     let layout: Flow

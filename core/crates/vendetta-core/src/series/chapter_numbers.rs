@@ -1,21 +1,24 @@
 //! Chapter numbers that a source has wrong, and numbers that no chapter has although nothing is missing.
 
-use std::collections::HashMap;
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::all_sources::{BUILT_IN, to_uploads};
+use crate::dates::format_iso;
 use crate::library::text_search::parse_number;
 use crate::library::undo::Undo;
+use crate::library::volumes::{Released, released_volumes};
 use crate::series::chapter_offset::add_offset;
 use crate::series::chapters::{Chapter, group_uploads, normalize_number};
 use crate::sources::chapter_lists::{SourceChapters, insertion_index, latest_chapter_in};
 use crate::sources::chapter_matching::SourceChapter;
 use crate::store::{RowChange, begin_action};
 use crate::t;
-use crate::{Result, SeriesOptions, SourceLink, Vendetta};
+use crate::{Result, SeriesOptions, SourceLink, Tracking, Vendetta};
 
 /// The user's number for a chapter.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
@@ -39,6 +42,25 @@ const IMPLAUSIBLE_DISTANCE: f64 = 300.0;
 const IMPLAUSIBLE_FACTOR: f64 = 3.0;
 /// With fewer chapters, nothing is known about the usual numbers.
 const MIN_CHAPTERS_TO_JUDGE: usize = 4;
+
+/// No series has this many chapters. Higher numbers are dates such as 20240131 or 240131, which aren't progress on a tracker.
+pub(crate) const CHAPTER_NUMBER_LIMIT: f64 = 1e5;
+
+/// Whether the number of a chapter is a date.
+pub(crate) fn is_date_number(label: Option<&str>) -> bool {
+    parse_number(label).is_some_and(|n| n >= CHAPTER_NUMBER_LIMIT)
+}
+
+impl Tracking {
+    /// With the progress of `existing` if this one is a date.
+    pub(crate) fn without_date_number(self, existing: Option<&Tracking>) -> Self {
+        if !is_date_number(self.chapter.as_deref()) {
+            return self;
+        }
+        let (chapter, volume) = existing.map(|e| (e.chapter.clone(), e.volume.clone())).unwrap_or_default();
+        Self { chapter, volume, ..self }
+    }
+}
 
 /// Without the error of numbers that others keep with less precision: 12.1, not 12.100000381.
 pub(crate) fn round_chapter_number(number: f64) -> f64 {
@@ -175,7 +197,7 @@ impl Vendetta {
     fn update_latest_chapter(&self, tracker: &str, series: &str, links: &[SourceLink]) -> Result<()> {
         let lists = self.cached_chapter_lists(links)?;
         if tracker == BUILT_IN {
-            self.save_latest_chapter(series, self.latest_corrected_chapter(tracker, series, &lists)?)?;
+            self.save_latest_chapter(series, &lists)?;
         } else if lists.iter().all(|(_, chapters)| chapters.is_empty()) {
             self.store.clear_latest_source_chapter(tracker, series)?;
         } else if self.store.source_check_times(tracker)?.contains_key(series) {
@@ -200,10 +222,41 @@ impl Vendetta {
     }
     /// The highest number in the lists of the sources with its date, as the sources count, without wrong ones.
     pub(crate) fn latest_corrected_chapter(&self, tracker: &str, series: &str, lists: &[SourceChapters]) -> Result<Option<(String, String)>> {
+        Ok(latest_chapter_in(&self.corrected_lists(tracker, series, lists)?))
+    }
+    /// The same for what can be read already, and what is needed to count it. If the numbers start again in every volume, the date is that of the
+    /// last one. Chapters that every source keeps locked are no news until they open.
+    pub(crate) fn released_chapters(&self, tracker: &str, series: &str, lists: &[SourceChapters]) -> Result<(Option<(String, String)>, Released)> {
+        let open = self.open_lists(tracker, series, lists)?;
+        // As in `fill_gaps`: other sources add nothing to such a list. With an offset, the tracker counts on.
+        let list = open.iter().map(|(_, list)| list).find(|list| !list.is_empty()).filter(|_| self.chapter_offset(tracker, series).is_ok_and(|offset| offset == 0));
+        let volumes = list.map(|list| released_volumes(list)).unwrap_or_default();
+        let is_latest = |c: &&SourceChapter| volumes.last().is_some_and(|v| parse_number(c.volume.as_deref()) == Some(v.volume) && parse_number(c.number.as_deref()) == Some(v.last_chapter));
+        let released_at = list.and_then(|list| list.iter().find(is_latest)?.released_at);
+        let numbers = open.iter().flat_map(|(_, list)| list).filter_map(|c| parse_number(c.number.as_deref()));
+        let mut dates: Vec<f64> = numbers.filter(|n| *n >= CHAPTER_NUMBER_LIMIT).collect();
+        dates.sort_unstable_by(f64::total_cmp);
+        dates.dedup();
+        Ok((latest_chapter_in(&open).map(|(number, date)| (number, released_at.map_or(date, format_iso))), Released { volumes, dates }))
+    }
+    /// The lists of the sources without wrong numbers and without locked chapters, unless those are on this device.
+    fn open_lists<'a>(&self, tracker: &str, series: &str, lists: &'a [SourceChapters]) -> Result<Cow<'a, [SourceChapters]>> {
+        let mut open = self.corrected_lists(tracker, series, lists)?;
+        if lists.iter().any(|(_, list)| list.iter().any(SourceChapter::is_locked)) {
+            let downloaded: HashSet<String> = self.store.downloads(Some((tracker, series)))?.into_iter().map(|download| download.chapter.id).collect();
+            for ((_, open), (_, list)) in open.to_mut().iter_mut().zip(lists) {
+                let ids = listed_chapter_ids(list);
+                open.retain(|c| !c.is_locked() || ids.get(&c.id).is_some_and(|id| downloaded.contains(id)));
+            }
+        }
+        Ok(open)
+    }
+    /// The lists of the sources without wrong numbers.
+    fn corrected_lists<'a>(&self, tracker: &str, series: &str, lists: &'a [SourceChapters]) -> Result<Cow<'a, [SourceChapters]>> {
         let options = self.store.series_options(tracker, series)?;
         let implausible = implausible_number(lists);
         if implausible.is_none() && options.corrected_numbers.is_empty() {
-            return Ok(latest_chapter_in(lists));
+            return Ok(lists.into());
         }
         let correct = |(link, list): &SourceChapters| {
             let ids = listed_chapter_ids(list);
@@ -213,7 +266,7 @@ impl Vendetta {
             };
             (link.clone(), list.iter().filter_map(correct).collect())
         };
-        Ok(latest_chapter_in(&lists.iter().map(correct).collect::<Vec<_>>()))
+        Ok(lists.iter().map(correct).collect())
     }
 }
 
@@ -224,6 +277,7 @@ mod tests {
     use crate::sources::chapter_matching::{ChapterMatch, match_chapter};
     use crate::tests::Fixture;
     use crate::ChapterListOptions;
+    use futures::executor::block_on;
     use serde_json::json;
 
     const ENGLISH: &str = "en";
@@ -264,6 +318,105 @@ mod tests {
         assert_eq!(find(&[&["1160", "1159", "3", "2", "1"]]), None, "some sources only have the first and the last chapters");
         assert_eq!(find(&[&["150", "57", "56", "55"]]), None);
         assert_eq!(find(&[&["700", "1"]]), None);
+    }
+
+    #[test]
+    fn reading_up_to_a_date_marks_the_chapters_here() {
+        let core = core_with(&["20240207", "20240131", "20240124"]);
+        let item = || crate::SeriesItem { id: "a".into(), title: "A".into(), ..Default::default() };
+        core.mark_read_up_to("one".into(), item(), chapters(&core).remove(1)).unwrap();
+        let read: Vec<_> = core.series_history("one".into(), "a".into()).unwrap().into_iter().filter(|r| r.is_finished).map(|r| r.chapter).collect();
+        assert_eq!((read.len(), read.contains(&chapters(&core)[0].id)), (2, false));
+        assert_eq!(core.tracking_of("one", "a").unwrap().unwrap().chapter, None);
+        let unread = |read: &str, latest: &str| {
+            let entry: crate::LibraryEntry = serde_json::from_value(serde_json::json!({ "item": { "id": "a", "title": "A", "chapter": latest }, "tracking": { "status": "reading", "chapter": read } })).unwrap();
+            entry.count_unread(&[])
+        };
+        assert_eq!([("12", "15"), ("12", "20240131"), ("20240131", "20240207"), ("20240207", "20240207"), ("0", "20240131")].map(|(read, latest)| unread(read, latest)), [Some(3), None, Some(1), Some(0), Some(1)]);
+    }
+
+    #[test]
+    fn locked_chapters_are_news_when_they_open() {
+        let core = core_with(&["2", "1"]);
+        let item = || crate::SeriesItem { id: "a".into(), title: "A".into(), ..Default::default() };
+        core.set_tracking("one".into(), item(), Some(Tracking { status: crate::TrackingStatus::Reading, chapter: Some("2".into()), ..Default::default() })).unwrap();
+        core.mark_library_notified("one").unwrap();
+        let check = |numbers: &[&str], locked: &[&str]| {
+            let list: Vec<_> = source_chapters(numbers).into_iter().map(|c| if locked.contains(&&c.id[1..]) { SourceChapter { name: "🔒".into(), ..c } } else { c }).collect();
+            core.save_latest_source_chapter("one", "a", &[(link("s"), list)]).unwrap();
+            let news = futures::executor::block_on(core.fetch_new_chapters("one".into(), vec![])).unwrap();
+            let entry = core.library("one".into()).unwrap().remove(0);
+            (entry.item.chapter.unwrap(), entry.unread_count, news.chapters.into_iter().map(|c| c.text).collect::<Vec<_>>().join(", "))
+        };
+        assert_eq!(check(&["4", "3", "2", "1"], &["4", "3"]), ("2".into(), Some(0), String::new()));
+        assert_eq!(check(&["4", "3", "2", "1"], &["4"]), ("3".into(), Some(1), "Chapter 3 is out".into()));
+        core.mark_new_chapters_notified("one".into()).unwrap();
+        assert_eq!(check(&["5", "4", "3", "2", "1"], &["5"]), ("4".into(), Some(2), "Chapter 4 is out".into()));
+        let chapter = Chapter { id: "c5".into(), number: Some("5".into()), ..Default::default() };
+        let download = json!({ "tracker": "one", "item": item(), "chapter": chapter }).to_string();
+        core.store.db().execute("INSERT INTO downloads (tracker, series, chapter, download) VALUES ('one', 'a', 'c5', ?1)", [download]).unwrap();
+        assert_eq!(check(&["5", "4", "3", "2", "1"], &["5"]).0, "5", "it is on this device");
+    }
+
+    #[test]
+    fn dates_that_were_read_here_count_everywhere() {
+        let core = core_with(&["20240207", "20240131", "20240124"]);
+        let one = || "one".to_owned();
+        let item = || crate::SeriesItem { id: "a".into(), title: "A".into(), ..Default::default() };
+        let reading = || Some(crate::Tracking { status: crate::TrackingStatus::Reading, ..Default::default() });
+        core.set_tracking(one(), item(), reading()).unwrap();
+        let entry = || core.library(one()).unwrap().remove(0);
+        let state = || (entry().last_read_date, entry().unread_count);
+        assert_eq!(state(), (None, Some(3)));
+        let in_sheet = || core.tracking_details(one(), "a".into()).unwrap().last_read_date;
+        assert_eq!(in_sheet().as_deref(), Some("None"));
+        core.mark_read_up_to(one(), item(), chapters(&core).remove(1)).unwrap();
+        assert_eq!(state(), (Some("20240131".into()), Some(1)));
+        assert!(entry().read_at.is_some());
+        assert_eq!(in_sheet().as_deref(), Some("2024-01-31"));
+        core.set_app_options(crate::AppOptions { notifies_only_caught_up: true, shows_badge: true, ..Default::default() }).unwrap();
+        let is_silent = || !core.silent_series(one()).unwrap().is_empty();
+        assert_eq!((is_silent(), core.unread_series_count(one()).unwrap()), (true, 1));
+        // "Mark All as Read" in the library.
+        core.set_tracking(one(), item(), crate::caught_up_tracking(entry())).unwrap();
+        assert_eq!((state(), is_silent()), ((Some("20240207".into()), Some(0)), false));
+        assert_eq!((crate::caught_up_tracking(entry()), core.unread_series_count(one()).unwrap()), (None, 0));
+        assert_eq!(core.tracking_of("one", "a").unwrap(), reading(), "the tracker never gets a date");
+
+        core.mark_chapters_unread(one(), "a".into(), vec![chapters(&core).remove(0).id]).unwrap();
+        assert_eq!(state(), (Some("20240131".into()), Some(1)));
+        // From a notification, also when its chapter isn't in the list yet.
+        let _no_tracker_to_send_to = block_on(core.mark_notified_chapters_read(one(), "a".into(), "20240214".into()));
+        assert_eq!(state(), (Some("20240214".into()), Some(0)));
+        core.set_tracking(one(), item(), reading().map(|t| Tracking { chapter: Some("31".into()), ..t })).unwrap();
+        assert_eq!(in_sheet(), None, "the tracker has its own number, which can be changed");
+    }
+
+    #[test]
+    fn dates_are_counted_and_not_subtracted() {
+        let core = core_with(&["20240207", "20240131", "20240124", "20240117"]);
+        let item = crate::SeriesItem { id: "a".into(), title: "A".into(), ..Default::default() };
+        core.set_tracking("one".into(), item.clone(), Some(Tracking { status: crate::TrackingStatus::Reading, ..Default::default() })).unwrap();
+        let check = || core.save_latest_source_chapter("one", "a", &core.cached_chapter_lists(&[link("s")]).unwrap()).unwrap();
+        let state = || {
+            let e = core.library("one".into()).unwrap().remove(0);
+            let text = crate::library::view::library_progress_text(e.last_read_chapter().cloned(), None, e.item.chapter.clone(), e.unread_count);
+            (text, e.unread_count, e.progress)
+        };
+        check();
+        assert_eq!(state(), ("Not started · latest is from 2024-02-07".into(), Some(4), None));
+        core.mark_read_up_to("one".into(), item.clone(), chapters(&core).remove(3)).unwrap();
+        assert_eq!(state(), ("Read up to 2024-01-17 · 3 unread".into(), Some(3), Some(0.25)));
+        // Progress that the tracker counts in another way can't be compared with them.
+        core.store.save_edit("one", item, Some(Tracking { chapter: Some("9".into()), ..Default::default() })).unwrap();
+        core.mark_chapters_unread("one".into(), "a".into(), vec!["c20240117".into()]).unwrap();
+        assert_eq!(state(), ("Chapter 9".into(), None, None));
+        let shown = |read: Option<&str>, latest: &str| {
+            let (read, latest) = (read.map(str::to_owned), Some(latest.to_owned()));
+            (crate::library::view::chapter_number_text(read, None), crate::library::view::chapter_total(latest, None))
+        };
+        assert_eq!([shown(None, "20240207"), shown(Some("20240131"), "20240207"), shown(Some("9"), "12")],
+            [("–".into(), None), ("2024-01-31".into(), None), ("9".into(), Some("12".into()))]);
     }
 
     #[test]

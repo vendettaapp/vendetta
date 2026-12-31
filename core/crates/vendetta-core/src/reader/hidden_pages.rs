@@ -1,8 +1,11 @@
 //! Pages and parts of pages that are hidden everywhere, such as the same advertisement at the end of every chapter.
 
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 
 use super::grayscale::Gray;
+use crate::library::undo::Undo;
 use crate::{Result, Vendetta};
 
 /// Pages are scaled down to this size in grayscale before they are compared.
@@ -75,8 +78,10 @@ impl Vendetta {
     pub fn hidden_pages(&self) -> Result<Vec<HiddenPage>> {
         self.store.hidden_pages()
     }
-    pub fn unhide_page(&self, hash: ImageHash) -> Result<()> {
-        self.store.remove_hidden_page(&hash)
+    /// Shows pages or parts of them again in all chapters. Returns `None` if none of them were hidden.
+    pub fn unhide_pages(&self, hashes: Vec<ImageHash>) -> Result<Option<Arc<Undo>>> {
+        let removed = self.store.remove_hidden_pages(&hashes)?;
+        Ok((!removed.is_empty()).then(|| Undo::for_unhidden_pages(removed)))
     }
 }
 

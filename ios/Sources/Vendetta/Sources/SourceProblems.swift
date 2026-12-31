@@ -18,7 +18,7 @@ struct SourceProblems: View {
         if !problems.isEmpty {
             SwiftUI.Section {
                 ForEach(problems, id: \.source, content: row)
-            } header: { Text(T.sources.problems) } footer: { Text(T.sources.problemsText) }
+            } header: { Text(T.sources.problems).muted() } footer: { Text(T.sources.problemsText).muted() }
                 .sheet(item: $sheet) { StartSheet(sheet: $0) }
         }
     }
@@ -27,8 +27,8 @@ struct SourceProblems: View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(problem.error.title)
-                if !problem.error.text.isEmpty { Text(problem.error.text).font(.caption).foregroundStyle(.secondary) }
-                if problem.seriesCount > 0 { Text(T.sources.neededBy(problem.seriesCount)).font(.caption).foregroundStyle(.secondary) }
+                if !problem.error.text.isEmpty { Text(problem.error.text).font(.caption).muted() }
+                if problem.seriesCount > 0 { Text(T.sources.neededBy(problem.seriesCount)).font(.caption).muted() }
             }
             // parity: sources.problems-ways
             HStack(spacing: 8) {
@@ -49,7 +49,7 @@ struct SourceProblems: View {
     private func opensThisScreen(_ way: RecoveryTarget) -> Bool {
         switch way {
         case .sources, .server: true
-        case .challenge, .website, .systemSettings, .downloads: false
+        case .challenge, .website, .systemSettings, .downloads, .matureContentSetting: false
         }
     }
 

@@ -33,7 +33,11 @@ fun LazyListScope.sections(
     /** Lists only go on by themselves where nothing comes after them. */
     goesOn: Boolean = true, chapters: LazyListScope.() -> Unit = {},
 ) {
-    val shown = models.distinctBy { it.section.id }
+    val (shown, hidden) = models.distinctBy { it.section.id }.partition(app::shows)
+    // They show as soon as something is in them.
+    hidden.filter { it.section.component == null }.forEach { model ->
+        item("$place ${model.section.id} hidden section") { LaunchedEffect(model) { app.scope.launch { model.load() } } }
+    }
     shown.forEachIndexed { index, model ->
         val id = "$place ${model.section.id}"
         val look = page.withStyle(model.section.style)

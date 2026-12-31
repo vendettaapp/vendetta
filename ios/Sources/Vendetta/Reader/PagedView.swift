@@ -23,6 +23,8 @@ final class PagedView: UIView, ReaderViewer, UIScrollViewDelegate, UIGestureReco
     private var isTurningPage = false
     private var hasPageTurnEffect = false
     private var isGoingBack = false
+    /// The page that the user turned to. Turning the device can put another one before it, and turning it back leads here again.
+    private var keptPage: ReaderPage?
     /// The index of the spread that a finger touched last.
     private var touchedIndex: Int?
     private var laidOutSize = CGSize.zero
@@ -90,7 +92,7 @@ final class PagedView: UIView, ReaderViewer, UIScrollViewDelegate, UIGestureReco
     private func spreadIndex(for spread: Spread?, in newSpreads: [Spread]) -> Int {
         switch spread {
         case .transition(let transition)?:
-            let index = newSpreads.firstIndex { if case .transition(let other) = $0 { transition.isSameTransition(other) } else { false } }
+            let index = transition.index(in: newSpreads) { if case .transition(let other) = $0 { other } else { nil } }
             if let index { return index }
             // The transition was removed, so the page behind it is shown.
             if isGoingBack, let lastPage = model.chapter(transition.before)?.pages.last,
@@ -98,7 +100,8 @@ final class PagedView: UIView, ReaderViewer, UIScrollViewDelegate, UIGestureReco
             let next = model.chapter(transition.after) ?? model.chapter(transition.before)
             return next?.pages.first.flatMap { page in newSpreads.firstIndex { $0.pages.contains { $0.page == page } } } ?? 0
         case .pages(let pages)?:
-            return newSpreads.firstIndex(of: .pages(pages)) ?? newSpreads.firstIndex { spread in spread.pages.contains { other in pages.contains { $0.page == other.page } } } ?? 0
+            let kept = pages.contains { $0.page == keptPage } ? newSpreads.firstIndex { $0.pages.contains { $0.page == keptPage } } : nil
+            return newSpreads.firstIndex(of: .pages(pages)) ?? kept ?? newSpreads.firstIndex { spread in spread.pages.contains { other in pages.contains { $0.page == other.page } } } ?? 0
         case nil:
             let page = model.current.pages.indices.contains(model.page) ? model.current.pages[model.page] : nil
             return newSpreads.firstIndex { $0.pages.contains { $0.page == page } } ?? 0
@@ -126,7 +129,7 @@ final class PagedView: UIView, ReaderViewer, UIScrollViewDelegate, UIGestureReco
     private func reloadSpreads(isFirst: Bool = false) {
         applyZoomToOthers()
         needsReload = false
-        let newSpreads = model.spreads(isLandscape: bounds.width > bounds.height)
+        let newSpreads = model.spreads(in: bounds.size)
         guard !newSpreads.isEmpty else { return }
         let current = spreads.indices.contains(index) ? spreads[index] : nil
         touchedIndex = nil
@@ -138,8 +141,9 @@ final class PagedView: UIView, ReaderViewer, UIScrollViewDelegate, UIGestureReco
             current.pages.isEmpty || current.pages.contains { model.chapter($0.page.chapter)?.pages.contains($0.page) != false } ? current
                 : (spreads[index...] + spreads[..<index].reversed()).first { $0.pages.contains { model.chapter($0.page.chapter)?.pages.contains($0.page) == true } } ?? current
         }
-        index = spreadIndex(for: isFirst ? nil : remaining, in: newSpreads)
-        let hasPairs = canPairPages(options: options, mode: model.mode, isLandscape: bounds.width > bounds.height)
+        let replacement = isFirst ? nil : (current?.pages.first?.page).flatMap(model.replacement)
+        index = newSpreads.firstIndex { $0.pages.contains { $0.page == replacement } } ?? spreadIndex(for: isFirst ? nil : remaining, in: newSpreads)
+        let hasPairs = canPairPages(options: options, mode: model.mode, frame: bounds.size.readerFrame)
         if model.hasPairs != hasPairs { Task { model.hasPairs = hasPairs } }
         spreads = newSpreads
         views = [:]
@@ -217,7 +221,7 @@ final class PagedView: UIView, ReaderViewer, UIScrollViewDelegate, UIGestureReco
 
     func pageSizeChanged(_ page: ReaderPage) {
         // A wide page can change the pairs after it.
-        if spreads != model.spreads(isLandscape: bounds.width > bounds.height) { reload() }
+        if spreads != model.spreads(in: bounds.size) { reload() }
     }
     /// Reports the current page to the model once its end was visible.
     private func reportVisibleEnd() {
@@ -229,7 +233,9 @@ final class PagedView: UIView, ReaderViewer, UIScrollViewDelegate, UIGestureReco
     private func spreadSettled() {
         switch spreads[index] {
         case .transition(let transition): model.transitionReached(transition)
-        case .pages(let pages): if let first = pages.first { model.pageReached(first.page, lastPage: pages.last?.page, offset: 0) }
+        case .pages(let pages):
+            if !pages.contains(where: { $0.page == keptPage }) { keptPage = pages.first?.page }
+            if let first = pages.first { model.pageReached(first.page, lastPage: pages.last?.page, offset: 0) }
         }
         let nearbyPages = [index, index + 1, index - 1].filter(spreads.indices.contains).flatMap { spreads[$0].pages.map(\.page) }
         let visiblePages = spreads[index].pages.map(\.page)
@@ -259,12 +265,15 @@ final class PagedView: UIView, ReaderViewer, UIScrollViewDelegate, UIGestureReco
         if (views[index] as? SpreadView)?.advance(step, isMirrored: isMirrored, animated: animatesTurns) == true { return setAutomatic(model.isRunning) }
         showSpread(index + step, animated: animatesTurns)
     }
+    var size: CGSize { bounds.size }
     var isZoomed: Bool { (views[index] as? SpreadView)?.isZoomed == true }
     private var animatesTurns: Bool { options.animatesTurns && !UIAccessibility.isReduceMotionEnabled }
 
     func go(to page: ReaderPage, offset: Double) {
         if needsReload { reloadSpreads() }
-        guard let target = spreads.firstIndex(where: { $0.pages.contains { $0.page == page } }) else { return }
+        func shows(_ spread: Spread) -> Bool { spread.pages.contains { $0.page == page } }
+        // The second half of a split page is a spread of its own.
+        guard let target = offset < 0.5 ? spreads.firstIndex(where: shows) : spreads.lastIndex(where: shows) else { return }
         showSpread(target, animated: false)
     }
 
@@ -286,7 +295,7 @@ final class PagedView: UIView, ReaderViewer, UIScrollViewDelegate, UIGestureReco
         automaticTurn = nil
         guard isOn, spreads.indices.contains(index) else { return }
         // This is called again after every page turn and when a page has loaded, so each page gets its full time.
-        switch options.nextAutomaticStep(isLoaded: spreads[index].pages.allSatisfy(\.page.isLoaded), isLast: index == spreads.count - 1, hasMore: model.openChapters.last?.isLoading == true) {
+        switch options.nextAutomaticStep(isLoaded: spreads[index].pages.allSatisfy(\.page.isSettled), isLast: index == spreads.count - 1, hasMore: model.openChapters.last?.isLoading == true) {
         case .turnAfter(let seconds):
             automaticTurn = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(seconds))

@@ -15,7 +15,7 @@ use url::Url;
 use crate::error::{CoreError, Result, SourceFault};
 use crate::jobs::lock;
 use crate::log::LogArea;
-use crate::net::{HttpRequest, HttpResponse, Platform, is_private_host};
+use crate::net::{HttpRequest, HttpResponse, Platform, is_private_host, is_untrusted_certificate};
 use crate::sources::catalog::{FilterChange, SourceListing, SourceFilter, SortState, SourceDetails};
 use crate::sources::extensions::SCHEME;
 use crate::sources::kavita::Kavita;
@@ -29,6 +29,10 @@ use crate::{Vendetta, t};
 const SERVERS_KEY: &str = "servers";
 /// The id of the Suwayomi server. There can only be one.
 pub(crate) const SUWAYOMI: &str = "suwayomi";
+/// The end of an image url that asks Komga for another format.
+pub(crate) const CONVERT_TO_JPEG: &str = "&convert=jpeg";
+/// The header with the token of a session.
+const KOMGA_SESSION: &str = "x-auth-token";
 /// How long a base URL that worked is used before the server is probed again.
 const BASE_URL_MAX_AGE: Duration = Duration::from_secs(120);
 
@@ -106,7 +110,7 @@ impl ServerKind {
         }
     }
     /// The start of the ids of these servers. Ids are stored, so this must not change.
-    fn id_prefix(self) -> &'static str {
+    pub(crate) fn id_prefix(self) -> &'static str {
         match self {
             Self::Komga => "komga",
             Self::Kavita => "kavita",
@@ -140,7 +144,7 @@ pub struct SourceServer {
 }
 impl SourceServer {
     /// The keys of the first servers are from versions that only supported one of each kind.
-    fn secret_key(&self) -> String {
+    pub(crate) fn secret_key(&self) -> String {
         match self.id.as_str() {
             SUWAYOMI => "source-server".into(),
             "komga" => "komga-server".into(),
@@ -196,9 +200,10 @@ impl Vendetta {
         let mut all = self.saved_servers()?;
         all.retain(|s| !s.is_disconnected);
         let names: Vec<_> = all.iter().map(|s| {
-            let is_alone = all.iter().filter(|o| o.kind == s.kind).count() == 1;
-            let host = Url::parse(&s.url).ok().and_then(|u| u.host_str().map(str::to_owned));
-            if is_alone { s.kind.label() } else { format!("{} · {}", s.kind.label(), host.unwrap_or_default()) }
+            let host = |s: &SourceServer| Url::parse(&s.url).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_default();
+            let others: Vec<_> = all.iter().filter(|o| o.kind == s.kind && o.id != s.id).collect();
+            let shares_host = others.iter().any(|o| host(o) == host(s));
+            if others.is_empty() { s.kind.label() } else { format!("{} · {}", s.kind.label(), if shares_host { display_url(s.url.clone()) } else { host(s) }) }
         }).collect();
         all.iter_mut().zip(names).for_each(|(s, name)| s.name = name);
         Ok(all)
@@ -212,6 +217,7 @@ impl Vendetta {
     /// Clears the cached connections, because another device can have the local address of a server in the new network.
     pub fn on_network_changed(&self) {
         lock(&self.server_connections).clear();
+        lock(&self.job_state.unresponsive_servers).clear();
     }
 
     /// Returns a server by id. Also finds disconnected ones, and returns a placeholder for ids that a backup of another device refers to.
@@ -233,7 +239,7 @@ impl Vendetta {
             Some(id) => s.id == *id,
             None => s.kind == entry.kind && (s.has_url(&url) || s.kind == ServerKind::Suwayomi),
         });
-        let reused = previous.filter(|_| id.is_some() && entry.password.is_empty()).and_then(|s| Some((s, self.platform.secret(s.secret_key())?)));
+        let reused = previous.filter(|_| id.is_some() && entry.password.is_empty()).and_then(|s| Some((s, self.server_password(s)?)));
         let mut server = SourceServer {
             id: previous.map(|s| s.id.clone()).or(id).unwrap_or_else(|| new_server_id(entry.kind, &url, &saved)),
             kind: entry.kind, name: String::new(), url, remote_url,
@@ -253,7 +259,7 @@ impl Vendetta {
         // Uses separate connections: with the shared ones, the login of the saved server could be sent to an address that is only being tried.
         let mut access = ServerAccess { platform: self.platform.clone(), connections: Arc::default(), server: server.clone(), password: password.clone() };
         let proxy_realms = access.probe_urls().await.map_err(|e| match e {
-            CoreError::Network { is_offline: false, .. } if !entry.url.contains("://") && server.url.starts_with("https:") => CoreError::plugin(t::servers::NO_HTTPS.get()),
+            CoreError::Network { is_offline: false, .. } if !entry.url.contains("://") && server.url.starts_with("https:") && !is_untrusted_certificate(&e) => CoreError::plugin(t::servers::NO_HTTPS.get()),
             e => problems::with_backend(entry.kind.source_backend(), e),
         })?;
         if !proxy_realms.is_empty() {
@@ -269,6 +275,7 @@ impl Vendetta {
         // Deletes the password first, so that a crash never leaves a new address with an old password or the other way round.
         self.platform.set_secret(server.secret_key(), None)?;
         self.save_server(server.clone())?;
+        self.record_server_access(&server)?;
         self.platform.set_secret(server.secret_key(), password)?;
         let connection = lock(&connections).remove(&server.id).unwrap_or_default();
         lock(&self.server_connections).insert(server.id.clone(), connection);
@@ -282,7 +289,9 @@ impl Vendetta {
         self.platform.set_secret(server.secret_key(), None)?;
         lock(&self.server_connections).remove(&id);
         self.platform.log_note(LogArea::Sources, format!("Disconnected from a {} server", server.kind.label()));
-        self.save_server(SourceServer { is_disconnected: true, ..server })
+        let server = SourceServer { is_disconnected: true, ..server };
+        self.record_server_access(&server)?;
+        self.save_server(server)
     }
 }
 
@@ -297,7 +306,7 @@ impl Vendetta {
     pub(crate) fn saved_servers(&self) -> Result<Vec<SourceServer>> {
         Ok(self.store.setting(SERVERS_KEY)?.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default())
     }
-    fn save_server(&self, server: SourceServer) -> Result<()> {
+    pub(crate) fn save_server(&self, server: SourceServer) -> Result<()> {
         hide_from_log(&server);
         let mut servers = self.saved_servers()?;
         match servers.iter_mut().find(|s| s.id == server.id) {
@@ -315,7 +324,7 @@ impl Vendetta {
     }
     fn accesses_for(&self, backend: SourceBackend) -> Result<Vec<ServerAccess>> {
         let servers = self.servers()?.into_iter().filter(|s| s.kind.source_backend() == backend);
-        Ok(servers.map(|s| { let password = self.platform.secret(s.secret_key()); self.server_access(s, password) }).collect())
+        Ok(servers.map(|s| { let password = self.server_password(&s); self.server_access(s, password) }).collect())
     }
     pub(crate) fn has_server(&self, backend: SourceBackend) -> Result<bool> {
         Ok(self.servers()?.iter().any(|s| s.kind.source_backend() == backend))
@@ -332,7 +341,7 @@ impl Vendetta {
         let id = url.host_str()?;
         let server = self.servers().ok()?.into_iter().find(|s| s.id == id)?;
         let backend = server.kind.source_backend();
-        let password = self.platform.secret(server.secret_key());
+        let password = self.server_password(&server);
         Some(self.server_access(server, password).fetch_image(url).await.map_err(|e| problems::with_backend(backend, e)))
     }
 }
@@ -362,7 +371,7 @@ pub(crate) type ServerConnections = Mutex<HashMap<String, ServerConnection>>;
 pub(crate) struct ServerConnection {
     /// The url that worked, and when it was checked.
     base_url: Option<(String, Instant)>,
-    /// The access token of Suwayomi, which expires after a few minutes.
+    /// The access token of Suwayomi, which expires after a few minutes, or the session of Komga.
     token: Option<String>,
 }
 
@@ -482,23 +491,30 @@ impl ServerAccess {
         if self.server.kind == ServerKind::Kavita {
             return Some(("x-api-key", password.to_owned()));
         }
-        if let Some(token) = lock(&self.connections).get(&self.server.id).and_then(|r| r.token.clone()) {
+        if self.server.kind == ServerKind::Suwayomi && let Some(token) = self.token() {
             return Some(("authorization", format!("Bearer {token}")));
         }
         let user = self.server.user_name.as_ref()?;
         Some(("authorization", format!("Basic {}", BASE64_STANDARD.encode(format!("{user}:{password}")))))
     }
+    fn token(&self) -> Option<String> {
+        lock(&self.connections).get(&self.server.id)?.token.clone()
+    }
     /// Sends a GET request, or a POST request if there is a `body`. `path` starts with a slash.
     pub async fn send(&self, path: &str, body: Option<&Value>, timeout_seconds: u32) -> Result<HttpResponse> {
         self.send_request(self.auth_header(), if body.is_some() { "POST" } else { "GET" }, path, body, timeout_seconds).await
     }
-    /// Sends a request that changes something on the server.
+    /// Sends a request that changes something on the server. A body of `null` isn't sent.
     pub async fn send_update(&self, method: &str, path: &str, body: Value) -> Result<()> {
-        let response = self.send_request(self.auth_header(), method, path, Some(&body), 30).await?;
+        let response = self.send_request(self.auth_header(), method, path, Some(&body).filter(|b| !b.is_null()), 30).await?;
         if matches!(response.status, 401 | 403) { Err(self.login_error()) } else { check_response(response).map(drop) }
     }
     async fn send_request(&self, auth_header: Option<(&str, String)>, method: &str, path: &str, body: Option<&Value>, timeout_seconds: u32) -> Result<HttpResponse> {
         let mut headers = HashMap::from([("content-type".to_owned(), "application/json".to_owned())]);
+        // Checking the password is slow, which Komga skips for a session that it has started. It starts a new one if it doesn't know the token.
+        if self.server.kind == ServerKind::Komga && auth_header.is_some() {
+            headers.insert(KOMGA_SESSION.into(), self.token().unwrap_or_else(|| "new".into()));
+        }
         headers.extend(auth_header.map(|(name, value)| (name.to_owned(), value)));
         let request = HttpRequest {
             method: method.into(),
@@ -507,7 +523,15 @@ impl ServerAccess {
             timeout_seconds,
             ..HttpRequest::get(format!("{}{path}", self.base_url().await?))
         };
-        let result = self.platform.http(request).await;
+        let mut result = self.platform.http(request.clone()).await;
+        // Komga answers with a sentence and status 200 if a session has ended, such as after a new password. It doesn't do what was asked then.
+        if self.server.kind == ServerKind::Komga && result.as_ref().is_ok_and(|r| r.headers.get(KOMGA_SESSION).is_some_and(String::is_empty)) {
+            let headers = request.headers.iter().map(|(k, v)| (k.clone(), if k == KOMGA_SESSION { "new".into() } else { v.clone() })).collect();
+            result = self.platform.http(HttpRequest { headers, ..request }).await;
+        }
+        if self.server.kind == ServerKind::Komga && let Some(session) = result.as_ref().ok().and_then(|r| r.headers.get(KOMGA_SESSION)) {
+            lock(&self.connections).entry(self.server.id.clone()).or_default().token = Some(session.clone());
+        }
         // Probes the server again before the next request, as something else could be at the address now.
         if !result.as_ref().is_ok_and(|r| (200..300).contains(&r.status)) && let Some(r) = lock(&self.connections).get_mut(&self.server.id) {
             r.base_url = None;
@@ -556,6 +580,10 @@ impl ServerAccess {
         }
         // The server may have to load the page from a slow website first.
         let mut response = self.send(&path, None, 90).await?;
+        // Komga can't convert every format, such as AVIF without an extra library. Newer phones show these themselves.
+        if response.status == 404 && let Some(original) = path.strip_suffix(CONVERT_TO_JPEG) {
+            response = self.send(original, None, 90).await?;
+        }
         if response.status == 401 && self.server.kind == ServerKind::Suwayomi && self.fetch_token().await? {
             response = self.send(&path, None, 90).await?;
         }
@@ -621,8 +649,14 @@ impl SourceProvider for MediaServers {
     async fn fetch_progress(&self, link: &SourceLink) -> Result<HashMap<String, RemoteProgress>> {
         self.provider(&link.source)?.fetch_progress(link).await
     }
+    async fn fetch_chapter_progress(&self, link: &SourceLink, chapter: &SourceChapter) -> Result<Option<RemoteProgress>> {
+        self.provider(&link.source)?.fetch_chapter_progress(link, chapter).await
+    }
     async fn save_progress(&self, link: &SourceLink, chapter: &SourceChapter, progress: &RemoteProgress) -> Result<()> {
         self.provider(&link.source)?.save_progress(link, chapter, progress).await
+    }
+    async fn mark_chapters(&self, link: &SourceLink, chapters: &[&SourceChapter], is_read: bool) -> Result<()> {
+        self.provider(&link.source)?.mark_chapters(link, chapters, is_read).await
     }
 }
 

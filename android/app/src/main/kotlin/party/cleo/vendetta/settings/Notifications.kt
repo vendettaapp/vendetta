@@ -21,6 +21,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import coil3.SingletonImageLoader
@@ -30,6 +31,7 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import party.cleo.vendetta.R
@@ -78,6 +80,13 @@ object Notifications {
         val request = PeriodicWorkRequestBuilder<ChapterCheck>(hours, TimeUnit.HOURS).setConstraints(connected).setInitialDelay(1, TimeUnit.HOURS)
         // Its time stays, but it is remembered by the name of its class, which an update of the app can change.
         work.enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.UPDATE, request.build())
+    }
+
+    /** The time in seconds before which Android won't start the next check, unless it has passed. */
+    suspend fun nextCheck(): Long? {
+        val planned = WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(NAME).first().firstOrNull { it.state == WorkInfo.State.ENQUEUED }
+        // Long.MAX_VALUE is a time that isn't known.
+        return planned?.nextScheduleTimeMillis?.takeIf { it > System.currentTimeMillis() && it != Long.MAX_VALUE }?.div(1000)
     }
 
     private val connected get() = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()

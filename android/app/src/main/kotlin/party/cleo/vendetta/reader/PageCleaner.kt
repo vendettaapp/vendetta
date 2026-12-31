@@ -7,18 +7,18 @@ import android.graphics.Rect
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
-import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import party.cleo.vendetta.core.ErasedPage
 import party.cleo.vendetta.core.CoreException
+import party.cleo.vendetta.core.FilledArea
 import party.cleo.vendetta.core.PartialMatch
 import party.cleo.vendetta.core.GrayscaleImage
 import party.cleo.vendetta.core.PageEraser
 import party.cleo.vendetta.core.PixelRect
 import party.cleo.vendetta.core.ImageHash
+import party.cleo.vendetta.core.erasedCopyName
 import party.cleo.vendetta.core.smoothFill
 
 /** Erases the hidden parts from pages. */
@@ -60,7 +60,7 @@ object PageCleaner {
         try {
             withContext(worker) {
                 withFullSizeImage(file) { image ->
-                    for (area in page.inpaintedRects) inputs += Inpainting.InpaintingInput(image, image.rect(area, width).also { if (it.isEmpty) throw notAnImageError })
+                    for (area in page.layout(image, width).inpaintedRects) inputs += Inpainting.InpaintingInput(image, area.rect())
                 }
             }
             // Inpainting takes a while, and other pages need the memory. So the image is decoded again afterward.
@@ -78,46 +78,41 @@ object PageCleaner {
         return try { work(image) } finally { image.recycle() }
     }
 
-    /** The name includes the file size, as a new download of a chapter can have other pages with the same names. */
-    private fun copyName(file: File, erasedCopyName: String) = "$erasedCopyName-${file.length()}"
+    private fun copyName(file: File, key: String) = erasedCopyName(key, file.length().toULong())
     /** The name of an existing copy. */
-    private fun existingCopy(name: String, file: File, erasedCopyName: String): String? {
-        val fullName = copyName(file, erasedCopyName)
+    private fun existingCopy(name: String, file: File, key: String): String? {
+        val fullName = copyName(file, key)
         val copy = PageFiles.erasedCopyPath(name, fullName)
         if (!copy.exists()) return null
         // `trim` deletes the oldest files first, and the original counts as used, too.
         for (used in listOf(file, copy)) used.setLastModified(System.currentTimeMillis())
         return fullName
     }
-    private fun saveCopy(data: ByteArray, name: String, file: File, erasedCopyName: String): String {
-        val fullName = copyName(file, erasedCopyName)
+    private fun saveCopy(data: ByteArray, name: String, file: File, key: String): String {
+        val fullName = copyName(file, key)
         file.setLastModified(System.currentTimeMillis())
         PageFiles.write(data, PageFiles.erasedCopyPath(name, fullName))
         return fullName
     }
 
-    /** [value] is in pixels of the file, which has this [width]. Very large images are decoded at a lower resolution. */
-    private fun Bitmap.pixel(value: UInt, width: Int, limit: Int) = min((value.toInt() * this.width.toDouble() / width).roundToInt(), limit)
-    private fun Bitmap.rect(area: PixelRect, width: Int) =
-        Rect(pixel(area.x, width, this.width), pixel(area.y, width, height), pixel(area.x + area.width, width, this.width), pixel(area.y + area.height, width, height))
+    /** [width] is the width of the file. */
+    private fun ErasedPage.layout(image: Bitmap, width: Int) = layout(image.width.toUInt(), image.height.toUInt(), width.toUInt()) ?: throw notAnImageError
 
     /** The page without its hidden parts, as JPEG data. [patches] are the inpainted areas. */
     private fun erasedImage(image: Bitmap, page: ErasedPage, width: Int, patches: List<Inpainting.InpaintingInput> = emptyList()): ByteArray {
-        val rows = page.keptRows.map { image.pixel(it.start, width, image.height) to image.pixel(it.end, width, image.height) }.filter { (top, bottom) -> bottom > top }
-        val result = Bitmap.createBitmap(image.width, max(rows.sumOf { (top, bottom) -> bottom - top }, 1), Bitmap.Config.ARGB_8888)
+        val layout = page.layout(image, width)
+        val result = Bitmap.createBitmap(image.width, layout.height.toInt(), Bitmap.Config.ARGB_8888)
         val canvas = Canvas(result)
         canvas.drawColor(Color.WHITE)
         var y = 0
-        for ((top, bottom) in rows) {
+        for (row in layout.keptRows) {
+            val (top, bottom) = row.start.toInt() to row.end.toInt()
             canvas.save()
             canvas.clipRect(0, y, image.width, y + bottom - top)
             canvas.translate(0f, (y - top).toFloat())
             canvas.drawBitmap(image, 0f, 0f, null)
             for (input in patches) canvas.drawBitmap(input.image, input.areaInWindow, input.area, null)
-            for (filled in page.filledRects) {
-                val area = image.rect(filled, width)
-                if (!area.isEmpty) fillArea(canvas, image, area)
-            }
+            for (filled in layout.filledAreas) fillArea(canvas, image, filled)
             canvas.restore()
             y += bottom - top
         }
@@ -129,14 +124,15 @@ object PageCleaner {
 }
 
 /** Fills an area with the colors around it. */
-private fun fillArea(canvas: Canvas, image: Bitmap, area: Rect) {
-    val around = Rect(max(area.left - 1, 0), max(area.top - 1, 0), min(area.right + 1, image.width), min(area.bottom + 1, image.height))
+private fun fillArea(canvas: Canvas, image: Bitmap, area: FilledArea) {
+    val around = area.surroundings.rect()
     val patch = image.copyOnWhite(around)
-    val frame = PixelRect((area.left - around.left).toUInt(), (area.top - around.top).toUInt(), area.width().toUInt(), area.height().toUInt())
-    patch.editPixels { smoothFill(it, patch.width.toUInt(), frame) }
+    patch.editPixels { smoothFill(it, patch.width.toUInt(), area.inside) }
     canvas.drawBitmap(patch, around.left.toFloat(), around.top.toFloat(), null)
     patch.recycle()
 }
+
+private fun PixelRect.rect() = Rect(x.toInt(), y.toInt(), (x + width).toInt(), (y + height).toInt())
 
 /** A copy of an area on white, as the core would treat transparent pixels as black. */
 fun Bitmap.copyOnWhite(rect: Rect): Bitmap = Bitmap.createBitmap(rect.width(), rect.height(), Bitmap.Config.ARGB_8888).also {
@@ -152,9 +148,10 @@ fun Bitmap.editPixels(work: (ByteArray) -> ByteArray) {
     copyPixelsFromBuffer(ByteBuffer.wrap(work(pixels.array())))
 }
 
-/** Null for animated images, too. */
+/** Null for animated images and for files that can't be decoded. */
 fun grayscaleCopy(file: File): GrayscaleImage? {
     if (file.isAnimated()) return null
     val size = imageSize(file) ?: return null
-    return decode(file, size, min(size.width, 400)).replacingWith { onWhiteBackground() }.run { grayscaleCopy(size).also { recycle() } }
+    val image = try { decode(file, size, min(size.width, 400)) } catch (_: CoreException) { return null }
+    return image.replacingWith { onWhiteBackground() }.run { grayscaleCopy(size).also { recycle() } }
 }

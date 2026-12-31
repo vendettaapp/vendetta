@@ -29,6 +29,7 @@ import party.cleo.vendetta.app.app
 import party.cleo.vendetta.app.failure
 import party.cleo.vendetta.core.CoreException
 import party.cleo.vendetta.design.BarTextButton
+import party.cleo.vendetta.design.ConfirmDialog
 import party.cleo.vendetta.design.ErrorDialog
 import party.cleo.vendetta.design.Field
 import party.cleo.vendetta.design.Fonts
@@ -59,6 +60,7 @@ fun BackupPasswordSheet(purpose: PasswordPurpose, onClosed: () -> Unit, submit: 
         var repeated by remember { mutableStateOf("") }
         var wrongAttempts by remember { mutableIntStateOf(0) }
         var error by remember { mutableStateOf<CoreException?>(null) }
+        var confirmsRemoval by remember { mutableStateOf(false) }
         val isNew = purpose is PasswordPurpose.Set
         val isDifferent = isNew && repeated.isNotEmpty() && !password.startsWith(repeated)
         val isReady = password.isNotEmpty() && (!isNew || password == repeated) && !isBusy
@@ -97,13 +99,15 @@ fun BackupPasswordSheet(purpose: PasswordPurpose, onClosed: () -> Unit, submit: 
             }
             val remove = (purpose as? PasswordPurpose.Set)?.remove
             if (remove != null) Text(
-                T.backup.removePassword, Modifier.padding(horizontal = 16.dp).pressable(!isBusy) {
-                    run {
-                        remove()
-                        true
-                    }
-                }.padding(vertical = 8.dp), style = Fonts.subheadline.semibold, color = palette.destructive,
+                T.backup.removePassword, Modifier.padding(horizontal = 16.dp).pressable(!isBusy) { confirmsRemoval = true }.padding(vertical = 8.dp),
+                style = Fonts.subheadline.semibold, color = palette.destructive,
             )
+            if (confirmsRemoval && remove != null) ConfirmDialog(T.backup.removePasswordQuestion, T.backup.removePasswordText, T.backup.removePassword, onClosed = { confirmsRemoval = false }) {
+                run {
+                    remove()
+                    true
+                }
+            }
         }
         ErrorDialog(error) { error = null }
     }

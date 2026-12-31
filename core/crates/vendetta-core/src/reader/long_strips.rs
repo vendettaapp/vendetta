@@ -1,13 +1,84 @@
 //! The layout of long strips: their width and margins, and where a tap or a swipe stops.
 
+use serde::de::Error;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use serde_json::Value;
+
 use crate::reader::notices::ReaderNotice;
 use crate::reader::page_analysis::PageGap;
 use crate::settings::options::MarginUsage;
 use crate::settings::layers::ReaderScope;
-use crate::{FormValue, Result, Vendetta};
+use crate::{FormValue, Result, Vendetta, t};
 
 /// The largest margin on each side, as a fraction of the width. The rest is still wide enough to read.
 pub(crate) const MAX_MARGIN: f64 = 0.3;
+
+/// How far a tap scrolls a long strip. Stored as a number, or as a word for the others.
+#[derive(Debug, Clone, Copy, PartialEq, uniffi::Enum)]
+pub enum LongStripTap {
+    /// A part of the height of the screen.
+    ScreenPart { share: f64 },
+    Page,
+    /// A page where the next one fits on the screen, and the usual part of the screen elsewhere.
+    FittingPage,
+}
+
+const USUAL_SHARE: f64 = 0.75;
+
+impl Default for LongStripTap {
+    fn default() -> Self {
+        Self::ScreenPart { share: USUAL_SHARE }
+    }
+}
+impl LongStripTap {
+    /// What the user can choose from. A share that an earlier version allowed is among them while it is used.
+    pub(crate) fn choices(self) -> Vec<Self> {
+        let mut shares = vec![0.25, 0.5, USUAL_SHARE, 0.9, 1.0];
+        if let Self::ScreenPart { share } = self && !shares.contains(&share) {
+            shares.push(share);
+            shares.sort_by(f64::total_cmp);
+        }
+        shares.into_iter().map(|share| Self::ScreenPart { share }).chain([Self::Page, Self::FittingPage]).collect()
+    }
+    pub(crate) fn label(self) -> String {
+        match self {
+            Self::ScreenPart { share } => t::strip_tap::share(format!("{:.0}%", share * 100.0)),
+            Self::Page => t::strip_tap::PAGE.get().to_owned(),
+            Self::FittingPage => t::strip_tap::FITTING.get().to_owned(),
+        }
+    }
+    pub(crate) fn stored(self) -> String {
+        match self {
+            Self::ScreenPart { share } => format!("{share:?}"),
+            Self::Page => "page".to_owned(),
+            Self::FittingPage => "fitting".to_owned(),
+        }
+    }
+    fn share(self) -> f64 {
+        if let Self::ScreenPart { share } = self { share } else { USUAL_SHARE }
+    }
+}
+impl Serialize for LongStripTap {
+    fn serialize<S: Serializer>(&self, to: S) -> std::result::Result<S::Ok, S::Error> {
+        if let Self::ScreenPart { share } = self { to.serialize_f64(*share) } else { to.serialize_str(&self.stored()) }
+    }
+}
+impl<'de> Deserialize<'de> for LongStripTap {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> std::result::Result<Self, D::Error> {
+        let share = |share: Option<f64>| share.filter(|s| (0.05..=1.0).contains(s)).map(|share| Self::ScreenPart { share });
+        let tap = match Value::deserialize(from)? {
+            Value::Number(number) => share(number.as_f64()),
+            Value::String(text) => match text.as_str() {
+                "page" => Some(Self::Page),
+                "fitting" => Some(Self::FittingPage),
+                // The form only knows texts.
+                _ => share(text.parse().ok()),
+            },
+            _ => None,
+        };
+        tap.ok_or_else(|| D::Error::custom("not a distance for taps"))
+    }
+}
 
 /// The margin on each side of a long strip, as a fraction of its width.
 #[uniffi::export]
@@ -75,10 +146,28 @@ pub struct LongStripItem {
     pub gaps: Option<Vec<PageGap>>,
 }
 
-/// How far a tap scrolls, always more than 0. `items` are the items on and around the screen from top to bottom, and `step` is the distance
-/// if there is no better place to stop. A tap never scrolls past something that wasn't visible.
+/// How far a tap scrolls, always more than 0. `items` are the items on and around the screen from top to bottom, and `height` is
+/// that of the screen. A tap never scrolls past something that wasn't visible.
 #[uniffi::export]
-pub fn long_strip_scroll_distance(items: Vec<LongStripItem>, height: f64, step: f64, is_forward: bool) -> f64 {
+pub fn long_strip_scroll_distance(items: Vec<LongStripItem>, height: f64, is_forward: bool, tap: LongStripTap) -> f64 {
+    // The distance if there is no better place to stop.
+    let step = height * tap.share();
+    match tap {
+        LongStripTap::ScreenPart { .. } => {}
+        LongStripTap::Page => return match distance_to_page(&items, is_forward) {
+            Some(distance) if distance <= height => distance,
+            // The rest of a page that is taller than the screen shows first, in steps that end with the page.
+            Some(distance) if is_forward => step.min(distance - height).max(height * 0.2),
+            _ => step,
+        },
+        LongStripTap::FittingPage => {
+            let distance = distance_to_page(&items, is_forward);
+            let next = items.iter().find(|item| distance.is_some_and(|d| (item.top - if is_forward { d } else { -d }).abs() < 0.5));
+            if let Some(distance) = distance.filter(|d| *d <= height && next.is_some_and(|item| item.bottom - item.top <= height)) {
+                return distance;
+            }
+        }
+    }
     let Some(mut gaps) = gaps_near_screen(&items, height) else { return step };
     if !is_forward {
         // Scrolling back is the same mirrored vertically.
@@ -101,6 +190,13 @@ pub fn long_strip_scroll_distance(items: Vec<LongStripItem>, height: f64, step: 
         }
         _ => step,
     }
+}
+
+/// How far it is until the next or previous page starts at the top of the screen. None if there is no such page around it.
+fn distance_to_page(items: &[LongStripItem], is_forward: bool) -> Option<f64> {
+    // A page that is only a little off is already there.
+    const TOLERANCE: f64 = 4.0;
+    if is_forward { items.iter().map(|item| item.top).find(|top| *top > TOLERANCE) } else { items.iter().rev().map(|item| -item.top).find(|distance| *distance > TOLERANCE) }
 }
 
 /// The gaps on and around the screen, as far as all pages are loaded. None if a page on the screen isn't.
@@ -180,7 +276,7 @@ mod tests {
 
     #[test]
     fn taps_stop_before_partly_visible_panels() {
-        let next = |items: &[LongStripItem]| long_strip_scroll_distance(items.to_vec(), 1000.0, STEP, true).round();
+        let next = |items: &[LongStripItem]| long_strip_scroll_distance(items.to_vec(), 1000.0, true, LongStripTap::default()).round();
         assert_eq!(next(&[page(0.0, 3000.0, &[(600.0, 700.0)])]), 660.0, "to the start of the panel at the lower edge");
         assert_eq!(next(&[page(0.0, 3000.0, &[(600.0, 700.0), (900.0, 1800.0)])]), 1760.0, "past an empty area");
         assert_eq!(next(&[page(0.0, 5000.0, &[(2500.0, 2600.0)])]), 770.0, "a tall panel in two equal steps");
@@ -192,10 +288,26 @@ mod tests {
     }
 
     #[test]
+    fn taps_can_go_from_page_to_page() {
+        let short = [page(-300.0, 600.0, &[]), page(300.0, 600.0, &[]), page(900.0, 600.0, &[])];
+        let scroll = |items: &[LongStripItem], is_forward, tap| long_strip_scroll_distance(items.to_vec(), 1000.0, is_forward, tap);
+        assert_eq!([LongStripTap::Page, LongStripTap::FittingPage].map(|tap| (scroll(&short, true, tap), scroll(&short, false, tap))), [(300.0, 300.0); 2]);
+        let at_top = [page(-600.0, 600.0, &[]), page(1.0, 600.0, &[]), page(601.0, 600.0, &[])];
+        assert_eq!((scroll(&at_top, true, LongStripTap::Page), scroll(&at_top, false, LongStripTap::Page)), (601.0, 600.0), "a page at the top is behind the user");
+        let tall = [page(0.0, 1900.0, &[]), page(1900.0, 1900.0, &[])];
+        assert_eq!((scroll(&tall, true, LongStripTap::Page), scroll(&tall, true, LongStripTap::FittingPage)), (STEP, STEP));
+        let near_end = [page(-700.0, 1900.0, &[]), page(1200.0, 1900.0, &[])];
+        assert_eq!((scroll(&near_end, true, LongStripTap::Page), scroll(&near_end, true, LongStripTap::FittingPage)), (200.0, STEP), "to the end of the page, then on");
+        let end = [page(-900.0, 1900.0, &[]), page(1000.0, 1900.0, &[])];
+        assert_eq!((scroll(&end, true, LongStripTap::Page), scroll(&end, true, LongStripTap::FittingPage)), (1000.0, STEP));
+        assert_eq!(scroll(&[page(0.0, 800.0, &[])], true, LongStripTap::Page), STEP, "the last page");
+    }
+
+    #[test]
     fn scrolling_back_mirrors_scrolling_forward() {
         let items = [page(-3000.0, 4000.0, &[(3300.0, 3400.0)])];
         // The gap is 300 below the top of the screen, and the panel above it ends at the lower edge.
-        assert_eq!(long_strip_scroll_distance(items.to_vec(), 1000.0, STEP, false).round(), 660.0);
+        assert_eq!(long_strip_scroll_distance(items.to_vec(), 1000.0, false, LongStripTap::default()).round(), 660.0);
     }
 
     #[test]
@@ -215,7 +327,7 @@ mod tests {
             }
             let mut top = 0.0;
             while top < 7000.0 {
-                let step = long_strip_scroll_distance(vec![page(-top, 12_000.0, &gaps)], 1000.0, STEP, true);
+                let step = long_strip_scroll_distance(vec![page(-top, 12_000.0, &gaps)], 1000.0, true, LongStripTap::default());
                 assert!(step >= 200.0, "every tap scrolls");
                 let (from, to) = (top + 1000.0, top + step);
                 assert!(to <= from || gaps.iter().any(|b| b.0 <= from && b.1 >= to), "{from} to {to} was never visible");

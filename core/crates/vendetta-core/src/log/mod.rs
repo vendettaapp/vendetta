@@ -2,6 +2,7 @@
 //! opened. A thread of its own writes it, so that nobody waits for the disk.
 
 mod files;
+mod frames;
 mod redaction;
 mod repeats;
 mod report;
@@ -24,6 +25,7 @@ use crate::settings::options::choices;
 use crate::t;
 use self::files::{LogFiles, StoredEntry, read_all};
 use self::redaction::redact;
+pub use self::frames::{FrameReport, report_frames};
 pub(crate) use self::redaction::{hide_host_of, hide_name, hide_secret, mark_private, mark_title};
 use self::redaction::{DETAIL_MARKS, TITLE_MARKS, remove_details, remove_titles};
 use self::repeats::{Fold, Repeats, Repetition, repeat_key};
@@ -77,6 +79,8 @@ choices! {
         Database = t::log::DATABASE,
         /// Jobs and checks, and what the system allows in the background.
         Background = t::log::BACKGROUND_WORK,
+        /// Seconds in which frames were dropped, and where the user was, which can be the title of a series.
+        Frames = t::log::DROPPED_FRAMES,
     }
 }
 impl LogOption {
@@ -92,12 +96,13 @@ impl LogOption {
             Self::Interface => t::log::PAGES_AND_TAPS_TEXT,
             Self::Database => t::log::DATABASE_TEXT,
             Self::Background => t::log::BACKGROUND_WORK_TEXT,
+            Self::Frames => t::log::DROPPED_FRAMES_TEXT,
         }
         .get()
     }
     /// Whether what it logs can't be made safe to share.
     pub(crate) fn is_private(self) -> bool {
-        matches!(self, Self::NetworkRequests | Self::NetworkContents | Self::Sources | Self::Interface)
+        matches!(self, Self::NetworkRequests | Self::NetworkContents | Self::Sources | Self::Interface | Self::Frames)
     }
     fn bit(self) -> u32 {
         1 << self as u32

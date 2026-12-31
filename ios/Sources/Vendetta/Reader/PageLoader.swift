@@ -39,14 +39,16 @@ final class PageLoader {
     /// Called when the image URLs of this chapter have expired.
     var onUrlsExpired: ((String) -> Void)?
     private var isClosed = false
-    /// Pages whose thumbnails are visible. Their downloads continue even if the pages aren't in `pagesToLoad`.
-    private var thumbnailRequests: Set<String> = []
+    /// Pages whose thumbnails are visible, and images that are measured. Their downloads continue even if the pages aren't in `pagesToLoad`.
+    private let pinnedDownloads = NSCountedSet()
     private var downloads: [String: Task<Void, Error>] = [:]
     private var queue: [ReaderPage] = []
     /// Counts the calls of `load`.
     private var loadRevision = 0
     /// Pages to decode before they are visible.
-    private var pagesToDecode: (pages: [ReaderPage], options: RenderOptions) = ([], RenderOptions())
+    private var pagesToDecode: [(page: ReaderPage, options: RenderOptions)] = []
+    /// The borders of the pages, by chapter and crop strength.
+    private var chapterCrops: [String: ChapterCrop] = [:]
     private var decodeAheadTasks: [String: Task<Void, Never>] = [:]
     private let decodedPages: NSCache<NSString, DecodedPage> = {
         let cache = NSCache<NSString, DecodedPage>()
@@ -58,6 +60,8 @@ final class PageLoader {
     private var decodeTasks: [String: Task<DecodedPage, Error>] = [:]
     /// Decoding several long strips at once would exceed the memory limit of iOS.
     private static let decodeSemaphore = AsyncSemaphore(isLowMemoryDevice ? 1 : 2)
+    /// One at a time, as pages that are decoded at the same time need the crops of the same others.
+    private static let measureSemaphore = AsyncSemaphore(1)
 
     private static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
@@ -96,7 +100,8 @@ final class PageLoader {
     }
     /// Measures the first cached pages before a chapter shows, to choose its mode. `waitsForDownload` gives two pages up to 0.9 seconds to load.
     func measureFirstPages(_ pages: [ReaderPage], waitsForDownload: Bool) async {
-        let awaited = waitsForDownload ? Array(pages.prefix(2)) : []
+        let awaited = waitsForDownload ? Array(pages.filter { !$0.isUndecided }.prefix(2)) : []
+        let pages = pages.filter { !$0.isUndecided }
         for page in awaited where !isCached(page) && downloads[page.cacheName] == nil { startDownload(page) }
         for _ in 0..<30 where !awaited.allSatisfy(isCached) { try? await Task.sleep(for: .seconds(0.03)) }
         for page in pages.prefix(5) {
@@ -105,6 +110,7 @@ final class PageLoader {
     }
     /// Reads the size of a page before it is visible, so that a long strip doesn't jump while scrolling.
     private func measure(_ page: ReaderPage) async {
+        if page.isUndecided { return }
         if page.size == nil, let size = await Self.imageSize(visibleFile(page)), page.size == nil { page.size = size } else if !needsSpreadDetection(page) { return }
         // parity: reader.whole-drawings
         if needsSpreadDetection(page) { page.isDoubleSpread = await Self.loadGrayscaleCopy(visibleFile(page)).map(VendettaCore.isDoubleSpread) ?? true }
@@ -136,7 +142,7 @@ final class PageLoader {
     func eraseHiddenParts(_ page: ReaderPage) async {
         // The system may have deleted the copy.
         if let erasedCopyName = page.erasedCopyName, !FileManager.default.fileExists(atPath: Self.erasedCopyPath(page.cacheName, erasedCopyName).path) { page.checkedRevision = -1 }
-        while page.checkedRevision != eraserRevision, isCached(page), !page.isDiscarded, !Task.isCancelled {
+        while page.checkedRevision != eraserRevision, isCached(page), !page.isDiscarded, !page.isUndecided, !Task.isCancelled {
             let (revision, eraser, neighborPartialMatches) = (eraserRevision, eraser, page.neighborPartialMatches)
             let task = eraseTasks[page.cacheName] ?? Task {
                 var result: PageCleaner.Result?
@@ -192,7 +198,9 @@ final class PageLoader {
 
     /// Makes sure that the file is cached and its hidden parts are erased.
     private func prepareFile(_ page: ReaderPage, waitsForRetry: Bool = false) async throws {
+        while page.isUndecided { try await Task.sleep(for: .seconds(0.05)) }
         try await fetch(page, waitsForRetry: waitsForRetry)
+        page.stage = .opening
         await eraseHiddenParts(page)
     }
 
@@ -201,6 +209,22 @@ final class PageLoader {
         try await prepareFile(page)
         guard let copy = await Self.loadGrayscaleCopy(visibleFile(page)) else { throw Self.notAnImageError }
         return copy
+    }
+
+    /// Downloads of these images continue, wherever the user is in the chapter.
+    func pin(_ images: [ReaderPage], isOn: Bool) { images.map(\.cacheName).forEach(isOn ? pinnedDownloads.add : pinnedDownloads.remove) }
+    /// A small grayscale copy of an image from the source, before it is known which pages it has. `nil` for animated images. Meanwhile, `next` are downloaded, too.
+    func imageCopy(_ image: ReaderPage, next: ArraySlice<ReaderPage>) async throws -> GrayscaleImage? {
+        for page in next where !isCached(page) && downloads[page.cacheName] == nil && failedPages[page.cacheName] == nil { startDownload(page) }
+        try await fetch(image, waitsForRetry: false)
+        return await Self.loadGrayscaleCopy(Self.path(image.cacheName))
+    }
+
+    /// The size of an image from the source.
+    func imageSize(_ image: ReaderPage) async throws -> CGSize {
+        try await fetch(image, waitsForRetry: false)
+        guard let size = await Self.imageSize(Self.path(image.cacheName)) else { throw Self.notAnImageError }
+        return size
     }
 
     /// The uncropped page, a grayscale copy to find edges in, and the file of both.
@@ -237,10 +261,13 @@ final class PageLoader {
         let task = Task {
             defer { if !Task.isCancelled { decodeTasks[key] = nil } }
             do {
+                await waitForNeighbor(page, options)
+                // Not below, or no other page could be decoded meanwhile.
+                let croppedOptions = await withChapterCrop(page, options)
                 let decodedPage = try await Self.decodeSemaphore.wait {
                     // Other pages may have become more important. A visible page requests it again.
                     if revision != loadRevision, !pagesToLoad.isEmpty, !pagesToLoad.contains(page) { throw CancellationError() }
-                    return try await Self.decodePage(path, options, maxWidth: limit)
+                    return try await Self.decodePage(path, croppedOptions, maxWidth: limit)
                 }
                 try Task.checkCancellation()
                 decodedPages.setObject(decodedPage, forKey: key as NSString, cost: decodedPage.bytes)
@@ -251,8 +278,10 @@ final class PageLoader {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                // The file isn't an image, so it has to be downloaded again. Not if just the copy without hidden parts was deleted.
-                if !Task.isCancelled, path == visibleFile(page), FileManager.default.fileExists(atPath: path.path) {
+                if case CoreError.Source(.fileTooLarge, _, _) = error {
+                    if !Task.isCancelled { handleFailure(page, error.core) }
+                } else if !Task.isCancelled, path == visibleFile(page), FileManager.default.fileExists(atPath: path.path) {
+                    // The file isn't an image, so it has to be downloaded again. Not if just the copy without hidden parts was deleted.
                     deleteFile(page)
                     handleFailure(page, nil)
                 }
@@ -263,10 +292,36 @@ final class PageLoader {
         return task
     }
 
+    // parity: reader.crop-alike
+    /// The border can only be the same on both pages of a pair if both are here. A page never waits long for the other one.
+    private func waitForNeighbor(_ page: ReaderPage, _ options: RenderOptions) async {
+        guard let index = options.neighbor, let neighbor = pagesToLoad.first(where: { $0.chapter == page.chapter && $0.sourceIndex == Int(index) }) else { return }
+        for _ in 0..<60 where !isCached(neighbor) && failedPages[neighbor.cacheName] == nil && !Task.isCancelled { try? await Task.sleep(for: .seconds(0.05)) }
+    }
+    /// Adds how much to cut off this page so that it matches its chapter. Before a page that nobody waits for, the next ones are measured, too.
+    func withChapterCrop(_ page: ReaderPage, _ options: RenderOptions) async -> RenderOptions {
+        guard options.processing.matchesChapter else { return options }
+        let key = "\(page.chapter) \(options.processing.cropStrength)"
+        let crop = chapterCrops[key] ?? ChapterCrop(strength: options.processing.cropStrength)
+        chapterCrops[key] = crop
+        let nextPages = pagesToLoad.filter { $0.chapter == page.chapter && $0 != page && !$0.isUndecided && isCached($0) }
+        let neighbor = nextPages.filter { options.neighbor == UInt32($0.sourceIndex) }
+        let isVisible = pagesToLoad.first.map { $0 == page || neighbor.contains($0) } ?? true
+        for measuredPage in [page] + neighbor + (isVisible ? [] : nextPages.prefix(8)) where !crop.isMeasured(page: UInt32(measuredPage.sourceIndex)) {
+            try? await Self.measureSemaphore.wait {
+                guard !crop.isMeasured(page: UInt32(measuredPage.sourceIndex)), let copy = await Self.loadGrayscaleCopy(visibleFile(measuredPage)) else { return }
+                crop.measure(page: UInt32(measuredPage.sourceIndex), copy: copy)
+            }
+        }
+        var options = options
+        options.processing.margins = crop.margins(page: UInt32(page.sourceIndex), neighbor: options.neighbor)
+        return options
+    }
+
     // parity: reader.zoom
     /// For zooming in. Not cached, as it takes as much memory as several pages. Nil if the file has no higher resolution.
     func fullResolutionPage(_ page: ReaderPage, _ options: RenderOptions, sharperThan current: DecodedPage) async -> DecodedPage? {
-        let path = visibleFile(page)
+        let (path, options) = (visibleFile(page), await withChapterCrop(page, options))
         let decodedPage = try? await Self.decodeSemaphore.wait { try await Self.decodePage(path, options, maxWidth: Self.maxWidth * 2.5, maxPixels: Self.maxPixels / 2) }
         return decodedPage.flatMap { $0.size.width > current.size.width ? $0 : nil }
     }
@@ -296,8 +351,9 @@ final class PageLoader {
     }
 
     func thumbnail(_ page: ReaderPage, pixels: Int) async throws -> UIImage {
-        thumbnailRequests.insert(page.cacheName)
-        defer { thumbnailRequests.remove(page.cacheName) }
+        let names = [page.cacheName] + page.pieces.map(\.image.cacheName)
+        names.forEach(pinnedDownloads.add)
+        defer { names.forEach(pinnedDownloads.remove) }
         // Pages to read have priority.
         while !isCached(page), downloads.count >= 4 { try await Task.sleep(for: .seconds(0.15)) }
         try await prepareFile(page, waitsForRetry: true)
@@ -305,23 +361,28 @@ final class PageLoader {
     }
 
     /// Loads these pages in this order and cancels other downloads. `pagesToDecode` are also decoded before they are visible.
-    func load(_ pages: [ReaderPage], decoding pagesToDecode: [ReaderPage], _ options: RenderOptions) {
-        (pagesToLoad, self.pagesToDecode) = (pages, (pagesToDecode, options))
+    func load(_ pages: [ReaderPage], decoding pagesToDecode: [(page: ReaderPage, options: RenderOptions)]) {
+        (pagesToLoad, self.pagesToDecode) = (pages, pagesToDecode)
         loadRevision += 1
-        for (file, task) in decodeAheadTasks where !pagesToDecode.contains(where: { $0.cacheName == file }) {
+        for (file, task) in decodeAheadTasks where !pagesToDecode.contains(where: { $0.page.cacheName == file }) {
             task.cancel()
             decodeAheadTasks[file] = nil
         }
-        let files = Set(pages.map(\.cacheName))
-        for (file, task) in downloads where !files.contains(file) && !thumbnailRequests.contains(file) {
+        let files = Set(pages.flatMap { [$0.cacheName] + $0.pieces.map(\.image.cacheName) })
+        for (file, task) in downloads where !files.contains(file) && !pinnedDownloads.contains(file) {
             task.cancel()
             downloads[file] = nil
         }
         queue = []
         for page in pages where downloads[page.cacheName] == nil {
+            // The end of an image that waits for the next one.
+            if page.isUndecided, !page.pieces.isEmpty { continue }
             if !isCached(page) {
                 // Failed downloads are retried separately.
-                if failedPages[page.cacheName] == nil { queue.append(page) }
+                if failedPages[page.cacheName] == nil {
+                    page.stage = .queued
+                    queue.append(page)
+                }
             } else if page.size == nil || page.checkedRevision != eraserRevision || needsSpreadDetection(page) {
                 Task {
                     await eraseHiddenParts(page)
@@ -330,12 +391,11 @@ final class PageLoader {
             }
         }
         startNextDownloads()
-        pagesToDecode.forEach(decodeAhead)
+        for (page, _) in pagesToDecode { decodeAhead(page) }
     }
     /// Does nothing until the page is downloaded.
     private func decodeAhead(_ page: ReaderPage) {
-        let options = pagesToDecode.options
-        guard pagesToDecode.pages.contains(page), decodeAheadTasks[page.cacheName] == nil, isCached(page), cachedPage(page, options) == nil else { return }
+        guard let options = pagesToDecode.first(where: { $0.page == page })?.options, decodeAheadTasks[page.cacheName] == nil, isCached(page), cachedPage(page, options) == nil else { return }
         decodeAheadTasks[page.cacheName] = Task {
             // The visible page has to be decoded first. Otherwise it would wait for this one.
             let visiblePage = pagesToLoad.first ?? page
@@ -352,6 +412,7 @@ final class PageLoader {
 
     /// Deletes the files of a page, so that it is downloaded again.
     func reload(_ page: ReaderPage) {
+        for (image, _) in page.pieces { reload(image) }
         downloads[page.cacheName]?.cancel()
         downloads[page.cacheName] = nil
         for (key, task) in decodeTasks where key.hasPrefix("\(page.cacheName) ") {
@@ -362,19 +423,20 @@ final class PageLoader {
         (page.size, page.isLoaded, page.progress, page.error) = (nil, false, 0, nil)
         failedPages.removeValue(forKey: page.cacheName)?.retryTask.cancel()
         cachedKeys.removeValue(forKey: page.cacheName)?.forEach { decodedPages.removeObject(forKey: $0 as NSString) }
+        chapterCrops = [:]
     }
 
     /// Keeps downloaded pages, but not their copies without hidden parts.
     private func deleteFile(_ page: ReaderPage) {
         if let erasedCopyName = page.erasedCopyName { try? FileManager.default.removeItem(at: Self.erasedCopyPath(page.cacheName, erasedCopyName)) }
-        if page.url != nil { try? FileManager.default.removeItem(at: Self.path(page.cacheName)) }
+        if page.url != nil || !page.pieces.isEmpty { try? FileManager.default.removeItem(at: Self.path(page.cacheName)) }
         (page.erasedCopyName, page.checkedRevision) = (nil, eraser == nil ? eraserRevision : -1)
     }
 
     /// Has to be called when the chapters of these pages are closed.
     func cancel(_ pages: [ReaderPage]) {
         for page in pages { page.isDiscarded = true }
-        (queue, pagesToLoad, pendingInpaints, pagesToDecode.pages) = ([], [], [], [])
+        (queue, pagesToLoad, pendingInpaints, pagesToDecode, chapterCrops) = ([], [], [], [], [:])
         eraseAllTask?.cancel()
         decodeAheadTasks.values.forEach { $0.cancel() }
         downloads.values.forEach { $0.cancel() }
@@ -400,6 +462,7 @@ final class PageLoader {
     }
     @discardableResult
     private func startDownload(_ page: ReaderPage) -> Task<Void, Error> {
+        page.stage = .downloading
         let task = Task {
             do {
                 try await download(page)
@@ -454,9 +517,11 @@ final class PageLoader {
     // parity: reader.retries
     /// Schedules the next attempt. `error` is nil if the file isn't an image.
     private func handleFailure(_ page: ReaderPage, _ error: CoreError?) {
-        let failure = retryTracker.recordFailure(chapter: page.chapter, page: page.cacheName, error: error, isDownloaded: page.url == nil)
+        let failure = retryTracker.recordFailure(chapter: page.chapter, page: page.cacheName, error: error, isDownloaded: !page.isFromSource)
         let pageError = error ?? Self.notAnImageError
+        page.stage = .retrying
         if failure.showsError { page.error = pageError }
+        page.isMissing = failure.isMissing
         failedPages[page.cacheName]?.retryTask.cancel()
         failedPages[page.cacheName] = FailedPage(page: page, error: pageError, retryTask: Task {
             try? await Task.sleep(for: .seconds(failure.retryAfterSeconds ?? 86_400))
@@ -468,6 +533,7 @@ final class PageLoader {
         failedPages.removeValue(forKey: page.cacheName)?.retryTask.cancel()
         // Pages that aren't needed anymore aren't loaded again.
         if pagesToLoad.contains(page), !isCached(page) {
+            page.stage = .queued
             queue.insert(page, at: 0)
             startNextDownloads()
         }
@@ -491,6 +557,7 @@ final class PageLoader {
     }
 
     private func download(_ page: ReaderPage) async throws {
+        if !page.pieces.isEmpty { return try await join(page) }
         guard let url = page.url else { throw CoreError.Plugin(reason: T.downloads.pageNotHere) }
         let body: Data
         if url.scheme == ExtensionImage.scheme {
@@ -508,6 +575,29 @@ final class PageLoader {
         }
         try Task.checkCancellation()
         try await Self.write(body, to: Self.path(page.cacheName))
+    }
+}
+
+/// Pages that are joined from parts of images.
+// parity: reader.separate-pages
+private extension PageLoader {
+    /// Writes the page into a file of its own. After that, it is like any other page.
+    func join(_ page: ReaderPage) async throws {
+        var sizes: [CropPage] = []
+        for (image, _) in page.pieces {
+            try await fetch(image, waitsForRetry: false)
+            guard let size = await Self.imageSize(Self.path(image.cacheName)) else {
+                // It has to be downloaded again.
+                deleteFile(image)
+                throw Self.notAnImageError
+            }
+            sizes.append(CropPage(width: UInt32(size.width), height: UInt32(size.height)))
+        }
+        let plan = planJoinedPage(pieces: page.pieces.map(\.piece), sizes: sizes)
+        let (files, allSizes) = (page.pieces.map { Self.path($0.image.cacheName) }, sizes)
+        let data = try await Self.decodeSemaphore.wait { try await Self.crop(files, allSizes, plan) }
+        try Task.checkCancellation()
+        try await Self.write(data, to: Self.path(page.cacheName))
     }
 }
 

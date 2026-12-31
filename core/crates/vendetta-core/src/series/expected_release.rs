@@ -15,7 +15,7 @@ const MONTHS: [Text; 12] = [t::dates::JANUARY, t::dates::FEBRUARY, t::dates::MAR
 /// The number of recent releases that the estimate is based on.
 const RECENT_RELEASES: usize = 9;
 
-/// The usual number of days between releases. `days` are sorted newest first. `None` if the releases are irregular.
+/// The usual number of days between releases. `days` are different and sorted newest first. `None` if the releases are irregular.
 pub(crate) fn release_interval(days: &[i64]) -> Option<i64> {
     let gaps: Vec<i64> = days.iter().take(RECENT_RELEASES).zip(days.iter().take(RECENT_RELEASES).skip(1)).map(|(a, b)| a - b).collect();
     if gaps.len() < 3 {
@@ -69,21 +69,35 @@ impl Vendetta {
     }
 }
 
+/// Where "Go to Chapter" leads.
+#[derive(Debug, Clone, Default, PartialEq, uniffi::Record)]
+pub struct FoundChapter {
+    pub id: Option<String>,
+    /// Says that nothing matches, or which chapter is meant instead.
+    pub note: Option<String>,
+}
+
 /// Finds the chapter for a number or a part of a title that the user typed. `chapters` are sorted newest first.
 #[uniffi::export]
-pub fn find_chapter(chapters: Vec<Chapter>, text: String) -> Option<String> {
+pub fn find_chapter(chapters: Vec<Chapter>, text: String) -> FoundChapter {
     let query = normalize_text(text.trim());
     if query.is_empty() {
-        return None;
+        return FoundChapter::default();
     }
-    let id = |chapter: &Chapter| Some(chapter.id.clone());
-    if let Some(wanted_number) = parse_number(Some(&query)) {
+    let Some(chapter) = nearest_match(&chapters, &query) else {
+        return FoundChapter { id: None, note: Some(t::chapter_options::NO_CHAPTER_FOUND.get().into()) };
+    };
+    let is_other = parse_number(Some(&query)).is_some_and(|wanted| parse_number(chapter.number.as_deref()) != Some(wanted));
+    FoundChapter { id: Some(chapter.id.clone()), note: is_other.then(|| t::chapter_options::nearest_chapter(&chapter.name, text.trim())) }
+}
+fn nearest_match<'a>(chapters: &'a [Chapter], query: &str) -> Option<&'a Chapter> {
+    if let Some(wanted_number) = parse_number(Some(query)) {
         let numbered = || chapters.iter().filter_map(|chapter| Some((parse_number(chapter.number.as_deref())?, chapter)));
         // If there is no chapter with this number, use the one before it.
         let exact = numbered().find(|(n, _)| *n == wanted_number);
-        return exact.or_else(|| numbered().filter(|(n, _)| *n < wanted_number).max_by(|a, b| a.0.total_cmp(&b.0))).or_else(|| numbered().last()).and_then(|(_, chapter)| id(chapter));
+        return exact.or_else(|| numbered().filter(|(n, _)| *n < wanted_number).max_by(|a, b| a.0.total_cmp(&b.0))).or_else(|| numbered().last()).map(|(_, chapter)| chapter);
     }
-    chapters.iter().find(|chapter| normalize_text(&chapter.name).contains(&query) || chapter.title.as_deref().is_some_and(|t| normalize_text(t).contains(&query))).and_then(id)
+    chapters.iter().find(|chapter| normalize_text(&chapter.name).contains(query) || chapter.title.as_deref().is_some_and(|t| normalize_text(t).contains(query)))
 }
 
 /// Finds the chapters that match a part of a number or a title, in list order, with an exact match of the number first. Titles that the user
@@ -125,7 +139,7 @@ mod tests {
         assert_eq!(text_on("2026-12-26").as_deref(), Some("Next chapter expected around tomorrow"));
         assert_eq!(text_on("2026-12-29").as_deref(), Some("Next chapter expected any day now"));
         assert_eq!(text_on("2027-02-01"), None);
-        assert_eq!(text_on("2026-12-20").as_deref(), Some("Next chapter expected around 27 December"));
+        assert_eq!(text_on("2026-12-20").as_deref(), Some("Next chapter expected around December 27"));
         let irregular = [("5", "2026-12-20"), ("4", "2026-12-18"), ("3", "2026-11-28"), ("2", "2026-07-01"), ("1", "2026-06-30")].map(|(n, d)| chapter(n, d));
         assert_eq!(estimate_release(&irregular, parse_day("2026-12-21").unwrap()), None);
     }
@@ -152,10 +166,12 @@ mod tests {
         let mut chapters = vec![chapter("12", "x"), chapter("10.5", "x"), chapter("10", "x"), chapter("2", "x")];
         chapters[1].title = Some("The Café".into());
         let find = |text: &str| find_chapter(chapters.clone(), text.into());
-        for (text, id) in [("10", "c10"), ("11", "c10.5"), ("99", "c12"), ("1", "c2"), ("cafe", "c10.5")] {
-            assert_eq!(find(text).as_deref(), Some(id), "{text}");
+        for (text, id, note) in [("10", "c10", None), ("11", "c10.5", Some("There is no chapter 11. The nearest is Chapter 10.5.")), ("99", "c12", Some("There is no chapter 99. The nearest is Chapter 12.")),
+            ("1", "c2", Some("There is no chapter 1. The nearest is Chapter 2.")), ("cafe", "c10.5", None)] {
+            assert_eq!(find(text), FoundChapter { id: Some(id.into()), note: note.map(Into::into) }, "{text}");
         }
-        assert_eq!(find("nothing"), None);
+        assert_eq!((find("nothing").id, find("nothing").note.as_deref()), (None, Some("No chapter has this number or title.")));
+        assert_eq!(find(" "), FoundChapter::default());
         chapters[1].subtitle = chapters[1].title.clone();
         chapters.insert(0, chapter("112", "x"));
         let search = |text: &str| search_chapters(chapters.clone(), text.into()).join(" ");

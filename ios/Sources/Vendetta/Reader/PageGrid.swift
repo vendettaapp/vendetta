@@ -26,11 +26,7 @@ struct PageGrid: View {
                     }
                     .padding(16)
                 }
-                .task {
-                    // Before that the sheet has no size, so the grid can't scroll to a row.
-                    try? await Task.sleep(for: .seconds(0.05))
-                    proxy.scrollTo(model.sourceIndex(in: chapter, model.page), anchor: .center)
-                }
+                .opens(at: model.sourceIndex(in: chapter, model.page), proxy)
             }
             .safeAreaInset(edge: .bottom) { if let selectedPages { bar(chapter.allPages.filter { selectedPages.contains($0.sourceIndex) }, shown) } }
             .navigationTitle(T.reader.pages)
@@ -65,6 +61,7 @@ struct PageGrid: View {
                     dismiss()
                     model.scrub(to: page.index)
                 } label: { tile }
+                .accessibilityAddTraits(isCurrent ? .isSelected : [])
                 .contextMenu { Button(T.reader.hideOnlyHere, systemImage: "rectangle.slash") { model.skipPages([page]) } }
             } else {
                 Menu { Button(T.reader.showAgain, systemImage: "eye") { model.restorePages([page]) } } label: { tile }
@@ -146,6 +143,7 @@ struct ThumbnailStrip: View {
                         .buttonStyle(.plain)
                         .zIndex(isCurrent ? 1 : 0)
                         .accessibilityLabel(T.reader.page(number: page.index + 1))
+                        .accessibilityAddTraits(isCurrent ? .isSelected : [])
                     }
                 }
                 .scrollTargetLayout()

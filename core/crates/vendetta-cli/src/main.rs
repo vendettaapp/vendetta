@@ -12,6 +12,7 @@
 //!     vendetta-cli read SERVER SOURCE              lists the source's settings and saves each unchanged
 //!     vendetta-cli read SERVER SOURCE "solo"       goes from searching to a page image
 //!     vendetta-cli komga SERVER USER PASSWORD | kavita SERVER KEY [SOURCE ["solo"]]    the same for a server with own comics
+//!     vendetta-cli komga SERVER USER PASSWORD every [images] [TITLE]    tries all lists and filters, lists the chapters of every or one series, and measures both
 //!     vendetta-cli device INDEX EXTENSION [SOURCE ["solo"]]    the same without a server
 //!     vendetta-cli device INDEX EXTENSION browse [TITLE]           the app without a tracker, from the first page to a chapter
 //!
@@ -233,6 +234,79 @@ async fn browse(core: &Vendetta, query: &str) -> Result<()> {
     Ok(())
 }
 
+/// Goes through a whole server the way the app does: all lists to their end, all filters, all series, and with `images` every page of every chapter.
+async fn every_series(core: &Vendetta, with_images: bool, title: Option<&str>) -> Result<()> {
+    let tracker = || "app.sources".to_owned();
+    let home = core.fetch_page(tracker(), page_ref("home")).await?;
+    let rail = home.sections.into_iter().next_back().ok_or_else(|| problem("no sections"))?;
+    let Some(Action::OpenPage { page }) = rail.see_all else { return Err(problem("the rail leads nowhere")) };
+    let source = FilterValue::Select { value: page.params["source"].clone() };
+    let mut every: Vec<SeriesItem> = vec![];
+    for list in ["latest", "popular"] {
+        let (start, mut cursor, mut found, mut requests) = (Instant::now(), None, vec![], 0);
+        loop {
+            let selected = HashMap::from([("list".to_owned(), list.to_owned())]);
+            let content = core.fetch_section(tracker(), page.clone(), "list".into(), selected, cursor).await?;
+            if let Component::Series(s) = content.component { found.extend(s.items) }
+            (cursor, requests) = (content.cursor, requests + 1);
+            if cursor.is_none() { break }
+        }
+        println!("{list}: {} series in {requests} requests, {:?}, first {:?}", found.len(), start.elapsed(), found.iter().take(3).map(|s| &s.title).collect::<Vec<_>>());
+        every = found;
+    }
+    let chosen = HashMap::from([("source".to_owned(), source.clone())]);
+    let count = |values: HashMap<String, FilterValue>| async move {
+        let (mut cursor, mut found) = (None, vec![]);
+        loop {
+            let results = core.search(tracker(), String::new(), values.clone(), cursor).await?;
+            found.extend(results.items.into_iter().map(|i| i.title));
+            cursor = results.cursor;
+            if cursor.is_none() || found.len() >= 200 { return Ok::<_, CoreError>(found) }
+        }
+    };
+    for filter in core.fetch_search_filters(tracker(), chosen.clone()).await? {
+        let choices = match filter {
+            Filter::Select { id, title, options } if id != "source" => options.into_iter().map(|o| (id.clone(), format!("{title} = {}", o.title), FilterValue::Select { value: o.id })).collect(),
+            Filter::MultiSelect { id, title, options, .. } => options.into_iter().take(12).flat_map(|o| [
+                (id.clone(), format!("{title} = {}", o.title), FilterValue::MultiSelect { include: vec![o.id.clone()], exclude: vec![] }),
+                (id.clone(), format!("{title} without {}", o.title), FilterValue::MultiSelect { include: vec![], exclude: vec![o.id] }),
+            ]).collect(),
+            _ => vec![],
+        };
+        for (id, name, value) in choices {
+            let start = Instant::now();
+            match count(chosen.clone().into_iter().chain([(id, value)]).collect()).await {
+                Ok(found) => println!("{name}: {}, {:?}, first {:?}", found.len(), start.elapsed(), found.iter().take(2).collect::<Vec<_>>()),
+                Err(e) => println!("{name}: {e}"),
+            }
+        }
+    }
+    for item in every.into_iter().filter(|i| title.is_none_or(|t| i.title == t)) {
+        let start = Instant::now();
+        println!("\n{}", item.title);
+        match core.fetch_series(tracker(), item.id.clone()).await {
+            Ok(s) => println!("  {:?} {:?} {:?} {:?}", s.info.status, s.info.authors, s.info.genres, s.info.reading),
+            Err(e) => println!("  {e}"),
+        }
+        for link in core.source_links(tracker(), item.id.clone())? {
+            let chapters = core.fetch_source_chapters(link.clone(), false).await?;
+            println!("  {} chapters in {:?}", chapters.len(), start.elapsed());
+            for chapter in chapters.iter().take(60) {
+                let pages = if with_images { core.fetch_chapter_pages(link.clone(), chapter.clone()).await } else { Ok(vec![]) };
+                let mut sizes = vec![];
+                for page in pages.iter().flatten() {
+                    sizes.push(core.fetch_extension_image(page.clone(), true).await.map(|image| (image.len(), image[..image.len().min(4)].to_vec())));
+                }
+                let failed: Vec<_> = sizes.iter().filter_map(|s| s.as_ref().err()).collect();
+                println!("    {:40} volume {:?} number {:?} {:?}: {} pages {:?} {failed:?} {}", chapter.name, chapter.volume, chapter.number, chapter.released_at, sizes.len(), sizes.iter().flatten().next(), pages.err().map_or(String::new(), |e| e.to_string()));
+            }
+        }
+        let own = core.fetch_chapters(tracker(), item.id.clone(), "en".into()).await?;
+        println!("  in the app: {:?}", own.iter().take(20).map(|c| c.name.as_str()).collect::<Vec<_>>());
+    }
+    Ok(())
+}
+
 async fn connect(core: &Vendetta, kind: ServerKind, address: &str, user: &str, password: &str) -> Result<SourceServer> {
     let entry = ServerInput { kind, url: address.into(), remote_url: String::new(), user_name: user.into(), password: password.into() };
     core.connect_server(entry, None).await
@@ -240,6 +314,9 @@ async fn connect(core: &Vendetta, kind: ServerKind, address: &str, user: &str, p
 
 /// Does what the app does between "Link Source" and the first page.
 async fn read(core: &Vendetta, place: SourceBackend, rest: &[&str]) -> Result<()> {
+    if let ["every", rest @ ..] = rest {
+        return every_series(core, rest.contains(&"images"), rest.iter().find(|a| **a != "images").copied()).await;
+    }
     let sources = core.reading_sources(place).await?;
     let find = |id: &str| {
         let found = sources.iter().find(|s| s.id == id || s.name.eq_ignore_ascii_case(id));
@@ -397,7 +474,7 @@ async fn demo(core: &Vendetta, tracker: &str, file: &str) -> Result<()> {
             core.record_reading(id(), item.clone(), place, 300)?;
         }
         if let Some(c) = chapters.first() {
-            core.add_bookmark(id(), Bookmark { item: item.clone(), chapter: c.id.clone(), name: c.name.clone(), added_at: 0 })?;
+            core.set_bookmarks(id(), item.clone(), vec![NamedChapter { id: c.id.clone(), name: c.name.clone() }], true)?;
         }
     }
     std::fs::write(file, core.create_backup()?).map_err(problem)

@@ -53,7 +53,7 @@ struct SectionScreen: View {
                     .keyboardType(.asciiCapable)
                     .focused($isWriting)
                     .accessibilityLabel(T.pageEditor.code)
-            } header: { Text(T.pageEditor.code) } footer: { Text(T.pageEditor.codeExplained) }
+            } header: { Text(T.pageEditor.code).muted() } footer: { Text(T.pageEditor.codeExplained).muted() }
             SwiftUI.Section {
                 if text.isEmpty {
                     Button(T.pageEditor.startWithAnExample) { text = Self.codeExample }

@@ -4,12 +4,15 @@ import VendettaCore
 /// How a page is decoded and processed.
 nonisolated struct RenderOptions: Hashable {
     var region = PageRegion.whole
-    var processing = PageProcessing(crops: false, cropsSidesOnly: false, cropStrength: .medium, shortensGaps: false, whitensPaper: false, darkensPaper: false, detectsPaperColor: false, detectsGaps: false, detectsPanels: false, isRightToLeft: false)
+    var processing = PageProcessing(crops: false, cropsSidesOnly: false, cropStrength: .medium, margins: nil, matchesChapter: false, shortensGaps: false, whitensPaper: false, darkensPaper: false, detectsPaperColor: false, detectsGaps: false, detectsPanels: false, isRightToLeft: false)
     var sharpensImage = false
     var fullSize = false
+    /// The index of the page next to it, if both are cropped alike.
+    var neighbor: UInt32?
     /// Part of the cache key.
     var name: String {
-        "\(region)\(processing.cropStrength)" + [processing.crops, processing.cropsSidesOnly, processing.shortensGaps, processing.whitensPaper, processing.darkensPaper, processing.detectsPaperColor, processing.detectsGaps, processing.detectsPanels, processing.isRightToLeft, sharpensImage, fullSize].map { $0 ? "1" : "0" }.joined()
+        let margins = processing.margins.map { "\($0.left).\($0.top).\($0.right).\($0.bottom)" } ?? ""
+        return "\(region)\(processing.cropStrength)\(margins)\(neighbor.map { "n\($0)" } ?? "")" + [processing.matchesChapter, processing.crops, processing.cropsSidesOnly, processing.shortensGaps, processing.whitensPaper, processing.darkensPaper, processing.detectsPaperColor, processing.detectsGaps, processing.detectsPanels, processing.isRightToLeft, sharpensImage, fullSize].map { $0 ? "1" : "0" }.joined()
     }
 }
 

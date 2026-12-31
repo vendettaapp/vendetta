@@ -12,6 +12,7 @@ struct FilterBar: View {
     let edit: () -> Void
     @State private var searches = SearchHistory(recent: [], saved: [], defaultName: nil)
     private var saved: [SavedSearch] { searches.saved }
+    private var isSaved: Bool { saved.contains { $0.query == query && $0.filters == filters } }
     @State private var isNaming = false
     @State private var name = ""
     @Environment(AppModel.self) private var app
@@ -88,11 +89,13 @@ struct FilterBar: View {
                 // parity: search.notify
                 if settings.notifiesNewChapters, !tracker.isBuiltIn {
                     Menu(T.filters.notifyAboutNew, systemImage: "bell") {
-                        ForEach(saved, id: \.name) { search in
-                            Toggle(search.name, isOn: Binding(get: { search.notifiesNewSeries }, set: { isOn in
-                                app.core.showErrors { try $0.setSearchNotifications(tracker: tracker.id, name: search.name, isOn: isOn) }
-                                reload()
-                            }))
+                        SwiftUI.Section(T.filters.notifyAboutNewText) {
+                            ForEach(saved, id: \.name) { search in
+                                Toggle(search.name, isOn: Binding(get: { search.notifiesNewSeries }, set: { isOn in
+                                    app.core.showErrors { try $0.setSearchNotifications(tracker: tracker.id, name: search.name, isOn: isOn) }
+                                    reload()
+                                }))
+                            }
                         }
                     }
                 }
@@ -106,9 +109,10 @@ struct FilterBar: View {
                 }
             }
         } label: {
-            chip(on: saved.contains { $0.query == query && $0.filters == filters }) { Image(systemName: "bookmark") }
+            chip(on: isSaved) { Image(systemName: "bookmark") }
         }
         .accessibilityLabel(T.filters.savedSearches)
+        .accessibilityAddTraits(isSaved ? .isSelected : [])
     }
 
     private func chip(on: Bool = false, @ViewBuilder _ content: () -> some View) -> some View {

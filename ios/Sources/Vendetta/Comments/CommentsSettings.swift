@@ -9,7 +9,6 @@ struct CommentsSettings: View {
     /// The hidden words as they are being typed.
     @State private var hiddenWords = ""
     @Environment(AppModel.self) private var app
-    @Environment(\.palette) private var palette
 
     var body: some View {
         // `contentRevision` goes up with every change here.
@@ -28,26 +27,12 @@ struct CommentsSettings: View {
                         Label(person, systemImage: "person.slash")
                             .swipeActions { Button(T.common.remove) { update { try $0.setCommentAuthorHidden(person: person, hidden: false) } }.tint(.red) }
                     }
-                } header: { Text(T.comments.hidden) } footer: { Text(T.comments.hiddenText) }
+                } header: { Text(T.comments.hidden).muted() } footer: { Text(T.comments.hiddenText).muted() }
             }
             if !more.isEmpty {
                 SwiftUI.Section(T.common.more) {
                     ForEach(more, id: \.id) { provider in
-                        HStack(spacing: Sizes.gap) {
-                            if let icon = provider.iconUrl {
-                                RemoteImage(icon, size: 30).frame(width: 30, height: 30).clipShape(.rect(cornerRadius: 7, style: .continuous))
-                            } else {
-                                TrackerIcon(path: provider.iconPath, size: 30)
-                            }
-                            VStack(alignment: .leading, spacing: Sizes.lines) {
-                                Text(provider.name)
-                                Text(provider.version == nil ? T.common.needsVendetta(version: provider.needsAppVersion ?? "") : provider.description).font(.footnote).foregroundStyle(.secondary)
-                                if let name = provider.repositoryName { Text(T.common.fromPlace(name: name)).font(.caption).foregroundStyle(.tertiary) }
-                            }
-                            Spacer()
-                            Button { update { _ = try await $0.installCommentsProvider(id: provider.id, repository: provider.repository) } } label: { Text(T.common.add).foregroundStyle(palette.onPrimary) }
-                                .buttonStyle(.borderedProminent).tint(palette.primary).buttonBorderShape(.capsule).disabled(provider.version == nil).accessibilityLabel(T.common.addNamed(name: provider.name))
-                        }
+                        AvailableTrackerRow(offer: provider, iconSize: 30) { update { _ = try await $0.installCommentsProvider(id: provider.id, repository: provider.repository) } }
                     }
                 }
             }
@@ -70,13 +55,13 @@ struct CommentsSettings: View {
                             ProviderIcon(provider: site, size: 30)
                             VStack(alignment: .leading, spacing: Sizes.lines) {
                                 Text(site.name)
-                                Text(site.description).font(.footnote).foregroundStyle(.secondary)
+                                Text(site.description).font(.footnote).muted()
                             }
                         }
                     }
                     .swipeActions { Button(T.common.remove) { update { try await $0.removeCommentsProvider(id: site.id) } }.tint(.red) }
                 }
-            } header: { Text(title) } footer: { if let footer { Text(footer) } }
+            } header: { Text(title).muted() } footer: { if let footer { Text(footer).muted() } }
         }
     }
     private func hideWords() {

@@ -1,6 +1,6 @@
 //! Undoes changes to the library, to series and to the history.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -8,6 +8,8 @@ use serde_json::{Value, json};
 use crate::all_sources::BUILT_IN;
 use crate::library::changed_value;
 use crate::model::SeriesItem;
+use crate::reader::hidden_pages::HiddenPage;
+use crate::sources::progress::RemoteProgress;
 use crate::store::{ActionScope, RowChange, ReadingRow, begin_action};
 use crate::t;
 use crate::{LibraryEntry, Result, Tracking, Vendetta};
@@ -31,6 +33,8 @@ enum UndoAction {
     Logged(i64),
     /// Rows that were removed from the history. The change log doesn't have them.
     RemovedHistory(Vec<ReadingRow>),
+    /// Pages that were shown again, with the times when they were hidden.
+    UnhiddenPages(Vec<(HiddenPage, i64)>),
 }
 
 #[uniffi::export]
@@ -47,6 +51,9 @@ impl Undo {
     }
     pub(crate) fn for_removed_history(rows: Vec<ReadingRow>) -> Arc<Self> {
         Arc::new(Self { label: t::undo::HISTORY_REMOVED.get().into(), action: UndoAction::RemovedHistory(rows) })
+    }
+    pub(crate) fn for_unhidden_pages(pages: Vec<(HiddenPage, i64)>) -> Arc<Self> {
+        Arc::new(Self { label: t::undo::HIDDEN_PARTS_SHOWN.get().into(), action: UndoAction::UnhiddenPages(pages) })
     }
 }
 
@@ -70,6 +77,9 @@ impl Vendetta {
             self.set_tracking(tracker.clone(), item, tracking)?;
             if is_new {
                 self.apply_new_series_placement(&tracker, &id)?;
+                let language = self.chapter_language(owner.clone(), resolved.id.clone(), vec![])?;
+                let chapters = self.cached_chapters(tracker.clone(), id, language).map(|c| c.value).unwrap_or_default();
+                self.count_read_chapters(&owner, &resolved.id, &chapters)?;
             }
             if starts_reread {
                 self.store.start_reread(&owner, &resolved.id, None)?;
@@ -83,6 +93,7 @@ impl Vendetta {
         match &step.action {
             UndoAction::Logged(id) => self.undo_action(*id),
             UndoAction::RemovedHistory(rows) => self.store.restore_history(rows),
+            UndoAction::UnhiddenPages(pages) => pages.iter().try_for_each(|(page, hidden_at)| self.store.add_hidden_page(page, *hidden_at)),
         }
     }
 }
@@ -108,7 +119,11 @@ impl Vendetta {
         Ok(!entries.is_empty() || !others.is_empty())
     }
     pub(crate) fn undo_action(&self, action: i64) -> Result<()> {
-        let (library, others) = self.undoable_changes(self.store.action_changes(action)?)?;
+        let changes = self.store.action_changes(action)?;
+        let series_of = |changes: &mut dyn Iterator<Item = &EntryChange>| changes.map(|e| (e.tracker.clone(), e.item.id.clone())).collect::<HashSet<_>>();
+        let changed_series = series_of(&mut changes.iter().filter_map(EntryChange::from_row).collect::<Vec<_>>().iter());
+        let (library, others) = self.undoable_changes(changes)?;
+        let undone_series = series_of(&mut library.iter());
         match find_category_rename(&others) {
             // Renaming keeps the series that were added since.
             Some((tracker, old_name, new_name)) => self.rename_category_everywhere(&tracker, &new_name, &old_name)?,
@@ -133,7 +148,54 @@ impl Vendetta {
         for change in others.iter().filter(|c| c.table == "series_options") {
             self.update_latest_after_undo(change)?;
         }
+        if !undone_series.is_empty() || !others.is_empty() {
+            for (tracker, series, chapters) in self.store.logged_server_marks(action)? {
+                let key = (tracker, series);
+                // If the library entry was changed again, the chapters stay read.
+                if undone_series.contains(&key) || !changed_series.contains(&key) {
+                    self.unmark_on_server(&key.0, &key.1, chapters)?;
+                }
+            }
+        }
+        self.report_undone_marks(&others)?;
         self.store.delete_action(action)
+    }
+}
+
+impl Vendetta {
+    /// Takes back that chapters were read because of the number in the library, except for those that were read to the end since.
+    fn unmark_on_server(&self, tracker: &str, series: &str, chapters: Vec<String>) -> Result<()> {
+        let mut here: HashMap<_, _> = self.store.chapter_marks(tracker, series)?.0.into_iter().map(|r| (r.chapter.clone(), r)).collect();
+        let marks = chapters.into_iter().filter_map(|chapter| match here.remove(&chapter) {
+            Some(progress) if progress.is_finished => None,
+            progress => Some((chapter, RemoteProgress::of_mark(false, progress.map_or(0, |r| self.image_position(tracker, series, &r.chapter, r.page, r.page_count).0)))),
+        }).collect();
+        self.queue_marks(tracker, series, &marks)
+    }
+    /// The user's server also got the marks of the chapters.
+    fn report_undone_marks(&self, undone: &[RowChange]) -> Result<()> {
+        let mut by_series: HashMap<i64, HashMap<String, RemoteProgress>> = HashMap::new();
+        for change in undone.iter().filter(|c| c.table == "marks") {
+            let is_finished = |row: &Option<Value>| row.as_ref().is_some_and(|row| row["finished"] == 1);
+            let (Some(series), Some(chapter)) = (change.row()["series"].as_i64(), change.row()["chapter"].as_str()) else { continue };
+            let number = |name: &str| change.before.as_ref().and_then(|row| row[name].as_u64()).unwrap_or(0) as u32;
+            let progress = RemoteProgress { page_count: number("pages"), ..RemoteProgress::of_mark(is_finished(&change.before), number("page")) };
+            by_series.entry(series).or_default().insert(chapter.to_owned(), progress);
+        }
+        if by_series.is_empty() {
+            return Ok(());
+        }
+        for ((tracker, id), number) in self.store.series_numbers()? {
+            // The marks are the same for all trackers of a series.
+            if let Some(mut marks) = by_series.remove(&number) {
+                for (chapter, progress) in &mut marks {
+                    let (page, _) = self.image_position(&tracker, &id, chapter, progress.page, progress.page_count);
+                    *progress = RemoteProgress::of_mark(progress.is_finished, page);
+                }
+                self.queue_marks(&tracker, &id, &marks)?;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -231,7 +293,7 @@ mod tests {
     use super::*;
     use crate::library::organization::Bookmark;
     use crate::tests::Fixture;
-    use crate::{ChapterProgress, TrackingStatus};
+    use crate::{ChapterProgress, NamedChapter, TrackingStatus};
 
     fn item(id: &str) -> SeriesItem {
         SeriesItem { id: id.into(), title: id.into(), ..Default::default() }
@@ -331,7 +393,7 @@ mod tests {
             let tracking = Tracking { status, chapter: chapter.map(str::to_owned), ..Default::default() };
             core.change_tracking(t(), vec![TrackingChange { item: item("a"), tracking: Some(tracking) }]).unwrap().unwrap()
         };
-        let chapter = |id: &str| ChapterProgress { chapter: id.into(), name: id.into(), page: 0, page_offset: 0.0, page_count: 0, is_finished: true, read_at: 0 };
+        let chapter = |id: &str| NamedChapter { id: id.into(), name: id.into() };
         let unread = || core.series_history(t(), "a".into()).unwrap().iter().filter(|r| !r.is_finished).count();
         set(TrackingStatus::Completed, Some("4"));
         core.mark_chapters_read(t(), item("a"), ["1", "2", "3", "4"].map(chapter).to_vec()).unwrap();
@@ -377,7 +439,7 @@ mod tests {
 
         // Undoing a rename also updates filters and settings with the name.
         let filters = HashMap::from([("category".to_owned(), crate::FilterValue::MultiSelect { include: vec!["Best".into()], exclude: vec![] })]);
-        core.save_library_filter(t(), "Mine".into(), filters.clone()).unwrap();
+        core.save_library_filter(t(), "Mine".into(), filters.clone(), crate::LibraryShelf::All).unwrap();
         core.change_setting("newSeries".into(), crate::settings::form::FormValue::Text { text: "in:Best".into() }, Some(t())).unwrap();
         let options = core.app_options().unwrap();
         core.rename_category(t(), "Best".into(), "Top".into()).unwrap();

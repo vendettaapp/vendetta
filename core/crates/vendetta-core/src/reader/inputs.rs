@@ -73,6 +73,9 @@ pub enum ReaderInput {
     Key { key: ReaderKey, is_repeat: bool },
 }
 
+/// For how long a tap can still be meant for a button that was just hidden.
+const HIDDEN_BUTTON_SECONDS: f64 = 0.8;
+
 /// The state of the reader that decides what an input does.
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
 pub struct ReaderState {
@@ -81,13 +84,13 @@ pub struct ReaderState {
     pub is_automatic: bool,
     /// The page is enlarged by a pinch or a double tap.
     pub is_zoomed: bool,
-    /// The controls were hidden automatically less than a second ago.
-    pub has_just_hidden_controls: bool,
+    /// The time since the controls were hidden automatically.
+    pub seconds_since_controls_hid: f64,
 }
 impl ReaderState {
     /// Whether a tap at `y` was meant for a button that was just hidden.
     fn is_tap_on_hidden_button(&self, y: f64) -> bool {
-        self.has_just_hidden_controls && !self.shows_controls && !(0.15..=0.72).contains(&y)
+        self.seconds_since_controls_hid < HIDDEN_BUTTON_SECONDS && !self.shows_controls && !(0.15..=0.72).contains(&y)
     }
 }
 
@@ -274,7 +277,7 @@ mod tests {
     use InputAction::*;
 
     fn state(mode: ReaderMode) -> ReaderState {
-        ReaderState { mode, shows_controls: false, is_automatic: false, is_zoomed: false, has_just_hidden_controls: false }
+        ReaderState { mode, shows_controls: false, is_automatic: false, is_zoomed: false, seconds_since_controls_hid: 100.0 }
     }
     const LTR: ReaderMode = ReaderMode::LeftToRight;
     const RTL: ReaderMode = ReaderMode::RightToLeft;
@@ -311,9 +314,9 @@ mod tests {
     #[test]
     fn taps_on_just_hidden_buttons_show_the_controls() {
         let o = ReaderOptions::default();
-        let tap = |y, just_hid| o.input_action(ReaderInput::Tap { x: 0.9, y }, ReaderState { has_just_hidden_controls: just_hid, ..state(LTR) });
-        assert_eq!([0.05, 0.5, 0.9].map(|y| tap(y, true)), [Some(ToggleControls), Some(Forward), Some(ToggleControls)]);
-        assert_eq!(tap(0.9, false), Some(Forward));
+        let tap = |y, seconds| o.input_action(ReaderInput::Tap { x: 0.9, y }, ReaderState { seconds_since_controls_hid: seconds, ..state(LTR) });
+        assert_eq!([0.05, 0.5, 0.9].map(|y| tap(y, 0.7)), [Some(ToggleControls), Some(Forward), Some(ToggleControls)]);
+        assert_eq!(tap(0.9, 0.9), Some(Forward));
     }
 
     #[test]

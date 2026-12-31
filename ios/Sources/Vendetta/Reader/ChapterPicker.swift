@@ -34,7 +34,7 @@ struct ChapterPicker: View {
                         Text(chapter.link.map { T.reader.chaptersOn(source: $0.sourceName) } ?? T.reader.chaptersOnSource).textCase(nil)
                     }
                 }
-                .onAppear { if let bestMatch { proxy.scrollTo(bestMatch, anchor: .center) } }
+                .opens(at: bestMatch, proxy)
             }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
             .navigationTitle(T.reader.whichOneIs(chapter: chapter.chapter.name))

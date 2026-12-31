@@ -16,6 +16,21 @@ struct LabelValueLayout<Content: View>: View {
     }
 }
 
+/// As wide as its content, up to this. In a row that scrolls sideways, a text would take any width.
+struct WidthLimit: Layout {
+    let limit: CGFloat
+    init(_ limit: CGFloat) { self.limit = limit }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let limited = ProposedViewSize(width: min(proposal.width ?? limit, limit), height: proposal.height)
+        return subviews.first?.sizeThatFits(limited) ?? .zero
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        // One more point, because a size that was rounded down would cut off a text that fits.
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(width: min(bounds.width + 1, limit), height: bounds.height))
+    }
+}
+
 /// Values next to each other in columns of the same width, with lines between them. Where their words don't fit, fewer share a row.
 struct StatCells<Content: View>: View {
     let count: Int
@@ -89,6 +104,8 @@ extension View {
     /// Text that is read stays as narrow as a page on an iPad.
     // parity: app.wide
     func readable() -> some View { frame(maxWidth: Sizes.readable, alignment: .leading) }
+    /// The same for messages and buttons in the middle of a screen.
+    func readableInCenter() -> some View { frame(maxWidth: Sizes.readable).frame(maxWidth: .infinity) }
     /// The same for lists, which still scroll from everywhere.
     func readableList() -> some View { modifier(ReadableList()) }
 }

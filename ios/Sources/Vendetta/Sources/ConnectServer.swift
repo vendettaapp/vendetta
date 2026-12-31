@@ -95,19 +95,19 @@ struct ConnectServer: View {
             }
             .disabled(address.isEmpty || isBusy || form.requiresLogin && (form.userLabel != nil && userName.isEmpty || password.isEmpty && !isKnown))
         } header: {
-            Text(T.sources.server)
+            Text(T.sources.server).muted()
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
                 if let error {
-                    Text(Texts.joinSentences(error.title, error.detail)).foregroundStyle(.red)
+                    Text(error.sentences).foregroundStyle(.red)
                     // Everything else is on this screen.
                     if let step = describeError(error: error).suggestedAction, step.target == .systemSettings { Button(step.label) { Browser.openSystemSettings() }.font(.footnote) }
                 }
-                if needsPassword { Text(T.servers.loginAgain) }
+                if needsPassword { Text(T.servers.loginAgain).muted() }
                 // Android allows that, and warns.
-                if isInsecureUrl(address: address) || isInsecureUrl(address: remoteAddress) { Text(T.device.withoutHttpsOnlyServersOn) }
-                if !remoteAddress.isEmpty { Text(T.servers.awayText) }
-                Text(form.description)
+                if isInsecureUrl(address: address) || isInsecureUrl(address: remoteAddress) { Text(T.device.withoutHttpsOnlyServersOn).muted() }
+                if !remoteAddress.isEmpty { Text(T.servers.awayText).muted() }
+                Text(form.description).muted()
                 if let site = URL(string: form.websiteUrl) { Link(form.websiteLabel, destination: site) }
             }
         }

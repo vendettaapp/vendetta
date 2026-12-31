@@ -197,14 +197,14 @@ private struct LogEntrySheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(entry.heading).font(.footnote).foregroundStyle(.secondary)
+                    Text(entry.heading).font(.footnote).muted()
                     Text(entry.text).font(.footnote.monospaced()).textSelection(.enabled)
-                    if entry.hasPrivateDetails { Label(T.log.hasPrivateDetails, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.secondary) }
+                    if entry.hasPrivateDetails { Label(T.log.hasPrivateDetails, systemImage: "exclamationmark.triangle").font(.footnote).muted() }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading).padding(20)
             }
             .themedBackground(palette)
-            .navigationTitle(entry.date.text(date: .abbreviated, time: .omitted))
+            .navigationTitle(Dates.day(entry.date))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { Button(T.common.copy, systemImage: "doc.on.doc") { UIPasteboard.general.string = "\(entry.heading)\n\(entry.text)" } }

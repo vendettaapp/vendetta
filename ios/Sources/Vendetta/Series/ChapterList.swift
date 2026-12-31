@@ -14,7 +14,7 @@ struct ChapterList: View {
                 // parity: chapters.expected, chapters.time-left
                 let notes = [listed.content.timeLeft, model.expectedRelease].compactMap { $0 }.joined(separator: " · ")
                 if !notes.isEmpty { Text(notes).font(.caption).foregroundStyle(palette.muted).padding(.horizontal, Sizes.margin).padding(.bottom, 10) }
-                if let lacks = model.missingInSources { missingInSourcesNotice(lacks) }
+                if let source = model.sourceWithoutSeries { lostSeriesNotice(source) } else if let lacks = model.missingInSources { missingInSourcesNotice(lacks) }
                 if listed.content.items.isEmpty {
                     if chapters.isEmpty {
                         ContentUnavailableView(T.chapters.noChapters, systemImage: "book.closed", description: model.languages.count > 1 ? Text(T.chapters.nothingIsOutInThis) : nil)
@@ -29,10 +29,15 @@ struct ChapterList: View {
                         }
                     }
                 }
-                rows(listed)
+                Group { if listed.options.layout == .grid { ChapterGrid(model: model, listed: listed) } else { rows(listed) } }
+                    .onGeometryChange(for: Bool.self) { list in
+                        let place = list.frame(in: .global)
+                        return place.minY < -300 && place.maxY > 300
+                    } action: { isDeep in withAnimation(.snappy) { model.isScrolledFar = isDeep } }
             } else if let error = model.error {
                 // Another language may still load.
                 if hasControls { controls(nil).padding(.horizontal, Sizes.margin) }
+                if let source = model.sourceWithoutSeries { lostSeriesNotice(source) }
                 ErrorView(error: error, compact: true) { await model.retry() }
             } else {
                 PlaceholderView(shape: .placeholderShape(.compact))
@@ -59,22 +64,30 @@ struct ChapterList: View {
                 }
             }
         }
-        .onGeometryChange(for: Bool.self) { list in
-            let place = list.frame(in: .global)
-            return place.minY < -300 && place.maxY > 300
-        } action: { isDeep in withAnimation(.snappy) { model.isScrolledFar = isDeep } }
     }
 
     private func swipe(_ swipe: ChapterSwipe, _ chapter: Chapter, _ row: ChapterListItem) -> SwipeAction? {
         guard model.selection == nil, let act = chapterSwipeAction(swipe: swipe, isRead: row.isRead, isBookmarked: row.isBookmarked, isDownloadedOrQueued: model.downloads[row.id] != nil, hasSource: !model.links.isEmpty) else { return nil }
-        return switch act {
-        case .read: SwipeAction(title: T.chapters.markAsRead, symbol: "checkmark", color: palette.primary) { model.markRead([chapter]) }
-        case .unread: SwipeAction(title: T.chapters.markAsUnread, symbol: "arrow.uturn.backward", color: palette.muted) { model.markUnread([chapter]) }
-        case .bookmark: SwipeAction(title: T.chapters.bookmark, symbol: "bookmark", color: palette.link) { model.bookmark([chapter], true) }
-        case .removeBookmark: SwipeAction(title: T.chapters.removeBookmark, symbol: "bookmark.slash", color: palette.muted) { model.bookmark([chapter], false) }
-        case .download: SwipeAction(title: T.chapters.downloadIt, symbol: "arrow.down.circle", color: palette.link) { model.download([chapter]) }
-        case .removeDownload: SwipeAction(title: T.chapters.removeDownload, symbol: "trash", color: .red) { model.removeDownload(chapter) }
+        return SwipeAction(act, palette) {
+            switch act {
+            case .read: model.markRead([chapter])
+            case .unread: model.markUnread([chapter])
+            case .bookmark: model.bookmark([chapter], true)
+            case .removeBookmark: model.bookmark([chapter], false)
+            case .download: model.download([chapter])
+            case .removeDownload: model.removeDownload(chapter)
+            }
         }
+    }
+
+    // parity: sources.lost-series
+    private func lostSeriesNotice(_ source: String) -> some View {
+        VStack(alignment: .leading, spacing: Sizes.lines) {
+            Text(T.chapters.sourceLostSeries(source: source)).font(.footnote).foregroundStyle(palette.muted)
+            Button(T.chapters.findAgain) { model.sources.isLinking = true }.font(.footnote.weight(.semibold)).foregroundStyle(palette.link)
+        }
+        .buttonStyle(.borderless)
+        .padding(.horizontal, Sizes.margin).padding(.bottom, 10)
     }
 
     private func missingInSourcesNotice(_ count: UInt32) -> some View {
@@ -123,7 +136,7 @@ struct ChapterList: View {
         if model.languages.count > 1 {
             Menu {
                 Picker(T.chapters.language, selection: Binding(get: { model.language }, set: { model.choose(language: $0, forAll: false) })) {
-                    ForEach(model.languages.sorted { name($0).localizedCompare(name($1)) == .orderedAscending }, id: \.self) { Text(name($0)).tag($0) }
+                    ForEach(idsByName(names: Dictionary(model.languages.map { ($0, name($0)) }) { a, _ in a }), id: \.self) { Text(name($0)).tag($0) }
                 }
                 if settings.chapterLanguage != model.language {
                     Divider()
@@ -142,6 +155,7 @@ struct ChapterList: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(T.chapters.chapterOptions)
+            .accessibilityAddTraits(model.options.chapterFilter != nil ? .isSelected : [])
         }
     }
 
@@ -224,5 +238,19 @@ struct ChapterListEffects: View {
                 }
             }
             .fullScreenCover(item: $model.activeReader) { ReaderScreen(model: $0) }
+    }
+}
+
+extension SwipeAction {
+    /// For a row that stands for chapters.
+    init(_ act: ChapterSwipeAction, _ palette: Palette, perform: @escaping () -> Void) {
+        self = switch act {
+        case .read: SwipeAction(title: T.chapters.markAsRead, symbol: "checkmark", color: palette.primary, perform: perform)
+        case .unread: SwipeAction(title: T.chapters.markAsUnread, symbol: "arrow.uturn.backward", color: palette.muted, perform: perform)
+        case .bookmark: SwipeAction(title: T.chapters.bookmark, symbol: "bookmark", color: palette.link, perform: perform)
+        case .removeBookmark: SwipeAction(title: T.chapters.removeBookmark, symbol: "bookmark.slash", color: palette.muted, perform: perform)
+        case .download: SwipeAction(title: T.chapters.downloadIt, symbol: "arrow.down.circle", color: palette.link, perform: perform)
+        case .removeDownload: SwipeAction(title: T.chapters.removeDownload, symbol: "trash", color: .red, perform: perform)
+        }
     }
 }

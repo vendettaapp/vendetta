@@ -1,6 +1,7 @@
 //! Crops a part of the pages. It may span several pages, because sources often split a long strip in the middle of a drawing.
 
 use crate::reader::page_edges::PixelRect;
+use crate::reader::rebuilt_pages::PagePiece;
 
 /// Larger images don't fit into the memory of many phones or can't be opened by other apps.
 const MAX_CROP_PIXELS: f64 = 24_000_000.0;
@@ -84,6 +85,25 @@ pub fn plan_crop(pages: Vec<CropPage>, is_stacked: bool, area: CropRect) -> Crop
     CropPlan { width: to_pixels(right, left).max(1), height: to_pixels(bottom, top).max(1), pieces }
 }
 
+/// Plans how to draw the pieces of a page below each other, in the width of the widest one. `sizes` are those of their images.
+#[uniffi::export]
+pub fn plan_joined_page(pieces: Vec<PagePiece>, sizes: Vec<CropPage>) -> CropPlan {
+    let width = sizes.iter().map(|size| size.width).max().unwrap_or(0).max(1);
+    let heights: Vec<f64> = pieces.iter().zip(&sizes).map(|(piece, size)| f64::from(piece.rows.end.saturating_sub(piece.rows.start)) * f64::from(width) / f64::from(size.width.max(1))).collect();
+    let height = heights.iter().sum::<f64>().max(1.0);
+    let scale = (MAX_CROP_PIXELS / (f64::from(width) * height)).sqrt().min(MAX_CROP_SIDE / height).min(1.0);
+    let target_width = ((f64::from(width) * scale).round() as u32).max(1);
+    let mut end = 0.0;
+    let drawn = pieces.iter().zip(&sizes).zip(heights).enumerate().filter_map(|(index, ((piece, size), height))| {
+        let top = (end * scale).round() as u32;
+        end += height;
+        let source_rect = rect_from_edges(0, piece.rows.start.min(size.height), size.width, piece.rows.end.min(size.height))?;
+        Some(CropPiece { page: index as u32, source_rect, target_rect: rect_from_edges(0, top, target_width, (end * scale).round() as u32)? })
+    });
+    let pieces = drawn.collect();
+    CropPlan { width: target_width, height: ((height * scale).round() as u32).max(1), pieces }
+}
+
 fn rect_from_edges(left: u32, top: u32, right: u32, bottom: u32) -> Option<PixelRect> {
     (right > left && bottom > top).then(|| PixelRect { x: left, y: top, width: right - left, height: bottom - top })
 }
@@ -96,6 +116,15 @@ mod tests {
     const fn area(x: f64, y: f64, width: f64, height: f64) -> CropRect { CropRect { x, y, width, height } }
     const fn rect(x: u32, y: u32, width: u32, height: u32) -> PixelRect { PixelRect { x, y, width, height } }
 
+    #[test]
+    fn pieces_of_a_page_are_joined_in_one_width() {
+        let size = |width, height| CropPage { width, height };
+        let plan = plan_joined_page(vec![PagePiece::new(3, 900, 1000), PagePiece::new(4, 0, 300)], vec![size(400, 1000), size(800, 2000)]);
+        let rects: Vec<_> = plan.pieces.iter().map(|p| (p.page, p.source_rect.y, p.source_rect.height, p.target_rect.y, p.target_rect.height, p.target_rect.width)).collect();
+        assert_eq!((plan.width, plan.height, rects), (800, 500, vec![(0, 900, 100, 0, 200, 800), (1, 0, 300, 200, 300, 800)]));
+        let large = plan_joined_page(vec![PagePiece::new(0, 0, 20_000); 2], vec![size(2000, 20_000); 2]);
+        assert!(large.width * large.height <= 24_100_000, "it has to fit into the memory");
+    }
     #[test]
     fn crops_span_several_pages() {
         // The second page has half the resolution and is scaled to the same width.

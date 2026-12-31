@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::log::mark_title;
-use crate::sources::SourceBackend;
+use crate::sources::{HiddenSources, SourceBackend};
 use crate::t;
 
 pub type Result<T, E = CoreError> = std::result::Result<T, E>;
@@ -22,9 +22,9 @@ pub enum CoreError {
     Challenge { url: String },
     #[error("{reason}")]
     Plugin { reason: String },
-    /// Nothing can be searched before the user has added a source.
-    #[error("{}", t::everything::NO_SOURCES_YET)]
-    NoSources,
+    /// There is no source that can be searched. `hidden` says why, if some are installed.
+    #[error("{}", if hidden.is_some() { t::everything::ALL_SOURCES_ARE_HIDDEN } else { t::everything::NO_SOURCES_YET })]
+    NoSources { #[serde(default)] hidden: Option<HiddenSources> },
     #[error("{}", t::errors::SIGN_IN_FIRST)]
     LoginRequired,
     /// The user is signed in, but hasn't granted these permissions.
@@ -43,6 +43,9 @@ pub enum CoreError {
     #[error("{}", t::errors::NO_SPACE)]
     #[serde(rename = "noSpace")]
     StorageFull,
+    /// Another category or shelf has this name, or one that only differs in case or spaces.
+    #[error("{}", t::categories::name_is_used(name))]
+    NameTaken { name: String },
     #[error("{reason}")]
     Internal { reason: String },
     /// A source failed, or the server that runs it.
@@ -70,12 +73,18 @@ pub enum SourceFault {
     /// The source can't read the site's response, or doesn't work with this version of the app.
     Outdated,
     NoPages,
+    /// The source lists the chapter, but only opens it for money or later.
+    Locked,
     /// The data doesn't fit into the memory of the device.
     TooLarge,
+    /// More than the app takes, however much memory there is.
+    FileTooLarge,
     NotInstalled,
     /// The user's server doesn't answer.
     #[serde(rename = "serverDown")]
     ServerUnreachable,
+    /// The device doesn't trust the certificate of the user's server.
+    ServerUntrusted,
     /// The server is in the local network, and the system denies the app access to it.
     #[serde(rename = "networkClosed")]
     LocalNetworkDenied,
@@ -130,7 +139,9 @@ impl CoreError {
             Self::SeriesNotFound { site } => format!("no series there: {site}"),
             Self::Incompatible { required } => format!("needs version {required}"),
             Self::StorageFull => "the storage is full".into(),
-            Self::NoSources => "no source is installed".into(),
+            Self::NameTaken { name } => format!("the name {} is taken", mark_title(name)),
+            Self::NoSources { hidden: None } => "no source is installed".into(),
+            Self::NoSources { hidden: Some(reason) } => format!("all sources are hidden: {reason:?}"),
             // The system quotes the names of files, which can be titles.
             Self::Internal { reason } => format!("internal error: {}", mark_quoted(reason)),
             Self::Source { fault, failed_source, reason } => {

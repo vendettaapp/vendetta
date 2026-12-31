@@ -26,7 +26,7 @@ struct RemovedSeriesSheet: View {
                             }
                         }
                     }
-                } footer: { Text(T.library.goneText(tracker: tracker.site)) }
+                } footer: { Text(T.library.goneText(tracker: tracker.site)).muted() }
                 if library.removedSeries.count > 1 {
                     SwiftUI.Section {
                         Button(T.library.addAllAgain) { resolve(library.removedSeries.map(\.item.id), true) }
@@ -40,6 +40,7 @@ struct RemovedSeriesSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(T.common.done) { dismiss() } } }
         }
         .tint(palette.link)
+        .modifier(UndoBar(bottom: 8))
         .opaqueSheet()
     }
 

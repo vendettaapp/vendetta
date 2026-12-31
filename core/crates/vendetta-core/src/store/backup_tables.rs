@@ -3,21 +3,24 @@
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, params};
 
-use crate::all_sources::BUILT_IN;
+use crate::all_sources::same_series::{SeriesKeys, count_series};
+use crate::all_sources::{BUILT_IN, series_id};
 use crate::backup::{
-    BookmarkRow, CategoryRow, ChapterMatchRow, CommentSeriesRow, ChapterOffsetRow, FavoritePageRow, GroupRuleRow, LibraryRow, LinkRow, ChapterMarkRow, MemberRow, PageMarkRow, SeriesOptionsRow, SettingRow, BackupTables, IgnoredSeriesRow,
+    BookmarkRow, CategoryRow, ChapterMatchRow, CommentSeriesRow, ChapterOffsetRow, FavoritePageRow, GroupRuleRow, LibraryRow, LinkRow, ChapterMarkRow, MemberRow, PageMarkRow, RebuiltPagesRow, SeriesOptionsRow, SettingRow, BackupTables, IgnoredSeriesRow,
 };
 use crate::backup::parts::BackupCounts;
 use crate::error::Result;
+use crate::library::LibraryEntry;
 use crate::library::organization::Bookmark;
 use crate::series::custom_covers::CustomCover;
 use crate::series::options::SeriesOptions;
+use crate::sources::SourceLink;
 use super::history::{JOIN_ORIGINAL_MEMBER, load_readings, parse_hidden_page, upsert_reading};
 use super::library::optional_json;
 use super::members::{MERGE_MARKS, can_merge, find_series_number, get_or_create_series, insert_member, merge_options, merge_series, random_id, upsert_member};
-use super::organization::{FAVORITE_PAGE_JSON, add_favorite_page, add_page_mark};
+use super::organization::{FAVORITE_PAGE_JSON, add_favorite_page, add_page_mark, add_rebuilt_pages};
 use super::{Store, from_json, now, to_json};
 
 /// Joins the tracker, id and data of a series in the backup, which are those of its first tracker.
@@ -72,9 +75,9 @@ impl Store {
                 finished: r.get(7)?, unread: r.get(8)?, read_at: r.get(9)?,
             }))
         })?;
-        let mut categories = rows(&db, "SELECT tracker, name, rule FROM categories ORDER BY tracker, position, name", |r| {
-            let (tracker, name, rule) = (column(r, 0)?, column(r, 1)?, column(r, 2)?);
-            Ok(from_json(&rule).map(|rule| CategoryRow { tracker, name, series: vec![], rule }))
+        let mut categories = rows(&db, "SELECT tracker, name, rule, options FROM categories ORDER BY tracker, position, name", |r| {
+            let (tracker, name, rule, options) = (column(r, 0)?, column(r, 1)?, column(r, 2)?, column(r, 3)?);
+            Ok(from_json(&rule).and_then(|rule| Ok(CategoryRow { tracker, name, series: vec![], rule, options: from_json(&options)? })))
         })?;
         for c in &mut categories {
             let mut q = db.prepare("SELECT series FROM category_series WHERE tracker = ?1 AND name = ?2 ORDER BY series")?;
@@ -123,8 +126,12 @@ impl Store {
             let (tracker, series, chapter, pages, page) = (column(r, 0)?, column(r, 1)?, column(r, 2)?, r.get(3)?, r.get(4)?);
             Ok(from_json(&column(r, 5)?).map(|mark| PageMarkRow { tracker, series, chapter, pages, page, mark }))
         })?;
+        let rebuilt_pages = rows(&db, &format!("SELECT m.tracker, m.id, chapter, pages FROM rebuilt_pages {JOIN_FIRST_MEMBER} ORDER BY 1, 2, 3, images"), |r| {
+            let (tracker, series, chapter) = (column(r, 0)?, column(r, 1)?, column(r, 2)?);
+            Ok(from_json(&column(r, 3)?).map(|pages| RebuiltPagesRow { tracker, series, chapter, pages }))
+        })?;
         let readings = load_readings(&db, "true", &[])?;
-        Ok(BackupTables { members, library, links, chapter_matches: choices, chapter_marks: marks, readings, categories, group_rules, bookmarks, favorite_pages, page_marks, covers, series_options, chapter_offsets: counting, ignored_series: unwanted, series_settings: own_settings, hidden_pages, comment_series, ..Default::default() })
+        Ok(BackupTables { members, library, links, chapter_matches: choices, chapter_marks: marks, readings, categories, group_rules, bookmarks, favorite_pages, page_marks, rebuilt_pages, covers, series_options, chapter_offsets: counting, ignored_series: unwanted, series_settings: own_settings, hidden_pages, comment_series, ..Default::default() })
     }
     /// Adds the rows of a backup to the database, all or none. Existing rows are only replaced by newer ones.
     pub fn import_tables(&self, t: &BackupTables, library_filter: impl Fn(&str) -> bool) -> Result<()> {
@@ -137,11 +144,10 @@ impl Store {
         let before = count_contents(&tx)?;
         import_tables(&tx, t, library_filter)?;
         let after = count_contents(&tx)?;
-        let mut skipped_count = 0;
-        for r in &t.library {
-            let exists = tx.query_row("SELECT 1 FROM library WHERE tracker = ?1 AND series = ?2", [&r.tracker, &r.entry.item.id], |_| Ok(())).optional()?;
-            skipped_count += u32::from(exists.is_none());
-        }
+        let stored: HashSet<(String, String)> = tx.prepare("SELECT tracker, series FROM library")?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<Result<_, _>>()?;
+        let restored_count = t.count_series(|r| stored.contains(&(r.tracker.clone(), r.entry.item.id.clone())));
+        // An entry that stays out can be what two others are recognized by.
+        let skipped_count = t.count_series(|_| true).saturating_sub(restored_count);
         tx.rollback()?;
         // Merging two series can lower a count.
         let additions = BackupCounts {
@@ -150,39 +156,68 @@ impl Store {
             source_link_count: after.source_link_count.saturating_sub(before.source_link_count),
             bookmark_count: after.bookmark_count.saturating_sub(before.bookmark_count),
             category_count: after.category_count.saturating_sub(before.category_count),
+            row_count: after.row_count.saturating_sub(before.row_count),
+            library_count: 0,
         };
         Ok((additions, skipped_count))
     }
 }
 
 fn count_contents(db: &Connection) -> Result<BackupCounts> {
-    let count = |rows: &str| db.query_row(&format!("SELECT count(*) FROM {rows}"), [], |r| r.get(0));
-    Ok(BackupCounts { series_count: count("library")?, read_chapter_count: count("marks WHERE finished")?, source_link_count: count("links")?, bookmark_count: count("bookmarks")?, category_count: count("categories")? })
+    let count = |rows: &str| db.query_row(&format!("SELECT count(*) FROM {rows}"), [], |r| r.get::<_, u32>(0));
+    Ok(BackupCounts {
+        series_count: count_library(db)?.0,
+        library_count: 0,
+        read_chapter_count: count("marks WHERE finished")?,
+        source_link_count: count("links")?,
+        bookmark_count: count("bookmarks")?,
+        category_count: count("(SELECT DISTINCT name FROM categories)")?,
+        row_count: count("library")? + count("categories")?,
+    })
+}
+/// The number of different series in the libraries of all trackers, and the number of these libraries.
+pub(super) fn count_library(db: &Connection) -> Result<(u32, u32)> {
+    let mut links: HashMap<i64, Vec<String>> = HashMap::new();
+    for row in db.prepare("SELECT series, link FROM links")?.query_map([], |r| Ok((r.get(0)?, r.get::<_, String>(1)?)))? {
+        let (series, link) = row?;
+        let link: SourceLink = from_json(&link)?;
+        links.entry(series).or_default().push(series_id(link.backend, &link.source, &link.manga));
+    }
+    let mut libraries: BTreeMap<String, Vec<SeriesKeys>> = BTreeMap::new();
+    let mut rows = db.prepare("SELECT l.tracker, l.entry, m.series FROM library l LEFT JOIN members m ON m.tracker = l.tracker AND m.id = l.series")?;
+    for row in rows.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<i64>>(2)?)))? {
+        let (tracker, entry, number) = row?;
+        let links = number.and_then(|number| links.get(&number)).cloned().unwrap_or_default();
+        let keys = SeriesKeys::new(&tracker, &from_json::<LibraryEntry>(&entry)?.item, links, number);
+        libraries.entry(tracker).or_default().push(keys);
+    }
+    let library_count = libraries.len() as u32;
+    Ok((count_series(libraries.into_values()), library_count))
 }
 
 fn import_tables(tx: &Connection, t: &BackupTables, library_filter: impl Fn(&str) -> bool) -> Result<()> {
     import_members(tx, &t.members)?;
     for r in t.library.iter().filter(|r| library_filter(&r.tracker)) {
         let id = &r.entry.item.id;
-        let is_new = tx.execute("INSERT OR IGNORE INTO library VALUES (?1, ?2, ?3)", params![r.tracker, id, to_json(&r.entry)?])? > 0;
+        let is_new = tx.prepare_cached("INSERT OR IGNORE INTO library VALUES (?1, ?2, ?3)")?.execute(params![r.tracker, id, to_json(&r.entry)?])? > 0;
         // Backups from before can have pending changes of the built-in library, which are never sent.
         if is_new && r.is_pending && r.tracker != BUILT_IN {
             let wanted = to_json(&r.entry.tracking)?;
-            tx.execute("INSERT OR IGNORE INTO outbox VALUES (?1, ?2, ?3, ?4)", params![r.tracker, id, optional_json(&r.base)?, wanted])?;
+            tx.prepare_cached("INSERT OR IGNORE INTO outbox VALUES (?1, ?2, ?3, ?4)")?.execute(params![r.tracker, id, optional_json(&r.base)?, wanted])?;
         }
     }
     // Preferred links come first, and existing links stay preferred to all of them.
     for r in t.links.iter().rev() {
-        tx.execute(
+        tx.prepare_cached(
             "INSERT OR IGNORE INTO links SELECT ?1, ?2, ?3, ?4, coalesce(min(priority), 1) - 1 FROM links WHERE series = ?1",
-            params![get_or_create_series(tx, &r.tracker, &r.series)?, r.link.source, r.link.manga, to_json(&r.link)?],
-        )?;
+        )?
+        .execute(params![get_or_create_series(tx, &r.tracker, &r.series)?, r.link.source, r.link.manga, to_json(&r.link)?])?;
     }
     for r in &t.chapter_matches {
-        tx.execute(
+        tx.prepare_cached(
             "INSERT OR IGNORE INTO choices VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-            params![get_or_create_series(tx, &r.tracker, &r.series)?, r.source, r.manga, r.chapter, r.picked, r.tracker_number, r.source_number, r.chosen_at],
-        )?;
+        )?
+        .execute(params![get_or_create_series(tx, &r.tracker, &r.series)?, r.source, r.manga, r.chapter, r.picked, r.tracker_number, r.source_number, r.chosen_at])?;
     }
     for r in &t.history {
         let (series, progress) = (insert_member(tx, &r.tracker, &r.item)?, &r.reading);
@@ -197,30 +232,31 @@ fn import_tables(tx: &Connection, t: &BackupTables, library_filter: impl Fn(&str
             .execute(params![random_id()?, series, r.tracker, progress.chapter, progress.name, progress.page, progress.page_offset, progress.page_count, progress.is_finished, r.first_read_at, progress.read_at])?;
         }
     }
-    for r in &t.chapter_marks {
-        let series = get_or_create_series(tx, &r.tracker, &r.series)?;
+    // Inserting in the order of the table takes half the time, here and for the readings.
+    let mut marks = t.chapter_marks.iter().map(|r| Ok((get_or_create_series(tx, &r.tracker, &r.series)?, r))).collect::<Result<Vec<_>>>()?;
+    marks.sort_by_key(|(series, _)| *series);
+    for (series, r) in marks {
         merge_mark(tx, series, (&r.chapter, &r.name), (r.page, r.offset, r.pages), (r.finished, r.unread), r.read_at)?;
     }
-    // Inserting in the order of the table takes half the time.
     let mut readings: Vec<_> = t.readings.iter().collect();
     readings.sort_by_key(|r| r.id);
     readings.into_iter().try_for_each(|r| upsert_reading(tx, r))?;
     for r in t.categories.iter().filter(|r| !r.name.trim().is_empty()) {
-        tx.execute(
-            "INSERT OR IGNORE INTO categories SELECT ?1, ?2, coalesce(max(position), 0) + 1, ?3 FROM categories WHERE tracker = ?1",
-            [&r.tracker, &r.name, &to_json(&r.rule)?],
-        )?;
+        tx.prepare_cached(
+            "INSERT OR IGNORE INTO categories SELECT ?1, ?2, coalesce(max(position), 0) + 1, ?3, ?4 FROM categories WHERE tracker = ?1",
+        )?
+        .execute([&r.tracker, &r.name, &to_json(&r.rule)?, &to_json(&r.options)?])?;
         for series in &r.series {
-            tx.execute("INSERT OR IGNORE INTO category_series VALUES (?1, ?2, ?3)", [&r.tracker, &r.name, series])?;
+            tx.prepare_cached("INSERT OR IGNORE INTO category_series VALUES (?1, ?2, ?3)")?.execute([&r.tracker, &r.name, series])?;
         }
     }
     for r in &t.group_rules {
         let (tracker, series) = if r.series.is_empty() { (r.tracker.as_str(), 0) } else { ("", get_or_create_series(tx, &r.tracker, &r.series)?) };
-        tx.execute("INSERT OR IGNORE INTO group_rules VALUES (?1, ?2, ?3, ?4)", params![tracker, series, r.group, to_json(&r.choice)?])?;
+        tx.prepare_cached("INSERT OR IGNORE INTO group_rules VALUES (?1, ?2, ?3, ?4)")?.execute(params![tracker, series, r.group, to_json(&r.choice)?])?;
     }
     for r in &t.bookmarks {
         let (series, b) = (insert_member(tx, &r.tracker, &r.bookmark.item)?, &r.bookmark);
-        tx.execute("INSERT OR IGNORE INTO bookmarks VALUES (?1, ?2, ?3, ?4)", params![series, b.chapter, b.name, b.added_at])?;
+        tx.prepare_cached("INSERT OR IGNORE INTO bookmarks VALUES (?1, ?2, ?3, ?4)")?.execute(params![series, b.chapter, b.name, b.added_at])?;
     }
     for FavoritePageRow { tracker, page } in &t.favorite_pages {
         insert_member(tx, tracker, &page.item)?;
@@ -229,19 +265,22 @@ fn import_tables(tx: &Connection, t: &BackupTables, library_filter: impl Fn(&str
     for r in &t.page_marks {
         add_page_mark(tx, r)?;
     }
+    for r in &t.rebuilt_pages {
+        add_rebuilt_pages(tx, &r.tracker, &r.series, &r.chapter, &r.pages)?;
+    }
     for c in &t.covers {
-        tx.execute("INSERT OR IGNORE INTO covers VALUES (?1, ?2, ?3, ?4)", params![get_or_create_series(tx, &c.tracker, &c.series)?, c.cover, c.tracker, c.original])?;
+        tx.prepare_cached("INSERT OR IGNORE INTO covers VALUES (?1, ?2, ?3, ?4)")?.execute(params![get_or_create_series(tx, &c.tracker, &c.series)?, c.cover, c.tracker, c.original])?;
     }
     for r in &t.unread {
         // Earlier progress is kept, for when the user stops the reread.
-        tx.execute(
+        tx.prepare_cached(
             "INSERT INTO marks VALUES (?1, ?2, '', 0, 0, 0, 0, 1, ?3) ON CONFLICT DO UPDATE SET unread = unread OR NOT (finished AND read_at > ?3),
              page = iif(read_at > ?3, page, 0), offset = iif(read_at > ?3, offset, 0), pages = iif(read_at > ?3, pages, 0), read_at = max(read_at, ?3)",
-            params![get_or_create_series(tx, &r.tracker, &r.series)?, r.chapter, r.marked_at],
-        )?;
+        )?
+        .execute(params![get_or_create_series(tx, &r.tracker, &r.series)?, r.chapter, r.marked_at])?;
     }
     let add_chapter_offset = |r: &ChapterOffsetRow| -> Result<()> {
-        tx.execute("INSERT OR IGNORE INTO counting VALUES (?1, ?2, ?3, ?4)", params![r.tracker, r.series, r.first_chapter, r.offset])?;
+        tx.prepare_cached("INSERT OR IGNORE INTO counting VALUES (?1, ?2, ?3, ?4)")?.execute(params![r.tracker, r.series, r.first_chapter, r.offset])?;
         Ok(())
     };
     for r in &t.series_options {
@@ -255,13 +294,13 @@ fn import_tables(tx: &Connection, t: &BackupTables, library_filter: impl Fn(&str
     t.chapter_offsets.iter().try_for_each(add_chapter_offset)?;
     for r in &t.series_settings {
         let scope = format!("{SERIES_SCOPE_PREFIX}{}", get_or_create_series(tx, &r.tracker, &r.series)?);
-        tx.execute("INSERT OR IGNORE INTO settings VALUES (?1, ?2, ?3, ?4)", params![scope, r.key, r.value, now()])?;
+        tx.prepare_cached("INSERT OR IGNORE INTO settings VALUES (?1, ?2, ?3, ?4)")?.execute(params![scope, r.key, r.value, now()])?;
     }
     for r in &t.ignored_series {
-        tx.execute("INSERT OR IGNORE INTO unwanted VALUES (?1, ?2, ?3, ?4)", params![r.tracker, r.item.id, to_json(&r.item)?, r.added_at])?;
+        tx.prepare_cached("INSERT OR IGNORE INTO unwanted VALUES (?1, ?2, ?3, ?4)")?.execute(params![r.tracker, r.item.id, to_json(&r.item)?, r.added_at])?;
     }
     for r in &t.comment_series {
-        tx.execute("INSERT OR IGNORE INTO comment_series VALUES (?1, ?2, ?3)", params![r.provider, get_or_create_series(tx, &r.tracker, &r.series)?, to_json(&r.item)?])?;
+        tx.prepare_cached("INSERT OR IGNORE INTO comment_series VALUES (?1, ?2, ?3)")?.execute(params![r.provider, get_or_create_series(tx, &r.tracker, &r.series)?, to_json(&r.item)?])?;
     }
     // Older backups only have the last reading of each chapter.
     let mut times_from_history: BTreeMap<(&str, &str, i64), (i64, u32)> = BTreeMap::new();
@@ -291,7 +330,7 @@ fn import_tables(tx: &Connection, t: &BackupTables, library_filter: impl Fn(&str
     }
     for (i, h) in t.hidden_pages.iter().enumerate() {
         let at = now() - i as i64;
-        tx.execute("INSERT OR IGNORE INTO hidden_pages (bits, aspect, picture, added_at, piece) VALUES (?1, ?2, ?3, ?4, ?5)", params![h.hash.bits, h.hash.aspect_ratio, h.thumbnail, at, h.pattern])?;
+        tx.prepare_cached("INSERT OR IGNORE INTO hidden_pages (bits, aspect, picture, added_at, piece) VALUES (?1, ?2, ?3, ?4, ?5)")?.execute(params![h.hash.bits, h.hash.aspect_ratio, h.thumbnail, at, h.pattern])?;
     }
     Ok(())
 }
@@ -324,7 +363,7 @@ fn import_members(db: &Connection, rows: &[MemberRow]) -> Result<()> {
                 Some(number) if number != series && can_merge(db, series, number)? => series = merge_series(db, series, number)?,
                 Some(_) => {}
                 None => {
-                    let added = db.execute("INSERT OR IGNORE INTO members VALUES (?1, ?2, ?3, ?4, ?5)", params![m.tracker, m.item.id, series, to_json(&m.item)?, m.is_former])?;
+                    let added = db.prepare_cached("INSERT OR IGNORE INTO members VALUES (?1, ?2, ?3, ?4, ?5)")?.execute(params![m.tracker, m.item.id, series, to_json(&m.item)?, m.is_former])?;
                     // The tracker already has a series with this number, so this one gets a number of its own.
                     if added == 0 {
                         upsert_member(db, &m.tracker, &m.item)?;

@@ -33,7 +33,7 @@ struct RepositoriesScreen: View {
                 }
                 Button(T.trackers.addRepository, systemImage: "plus") { isAsking = true }.disabled(isBusy)
             } footer: {
-                Text(T.trackers.trackersFromARepositoryCan)
+                Text(T.trackers.trackersFromARepositoryCan).muted()
             }
         }
         .animation(.default, value: repositories.map(\.url))
@@ -73,7 +73,7 @@ struct RepositoriesScreen: View {
     private func row(_ repository: Repository) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(repository.name).font(.headline)
-            Text(repository.url).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            Text(repository.url).font(.caption).muted().lineLimit(1).truncationMode(.middle)
             HStack(spacing: 10) {
                 Text(T.counts.trackers(repository.trackerCount))
                 if repository.hasChangedKey {
@@ -83,7 +83,7 @@ struct RepositoriesScreen: View {
                     Label(repository.isSigned ? T.trackers.signed : T.trackers.notSigned, systemImage: repository.isSigned ? "checkmark.seal" : "seal")
                 }
             }
-            .font(.caption).foregroundStyle(.secondary)
+            .font(.caption).muted()
         }
         .padding(.vertical, 2)
     }

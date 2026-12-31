@@ -194,7 +194,7 @@ struct SeriesRow: View {
             ForEach(Array(item.by.prefix(2).enumerated()), id: \.offset) { _, group in
                 // A button in a button is never pressed.
                 let name = Text(group.text).foregroundStyle(palette.muted)
-                if let action = group.action { name.contentShape(.rect).highPriorityGesture(TapGesture().onEnded { perform(action) }) } else { name }
+                if let action = group.action { name.contentShape(.rect).highPriorityGesture(TapGesture().onEnded { perform(action) }).accessibilityAction(named: group.text) { perform(action) } } else { name }
             }
             if !hidesAge, let age = item.updatedAt.flatMap(Dates.age) { Text(age).foregroundStyle(palette.muted) }
         }

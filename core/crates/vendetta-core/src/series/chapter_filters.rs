@@ -12,8 +12,9 @@ use crate::settings::options::choices;
 use crate::{Result, SeriesOptions, Vendetta, t};
 
 choices! {
-    /// By what the chapters of a series are sorted.
-    ChapterSort { #[default] Number = t::chapter_sort::NUMBER, Date = t::chapter_sort::DATE }
+    /// By what the chapters of a series are sorted. As the source lists them is the way of all versions so far, where it was called "number".
+    ChapterSort { #[default] #[serde(rename = "number")] Source = t::chapter_sort::SOURCE, #[serde(rename = "byNumber")] Number = t::chapter_sort::NUMBER, Date = t::chapter_sort::DATE }
+    ChapterLayout { #[default] List = t::chapter_layout::LIST, Grid = t::chapter_layout::GRID }
 }
 
 /// How the chapters of a series are listed. The user's choice for a series, or for all series without one.
@@ -27,6 +28,9 @@ pub struct ChapterListOptions {
     pub is_oldest_first: bool,
     /// Whether the chapters are below the title of their volume.
     pub groups_by_volume: bool,
+    /// In a grid, every chapter is only a tile with its number.
+    #[serde(rename = "chapterLayout")]
+    pub layout: ChapterLayout,
 }
 
 const UNREAD: &str = "unread";
@@ -62,6 +66,9 @@ impl ChapterListOptions {
     }
     pub(super) fn is_sorted_by_date(&self) -> bool {
         self.chapter_sort == ChapterSort::Date
+    }
+    pub(super) fn is_grid(&self) -> bool {
+        self.layout == ChapterLayout::Grid
     }
     /// Whether every chapter is in the list, apart from extras, so that a missing number is a missing chapter.
     pub(super) fn is_complete(&self) -> bool {
@@ -101,6 +108,20 @@ pub(super) fn extra_ids(chapters: &[Chapter]) -> HashSet<&str> {
         // A series can also consist of a single chapter without a number.
         None => (c.number.is_some() || c.volume.is_none()) && !whole_numbers.is_empty(),
     }).map(|c| c.id.as_str()).collect()
+}
+
+/// Sorts by volume and number, newest first. A chapter without a number stays below the one that it follows in the list.
+pub(super) fn sorted_by_number<'a>(chapters: &[&'a Chapter]) -> Vec<&'a Chapter> {
+    let mut last = (f64::INFINITY, f64::INFINITY);
+    let mut keyed: Vec<_> = chapters.iter().map(|chapter| {
+        if let Some(number) = parse_number(chapter.number.as_deref()) {
+            // Only has a volume if the numbers restart in each. The first one can lack it.
+            last = (parse_number(chapter.volume.as_deref()).unwrap_or(0.0), number);
+        }
+        (last, *chapter)
+    }).collect();
+    keyed.sort_by(|((volume_a, number_a), _), ((volume_b, number_b), _)| volume_b.total_cmp(volume_a).then(number_b.total_cmp(number_a)));
+    keyed.into_iter().map(|(_, chapter)| chapter).collect()
 }
 
 /// The heading above the first chapter of a volume.
@@ -170,6 +191,16 @@ impl Vendetta {
         let chapter_list = Some(options).filter(|options| self.app_options().is_ok_and(|app| app.chapter_list != *options));
         self.update_series_options(&tracker, &series, |current| SeriesOptions { chapter_list, ..current })
     }
+    /// The chapters that the filter leaves out of the chapter list, for the reader.
+    pub fn filtered_chapters(&self, tracker: String, series: String, chapters: Vec<Chapter>) -> Result<Vec<String>> {
+        let options = self.chapter_list_options(tracker.clone(), series.clone())?;
+        if options.chapter_filter.is_none() {
+            return Ok(vec![]);
+        }
+        let list = self.chapter_list(tracker, series, chapters, options)?;
+        let visible: HashSet<_> = list.items.iter().map(|item| &item.id).collect();
+        Ok(list.readable_ids.iter().filter(|id| !visible.contains(id)).cloned().collect())
+    }
 }
 
 #[cfg(test)]
@@ -211,6 +242,12 @@ mod tests {
         assert_eq!(ids(only(filter(&[], &["extras"]))), "c4 c3 c2.1", "a chapter that only exists in parts is no extra");
         let view = core.chapter_list(tracker(), series(), list.clone(), only(filter(&[], &["extras"]))).unwrap();
         assert_eq!(view.unread_ids, ["c4"], "reading continues without the extras");
+        let filtered = |chapter_filter| {
+            core.set_chapter_list_options(tracker(), series(), only(chapter_filter)).unwrap();
+            core.filtered_chapters(tracker(), series(), list.clone()).unwrap()
+        };
+        assert_eq!(filtered(filter(&["bookmarked"], &[])), ["c3.5", "c2.1", "tAfterword"]);
+        assert_eq!(filtered(None), Vec::<String>::new());
 
         assert_eq!(ids(ChapterListOptions { chapter_sort: ChapterSort::Date, ..Default::default() }), "c3.5 c3 c4 c2.1 tAfterword");
         assert_eq!(core.series_options(tracker(), series()).unwrap().chapter_list.unwrap().chapter_sort, ChapterSort::Date);
@@ -219,6 +256,21 @@ mod tests {
         core.set_chapter_list_options(tracker(), series(), by_date).unwrap();
         assert_eq!(core.chapter_list_options(tracker(), "other".into()).unwrap().chapter_sort, ChapterSort::Date);
         assert_eq!(core.series_options(tracker(), series()).unwrap().chapter_list, None, "the series follows the choice for all series");
+    }
+
+    #[test]
+    fn chapters_can_be_sorted_by_number() {
+        let list = chapters(json!([{ "id": "3", "number": "3" }, { "id": "x", "title": "Afterword" }, { "id": "10", "number": "10" }, { "id": "2.5", "number": "2.5" }, { "id": "9", "number": "9" }]));
+        let ids = |chapters: Vec<&Chapter>| chapters.iter().map(|c| c.id.clone()).collect::<Vec<_>>().join(" ");
+        assert_eq!(ids(sorted_by_number(&list.iter().collect::<Vec<_>>())), "c10 c9 c3 tAfterword c2.5");
+        let volumes = group_uploads(serde_json::from_value(json!({ "volumesRestart": true, "uploads": ([("1", "2"), ("2", "1"), ("1", "1"), ("2", "2")].map(|(v, n)| json!({ "id": format!("{v}-{n}"), "volume": v, "number": n }))) })).unwrap());
+        assert_eq!(sorted_by_number(&volumes.iter().collect::<Vec<_>>()).iter().map(|c| c.uploads[0].id.as_str()).collect::<Vec<_>>(), ["2-2", "2-1", "1-2", "1-1"]);
+    }
+
+    #[test]
+    fn a_choice_from_before_keeps_its_meaning() {
+        let options: ChapterListOptions = serde_json::from_value(json!({ "chapterSort": "number", "groupsByVolume": true })).unwrap();
+        assert_eq!((options.chapter_sort, options.layout), (ChapterSort::Source, ChapterLayout::List));
     }
 
     #[test]

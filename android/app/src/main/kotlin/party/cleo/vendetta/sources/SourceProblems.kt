@@ -46,7 +46,8 @@ fun LazyListScope.sourceProblems(
 /** Get Sources is right above, and the server's settings too. */
 private val RecoveryTarget.opensThisScreen get() = when (this) {
     is RecoveryTarget.Sources, is RecoveryTarget.Server -> true
-    is RecoveryTarget.Challenge, is RecoveryTarget.Website, is RecoveryTarget.SystemSettings, is RecoveryTarget.Downloads -> false
+    is RecoveryTarget.Challenge, is RecoveryTarget.Website, is RecoveryTarget.SystemSettings, is RecoveryTarget.Downloads,
+    is RecoveryTarget.MatureContentSetting -> false
 }
 
 @Composable

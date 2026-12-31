@@ -14,8 +14,8 @@ struct RecentChangesScreen: View {
         let last = days.keys.min()
         ThemedList {
             ForEach(days.keys.sorted(by: >), id: \.self) { day in
-                SwiftUI.Section { ForEach(days[day]!, id: \.id, content: row) } header: { Text(Dates.day(day)) } footer: {
-                    if day == last { Text(T.settings.recentChangesText) }
+                SwiftUI.Section { ForEach(days[day]!, id: \.id, content: row) } header: { Text(Dates.day(day)).muted() } footer: {
+                    if day == last { Text(T.settings.recentChangesText).muted() }
                 }
             }
         }
@@ -32,7 +32,7 @@ struct RecentChangesScreen: View {
             VStack(alignment: .leading, spacing: Sizes.lines) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(change.label).font(.subheadline.weight(.semibold))
-                    Text(date(change), format: .dateTime.hour().minute()).font(.caption).foregroundStyle(palette.muted)
+                    Text(date(change), format: .dateTime.hour().minute().locale(Texts.locale)).font(.caption).foregroundStyle(palette.muted)
                 }
                 if !change.detail.isEmpty { Text(change.detail).font(.footnote).foregroundStyle(palette.muted).lineLimit(3) }
             }

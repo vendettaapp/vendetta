@@ -19,10 +19,13 @@ import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,27 +48,50 @@ import androidx.compose.ui.semantics.verticalScrollAxisRange
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 import party.cleo.vendetta.core.ChapterTransition
 import party.cleo.vendetta.core.ReaderMode
+import party.cleo.vendetta.core.ReaderOptions
+import party.cleo.vendetta.core.ScreenRect
 import party.cleo.vendetta.core.longStripMargin
 import party.cleo.vendetta.core.longStripWidth
 import party.cleo.vendetta.design.PinchDetector
 import party.cleo.vendetta.design.isVertical
 
-// parity: reader.zoom, reader.auto
+/** The width of the pages of a long strip in a window of this size. */
+private fun pageWidth(options: ReaderOptions, window: IntSize, density: Float): Int {
+    val margin = longStripMargin(options.sidePadding, options.sidePaddingUsage, window.width > window.height)
+    return (longStripWidth(window.width.toDouble(), window.height.toDouble(), density.toDouble()) * (1 - 2 * margin)).roundToInt()
+}
+
+/** A long strip that keeps clear of the camera, on the side where it would cover the pages. */
 @Composable
 fun LongStripReader(model: ReaderModel) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val density = LocalDensity.current
+    val options = model.options
+    val size = IntSize(constraints.maxWidth, constraints.maxHeight)
+    val window = rememberReaderWindow(size.toSize(), options.showsBehindCamera)
+    val insets = remember(window, options.sidePadding, options.sidePaddingUsage) {
+        val side = (size.width - pageWidth(options, size, density.density)) / 2.0
+        window.insets(ScreenRect(side, 0.0, size.width - side, size.height.toDouble()))
+    }
+    val padding = with(density) { insets.run { listOf(left, top, right, bottom) }.map { it.toFloat().toDp() } }
+    Box(Modifier.fillMaxSize().padding(padding[0], padding[1], padding[2], padding[3])) { LongStrip(model) }
+}
+
+// parity: reader.zoom, reader.auto
+@Composable
+private fun LongStrip(model: ReaderModel) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val state = remember { LongStripState(model, scope) }
     val interactions = remember { MutableInteractionSource() }
     val options = model.options
     val viewport = IntSize(constraints.maxWidth, constraints.maxHeight)
-    val margin = remember(options.sidePadding, options.sidePaddingUsage, viewport) { longStripMargin(options.sidePadding, options.sidePaddingUsage, viewport.width > viewport.height) }
-    val pageWidth = remember(margin, viewport) { (longStripWidth(viewport.width.toDouble(), viewport.height.toDouble(), density.density.toDouble()) * (1 - 2 * margin)).roundToInt() }
+    val pageWidth = remember(options.sidePadding, options.sidePaddingUsage, viewport) { pageWidth(options, viewport, density.density) }
     val gap = if (model.mode == ReaderMode.LONG_STRIP_WITH_GAPS) with(density) { options.longStripGap.dp.roundToPx() } else 0
     val transitionHeight = { transition: ChapterTransition ->
         with(density) {
@@ -75,7 +101,7 @@ fun LongStripReader(model: ReaderModel) = BoxWithConstraints(Modifier.fillMaxSiz
             }
         }
     }
-    val rows = model.rows()
+    val rows by remember(model) { derivedStateOf { model.rows() } }
     remember(rows, viewport, pageWidth, gap, options.longStripWidePages) { state.layOut(rows, viewport, pageWidth, gap, transitionHeight) }
 
     DisposableEffect(state) {

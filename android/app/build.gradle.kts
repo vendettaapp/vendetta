@@ -74,6 +74,7 @@ dependencies {
     implementation(libs.lifecycle)
     implementation(libs.navigation)
     implementation(libs.browser)
+    implementation(libs.window)
     implementation(libs.work)
     implementation(libs.coil)
     implementation(libs.coil.okhttp)

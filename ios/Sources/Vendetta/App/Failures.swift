@@ -8,6 +8,8 @@ extension CoreError {
     }
     var title: String { describeError(error: self).title }
     var detail: String { describeError(error: self).text }
+    /// Everything, for below a form.
+    var sentences: String { describeError(error: self).sentences }
     /// For where there is room for a line.
     var short: String { describeError(error: self).summary }
 }
@@ -27,7 +29,7 @@ extension CoreError {
             try? await Task.sleep(for: .seconds(0.4))
             guard let top = UIApplication.shared.topScreen, !(top is UIAlertController) else { return }
             let said = describeError(error: self)
-            let alert = UIAlertController(title: said.title, message: said.text, preferredStyle: .alert)
+            let alert = UIAlertController(title: said.title, message: said.text.isEmpty ? nil : said.text, preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: T.common.ok, style: .default))
             top.present(alert, animated: true)
         }

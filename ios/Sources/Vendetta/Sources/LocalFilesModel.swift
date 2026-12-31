@@ -12,9 +12,9 @@ final class LocalFilesModel {
 
     struct Progress: Equatable { let number, total: Int }
     struct Report {
-        let title, text: String
+        let text: AddFilesReport
         /// Where all of it is, if that is one place.
-        var series: String?
+        let series: String?
     }
 
     private nonisolated struct PickedItem: Sendable {
@@ -72,22 +72,13 @@ final class LocalFilesModel {
             }
             done()
             progress = nil
-            report = Self.report(files.count, added, failures)
-            if series.count == 1 { report?.series = series.first }
+            report = Report(text: addFilesReport(addedChapterCount: UInt32(added), failures: failures, foundFiles: !files.isEmpty), series: series.count == 1 ? series.first : nil)
             if !queuedFiles.isEmpty {
                 let files = queuedFiles
                 queuedFiles = []
                 add(files)
             }
         }
-    }
-
-    private static func report(_ files: Int, _ added: Int, _ failures: [String]) -> Report {
-        if files == 0 { return Report(title: T.files.nothingFound, text: "") }
-        let title = added > 0 ? T.files.added(added) : failures.isEmpty ? T.files.nothingNew : T.files.notAdded(failures.count)
-        // More than a few say nothing new.
-        let some = failures.prefix(5) + (failures.count > 5 ? ["…"] : [])
-        return Report(title: title, text: ((added > 0 && !failures.isEmpty ? [T.files.notAdded(failures.count)] : []) + some).joined(separator: "\n"))
     }
 
     private nonisolated static func add(_ file: PickedItem, to core: Vendetta) throws -> AddFileResult {

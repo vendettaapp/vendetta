@@ -69,12 +69,17 @@ fn add_links(page: &mut SeriesPage, links: &[CustomLink]) {
     let chips = |links: &[CustomLink]| links.iter().map(|link| Chip { text: link.name.clone(), action: Some(Action::OpenUrl { url: fill_title(&link.url_template, &page.info.title) }), ..Default::default() }).collect::<Vec<_>>();
     let chips = chips(links);
     let heading = t::settings::OWN_LINKS.get();
-    let (tabs, sections) = (&page.page.tabs, &mut page.page.sections);
-    match sections.iter_mut().find(|section| section.id == "links").and_then(|section| section.component.as_mut()) {
+    match page.page.sections.iter_mut().find(|section| section.id == "links").and_then(|section| section.component.as_mut()) {
         Some(Component::Chips(set)) => return set.groups.push(ChipGroup { title: Some(heading.into()), chips, ..Default::default() }),
         Some(Component::Facts(set)) => return set.rows.push(MetadataRow { label: heading.into(), value: None, chips }),
         _ => {}
     }
+    let component = Component::Chips(ChipSet { groups: vec![ChipGroup { chips, ..Default::default() }], ..Default::default() });
+    add_to_about(page, Section { title: Some(heading.into()), component: Some(component), ..empty_section("own-links") });
+}
+/// Adds a section below what the tracker tells about the series.
+pub(crate) fn add_to_about(page: &mut SeriesPage, section: Section) {
+    let (tabs, sections) = (&page.page.tabs, &mut page.page.sections);
     let tab = tabs.iter().find(|tab| tab.id == "about").or(tabs.first()).map(|tab| tab.id.clone());
     // On a page without tabs, the links go above long lists, because nobody would scroll past those.
     let is_long = |section: &Section| matches!(section.component, Some(Component::Chapters(_) | Component::Series(_) | Component::Comments(_)));
@@ -82,9 +87,7 @@ fn add_links(page: &mut SeriesPage, links: &[CustomLink]) {
         Some(tab) => sections.iter().rposition(|section| section.tab.as_ref() == Some(tab)).map(|index| index + 1),
         None => sections.iter().position(is_long),
     };
-    let component = Component::Chips(ChipSet { groups: vec![ChipGroup { chips, ..Default::default() }], ..Default::default() });
-    let section = Section { title: Some(heading.into()), tab, component: Some(component), ..empty_section("own-links") };
-    sections.insert(index.unwrap_or(sections.len()), section);
+    sections.insert(index.unwrap_or(sections.len()), Section { tab, ..section });
 }
 
 impl Vendetta {

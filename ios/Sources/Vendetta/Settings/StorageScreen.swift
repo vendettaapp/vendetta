@@ -26,17 +26,16 @@ struct StorageScreen: View {
         ThemedForm {
             SwiftUI.Section {
                 ForEach(StorageCategory.allCases, id: \.self) { kind in
-                    HStack {
-                        Text(kind.name)
-                        Spacer()
-                        Text(sizes[kind].map(Self.size) ?? "…").foregroundStyle(.secondary).monospacedDigit()
+                    LabelValueLayout(spacing: Sizes.gap) {
+                        Text(kind.name).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(sizes[kind].map(Self.size) ?? "…").muted().monospacedDigit()
                         Button(T.common.clear) { clear(kind) }.buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
                             .disabled((sizes[kind] ?? 0) == 0)
                             .accessibilityLabel(T.settings.clearKind(name: kind.name))
                     }
                 }
             } footer: {
-                Text(T.settings.keptSoThatThingsOpen)
+                Text(T.settings.keptSoThatThingsOpen).muted()
             }
             SwiftUI.Section {
                 Picker(T.settings.keepPagesUpTo, selection: $settings.options.pageCacheLimitBytes) {
@@ -49,7 +48,7 @@ struct StorageScreen: View {
                         Button(T.common.clear, role: .destructive) { Task { await Self.clearWebsites() } }
                     }
             } footer: {
-                Text(T.settings.cookiesAndAnsweredChecksOf)
+                Text(T.settings.cookiesAndAnsweredChecksOf).muted()
             }
         }
         .navigationTitle(T.settings.storage)

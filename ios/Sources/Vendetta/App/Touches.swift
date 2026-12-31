@@ -83,7 +83,7 @@ final class TouchIndicators {
 
 /// Writes down which screen is open and what is tapped there, if the user wants that in the log.
 // parity: settings.log-details
-private final class TouchLog {
+final class TouchLog {
     static let shared = TouchLog()
     private var starts: [ObjectIdentifier: CGPoint] = [:]
     private var lastScreen = ""
@@ -98,7 +98,7 @@ private final class TouchLog {
                 guard let start = starts.removeValue(forKey: id), let window = touch.window else { continue }
                 let isTap = hypot(place.x - start.x, place.y - start.y) < 12
                 let area = "\(Int(place.x / max(window.bounds.width, 1) * 100))% from the left, \(Int(place.y / max(window.bounds.height, 1) * 100))% from the top"
-                writeLogDetail(option: .interface, area: .app, message: "\(isTap ? "Tapped" : "Dragged to") \(area)", privateDetails: label(touch.view).map { " “\($0)”" }) // not translated
+                writeLogDetail(option: .interface, area: .app, message: "\(isTap ? "Tapped" : "Dragged to") \(area)", privateDetails: Self.label(touch.view).map { " “\($0)”" }) // not translated
                 Task {
                     // A screen that it opens has appeared by then.
                     try? await Task.sleep(for: .seconds(0.7))
@@ -110,7 +110,7 @@ private final class TouchLog {
         }
     }
     /// What VoiceOver would say about it, which not all views know.
-    private func label(_ view: UIView?) -> String? {
+    static func label(_ view: UIView?) -> String? {
         var next = view
         while let view = next {
             if let label = view.accessibilityLabel, !label.isEmpty { return label }
@@ -118,11 +118,15 @@ private final class TouchLog {
         }
         return nil
     }
-    private func addScreen() {
-        guard var top = UIApplication.shared.topScreen else { return }
+    /// The title of the screen that is open.
+    static var screen: String? {
+        guard var top = UIApplication.shared.topScreen else { return nil }
         while let inner = (top as? UINavigationController)?.topViewController ?? (top as? UITabBarController)?.selectedViewController ?? top.children.last { top = inner }
         let title = top.navigationItem.title ?? top.navigationController?.navigationBar.topItem?.title ?? ""
-        guard !title.isEmpty, title != lastScreen else { return }
+        return title.isEmpty ? nil : title
+    }
+    private func addScreen() {
+        guard let title = Self.screen, title != lastScreen else { return }
         lastScreen = title
         writeLogDetail(option: .interface, area: .app, message: "Screen", privateDetails: " “\(title)”") // not translated
     }
@@ -133,6 +137,7 @@ private extension UIApplication {
     @objc func sendAndShow(_ event: UIEvent) {
         TouchIndicators.shared.show(event)
         TouchLog.shared.add(event)
+        FrameMeter.shared.touched(event)
         sendAndShow(event)
     }
 }

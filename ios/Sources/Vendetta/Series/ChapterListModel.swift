@@ -59,6 +59,11 @@ final class ChapterListModel {
         }
         missingInSources = nil
     }
+    /// The name of the source if it doesn't have the series anymore.
+    private(set) var sourceWithoutSeries: String?
+    private func loadSourceWithoutSeries() async {
+        sourceWithoutSeries = try? await core.runInBackground { [tracker, series = item.id] in try $0.sourceWithoutSeries(tracker: tracker, series: series) }
+    }
     var links: [SourceLink] { sources.all }
     var openedChapter: Chapter?
     /// The comments that are open.
@@ -86,7 +91,7 @@ final class ChapterListModel {
     @ObservationIgnored private let chosen = Memoized<String, String>()
     var language: String {
         chosen.value(for: "\(AppSettings.shared.revision) \(languageRevision) \(languages)") {
-            core.logErrors { try $0.chapterLanguage(tracker: tracker, series: item.id, languages: languages) } ?? "en"
+            core.logErrors { try $0.chapterLanguage(tracker: tracker, series: item.id, languages: languages) } ?? languages.first ?? ""
         }
     }
     private var languageRevision = 0
@@ -168,18 +173,24 @@ final class ChapterListModel {
         error = nil
         if loadedLanguage != requestedLanguage, let cached = try? await core.runInBackground({ [tracker, series = item.id] in $0.cachedChapters(tracker: tracker, series: series, language: requestedLanguage) }) {
             await show(cached.value, requestedLanguage)
-            if cached.isFresh { return }
+            if cached.isFresh { return await fetchProgress(of: cached.value) }
         }
         do {
             // parity: sources.new-page
             let found = try await core.fetchChapters(tracker: tracker, series: item.id, language: requestedLanguage)
             await show(found, requestedLanguage)
-            // parity: sources.server-progress
-            if (try? await core.fetchRemoteProgress(tracker: tracker, series: item.id, chapters: found)) == true { app.historyChanged() }
+            await loadSourceWithoutSeries()
+            await fetchProgress(of: found)
         } catch {
+            if error.isCancellation { return }
+            await loadSourceWithoutSeries()
             // An older list is better than none.
-            if !error.isCancellation, loadedLanguage != requestedLanguage { self.error = error.core }
+            if loadedLanguage != requestedLanguage { self.error = error.core }
         }
+    }
+    // parity: sources.server-progress
+    private func fetchProgress(of chapters: [Chapter]) async {
+        if (try? await core.fetchRemoteProgress(tracker: tracker, series: item.id, chapters: chapters)) == true { app.readElsewhere() }
     }
     private func show(_ found: [Chapter], _ language: String) async {
         let more = try? await core.runInBackground { [tracker, series = item.id] in (next: $0.expectedReleaseText(tracker: tracker, series: series, chapters: found), gap: $0.logErrors { try $0.missingInSourcesCount(tracker: tracker, series: series) }) }
@@ -222,24 +233,17 @@ final class ChapterListModel {
     }
 
     func bookmark(_ chapters: [Chapter], _ isOn: Bool) {
-        core.showErrors { core in
-            for chapter in chapters {
-                if isOn { try core.addBookmark(tracker: tracker, bookmark: Bookmark(item: item, chapter: chapter.id, name: chapter.name, addedAt: 0)) } else {
-                    _ = try core.removeBookmark(tracker: tracker, series: item.id, chapter: chapter.id)
-                }
-            }
-        }
+        core.showErrors { try $0.setBookmarks(tracker: tracker, item: item, chapters: chapters.map { NamedChapter(id: $0.id, name: $0.name) }, isOn: isOn) }
         app.historyChanged()
     }
     /// On this device. Trackers keep one number, which "Mark as Read up to Here" sets.
     func markRead(_ chapters: [Chapter]) {
-        let readings = chapters.map { ChapterProgress(chapter: $0.id, name: $0.name, page: 0, pageOffset: 0, pageCount: 0, isFinished: true, readAt: 0) }
-        app.offerUndo(core.showErrors { try $0.markChaptersRead(tracker: tracker, item: item, chapters: readings) })
-        app.historyChanged()
+        app.offerUndo(core.showErrors { try $0.markChaptersRead(tracker: tracker, item: item, chapters: chapters.map { NamedChapter(id: $0.id, name: $0.name) }) })
+        app.readElsewhere()
     }
     func markUnread(_ chapters: [Chapter]) {
         app.offerUndo(core.showErrors { try $0.markChaptersUnread(tracker: tracker, series: item.id, chapters: chapters.map(\.id)) })
-        app.historyChanged()
+        app.readElsewhere()
     }
 
     func showComments(_ site: CommentsProvider, _ chapter: Chapter) { openComments = CommentsPresentation(site, chapter, of: item.id) }
@@ -278,7 +282,7 @@ final class ChapterListModel {
     }
 
     /// Without a source, there are still the releases to look at.
-    func open(_ chapter: Chapter, isPrivate: Bool = false) {
+    func open(_ chapter: Chapter, isPrivate: Bool = false, fromFirstPage: Bool = false) {
         guard !links.isEmpty else {
             openedChapter = chapter
             return findSource(chapter)
@@ -286,6 +290,7 @@ final class ChapterListModel {
         // One that was opened from elsewhere may be hidden.
         let readable = Set(listed?.content.readableIds ?? [])
         activeReader = ReaderModel(app: app, tracker: tracker, item: item, isMature: info.mature, direction: info.reading, chapters: (chapters ?? []).filter { $0.id == chapter.id || readable.contains($0.id) }, links: links, chapter: chapter, isPrivate: isPrivate)
+        if fromFirstPage { activeReader?.startPosition = ReadingPosition(page: 0, pageCount: 0, pageOffset: 0) }
     }
     func open(_ place: ResumeChapter) { if let chapter = chapters?.first(where: { $0.id == place.id }) { open(chapter) } }
 }

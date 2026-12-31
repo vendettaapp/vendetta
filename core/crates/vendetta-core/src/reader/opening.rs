@@ -4,11 +4,13 @@ use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 use crate::log::{LogArea, mark_title};
+use crate::reader::session::ReadingPosition;
 use crate::trackers::install::sha256;
 
 use crate::awaited::run_awaited;
 use crate::library::LibraryEntry;
 use crate::sources::chapter_matching::{ChapterMatch, SourceChapter, releases_of_chapter};
+use crate::sources::locked_chapters::{is_caused_by_lock, locked_error};
 use crate::sources::{ChapterLookup, SourceLink, SourceBackend};
 use crate::t;
 use crate::{Chapter, CoreError, Result, Vendetta};
@@ -53,6 +55,20 @@ struct CachedChapter {
     pages: Vec<String>,
 }
 
+/// The page of another source's version of a chapter that shows about the same as `position`.
+// Sources add a page or two of their own, mostly at the end, so the number of the page stays. Long strips are cut into other pieces though.
+#[uniffi::export]
+pub fn matching_position(position: &ReadingPosition, page_count: u32) -> ReadingPosition {
+    let (from, to) = (f64::from(position.page_count.max(1)), f64::from(page_count.max(1)));
+    // Backups of other apps don't contain the page count.
+    if position.page_count == 0 || from.max(to) <= from.min(to) * 1.5 {
+        return ReadingPosition { page: position.page.min(page_count.saturating_sub(1)), page_count, page_offset: position.page_offset };
+    }
+    let place = ((f64::from(position.page) + position.page_offset) * to / from).clamp(0.0, to);
+    let page = place.floor().min(to - 1.0);
+    ReadingPosition { page: page as u32, page_count, page_offset: place - page }
+}
+
 /// Every version of a chapter gets its own cache names.
 fn page_images(link: &SourceLink, chapter: &SourceChapter, urls: Vec<String>) -> Vec<PageImage> {
     let count = urls.len();
@@ -63,6 +79,16 @@ fn page_images(link: &SourceLink, chapter: &SourceChapter, urls: Vec<String>) ->
     }).collect()
 }
 
+impl Vendetta {
+    /// Whether what was saved is another chapter by now, because a file on the user's server was renamed or is numbered differently.
+    fn has_other_number(&self, link: &SourceLink, saved: &SourceChapter) -> Result<bool> {
+        if link.backend != SourceBackend::MediaServer {
+            return Ok(false);
+        }
+        let listed = self.cached_chapter_lists(std::slice::from_ref(link))?.into_iter().flat_map(|(_, chapters)| chapters).find(|c| c.id == saved.id);
+        Ok(listed.is_some_and(|c| (c.number, c.volume) != (saved.number.clone(), saved.volume.clone())))
+    }
+}
 #[uniffi::export]
 impl Vendetta {
     /// The chapter from a download or the cache. `chosen` limits it to one source, and `ignores_download` is for a chapter that the user matched by hand.
@@ -73,11 +99,19 @@ impl Vendetta {
         }
         if let Ok(Some(download)) = self.downloaded_chapter(tracker.clone(), series.clone(), chapter.clone())
             && is_allowed(&download.link)
+            && !self.has_other_number(&download.link, &download.source)?
         {
             return Ok(Some(OfflineChapter::Downloaded { link: download.link, source: download.source, files: download.files }));
         }
         let Some((cached, _)) = self.store.cached_page(&tracker, &cached_chapter_key(&series, &chapter))? else { return Ok(None) };
         let Some(cached) = serde_json::from_str::<CachedChapter>(&cached).ok().filter(|k| links.contains(&k.link) && is_allowed(&k.link)) else { return Ok(None) };
+        // The user may have replaced the file by another one with the same series and number.
+        if cached.link.backend == SourceBackend::LocalFiles && self.store.local_chapter(&cached.source.id)?.is_none() {
+            return Ok(None);
+        }
+        if self.has_other_number(&cached.link, &cached.source)? {
+            return Ok(None);
+        }
         let pages = page_images(&cached.link, &cached.source, cached.pages);
         Ok(Some(OfflineChapter::Cached { link: cached.link, source: cached.source, pages }))
     }
@@ -96,7 +130,7 @@ impl Vendetta {
             return Ok(vec![]);
         }
         let history = self.series_history(tracker.clone(), series.clone())?;
-        let is_begun = |e: &LibraryEntry| e.item.id == series && e.tracking.chapter.as_ref().is_some_and(|c| c != "0");
+        let is_begun = |e: &LibraryEntry| e.item.id == series && e.last_read_chapter().is_some_and(|c| c != "0");
         if history.is_empty() && !self.library(tracker.clone())?.iter().any(is_begun) {
             return Ok(vec![]);
         }
@@ -105,7 +139,7 @@ impl Vendetta {
         let pages = match self.offline_chapter(tracker.clone(), series.clone(), chapter.id.clone(), links.clone(), None, false)? {
             Some(OfflineChapter::Downloaded { .. }) => return Ok(vec![]),
             Some(OfflineChapter::Cached { pages, .. }) => pages,
-            None => match self.find_pages(tracker, series, chapter, links, None, is_private).await? {
+            None => match self.find_pages(tracker, series, chapter, links, None, is_private, false).await? {
                 OpenedChapter::Found { pages, .. } => pages,
                 OpenedChapter::Partial { .. } | OpenedChapter::Unmatched { .. } => return Ok(vec![]),
             },
@@ -115,19 +149,11 @@ impl Vendetta {
     /// Tries `links` in their order. If several groups have released the chapter, the group `last` is preferred, as it was read before.
     /// A private chapter isn't added to the cache.
     pub async fn open_chapter(&self, tracker: String, series: String, chapter: Chapter, links: Vec<SourceLink>, last: Option<String>, is_private: bool) -> Result<OpenedChapter> {
-        // Private reading leaves no trace here either.
-        let name = if is_private { "a chapter in private".to_owned() } else { format!("chapter {} of {}", chapter.log_number(), mark_title(links.first().map_or(&series, |l| &l.title))) };
-        let started_at = Instant::now();
-        let result = run_awaited(true, self.find_pages(tracker, series, chapter, links, last, is_private)).await;
-        let milliseconds = started_at.elapsed().as_millis();
-        match &result {
-            Ok(OpenedChapter::Found { link, pages, .. }) => self.platform.log_note(LogArea::Reader, format!("Found {name} at {} with {} pages in {milliseconds} ms", link.source_name, pages.len())),
-            Ok(OpenedChapter::Partial { files, .. }) => self.platform.log_warning(LogArea::Reader, format!("Only {} downloaded pages of {name} are there", files.len())),
-            Ok(OpenedChapter::Unmatched { link, lookup }) => self.platform.log_warning(LogArea::Reader, format!("It isn't clear which of the {} chapters at {} is {name}", lookup.chapters.len(), link.source_name)),
-            Err(CoreError::Cancelled) => {}
-            Err(e) => self.platform.log_problem(LogArea::Reader, format!("No pages of {name} after {milliseconds} ms: {}", e.log_text())),
-        }
-        result
+        self.open_logged(tracker, series, chapter, links, last, is_private, false).await
+    }
+    /// The pages of a chapter at one source, to compare them. They leave no trace, and an incomplete download from another source is no answer.
+    pub async fn open_chapter_to_compare(&self, tracker: String, series: String, chapter: Chapter, link: SourceLink, last: Option<String>) -> Result<OpenedChapter> {
+        self.open_logged(tracker, series, chapter, vec![link], last, true, true).await
     }
 }
 
@@ -139,12 +165,31 @@ fn cached_chapter_key(series: &str, chapter: &str) -> String {
 }
 
 impl Vendetta {
-    async fn find_pages(&self, tracker: String, series: String, chapter: Chapter, links: Vec<SourceLink>, last: Option<String>, is_private: bool) -> Result<OpenedChapter> {
+    #[allow(clippy::too_many_arguments)]
+    async fn open_logged(&self, tracker: String, series: String, chapter: Chapter, links: Vec<SourceLink>, last: Option<String>, is_private: bool, is_comparison: bool) -> Result<OpenedChapter> {
+        // Private reading leaves no trace here either.
+        let name = if is_private { "a chapter in private".to_owned() } else { format!("chapter {} of {}", chapter.log_number(), mark_title(links.first().map_or(&series, |l| &l.title))) };
+        let started_at = Instant::now();
+        let result = run_awaited(true, self.find_pages(tracker, series, chapter, links, last, is_private, is_comparison)).await;
+        let milliseconds = started_at.elapsed().as_millis();
+        match &result {
+            Ok(OpenedChapter::Found { link, pages, .. }) => self.platform.log_note(LogArea::Reader, format!("Found {name} at {} with {} pages in {milliseconds} ms", link.source_name, pages.len())),
+            Ok(OpenedChapter::Partial { files, .. }) => self.platform.log_warning(LogArea::Reader, format!("Only {} downloaded pages of {name} are there", files.len())),
+            Ok(OpenedChapter::Unmatched { link, lookup }) => self.platform.log_warning(LogArea::Reader, format!("It isn't clear which of the {} chapters at {} is {name}", lookup.chapters.len(), link.source_name)),
+            Err(CoreError::Cancelled) => {}
+            Err(e) => self.platform.log_problem(LogArea::Reader, format!("No pages of {name} after {milliseconds} ms: {}", e.log_text())),
+        }
+        result
+    }
+    #[allow(clippy::too_many_arguments)]
+    async fn find_pages(&self, tracker: String, series: String, chapter: Chapter, links: Vec<SourceLink>, last: Option<String>, is_private: bool, is_comparison: bool) -> Result<OpenedChapter> {
+        let compared = links.first().filter(|_| is_comparison).cloned();
         let no_chapters_text = links.first().map_or_else(|| t::reader::THE_SOURCE_HAS_NO_CHAPTERS.get().to_owned(), |l| t::reader::no_chapters(&l.source_name));
-        let (mut unmatched, mut first_error) = (None, None);
+        // A source that has the chapter says more about why it doesn't open than another one that lacks it.
+        let (mut unmatched, mut first_error, mut has_chapter) = (None, None, false);
         for (index, link) in links.into_iter().enumerate() {
-            match self.open_from_source(&tracker, &series, &link, &chapter, last.as_deref()).await {
-                Ok((lookup, Some((index, urls)))) => {
+            let error = match self.open_from_source(&tracker, &series, &link, &chapter, last.as_deref()).await {
+                Ok((lookup, Some((index, Ok(urls))))) => {
                     let source = lookup.chapters[index as usize].clone();
                     if !is_private {
                         let cached = CachedChapter { link: link.clone(), source: source.clone(), pages: urls.clone() };
@@ -154,15 +199,31 @@ impl Vendetta {
                     let releases = releases_of_chapter(&lookup.chapters, index as usize);
                     return Ok(OpenedChapter::Found { pages: page_images(&link, &source, urls), link, lookup, index, releases });
                 }
-                Ok((lookup, None)) if unmatched.is_none() && !lookup.chapters.is_empty() => unmatched = Some((link, lookup)),
-                Ok(_) => {}
-                // The user can solve the site check of the preferred source, so the next source isn't tried.
-                Err(e @ CoreError::Challenge { .. }) if index == 0 => return Err(e),
-                Err(e) => first_error = first_error.or(Some(e)),
+                Ok((_, Some((_, Err(e))))) => {
+                    if !has_chapter {
+                        first_error = None;
+                    }
+                    has_chapter = true;
+                    e
+                }
+                Ok((lookup, None)) => {
+                    if unmatched.is_none() && !lookup.chapters.is_empty() {
+                        unmatched = Some((link, lookup));
+                    }
+                    continue;
+                }
+                Err(e) => e,
+            };
+            // The user can solve the site check of the preferred source, so the next source isn't tried.
+            if index == 0 && matches!(error, CoreError::Challenge { .. }) {
+                return Err(error);
             }
+            first_error = first_error.or(Some(error));
         }
+        let unmatched = unmatched.filter(|_| !has_chapter);
         // An incomplete download is better than an error, such as without a connection.
-        if unmatched.is_none() && let Ok(Some(partial)) = self.partially_downloaded_chapter(&tracker, &series, &chapter.id) {
+        if unmatched.is_none() && let Ok(Some(partial)) = self.partially_downloaded_chapter(&tracker, &series, &chapter.id)
+            && compared.is_none_or(|link| (link.backend, &link.source, &link.manga) == (partial.link.backend, &partial.link.source, &partial.link.manga)) {
             return Ok(OpenedChapter::Partial { link: partial.link, source: partial.source, files: partial.files });
         }
         match (unmatched, first_error) {
@@ -171,10 +232,18 @@ impl Vendetta {
             (None, None) => Err(CoreError::plugin(no_chapters_text)),
         }
     }
-    async fn open_from_source(&self, tracker: &str, series: &str, link: &SourceLink, chapter: &Chapter, last_group: Option<&str>) -> Result<(ChapterLookup, Option<(u32, Vec<String>)>)> {
+    /// The chapters of a source, and the place of the wanted one with its pages if the source has it.
+    async fn open_from_source(&self, tracker: &str, series: &str, link: &SourceLink, chapter: &Chapter, last_group: Option<&str>) -> Result<(ChapterLookup, Option<(u32, Result<Vec<String>>)>)> {
         let lookup = self.match_source_chapter(tracker.to_owned(), series.to_owned(), link.clone(), chapter.clone(), last_group).await?;
         let ChapterMatch::Found { index } = lookup.result else { return Ok((lookup, None)) };
-        let pages = self.fetch_chapter_pages(link.clone(), lookup.chapters[index as usize].clone()).await?;
+        let at_source = &lookup.chapters[index as usize];
+        let pages = match self.fetch_chapter_pages(link.clone(), at_source.clone()).await {
+            Err(e) if is_caused_by_lock(&e, at_source) => {
+                let site = self.provider(link.backend)?.chapter_url(link, at_source).await.ok().flatten().filter(|site| site.starts_with("http"));
+                Err(locked_error(link, site))
+            }
+            pages => pages,
+        };
         Ok((lookup, Some((index, pages))))
     }
 }
@@ -187,6 +256,18 @@ mod tests {
     use crate::tests::Fixture;
     use futures::executor::block_on;
     use serde_json::json;
+
+    #[test]
+    fn other_versions_show_the_same_place() {
+        let at = |page, page_count, page_offset| ReadingPosition { page, page_count, page_offset };
+        assert_eq!(matching_position(&at(12, 20, 0.5), 22), at(12, 22, 0.5), "one source adds pages of its own");
+        assert_eq!(matching_position(&at(21, 22, 0.5), 20), at(19, 20, 0.5), "and the other one has none there");
+        assert_eq!(matching_position(&at(5, 10, 0.5), 20), at(11, 20, 0.0), "a strip cut into smaller pieces");
+        assert_eq!(matching_position(&at(11, 20, 0.0), 10), at(5, 10, 0.5), "and back again");
+        assert_eq!(matching_position(&at(9, 10, 1.0), 30), at(29, 30, 1.0), "the end stays the end");
+        assert_eq!(matching_position(&at(3, 0, 0.0), 0).page, 0);
+        assert_eq!(matching_position(&at(3, 0, 0.5), 20), at(3, 20, 0.5), "from when the number of pages wasn't known");
+    }
 
     #[test]
     fn opened_chapters_are_cached() {

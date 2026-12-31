@@ -1,7 +1,8 @@
 //! Color schemes that a new theme can start from.
 
 use crate::settings::colors::{contrast, mix};
-use crate::trackers::manifest::ThemeVariant;
+use crate::settings::themes::is_custom;
+use crate::trackers::manifest::{ThemeVariant, Tracker};
 
 /// The colors of background, cards, text, accent, and text on the accent.
 type Scheme = [&'static str; 5];
@@ -24,10 +25,15 @@ const SCHEMES: &[(&str, Scheme, Scheme)] = &[
     ("Yotsuba", ["#211a18", "#332723", "#ede0dd", "#ffb59d", "#5f1600"], ["#fcfcfc", "#f6ebe7", "#211a18", "#ae3200", "#ffffff"]),
 ];
 
-/// Templates have no id until the user saves one as a theme.
+/// What a new theme can start as: the themes that a tracker comes with, and well-known color schemes, which have no id.
 #[uniffi::export]
-pub fn theme_templates(dark: bool) -> Vec<ThemeVariant> {
-    SCHEMES.iter().map(|(name, night, day)| template(name, dark, if dark { night } else { day })).collect()
+pub fn theme_templates(tracker: &Tracker, dark: bool) -> Vec<ThemeVariant> {
+    let included = tracker.theme.variants.iter().filter(|v| v.dark == dark && !is_custom(v)).cloned();
+    included.chain(schemes(dark)).collect()
+}
+
+fn schemes(dark: bool) -> impl Iterator<Item = ThemeVariant> {
+    SCHEMES.iter().map(move |(name, night, day)| template(name, dark, if dark { night } else { day }))
 }
 
 fn template(name: &str, dark: bool, [background, card, text, primary, on_primary]: &Scheme) -> ThemeVariant {
@@ -67,7 +73,7 @@ mod tests {
 
     #[test]
     fn templates_can_be_read() {
-        for theme in [true, false].into_iter().flat_map(theme_templates) {
+        for theme in [true, false].into_iter().flat_map(schemes) {
             assert_eq!(theme_contrast_warning(&theme), None, "{} {}", theme.name, theme.dark);
             let color = |part: &str| theme.colors[part].as_str();
             for part in ["link", "mutedText"] {

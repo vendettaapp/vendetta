@@ -15,7 +15,7 @@ use crate::log::{LogArea, LogOption, mark_title};
 use crate::sources::chapter_matching::SourceChapter;
 use crate::sources::progress::ProgressReport;
 use crate::sources::{SourceLink, SourceBackend};
-use crate::store::{Job, JobKind, MAX_BACKOFF_SECONDS, SourceBackoff, now};
+use crate::store::{ChapterListKey, Job, JobKind, MAX_BACKOFF_SECONDS, SourceBackoff, now};
 use crate::t;
 use crate::texts::with_language;
 use crate::{Vendetta, describe_error};
@@ -108,6 +108,8 @@ pub struct JobState {
     pub(crate) failed_pages: Mutex<HashMap<PathBuf, BTreeMap<usize, CoreError>>>,
     /// The sources of opened chapters, by tracker, series and chapter. Only for servers that store the reading progress.
     pub(crate) opened_chapters: Mutex<HashMap<(String, String, String), (SourceLink, SourceChapter)>>,
+    /// The lists whose chapters got other numbers, until the app has loaded the library again.
+    pub(crate) renumbered_lists: Mutex<HashSet<ChapterListKey>>,
     /// The lanes of servers that didn't return the reading progress in time, and when to ask them again.
     pub(crate) unresponsive_servers: Mutex<HashMap<String, i64>>,
 }
@@ -155,7 +157,7 @@ impl LaneStates {
             return Ok(source_lane(&job.parse_data::<ProgressReport>()?.link));
         }
         let mut links = self.links.get(&(job.tracker.clone(), job.series.clone())).cloned().unwrap_or_default();
-        if core.demo || links.is_empty() && job.tracker == BUILT_IN {
+        if links.is_empty() && (core.demo || job.tracker == BUILT_IN) {
             links = core.source_links(job.tracker.clone(), job.series.clone())?;
         }
         self.sort_available_first(&mut links);
@@ -173,7 +175,7 @@ impl LaneStates {
 
 /// How to handle an error.
 #[derive(Debug, PartialEq)]
-enum FailurePolicy {
+pub(crate) enum FailurePolicy {
     /// No job can run now, such as without a connection.
     Stop,
     /// The source isn't asked for a while. Has the number of seconds if the source sent one.
@@ -187,21 +189,21 @@ enum FailurePolicy {
     /// The job fails.
     Fail,
 }
-fn failure_policy(error: &CoreError) -> FailurePolicy {
+pub(crate) fn failure_policy(error: &CoreError) -> FailurePolicy {
     match error {
         CoreError::Network { is_offline: true, .. } | CoreError::Cancelled | CoreError::StorageFull => FailurePolicy::Stop,
         CoreError::RateLimited { retry_after } => FailurePolicy::BackOff(Some(*retry_after)),
         CoreError::Network { .. } | CoreError::Http { status: 408 | 500.. } => FailurePolicy::BackOff(None),
-        CoreError::Challenge { .. } | CoreError::LoginRequired | CoreError::MissingPermission { .. } | CoreError::Incompatible { .. } | CoreError::NoSources => FailurePolicy::WaitForUser,
+        CoreError::Challenge { .. } | CoreError::LoginRequired | CoreError::MissingPermission { .. } | CoreError::Incompatible { .. } | CoreError::NoSources { .. } => FailurePolicy::WaitForUser,
         CoreError::Http { status: 401 | 403 } => FailurePolicy::FailAndCount,
-        CoreError::SeriesNotFound { .. } => FailurePolicy::Fail,
+        CoreError::SeriesNotFound { .. } | CoreError::NameTaken { .. } => FailurePolicy::Fail,
         CoreError::Http { .. } | CoreError::Plugin { .. } | CoreError::Internal { .. } => FailurePolicy::Retry,
         CoreError::Source { fault, .. } => match fault {
             SourceFault::Unreachable | SourceFault::Blocked | SourceFault::ServerUnreachable => FailurePolicy::BackOff(None),
-            SourceFault::NotInstalled | SourceFault::LocalNetworkDenied | SourceFault::ServerLoginFailed | SourceFault::NoServerConfigured => FailurePolicy::WaitForUser,
+            SourceFault::NotInstalled | SourceFault::ServerUntrusted | SourceFault::LocalNetworkDenied | SourceFault::ServerLoginFailed | SourceFault::NoServerConfigured => FailurePolicy::WaitForUser,
             SourceFault::LoginRequired | SourceFault::Forbidden => FailurePolicy::FailAndCount,
             SourceFault::Other => FailurePolicy::Retry,
-            SourceFault::NotFound | SourceFault::Outdated | SourceFault::NoPages | SourceFault::TooLarge => FailurePolicy::Fail,
+            SourceFault::NotFound | SourceFault::Outdated | SourceFault::NoPages | SourceFault::Locked | SourceFault::TooLarge | SourceFault::FileTooLarge => FailurePolicy::Fail,
         },
     }
 }

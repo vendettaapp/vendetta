@@ -14,8 +14,8 @@ use url::Url;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
-use crate::error::{CoreError, Result};
-use crate::sources::local_files::{zip_error, file_extension, is_archive_name, is_comic_info, is_image_name};
+use crate::error::{CoreError, Result, SourceFault};
+use crate::sources::comic_archives::{zip_error, file_extension, is_archive_name, is_comic_info, is_image_name};
 use crate::sources::file_names::natural_sort_key;
 use crate::t;
 
@@ -106,6 +106,25 @@ pub fn pdf_limits() -> PdfLimits {
     PdfLimits { max_page_count: 2000, max_byte_count: 1 << 30 }
 }
 
+/// How large to draw a page of a PDF, in pixels.
+#[derive(Debug, PartialEq, uniffi::Record)]
+pub struct PdfPageSize {
+    pub width: u32,
+    pub height: u32,
+}
+/// The size for a page with these proportions. `None` for a page without an area.
+#[uniffi::export]
+pub fn pdf_page_size(width: f64, height: f64) -> Option<PdfPageSize> {
+    // Some pages are one long strip.
+    let (max_width, max_height) = (1600.0, 10_000.0);
+    if !(width > 0.0 && height > 0.0) {
+        return None;
+    }
+    let scale = f64::min(max_width / width, max_height / height);
+    let size = |side: f64| ((side * scale).round() as u32).max(1);
+    Some(PdfPageSize { width: size(width), height: size(height) })
+}
+
 /// What to add from a folder that the user has picked.
 #[derive(Debug, PartialEq, uniffi::Record)]
 pub struct FolderContents {
@@ -186,8 +205,8 @@ impl Write for LimitedWriter<'_> {
         Ok(())
     }
 }
-fn too_large_error() -> CoreError {
-    CoreError::plugin(t::sources::THE_FILE_IS_TOO_LARGE.get())
+pub(crate) fn too_large_error() -> CoreError {
+    CoreError::source_fault(SourceFault::FileTooLarge)
 }
 
 /// Converts the file or folder at `from` to a CBZ at `to`. Returns how many of the `remaining_bytes` are left, or `None` if the file is a ZIP
@@ -362,7 +381,7 @@ impl XmlTags {
 }
 
 /// Turns IO errors from unpacking into "The file is damaged", unless they have another known cause.
-fn unpack_error(e: std::io::Error) -> CoreError {
+pub(super) fn unpack_error(e: std::io::Error) -> CoreError {
     match CoreError::from(e) {
         CoreError::Internal { reason } => CoreError::plugin(t::files::damaged(reason)),
         e => e,
@@ -421,7 +440,7 @@ mod tests {
     fn convert_path(from: &Path) -> Result<Vec<(String, String)>> {
         let dir = tempfile::tempdir().unwrap();
         let to = dir.path().join("b");
-        assert!(convert_to_cbz(from, &to, if from.is_dir() { u64::MAX } else { crate::sources::local_files::max_unpacked_bytes(from)? })?.is_some());
+        assert!(convert_to_cbz(from, &to, if from.is_dir() { u64::MAX } else { crate::sources::comic_archives::max_unpacked_bytes(from)? })?.is_some());
         let mut zip = ZipArchive::new(File::open(to).unwrap()).unwrap();
         Ok((0..zip.len()).map(|i| {
             let mut file = zip.by_index(i).unwrap();
@@ -569,5 +588,14 @@ mod tests {
         }
         fs::create_dir(dir.path().join("inside.jpg")).unwrap();
         assert_eq!(convert_path(dir.path()).unwrap(), owned(&[("9.jpg", "9.jpg"), ("10.jpg", "10.jpg")]));
+    }
+
+    #[test]
+    fn pages_of_a_pdf_fit_into_the_largest_size() {
+        let size = |width, height| pdf_page_size(width, height).map(|size| (size.width, size.height));
+        assert_eq!(size(595.0, 842.0), Some((1600, 2264)), "small ones grow");
+        assert_eq!(size(1000.0, 50_000.0), Some((200, 10_000)), "one long strip");
+        assert_eq!(size(1.0, 1e9), Some((1, 10_000)));
+        assert_eq!((size(0.0, 10.0), size(10.0, f64::NAN)), (None, None));
     }
 }

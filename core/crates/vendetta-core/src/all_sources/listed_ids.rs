@@ -42,7 +42,7 @@ impl ListedIds for Action {
             Self::OpenSearch { filters, .. } => {
                 filters.insert("source".into(), FilterValue::Select { value: format!("@{tracker}") });
             }
-            Self::OpenUrl { .. } | Self::Share { .. } | Self::AddTracker | Self::OpenSources | Self::ChooseCommentSeries { .. } => {}
+            Self::OpenUrl { .. } | Self::Share { .. } | Self::AddTracker | Self::OpenSources | Self::OpenMatureContentSetting | Self::ChooseCommentSeries { .. } => {}
         }
     }
 }

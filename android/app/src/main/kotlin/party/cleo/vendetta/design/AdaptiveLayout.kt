@@ -3,10 +3,13 @@ package party.cleo.vendetta.design
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
@@ -103,3 +106,6 @@ val contentWidth @Composable get() = LocalConfiguration.current.screenWidthDp.dp
 
 /** Lines across a whole tablet are hard to read. */
 fun Modifier.readable() = widthIn(max = Sizes.readable)
+
+/** The same for messages and buttons in the middle of a screen. */
+fun Modifier.readableInCenter() = fillMaxWidth().wrapContentWidth(Alignment.CenterHorizontally).readable().fillMaxWidth()

@@ -55,8 +55,12 @@ import party.cleo.vendetta.core.SeriesItem
 import party.cleo.vendetta.core.Tracking
 import party.cleo.vendetta.core.TrackingDetails
 import party.cleo.vendetta.core.TrackingField
+import party.cleo.vendetta.core.TrackingInput
 import party.cleo.vendetta.core.TrackingOptions
-import party.cleo.vendetta.core.chapterOffsetText
+import party.cleo.vendetta.core.chapterNumberText
+import party.cleo.vendetta.core.chapterOffsetInputText
+import party.cleo.vendetta.core.chapterTotal
+import party.cleo.vendetta.core.parseChapterInput
 import party.cleo.vendetta.core.stepChapter
 import party.cleo.vendetta.design.BarTextButton
 import party.cleo.vendetta.design.ButtonRow
@@ -73,6 +77,7 @@ import party.cleo.vendetta.design.SwitchRow
 import party.cleo.vendetta.design.Symbol
 import party.cleo.vendetta.design.Text
 import party.cleo.vendetta.design.TextPromptDialog
+import party.cleo.vendetta.design.ValueRow
 import party.cleo.vendetta.design.available
 import party.cleo.vendetta.design.digits
 import party.cleo.vendetta.design.edged
@@ -103,22 +108,12 @@ fun TrackingEditor(tracker: String, item: SeriesItem, options: TrackingOptions, 
         // The ones that are known do when the tracker doesn't answer.
         if (TrackingField.LISTS in sheet?.options?.keeps.orEmpty()) failure { sheet = sheet?.copy(lists = app.runInBackground { fetchTrackerLists(tracker, item.id) }) }
     }
-    // Keyboards in many regions type a comma.
-    fun label(text: String) = text.trim().replace(',', '.').ifEmpty { null }
-    fun added() = ahead.trim().toIntOrNull() ?: 0
     val isNoted = note.text != original.note.orEmpty()
-    fun result() = edited.copy(
-        chapter = label(chapter), volume = label(volume).takeIf { label(chapter) != null }, rereads = rereads.trim().toUIntOrNull()?.takeIf { it > 0u },
-        // One that wasn't touched stays as it is, with the empty lines that it may have.
-        note = if (isNoted) note.text.trim().ifEmpty { null } else original.note,
-    )
+    fun result() = edited.withInput(TrackingInput(chapter, volume, rereads, note.text))
     Sheet(onClosed, preventsDismissal = isNoted) { close ->
         val finish = { new: Tracking? ->
-            val known = sheet
-            val first = firstChapter.trim().toUIntOrNull() ?: 0u
-            val by = added()
-            if (new != null && known != null && (first != known.firstChapter || by != (known.chapterOffset ?: 0))) {
-                core.showErrors { setChapterOffset(tracker, item.id, first, by) }
+            sheet?.takeIf { new != null }?.changedCounting(firstChapter, ahead)?.let {
+                core.showErrors { setChapterOffset(tracker, item.id, it.firstChapter, it.offset) }
                 app.linksChanged()
                 // What counts as read and as new goes by it.
                 app.librariesChanged()
@@ -136,15 +131,17 @@ fun TrackingEditor(tracker: String, item: SeriesItem, options: TrackingOptions, 
                     chapter = new.chapter.orEmpty()
                     volume = new.volume.orEmpty()
                 } }
-                row {
+                val date = sheet?.lastReadDate
+                if (date != null) row { ValueRow(T.library.lastChapterRead, date) }
+                else row {
                     Column {
-                        NumberRow(T.library.lastChapterRead, chapter, item.chapter) { chapter = it }
-                        ChapterStepper(label(chapter), item.chapter) { chapter = it }
+                        NumberRow(T.library.lastChapterRead, chapter, chapterTotal(item.chapter, null)) { chapter = it }
+                        ChapterStepper(parseChapterInput(chapter), item.chapter) { chapter = it }
                     }
                 }
                 if (options.volumes) row { NumberRow(T.library.volume, volume, null) { volume = it } }
                 options.score?.let { scale ->
-                    row { ChoiceRow(T.library.score, edited.score, listOf<Pair<Double?, String>>(null to T.library.noScore) + scale.options(original.score).map { it to score(it) }) { edited = edited.copy(score = it) } }
+                    row { ChoiceRow(T.library.score, edited.score, listOf<Pair<Double?, String>>(null to T.library.noScore) + scale.choices(original.score).map { it to score(it) }) { edited = edited.copy(score = it) } }
                 }
             }
             val keeps = sheet?.options?.keeps.orEmpty()
@@ -167,7 +164,7 @@ fun TrackingEditor(tracker: String, item: SeriesItem, options: TrackingOptions, 
                 }
             }
             // parity: series.counting
-            if (known != null) group(footer = Texts.joinSentences(T.library.earlierChaptersDontCount, known.chapterOffset?.let { chapterOffsetText(added()) })) {
+            if (known != null) group(footer = Texts.joinSentences(T.library.earlierChaptersDontCount, known.chapterOffset?.let { chapterOffsetInputText(ahead) })) {
                 row { NumberRow(T.library.startedAtChapter, firstChapter, null, KeyboardType.Number) { firstChapter = it } }
                 if (known.chapterOffset != null) row { NumberRow(T.library.addToNumbers, ahead, null, KeyboardType.Text) { ahead = it } }
             }
@@ -202,7 +199,7 @@ private fun ChapterStepper(chapter: String?, newest: String?, change: (String) -
         step(R.drawable.ic_remove, T.library.oneLess, -1, chapter != null)
         step(R.drawable.ic_add, T.library.oneMore, 1, true)
     }
-    if (newest != null) Pill(T.library.newest(newest), enabled = chapter != newest) { change(newest) }
+    if (newest != null) Pill(T.library.newest(chapterNumberText(newest, null)), enabled = chapter != newest) { change(newest) }
 }
 
 /** A date that can be missing, or lack its day. */
@@ -251,7 +248,7 @@ private fun TrackerListsSheet(sheet: TrackingDetails, picked: List<String>, pick
                         val isIn = list in picked
                         FormRowLayout(Modifier.semantics { selected = isIn }, onClick = { toggle(list) }) {
                             Text(list, Modifier.weight(1f))
-                            Symbol(if (isIn) R.drawable.ic_check_circle_fill else R.drawable.ic_circle, tint = if (isIn) palette.primary else palette.muted.faded(0.5f))
+                            Symbol(if (isIn) R.drawable.ic_check_circle_fill else R.drawable.ic_circle, tint = if (isIn) palette.mark else palette.muted.faded(0.5f))
                         }
                     }
                 }

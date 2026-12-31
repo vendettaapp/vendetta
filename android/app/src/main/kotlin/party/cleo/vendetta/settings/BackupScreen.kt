@@ -3,6 +3,7 @@ package party.cleo.vendetta.settings
 import android.content.ClipboardManager
 import android.content.ContentResolver
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.size
@@ -14,11 +15,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
 import java.io.IOException
-import java.time.Instant
+import java.io.InputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okio.buffer
+import okio.source
 import party.cleo.vendetta.app.Dates
 import party.cleo.vendetta.app.LocalActionHandler
 import party.cleo.vendetta.app.LocalBack
@@ -30,10 +34,14 @@ import party.cleo.vendetta.app.failure
 import party.cleo.vendetta.app.kept
 import party.cleo.vendetta.app.logErrors
 import party.cleo.vendetta.core.BackupFailure
+import party.cleo.vendetta.core.BackupServer
 import party.cleo.vendetta.core.BackupSummary
 import party.cleo.vendetta.core.CoreException
 import party.cleo.vendetta.core.LocalBackup
+import party.cleo.vendetta.core.SetAsideLibrary
 import party.cleo.vendetta.core.SettingsPage
+import party.cleo.vendetta.core.accountImporters
+import party.cleo.vendetta.core.maxBackupFileBytes
 import party.cleo.vendetta.design.ButtonRow
 import party.cleo.vendetta.design.ConfirmDialog
 import party.cleo.vendetta.design.ErrorDialog
@@ -47,6 +55,43 @@ import party.cleo.vendetta.design.ValueRow
 import party.cleo.vendetta.design.group
 import party.cleo.vendetta.design.palette
 
+/** The user can pick any file, such as a video that doesn't fit into the memory. */
+private fun ContentResolver.readBackup(file: Uri): ByteArray {
+    val tooLarge = CoreException.Plugin(T.backup.thisBackupIsTooLarge)
+    val limit = maxBackupFileBytes().toLong()
+    fun open() = openInputStream(file) ?: throw IOException(T.android.theFileCantBeRead)
+    try {
+        val size = fileSize(file)
+        if (size != null && size > limit) throw tooLarge
+        // With the size, the file only takes its own size in memory instead of twice as much.
+        if (size != null) open().use { it.readExactly(size.toInt()) }?.let { return it }
+        return open().use {
+            val source = it.source().buffer()
+            if (source.request(limit + 1)) throw tooLarge
+            source.readByteArray()
+        }
+    } catch (_: OutOfMemoryError) {
+        throw tooLarge
+    }
+}
+
+/** The size that the app with the file reports. Null if it doesn't know the size. */
+private fun ContentResolver.fileSize(file: Uri): Long? = try {
+    query(file, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null }?.takeIf { it > 0 }
+} catch (_: RuntimeException) { null }
+
+/** Null if the stream has more or fewer bytes, because some apps report a wrong size. */
+internal fun InputStream.readExactly(size: Int): ByteArray? {
+    val data = ByteArray(size)
+    var count = 0
+    while (count < size) {
+        val read = read(data, count, size - count)
+        if (read < 0) return null
+        count += read
+    }
+    return data.takeIf { read() < 0 }
+}
+
 /** Everything that is the user's own, in one file. `row` is one to show right away, when it was searched for. */
 // parity: settings.backup
 @Composable
@@ -56,21 +101,31 @@ fun BackupScreen(row: String?) {
     val files = context.contentResolver
     val perform = LocalActionHandler.current
     var kept by remember { mutableStateOf(emptyList<LocalBackup>()) }
+    var setAsideLibraries by remember { mutableStateOf(emptyList<SetAsideLibrary>()) }
     var folder by remember { mutableStateOf(BackupFolder.customFolder) }
     var automaticFailure by remember { mutableStateOf<BackupFailure?>(null) }
     var copyFailure by remember { mutableStateOf<BackupFailure?>(null) }
+    var server by remember { mutableStateOf<BackupServer?>(null) }
     var report by kept("report") { mutableStateOf<String?>(null) }
     /** Extensions that an import was missing. The report asks about them. */
     var offered by kept("offered") { mutableStateOf(emptyList<String>()) }
     /** A file that needs a password first. */
-    var sealedFile by remember { mutableStateOf<ByteArray?>(null) }
+    var sealedFile by kept("sealedFile") { mutableStateOf<ByteArray?>(null) }
     var hasPassword by remember { mutableStateOf(false) }
+    val importers = remember { accountImporters() }
+    var confirmsStop by remember { mutableStateOf(false) }
     var isSettingPassword by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<CoreException?>(null) }
+    var error by kept("error") { mutableStateOf<CoreException?>(null) }
+    val imported = { text: String, sources: List<String> ->
+        offered = sources
+        report = text
+    }
     suspend fun reload() {
         kept = app.runInBackground { localBackups() }
+        setAsideLibraries = app.runInBackground { setAsideLibraries() }
         automaticFailure = app.runInBackground { logErrors { automaticBackupFailure() } }
         copyFailure = app.runInBackground { logErrors { backupCopyFailure() } }
+        server = app.runInBackground { logErrors { backupServer() } }
     }
     fun attempt(work: suspend () -> Unit) {
         app.scope.launch {
@@ -83,21 +138,6 @@ fun BackupScreen(row: String?) {
         error = failure { hasPassword = app.runInBackground { hasBackupPassword() } }
     }
 
-    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BackupFolder.TYPE)) { address ->
-        if (address != null) attempt {
-            val backup = app.runInBackground { exportBackup(null) }
-            withContext(Dispatchers.IO) { files.write(address, backup) }
-            report = T.backup.theBackupWasSaved
-        }
-    }
-    // parity: backup.table
-    val saveTable = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { address ->
-        if (address != null) attempt {
-            val table = app.runInBackground { exportLibraryCsv(app.tracker.id) }
-            withContext(Dispatchers.IO) { files.write(address, table) }
-            report = T.backup.theTableWasSaved
-        }
-    }
     fun openRestoreScreen(data: ByteArray, summary: BackupSummary, delete: (suspend () -> Unit)?) = perform.open(Place.Own {
         val back = LocalBack.current
         RestoreScreen(data, summary, delete) { text ->
@@ -119,14 +159,11 @@ fun BackupScreen(row: String?) {
                 val file = app.runInBackground { openImport(backup) }
                 // It would have nowhere to go.
                 if (app.library == null) report = T.backup.signInToATracker
-                else perform.open(Place.Own { ImportScreen(file, tracker) { text, sources ->
-                    offered = sources
-                    report = text
-                } })
+                else perform.open(Place.Own { ImportScreen(file, tracker, imported) })
             }
         }
     }
-    val open = { address: Uri -> take { (files.openInputStream(address) ?: throw IOException(T.android.theFileCantBeRead)).use { it.readBytes() } } }
+    val open = { address: Uri -> take { files.readBackup(address) } }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { address -> address?.let(open) }
     // parity: backup.opened
     LaunchedEffect(app.fileToOpen) {
@@ -144,21 +181,21 @@ fun BackupScreen(row: String?) {
 
     FormScreen(T.backup.backup, FormKind.Page(SettingsPage.BACKUP), row) {
         val name = folder
-        if (name == null) {
-            group(footer = T.android.copiesHelp) {
-                row { ButtonRow(T.backup.copyToAFolder) { pickFolder.launch(null) } }
-            }
-        } else {
-            // parity: backup.failed-copies
-            group(footer = copyFailure?.let { T.backup.copyingFails(Dates.dateAndTime(it.since, isShort = true), it.reason) }) {
+        // parity: backup.failed-copies
+        val folderText = if (name == null) T.android.copiesHelp else copyFailure?.let { T.backup.copyingFails(Dates.dateAndTime(it.since, isShort = true), it.reason) }
+        val serverText = server?.failure?.let { T.backup.copyingFails(Dates.dateAndTime(it.since, isShort = true), it.reason) }
+        group(footer = listOfNotNull(folderText, serverText).joinToString("\n\n").ifEmpty { null }) {
+            if (name == null) row { ButtonRow(T.backup.copyToAFolder) { pickFolder.launch(null) } }
+            else {
                 row { ValueRow(T.backup.copiesGoTo, name) }
-                row {
-                    ButtonRow(T.backup.stopCopying, destructive = true) {
-                        BackupFolder.clearCustomFolder()
-                        folder = null
-                        attempt { app.runInBackground { recordBackupCopy(null) } }
-                    }
-                }
+                row { ButtonRow(T.backup.stopCopying, destructive = true) { confirmsStop = true } }
+            }
+            // parity: backup.server
+            row {
+                val openServer = { perform.open(Place.Own { BackupServerScreen() }) }
+                val connected = server
+                if (connected == null) ButtonRow(T.backup.copyToAServer, onClick = openServer)
+                else FormRowLayout(onClick = openServer) { LabelAndValue(T.backup.backupServer, connected.url.toUri().host.orEmpty(), Modifier.weight(1f)) }
             }
         }
         // parity: backup.failed-automatic
@@ -182,25 +219,41 @@ fun BackupScreen(row: String?) {
                 ButtonRow(T.backup.backUpNow) {
                     attempt {
                         app.runInBackground { createLocalBackup() }
-                        BackupFolder.copyToCustomFolder(app)
+                        BackupFolder.copyOutside(app)
                     }
                 }
             }
         }
-        group(footer = T.backup.libraryCategoriesHistoryBookmarksSources) {
-            row { ButtonRow(T.backup.exportABackup) { save.launch(BackupFolder.name(Instant.now().epochSecond)) } }
+        // parity: backup.earlier-libraries
+        if (setAsideLibraries.isNotEmpty()) group(T.backup.earlierLibraries, T.backup.earlierLibrariesText) {
+            setAsideLibraries.forEach { library ->
+                row {
+                    FormRowLayout(onClick = {
+                        perform.open(Place.Own {
+                            EarlierLibraryScreen(library, deleted = LocalBack.current)
+                        })
+                    }) {
+                        LabelValueLayout(Modifier.weight(1f), label = { RowTitles(Dates.dateAndTime(library.setAsideAt, isShort = true), library.detail) }) {
+                            Text(Texts.size(library.size.toLong()), color = palette.muted)
+                        }
+                    }
+                }
+            }
+        }
+        group(footer = T.backup.restoringAdds) {
+            row { ButtonRow(T.backup.export) { perform.open(Place.Own { ExportScreen() }) } }
             row { ButtonRow(T.backup.restoreABackup) { pick.launch(arrayOf("*/*")) } }
             row { FormRowLayout(onClick = { isSettingPassword = true }) { LabelAndValue(T.backup.backupPassword, if (hasPassword) T.settings.on else T.settings.off, Modifier.weight(1f)) } }
         }
         val canImport = app.library != null
-        if (canImport) group(footer = T.backup.exportATableText) {
-            row { ButtonRow(T.backup.exportATable) { saveTable.launch(BackupFolder.name(Instant.now().epochSecond).removeSuffix(".gz") + ".csv") } }
-        }
         group(
             footer = if (canImport) T.backup.takesTheSeriesProgressHistory
             else T.backup.signInToATracker,
         ) {
             row { ButtonRow(T.backup.importFromAnotherApp, enabled = canImport) { pick.launch(arrayOf("*/*")) } }
+            for (importer in importers) {
+                row { ButtonRow(T.backup.importFromAccount(importer.name), enabled = canImport) { app.tracker.let { perform.open(Place.Own { AccountImport(importer, it, imported) }) } } }
+            }
             row {
                 ButtonRow(T.backup.importACopiedList, enabled = canImport) {
                     val text = context.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)
@@ -209,11 +262,16 @@ fun BackupScreen(row: String?) {
             }
         }
     }
+    if (confirmsStop) ConfirmDialog(T.backup.stopCopyingQuestion, T.backup.stopCopyingText, T.backup.stopCopying, onClosed = { confirmsStop = false }) {
+        BackupFolder.clearCustomFolder()
+        folder = null
+        attempt { app.runInBackground { recordBackupCopy(null) } }
+    }
     val setPassword = suspend { password: String? ->
         app.runInBackground { setBackupPassword(password) }
         hasPassword = password != null
-        // The latest copy in the folder is replaced by one that opens with the new password.
-        attempt { BackupFolder.copyToCustomFolder(app) }
+        // The latest copies are replaced by ones that open with the new password.
+        attempt { BackupFolder.copyOutside(app) }
     }
     if (isSettingPassword) BackupPasswordSheet(PasswordPurpose.Set(if (hasPassword) suspend { setPassword(null) } else null), { isSettingPassword = false }) { password ->
         setPassword(password)

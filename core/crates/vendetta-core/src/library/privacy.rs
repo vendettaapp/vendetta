@@ -70,12 +70,15 @@ impl Vendetta {
     }
 }
 
-#[uniffi::export]
 impl Vendetta {
     /// Whether a notification may contain the title of the series, for example while it is downloaded.
-    pub fn can_name_in_notification(&self, tracker: String, item: SeriesItem) -> Result<bool> {
+    pub(crate) fn can_name_in_notification(&self, tracker: String, item: SeriesItem) -> Result<bool> {
         Ok(matches!(self.disclosure(&self.privacy_rules()?, Surface::Notification, &tracker, &item), Disclosure::Named { .. }))
     }
+}
+
+#[uniffi::export]
+impl Vendetta {
     /// Whether the series is in a locked category. Its notifications don't name it, so the apps ask for the lock before they open it from one.
     pub fn is_series_locked(&self, tracker: String, series: String) -> Result<bool> {
         Ok(self.is_locked(&self.restricted_series()?, &tracker, &series))

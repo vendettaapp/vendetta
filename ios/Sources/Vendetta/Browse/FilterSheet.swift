@@ -9,8 +9,10 @@ struct FilterSheet: View {
     /// The filter that decides which other filters there are.
     private let leading: String?
     private let load: ([String: FilterValue]) async -> Void
-    /// Saves the filters as a shelf of the library.
-    private let saveFilter: (([String: FilterValue], String) -> Void)?
+    /// The shelf that the filters are saved in. `filters` are others that the user tries on it, or none.
+    private let shelf: SavedLibraryFilter?
+    /// Saves the filters as a new shelf of the library, or without a name in `shelf`. Returns whether that worked, as another shelf may have the name.
+    private let saveFilter: (([String: FilterValue], String?) -> Bool)?
     /// How many series match the filters, if that is known without a request.
     private let count: (([String: FilterValue]) async -> Int?)?
     @State private var matchingCount: Int?
@@ -22,11 +24,11 @@ struct FilterSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var palette
 
-    init(available: [Filter], filters: Binding<[String: FilterValue]>, leading: String? = nil, saveFilter: (([String: FilterValue], String) -> Void)? = nil, count: (([String: FilterValue]) async -> Int?)? = nil,
+    init(available: [Filter], filters: Binding<[String: FilterValue]>, leading: String? = nil, shelf: SavedLibraryFilter? = nil, saveFilter: (([String: FilterValue], String?) -> Bool)? = nil, count: (([String: FilterValue]) async -> Int?)? = nil,
          load: @escaping ([String: FilterValue]) async -> Void = { _ in }) {
-        (self.available, self.leading, self.saveFilter, self.count, self.load) = (available, leading, saveFilter, count, load)
+        (self.available, self.leading, self.shelf, self.saveFilter, self.count, self.load) = (available, leading, shelf, saveFilter, count, load)
         _filters = filters
-        _draft = State(initialValue: filters.wrappedValue)
+        _draft = State(initialValue: filters.wrappedValue.isEmpty ? shelf?.filters ?? [:] : filters.wrappedValue)
     }
 
     var body: some View {
@@ -38,13 +40,17 @@ struct FilterSheet: View {
                     }
                     if let saveFilter {
                         SwiftUI.Section {
-                            Button(T.filters.saveAsShelf, systemImage: "plus") { isNaming = true }.disabled(draft.isEmpty)
+                            if let shelf {
+                                saveButton(T.filters.saveToShelf(shelf: shelf.name), "checkmark", isOn: isChanged && !draft.isEmpty) {
+                                    if saveFilter(draft, nil) { dismiss() }
+                                }
+                            }
+                            saveButton(T.filters.saveAsShelf, "plus", isOn: !draft.isEmpty) { isNaming = true }
                         } footer: {
-                            Text(T.filters.itStandsNextToYour)
+                            Text(shelf == nil ? T.filters.itStandsNextToYour : T.filters.shelfKeepsFilters).muted()
                         }
                         .namePrompt(T.filters.newShelf, isPresented: $isNaming, name: $name) { name in
-                            saveFilter(draft, name)
-                            dismiss()
+                            if saveFilter(draft, name) { dismiss() }
                         }
                     }
                 }
@@ -59,10 +65,10 @@ struct FilterSheet: View {
             .navigationTitle(T.filters.filters)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(T.common.reset) { draft = [:] }.disabled(draft.isEmpty) }
+                ToolbarItem(placement: .cancellationAction) { Button(T.common.reset) { draft = start }.disabled(!isChanged) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(matchingCount.map { T.filters.showCount($0) } ?? T.filters.apply) {
-                        filters = draft
+                        filters = shelf != nil && !isChanged ? [:] : draft
                         dismiss()
                     }
                     .fontWeight(.semibold)
@@ -88,6 +94,15 @@ struct FilterSheet: View {
             }
         }
         .presentationDragIndicator(.visible)
+    }
+
+    /// What "Reset" goes back to.
+    private var start: [String: FilterValue] { shelf?.filters ?? [:] }
+    private var isChanged: Bool { draft != start }
+
+    /// The system leaves the text of a disabled button in a list as dark as the others.
+    private func saveButton(_ title: String, _ symbol: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(title, systemImage: symbol, action: action).disabled(!isOn).opacity(isOn ? 1 : 0.4)
     }
 
     @ViewBuilder private func row(_ filter: Filter, writes: @escaping (Bool) -> Void) -> some View {
@@ -192,6 +207,7 @@ private struct OptionChip: View {
         Button { value = toggleFilterOption(value: value, option: option.id, canExclude: canExclude) } label: {
             Text(option.title)
                 .font(.footnote.weight(.semibold))
+                .lineLimit(1)
                 .strikethrough(mark == .exclude)
                 .foregroundStyle(mark == .off ? palette.text : palette.onPrimary)
                 .padding(.horizontal, 12)
@@ -201,6 +217,17 @@ private struct OptionChip: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(mark == .off ? [] : .isSelected)
+        .accessibilityValue(mark.label)
+    }
+}
+
+private extension FilterOptionState {
+    var label: String {
+        switch self {
+        case .off: ""
+        case .include: T.filters.included2
+        case .exclude: T.filters.excluded2
+        }
     }
 }
 
@@ -226,7 +253,7 @@ private struct OptionList: View {
                 SwiftUI.Section {
                     ForEach(group.options, id: \.id) { row($0) }
                 } header: {
-                    if let name = group.name { Text(name) }
+                    if let name = group.name { Text(name).muted() }
                 }
             }
         }
@@ -244,7 +271,7 @@ private struct OptionList: View {
                 Spacer()
                 switch mark {
                 case .off: Image(systemName: "circle").foregroundStyle(palette.muted.opacity(0.5))
-                case .include: Image(systemName: "checkmark.circle.fill").foregroundStyle(palette.primary)
+                case .include: Image(systemName: "checkmark.circle.fill").foregroundStyle(palette.mark)
                 case .exclude: Image(systemName: "minus.circle.fill").foregroundStyle(palette.colorNamed("destructive") ?? .red)
                 }
             }

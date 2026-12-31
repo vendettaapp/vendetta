@@ -14,7 +14,7 @@ struct InpaintingScreen: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(T.reader.logosOverDrawingsGo)
-                    Text(T.reader.itLoadsAFile(size: Int64(inpaintingModel().size).formatted(.byteCount(style: .file))))
+                    Text(T.reader.itLoadsAFile(size: Int64(inpaintingModel().size).formatted(.byteCount(style: .file).locale(Texts.locale))))
                 }
             }
         }

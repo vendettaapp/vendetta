@@ -92,7 +92,7 @@ private fun ChangeRow(change: PendingChange, open: () -> Unit) = FormRowLayout(o
 // parity: library.sending
 @Composable
 fun SendProgressBar(progress: SendProgress, modifier: Modifier = Modifier) =
-    LinearProgressIndicator({ progress.sent.toFloat() / progress.total.toFloat() }, modifier.fillMaxWidth(), palette.primary, palette.fill, gapSize = 0.dp, drawStopIndicator = {})
+    LinearProgressIndicator({ progress.sent.toFloat() / progress.total.toFloat() }, modifier.fillMaxWidth(), palette.mark, palette.fill, gapSize = 0.dp, drawStopIndicator = {})
 
 /** The progress for all trackers, for as long as it is shown. */
 @Composable

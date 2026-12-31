@@ -6,9 +6,11 @@ use crate::all_sources::BUILT_IN;
 use crate::library::history::ChapterProgress;
 use crate::library::text_search::*;
 use crate::library::organization::{GroupChoice, GroupRule};
+use crate::series::chapter_numbers::CHAPTER_NUMBER_LIMIT;
 use crate::series::chapters::{Chapter, ReleaseGroup, Upload};
 use crate::reader::status_line::median;
-use crate::series::chapter_filters::{ChapterListOptions, ChapterProperties, VolumeHeading, extra_ids, has_volumes, volume_headings};
+use crate::series::chapter_filters::{ChapterListOptions, ChapterProperties, ChapterSort, VolumeHeading, extra_ids, has_volumes, sorted_by_number, volume_headings};
+use crate::series::chapter_tiles::tile_labels;
 use crate::settings::options::ChapterSwipe;
 use crate::store::now;
 use crate::t;
@@ -67,9 +69,12 @@ impl Chapter {
         }
         groups
     }
+}
+
+impl Chapter {
     /// How many whole numbers are missing between this chapter and a later one.
-    pub fn missing_until(&self, later: &Chapter) -> u32 {
-        let whole = |n: f64| (0.0..1e6).contains(&n).then_some(n.floor() as i64);
+    pub(crate) fn missing_until(&self, later: &Chapter) -> u32 {
+        let whole = |n: f64| (0.0..CHAPTER_NUMBER_LIMIT).contains(&n).then_some(n.floor() as i64);
         let last = parse_number(self.number.as_deref()).and_then(whole);
         let next = later.number.as_deref().and_then(|label| range(label).map(|(first, _)| first).or_else(|| parse_number(Some(label)))).and_then(whole);
         match (last, next) {
@@ -78,9 +83,6 @@ impl Chapter {
             _ => 0,
         }
     }
-}
-
-impl Chapter {
     /// What identifies the chapter in the log. Its name could give away the series.
     pub(crate) fn log_number(&self) -> &str {
         self.number.as_deref().unwrap_or("without a number")
@@ -111,6 +113,10 @@ pub struct ChapterListItem {
     pub is_bookmarked: bool,
     /// Whether this device has a reading history of the chapter.
     pub has_history: bool,
+    /// Every linked source wants money for it, or opens it later.
+    pub is_locked: bool,
+    /// What its tile says in a grid: "12", "2-12" where the numbers restart in each volume and no title says which one it is, or "31 Jan" for a date.
+    pub tile_label: String,
     /// "Page 3 of 20" for a chapter that is partly read.
     pub progress_text: Option<String>,
     /// The groups that released it, with the user's preferred groups first.
@@ -131,7 +137,7 @@ pub struct ChapterListContent {
     pub items: Vec<ChapterListItem>,
     /// All chapters except those of hidden groups, newest first. The reader moves through these.
     pub readable_ids: Vec<String>,
-    /// The chapters in `readable_ids` that are unread.
+    /// The chapters in `readable_ids` that are unread and not locked.
     pub unread_ids: Vec<String>,
     pub resume: Option<ResumeChapter>,
     /// The last read chapter before `resume`, offered after a long break to get back into the story.
@@ -144,6 +150,8 @@ pub struct ChapterListContent {
     pub has_ignored_gaps: bool,
     /// Whether the chapters can be grouped by volume.
     pub has_volumes: bool,
+    /// Whether the labels of the tiles are too long for small ones.
+    pub needs_wide_tiles: bool,
     /// Why there are no rows, for a series that has chapters.
     pub empty_text: String,
 }
@@ -179,12 +187,12 @@ fn make_jumps(chapters: &[&Chapter]) -> Vec<ChapterJump> {
     if chapters.len() <= MIN_CHAPTERS_FOR_JUMPS {
         return vec![];
     }
-    let highest = chapters.iter().filter_map(|chapter| parse_number(chapter.number.as_deref())).filter(|n| (0.0..1e6).contains(n)).fold(0.0, f64::max).floor() as u32;
+    let highest = chapters.iter().filter_map(|chapter| parse_number(chapter.number.as_deref())).filter(|n| (0.0..CHAPTER_NUMBER_LIMIT).contains(n)).fold(0.0, f64::max).floor() as u32;
     let make_ranges = |step: u32| {
         let mut jumps: Vec<ChapterJump> = vec![];
         for chapter in chapters {
             // Chapters only have a volume if the numbers restart in every volume.
-            let label = match (&chapter.volume, parse_number(chapter.number.as_deref()).filter(|n| (0.0..1e6).contains(n))) {
+            let label = match (&chapter.volume, parse_number(chapter.number.as_deref()).filter(|n| (0.0..CHAPTER_NUMBER_LIMIT).contains(n))) {
                 (Some(volume), _) => t::chapters::volume(volume),
                 (None, Some(n)) => {
                     // 50.5 belongs to the range that ends with 50.
@@ -267,10 +275,12 @@ impl Vendetta {
         // Chapters before the user's first chapter don't count as unread.
         let is_skipped = |c: &Chapter| parse_number(c.number.as_deref()).is_some_and(|n| n < f64::from(first_chapter));
         let is_read = |c: &Chapter| !unread.contains(&c.id) && (is_skipped(c) || c.is_read_with(tracking.as_ref())) || history_by_chapter.get(c.id.as_str()).is_some_and(|r| r.is_finished);
+        // What can't be read yet doesn't count either.
+        let is_unread = |c: &Chapter| !c.is_locked && !is_read(c);
         // Reading also continues without the extras if the list hides them.
         let is_hidden = |c: &Chapter| !c.is_unavailable && c.uploads.iter().all(|u| u.is_hidden(&rules)) || options.hides_extras() && extras.contains(c.id.as_str());
         let readable: Vec<&Chapter> = chapters.iter().filter(|c| !is_hidden(c)).collect();
-        let next = readable.iter().rfind(|c| c.number.is_some() && !is_read(c)).filter(|_| tracking.is_some() || !history.is_empty()).copied();
+        let next = readable.iter().rfind(|c| c.number.is_some() && is_unread(c)).filter(|_| tracking.is_some() || !history.is_empty()).copied();
 
         let find = |id: &String| readable.iter().find(|c| &c.id == id).copied();
         let last_opened = match next {
@@ -293,14 +303,14 @@ impl Vendetta {
             readable.iter().skip_while(|c| c.id != next.id).skip(1).find(|c| c.number.is_some() && is_read(c)).copied()
         });
 
-        let unread_ids: Vec<_> = readable.iter().filter(|c| !is_read(c)).map(|c| c.id.clone()).collect();
+        let unread_ids: Vec<_> = readable.iter().filter(|c| is_unread(c)).map(|c| c.id.clone()).collect();
         let older_unread_counts = readable.iter().scan(unread_ids.len() as u32, |remaining, c| {
-            *remaining -= u32::from(!is_read(c));
+            *remaining -= u32::from(is_unread(c));
             Some(*remaining)
         });
 
         let mut items: Vec<ChapterListItem> = readable.iter().zip(older_unread_counts).filter(|(c, _)| {
-            let properties = ChapterProperties { is_unread: !is_read(c), is_downloaded: downloaded.contains(&c.id), is_bookmarked: bookmarks.contains(&c.id), is_extra: extras.contains(c.id.as_str()) };
+            let properties = ChapterProperties { is_unread: is_unread(c), is_downloaded: downloaded.contains(&c.id), is_bookmarked: bookmarks.contains(&c.id), is_extra: extras.contains(c.id.as_str()) };
             properties.match_filter(&options)
         }).map(|(c, older_unread_count)| {
             let progress = history_by_chapter.get(c.id.as_str());
@@ -309,6 +319,8 @@ impl Vendetta {
                 is_read: is_read(c),
                 is_next: next.is_some_and(|n| n.id == c.id),
                 is_bookmarked: bookmarks.contains(&c.id),
+                is_locked: c.is_locked,
+                tile_label: String::new(),
                 has_history: progress.is_some(),
                 progress_text: progress.filter(|r| !r.is_finished && r.page_count > 0).map(|r| t::library::page_of(r.page + 1, r.page_count)),
                 groups: source_label(c).or_else(|| group_names(c, &rules).filter(|_| app_options.shows_groups)),
@@ -318,12 +330,19 @@ impl Vendetta {
                 volume_heading: None,
             }
         }).collect();
-        if app_options.shows_missing_chapters && options.is_complete() {
+        let mut listed: Vec<&Chapter> = chapters.iter().collect();
+        if options.chapter_sort == ChapterSort::Number {
+            listed = sorted_by_number(&listed);
+            let places: HashMap<_, _> = listed.iter().enumerate().map(|(place, c)| (c.id.as_str(), place)).collect();
+            items.sort_by_key(|item| places.get(item.id.as_str()).copied());
+        }
+        // The numbers in a grid show the gaps themselves.
+        if app_options.shows_missing_chapters && options.is_complete() && !options.is_grid() {
             // Chapters of hidden groups are part of the tracker's list, so they don't count as missing.
             let (mut position, mut missing_count) = (0, 0);
-            for (index, chapter) in chapters.iter().enumerate() {
+            for (index, chapter) in listed.iter().enumerate() {
                 if index > 0 {
-                    missing_count += chapter.missing_until(&chapters[index - 1]);
+                    missing_count += chapter.missing_until(listed[index - 1]);
                 }
                 if is_hidden(chapter) {
                     continue;
@@ -345,7 +364,15 @@ impl Vendetta {
         }
         let visible: Vec<_> = items.iter().filter_map(|c| by_id.get(c.id.as_str()).copied()).collect();
         let has_volumes = has_volumes(&visible);
-        let headings = if options.groups_by_volume && has_volumes && !options.is_sorted_by_date() { volume_headings(&visible) } else { vec![] };
+        // A tile has no room for the volume.
+        let needs_volumes = options.is_grid() && visible.iter().any(|c| c.number.is_some() && c.volume.is_some());
+        let headings = if (options.groups_by_volume && has_volumes || needs_volumes) && !options.is_sorted_by_date() { volume_headings(&visible) } else { vec![] };
+        let mut needs_wide_tiles = false;
+        if options.is_grid() {
+            let (labels, is_wide) = tile_labels(&visible, headings.is_empty());
+            items.iter_mut().zip(labels).for_each(|(item, label)| item.tile_label = label);
+            needs_wide_tiles = is_wide;
+        }
         let jumps = if options.is_sorted_by_date() {
             vec![]
         } else if headings.is_empty() || visible.len() <= MIN_CHAPTERS_FOR_JUMPS {
@@ -360,6 +387,7 @@ impl Vendetta {
             jumps,
             has_ignored_gaps: chapters.iter().any(|c| c.follows_ignored_gap),
             has_volumes,
+            needs_wide_tiles,
             empty_text: options.empty_text(),
             items,
             time_left: time_left(unread_ids.len(), chapter_seconds),
@@ -374,6 +402,7 @@ impl Vendetta {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::series::chapter_filters::ChapterLayout;
     use crate::model::{FilterValue, SeriesItem};
     use crate::series::chapters::group_uploads;
     use crate::tests::Fixture;
@@ -462,6 +491,38 @@ mod tests {
         let chapter_6 = chapters.iter().find(|c| c.id == "c6").unwrap().clone();
         core.mark_read_up_to(tracker(), item(json!({ "id": "a", "title": "A" })), chapter_6).unwrap();
         assert!(is_read("c3") && is_read("c6") && !is_read("c9"));
+    }
+
+    #[test]
+    fn a_grid_only_needs_the_numbers() {
+        let core = Fixture::new().open();
+        let uploads = |list: serde_json::Value| group_uploads(serde_json::from_value(list).unwrap());
+        let labels = |chapters: &[Chapter], chapter_sort| {
+            let options = ChapterListOptions { layout: ChapterLayout::Grid, chapter_sort, ..Default::default() };
+            let items = core.chapter_list("test".into(), "a".into(), chapters.to_vec(), options).unwrap().items;
+            assert!(items.iter().all(|item| item.missing_above_count == 0));
+            items.into_iter().map(|item| format!("{}{}", item.volume_heading.map(|v| format!("{}: ", v.title)).unwrap_or_default(), item.tile_label)).collect::<Vec<_>>().join(", ")
+        };
+        let plain = uploads(json!({ "uploads": [{ "id": "9", "number": "9", "volume": "2" }, { "id": "5.5", "number": "5.5", "volume": "1" }, { "id": "x", "title": "Afterword" }] }));
+        assert_eq!(labels(&plain, ChapterSort::Source), "9, 5.5, Afterword");
+        let restarting = uploads(json!({ "volumesRestart": true, "uploads": ([("2", "1"), ("1", "2"), ("1", "1")].map(|(v, n)| json!({ "id": format!("{v}-{n}"), "volume": v, "number": n }))) }));
+        assert_eq!(labels(&restarting, ChapterSort::Source), "Volume 2: 1, Volume 1: 2, 1");
+        assert_eq!(labels(&restarting, ChapterSort::Date), "2-1, 1-2, 1-1");
+    }
+
+    #[test]
+    fn reading_goes_past_locked_chapters() {
+        let core = Fixture::new().open();
+        let mut chapters = group_uploads(serde_json::from_value(json!({ "uploads": (["5", "4", "3", "2"].map(|n| json!({ "id": n, "number": n }))) })).unwrap());
+        chapters[0].is_locked = true;
+        chapters[2].is_locked = true;
+        core.set_tracking("test".into(), item(json!({ "id": "a", "title": "A" })), tracked(TrackingStatus::Reading, Some("2"), None)).unwrap();
+        let content = || core.chapter_list("test".into(), "a".into(), chapters.clone(), ChapterListOptions::default()).unwrap();
+        assert_eq!((content().resume.unwrap().id, content().unread_ids.len()), ("c4".to_owned(), 1), "locked ones don't count");
+        let only = core.chapter_list("test".into(), "a".into(), chapters.clone(), only_unread()).unwrap().items;
+        assert_eq!(only.iter().map(|c| (c.id.as_str(), c.older_unread_count)).collect::<Vec<_>>(), [("c4", 0)]);
+        core.set_tracking("test".into(), item(json!({ "id": "a", "title": "A" })), tracked(TrackingStatus::Reading, Some("4"), None)).unwrap();
+        assert_eq!(content().resume, None, "the newest one can't be read yet");
     }
 
     #[test]

@@ -161,11 +161,11 @@ fun ChoiceBar(choices: List<Choice>, selected: String?, look: SelectorLook, modi
             }
             val cell = when (look) {
                 SelectorLook.SLIDER -> Modifier.clip(palette.control).background(if (on) palette.selected else Color.Transparent)
-                    .then(if (on && palette.style.isTinted) Modifier.border(1.dp, palette.primary.faded(0.4f), palette.control) else Modifier)
+                    .then(if (on && palette.style.isTinted) Modifier.border(1.dp, palette.mark.faded(0.4f), palette.control) else Modifier)
                 SelectorLook.FOLDER -> Modifier.background(if (on) palette.background else Color.Transparent)
-                SelectorLook.JOINED -> Modifier.background(if (!on) Color.Transparent else if (isEink) palette.primary else palette.primary.copy(alpha = 0.3f)).drawBehind { if (index > 0) drawRect(palette.border, size = Size(1.dp.toPx(), size.height)) }
-                SelectorLook.UNDERLINE -> Modifier.background(if (on && isLarge) palette.primary.faded(0.14f) else Color.Transparent)
-                    .drawBehind { if (on) drawRect(palette.primary, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx())) }
+                SelectorLook.JOINED -> Modifier.background(if (!on) Color.Transparent else if (isEink) palette.primary else palette.mark.copy(alpha = 0.3f)).drawBehind { if (index > 0) drawRect(palette.border, size = Size(1.dp.toPx(), size.height)) }
+                SelectorLook.UNDERLINE -> Modifier.background(if (on && isLarge) palette.mark.faded(0.14f) else Color.Transparent)
+                    .drawBehind { if (on) drawRect(palette.mark, Offset(0f, size.height - 2.dp.toPx()), Size(size.width, 2.dp.toPx())) }
             }
             val told = if (on && onPlaced != null) Modifier.onPlaced { onPlaced(it.boundsInParent()) } else Modifier
             // Long names get more room than short ones.

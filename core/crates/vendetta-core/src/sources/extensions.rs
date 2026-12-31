@@ -16,6 +16,7 @@ use url::Url;
 
 use crate::awaited::is_awaited;
 use crate::error::{CoreError, Result, SourceFault};
+use crate::library::text_search::NameKey;
 use crate::log::{LogArea, LogOption, is_recording, write_log_detail};
 use crate::net::{HttpRequest, Platform};
 use crate::series::chapter_numbers::round_chapter_number;
@@ -108,9 +109,24 @@ pub struct InstalledExtension {
     language: String,
     icon: Option<String>,
     mature: bool,
-    file: String,
+    pub file: String,
     class: String,
     sources: Vec<InstalledSource>,
+    /// Missing in old data until `find_origins` has compared the file with the keys of the repositories.
+    #[serde(default)]
+    pub origin: Option<ExtensionOrigin>,
+}
+/// The repository that an extension was installed from, and the key that signed it. Updates come only from this repository or with this key, so
+/// that a repository that is added later can't replace what is installed.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExtensionOrigin {
+    pub repository: String,
+    pub key: String,
+}
+impl ExtensionOrigin {
+    fn includes(&self, other: &Self) -> bool {
+        self.repository == other.repository || self.key.eq_ignore_ascii_case(&other.key)
+    }
 }
 impl InstalledExtension {
     pub fn has_source(&self, source: &str) -> bool {
@@ -137,11 +153,25 @@ const MAX_JAR_BYTES: usize = 50 << 20;
 const SUPPORTED_LIB_VERSIONS: [&str; 3] = ["1.4", "1.5", "1.6"];
 const INDEX_MAX_AGE_SECONDS: i64 = 24 * 3600;
 
+#[derive(Deserialize)]
+struct InspectResponse {
+    package: String,
+    class: String,
+}
+
 pub struct DeviceExtensions {
     pub platform: Arc<dyn Platform>,
     pub store: Arc<Store>,
     pub runtime: Arc<dyn ExtensionRuntime>,
     pub folder: PathBuf,
+}
+
+/// All available extensions by package. If several repositories offer one, the one that was added first comes first.
+type Offers = HashMap<String, Vec<(AvailableExtension, ExtensionOrigin)>>;
+
+/// What a new installation uses.
+fn first_offers(offers: Offers) -> impl Iterator<Item = AvailableExtension> {
+    offers.into_values().filter_map(|offers| offers.into_iter().next()).map(|(offer, _)| offer)
 }
 
 impl DeviceExtensions {
@@ -190,27 +220,54 @@ impl DeviceExtensions {
         self.save_index(&repository.url, &index)
     }
 
-    /// All available extensions by package, with the key that must have signed them. If several repositories offer one, the repository that
-    /// was added first is used.
-    fn available_extensions(&self) -> Result<HashMap<String, (AvailableExtension, String)>> {
-        let mut offers = HashMap::new();
+    fn available_extensions(&self) -> Result<Offers> {
+        let mut offers = Offers::new();
         for repository in self.store.extension_repositories()? {
             let index = ExtensionIndex::decode(repository.contents.as_slice()).map_err(CoreError::internal)?;
             for offer in index.list.unwrap_or_default().extensions {
                 let has_file = offer.files.as_ref().is_some_and(|f| !f.url_for_platform().is_empty());
                 if has_file && SUPPORTED_LIB_VERSIONS.contains(&offer.lib.as_str()) && is_valid_package_name(&offer.package) {
-                    offers.entry(offer.package.clone()).or_insert((offer, repository.key.clone()));
+                    let origin = ExtensionOrigin { repository: repository.url.clone(), key: repository.key.clone() };
+                    offers.entry(offer.package.clone()).or_default().push((offer, origin));
                 }
             }
         }
         Ok(offers)
     }
 
+    /// Finds out where extensions come from that an older version has installed: from the first repository whose key signed the file.
+    async fn find_origins(&self) -> Result<()> {
+        let installed: Vec<_> = self.store.extensions()?.into_iter().filter(|e| e.origin.is_none()).collect();
+        if installed.is_empty() {
+            return Ok(());
+        }
+        let mut offers = self.available_extensions()?;
+        for extension in installed {
+            for (_, origin) in offers.remove(&extension.package).unwrap_or_default() {
+                if self.inspect(&extension.file, &origin.key).await.is_err() {
+                    continue;
+                }
+                // It may have been updated or removed in the meantime.
+                if let Some(current) = self.store.extensions()?.into_iter().find(|e| e.file == extension.file && e.origin.is_none()) {
+                    self.store.save_extension(&InstalledExtension { origin: Some(origin), ..current })?;
+                }
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether a restored extension would come from one of several repositories with different keys, and the backup doesn't say from which.
+    pub fn has_several_origins(&self, package: &str) -> Result<bool> {
+        let offers = self.available_extensions()?.remove(package).unwrap_or_default();
+        Ok(offers.iter().any(|(_, origin)| !origin.key.eq_ignore_ascii_case(&offers[0].1.key)))
+    }
+
     /// The ids of the installed sources for a website, according to their repository.
     pub fn sources_for_url(&self, url: &Url) -> Result<Vec<String>> {
         let Some(host) = site_host(url) else { return Ok(vec![]) };
         let installed = self.store.extensions()?;
-        let available = self.available_extensions()?.into_values().flat_map(|(offer, _)| offer.sources);
+        let available = first_offers(self.available_extensions()?).flat_map(|offer| offer.sources);
         let matching = available.filter(|s| s.other_base_urls.iter().chain([&s.base_url]).any(|home| Url::parse(home).is_ok_and(|home| self::site_host(&home) == Some(host))));
         Ok(matching.map(|s| s.id.to_string()).filter(|id| installed.iter().any(|e| e.has_source(id))).collect())
     }
@@ -247,21 +304,28 @@ impl DeviceExtensions {
         self.folder.join(file).to_string_lossy().into_owned()
     }
 
-    async fn install(&self, package: &str) -> Result<()> {
-        let (offer, key) = self.available_extensions()?.remove(package).ok_or_else(|| CoreError::plugin(t::sources::NO_REPOSITORY_OFFERS_THIS_SOURCE.get()))?;
+    /// Installs or updates an extension. `origin` is where a new one must come from, if that is known.
+    pub async fn install(&self, package: &str, origin: Option<&ExtensionOrigin>) -> Result<()> {
+        self.find_origins().await?;
+        let previous = self.store.extensions()?.into_iter().find(|e| e.package == package);
+        let mut offers = self.available_extensions()?.remove(package).unwrap_or_default();
+        match &previous {
+            Some(previous) => offers.retain(|(_, offered)| previous.origin.as_ref().is_some_and(|o| o.includes(offered))),
+            None => offers.retain(|(_, offered)| origin.is_none_or(|o| o.includes(offered))),
+        }
+        let (offer, origin) = offers.into_iter().next().ok_or_else(|| CoreError::plugin(t::sources::NO_REPOSITORY_OFFERS_THIS_SOURCE.get()))?;
         let files = offer.files.clone().unwrap_or_default();
         let bytes = self.download(files.url_for_platform(), MAX_JAR_BYTES).await?;
         fs::create_dir_all(&self.folder)?;
         let file = format!("{package}-{}.jar", offer.code);
         let path = self.file_path(&file);
-        let previous = self.store.extensions()?.into_iter().find(|e| e.package == package);
         // A failed attempt may have left the same file, and the runtime may still have it loaded.
         self.unload_file(&path).await;
         // Android only runs read-only files, which can't be overwritten.
         let _ = fs::remove_file(&path);
         fs::write(&path, bytes)?;
         // An error in the file is no error of a source.
-        let verified = self.verify_extension(&offer, &key, file).await.map_err(|e| match e {
+        let verified = self.verify_extension(&offer, origin, file).await.map_err(|e| match e {
             CoreError::Source { reason: Some(reason), .. } => CoreError::Plugin { reason },
             other => other,
         });
@@ -280,19 +344,18 @@ impl DeviceExtensions {
         Ok(())
     }
 
+    /// Reads a file without running its code. Fails if it isn't signed with the key.
+    async fn inspect(&self, file: &str, key: &str) -> Result<InspectResponse> {
+        self.call_json(json!({ "do": "inspect", "jar": self.file_path(file), "key": key })).await
+    }
+
     /// Checks the signature before any code of the file runs.
-    async fn verify_extension(&self, available: &AvailableExtension, key: &str, file: String) -> Result<InstalledExtension> {
-        #[derive(Deserialize)]
-        struct InspectResponse {
-            package: String,
-            class: String,
-        }
-        let jar = self.file_path(&file);
-        let inspected: InspectResponse = self.call_json(json!({ "do": "inspect", "jar": jar, "key": key })).await?;
+    async fn verify_extension(&self, available: &AvailableExtension, origin: ExtensionOrigin, file: String) -> Result<InstalledExtension> {
+        let inspected = self.inspect(&file, &origin.key).await?;
         if inspected.package != available.package {
             return Err(CoreError::plugin(t::sources::THE_REPOSITORY_SENT_ANOTHER_SOURCE_THAN.get()));
         }
-        let sources = self.call_json(json!({ "do": "sources", "jar": jar, "class": inspected.class })).await?;
+        let sources = self.call_json(json!({ "do": "sources", "jar": self.file_path(&file), "class": inspected.class })).await?;
         Ok(InstalledExtension {
             package: inspected.package,
             name: available.name.clone(),
@@ -304,6 +367,7 @@ impl DeviceExtensions {
             file,
             class: inspected.class,
             sources,
+            origin: Some(origin),
         })
     }
 
@@ -354,7 +418,7 @@ impl SourceProvider for DeviceExtensions {
                 has_latest: s.latest,
             }));
         }
-        sources.sort_by_key(|s| (s.name.to_lowercase(), s.language.clone()));
+        sources.sort_by_cached_key(|s| (NameKey::new(&s.name), s.language.clone()));
         Ok(sources)
     }
 
@@ -373,13 +437,15 @@ impl SourceProvider for DeviceExtensions {
         if let Some(e) = last_error {
             return Err(e);
         }
+        self.find_origins().await?;
         let mut offers = self.available_extensions()?;
         let mut list: Vec<_> = self
             .store
             .extensions()?
             .into_iter()
             .map(|e| {
-                let offer = offers.remove(&e.package);
+                let own_offer = |(_, offered): &(_, ExtensionOrigin)| e.origin.as_ref().is_some_and(|o| o.includes(offered));
+                let offer = offers.remove(&e.package).unwrap_or_default().into_iter().find(own_offer);
                 Extension {
                     id: e.package,
                     name: e.name,
@@ -393,7 +459,7 @@ impl SourceProvider for DeviceExtensions {
                 }
             })
             .collect();
-        list.extend(offers.into_values().map(|(o, _)| Extension {
+        list.extend(first_offers(offers).map(|o| Extension {
             language: extension_language(&o),
             icon: extension_icon(&o),
             is_mature: is_mature(&o),
@@ -404,13 +470,13 @@ impl SourceProvider for DeviceExtensions {
             has_update: false,
             is_obsolete: false,
         }));
-        list.sort_by_key(|e| (e.name.to_lowercase(), e.language.clone()));
+        list.sort_by_cached_key(|e| (NameKey::new(&e.name), e.language.clone()));
         Ok(list)
     }
 
     async fn change_extension(&self, id: &str, change: ExtensionChange) -> Result<()> {
         if change != ExtensionChange::Uninstall {
-            return self.install(id).await;
+            return self.install(id, None).await;
         }
         if let Some(e) = self.store.extensions()?.into_iter().find(|e| e.package == id) {
             self.store.remove_extension(id)?;
@@ -422,7 +488,7 @@ impl SourceProvider for DeviceExtensions {
     }
 
     fn extension_providing(&self, source: &str) -> Result<Option<String>> {
-        Ok(self.available_extensions()?.into_iter().find(|(_, (o, _))| o.sources.iter().any(|s| s.id != 0 && s.id.to_string() == source)).map(|(package, _)| package))
+        Ok(first_offers(self.available_extensions()?).find(|o| o.sources.iter().any(|s| s.id != 0 && s.id.to_string() == source)).map(|o| o.package))
     }
 
     async fn repositories(&self) -> Result<Vec<ExtensionRepository>> {

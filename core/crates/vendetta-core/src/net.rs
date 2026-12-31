@@ -5,6 +5,7 @@ use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use async_lock::Semaphore;
 use url::Url;
 
 use crate::awaited::is_awaited;
@@ -13,7 +14,7 @@ use crate::log::{LogArea, LogLevel};
 use crate::settings::options::DnsProvider;
 use crate::store::Store;
 use crate::trackers::auth::Session;
-use crate::trackers::manifest::{Manifest, RateLimit};
+use crate::trackers::manifest::Manifest;
 
 /// Whether a host is in the local network, which needs a permission on some systems. Doesn't include this device itself and VPNs.
 #[uniffi::export]
@@ -104,6 +105,16 @@ impl HttpResponse {
     }
 }
 
+const UNTRUSTED_CERTIFICATE: &str = "the certificate isn't trusted";
+/// What `Platform::http` has to return if the system refuses the certificate of the host.
+#[uniffi::export]
+pub fn untrusted_certificate_error() -> CoreError {
+    CoreError::Network { reason: UNTRUSTED_CERTIFICATE.into(), is_offline: false }
+}
+pub(crate) fn is_untrusted_certificate(error: &CoreError) -> bool {
+    matches!(error, CoreError::Network { reason, .. } if reason == UNTRUSTED_CERTIFICATE)
+}
+
 /// What the host platform provides.
 #[uniffi::export(with_foreign)]
 #[async_trait::async_trait]
@@ -142,6 +153,10 @@ fn matches_rate_limit(url: &str, limit: &str) -> bool {
     target.strip_prefix(limit).is_some_and(|rest| limit.contains('/') || rest.is_empty() || rest.starts_with(['/', '?', '#', ':']))
 }
 
+/// How many requests of a plugin run at the same time. Pages need a few, and the platforms send even fewer to one host at once. The limit is for
+/// plugins that request everything in a loop, because every response is in memory until the plugin has read it.
+const MAX_PARALLEL_REQUESTS: u32 = 16;
+
 /// Sends the requests of one plugin.
 pub struct PluginHttpClient {
     pub platform: Arc<dyn Platform>,
@@ -152,6 +167,9 @@ pub struct PluginHttpClient {
     pub session: Option<Arc<Session>>,
     request_times: Mutex<HashMap<String, VecDeque<Instant>>>,
     in_flight: InFlightRequests,
+    parallel_requests: Semaphore,
+    /// Low-priority requests need a permit of both.
+    parallel_low_priority_requests: Semaphore,
 }
 
 impl PluginHttpClient {
@@ -165,6 +183,8 @@ impl PluginHttpClient {
             session,
             request_times: Mutex::default(),
             in_flight: Mutex::default(),
+            parallel_requests: Semaphore::new(available_slots(MAX_PARALLEL_REQUESTS, false)),
+            parallel_low_priority_requests: Semaphore::new(available_slots(MAX_PARALLEL_REQUESTS, true)),
         }
     }
 
@@ -230,34 +250,39 @@ impl PluginHttpClient {
     }
 
     async fn send_rate_limited(&self, request: HttpRequest, is_low_priority: bool) -> Result<HttpResponse> {
-        for limit in self.manifest.rate_limits.iter().filter(|l| matches_rate_limit(&request.url, &l.host)) {
-            while let Some(wait) = self.reserve_slot(limit, is_low_priority) {
-                futures_timer::Delay::new(wait).await;
-            }
+        loop {
+            let low_priority_permit = if is_low_priority { Some(self.parallel_low_priority_requests.acquire().await) } else { None };
+            let permit = self.parallel_requests.acquire().await;
+            let Some(wait) = self.reserve_slots(&request.url, is_low_priority) else { return self.platform.http(request).await };
+            // Requests to hosts without a rate limit can go first.
+            drop((permit, low_priority_permit));
+            futures_timer::Delay::new(wait).await;
         }
-        self.platform.http(request).await
     }
 
-    /// Takes a slot in the sliding window of a rate limit, or returns how long to wait for one.
-    fn reserve_slot(&self, limit: &RateLimit, is_low_priority: bool) -> Option<Duration> {
-        let period = Duration::from_secs(limit.per_seconds.into());
+    /// Takes a slot in the sliding windows of all rate limits for the url, or returns how long to wait before the next attempt.
+    fn reserve_slots(&self, url: &str, is_low_priority: bool) -> Option<Duration> {
+        let limits: Vec<_> = self.manifest.rate_limits.iter().filter(|l| matches_rate_limit(url, &l.host)).collect();
         let mut windows = self.request_times.lock().unwrap();
-        let window = windows.entry(limit.host.clone()).or_default();
         let now = Instant::now();
-        while window.front().is_some_and(|t| now.duration_since(*t) >= period) {
-            window.pop_front();
+        let wait = limits.iter().filter_map(|limit| {
+            let period = Duration::from_secs(limit.per_seconds.into());
+            let window = windows.entry(limit.host.clone()).or_default();
+            while window.front().is_some_and(|t| now.duration_since(*t) >= period) {
+                window.pop_front();
+            }
+            let slots = available_slots(limit.requests, is_low_priority);
+            // There is a free slot once this request leaves the window.
+            (window.len() >= slots).then(|| period - now.duration_since(window[window.len() - slots]))
+        }).max();
+        if wait.is_none() {
+            limits.iter().for_each(|limit| windows.entry(limit.host.clone()).or_default().push_back(now));
         }
-        let slots = available_slots(limit.requests, is_low_priority);
-        if window.len() < slots {
-            window.push_back(now);
-            return None;
-        }
-        // There is a free slot once this request leaves the window.
-        Some(period - now.duration_since(window[window.len() - slots]))
+        wait
     }
 }
 
-/// The number of requests allowed in a window. Low-priority requests leave a third free for pages that the user opens meanwhile.
+/// The number of requests that are allowed at once or in a window. Low-priority requests leave a third free for pages that the user opens meanwhile.
 fn available_slots(requests: u32, is_low_priority: bool) -> usize {
     (if is_low_priority { requests - requests / 3 } else { requests }).max(1) as usize
 }

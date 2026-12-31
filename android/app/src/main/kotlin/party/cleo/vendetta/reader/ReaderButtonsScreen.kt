@@ -23,6 +23,7 @@ import party.cleo.vendetta.core.CoreException
 import party.cleo.vendetta.core.ReaderButton
 import party.cleo.vendetta.design.Arranged
 import party.cleo.vendetta.design.ButtonRow
+import party.cleo.vendetta.design.ConfirmDialog
 import party.cleo.vendetta.design.ErrorDialog
 import party.cleo.vendetta.design.FormRowLayout
 import party.cleo.vendetta.design.RoundAction
@@ -41,6 +42,7 @@ private const val MAX_BUTTONS = 5
 fun ReaderButtonsScreen() {
     val app = app
     var error by remember { mutableStateOf<CoreException?>(null) }
+    var isResetting by remember { mutableStateOf(false) }
     val shown = remember(AppSettings.revision) { app.core.logErrors { readerButtons() }.orEmpty() }
     val hidden = ReaderButton.entries - shown.toSet()
     val isFull = shown.size >= MAX_BUTTONS
@@ -72,9 +74,10 @@ fun ReaderButtonsScreen() {
                     }
                 }
             }
-            group { row { ButtonRow(T.readerButton.resetReaderButtons, destructive = true) { set(null) } } }
+            group { row { ButtonRow(T.readerButton.resetReaderButtons, destructive = true) { isResetting = true } } }
         }
     }
+    if (isResetting) ConfirmDialog(T.readerButton.resetReaderButtons, button = T.common.reset, onClosed = { isResetting = false }) { set(null) }
     ErrorDialog(error) { error = null }
 }
 

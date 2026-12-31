@@ -9,6 +9,7 @@ use crate::all_sources::{BUILT_IN, listed_id, series_id};
 use crate::backup::import::merge_tracking;
 use crate::downloads::DownloadRecord;
 use crate::library::text_search::parse_number;
+use crate::library::volumes::KnownChapter;
 use crate::sources::SourceBackend;
 use crate::store::{JobKind, NewJob};
 use super::*;
@@ -107,7 +108,7 @@ fn joining_on_this_device_leaves_no_rows_behind() {
     core.add_category(here(), "Best".into()).unwrap();
     core.set_category_membership(here(), "Best".into(), vec![kept.id.clone(), gone.id.clone()], true).unwrap();
     for (series, newest, note) in [(&kept, 12.0, "Mine"), (&gone, 13.0, "Theirs")] {
-        core.store.save_last_seen_chapter(BUILT_IN, &series.id, newest).unwrap();
+        core.store.save_last_seen_chapter(BUILT_IN, &series.id, KnownChapter::Number(newest)).unwrap();
         core.set_series_options(here(), series.id.clone(), SeriesOptions { note: note.into(), ..Default::default() }).unwrap();
     }
 
@@ -249,19 +250,22 @@ fn a_replaced_id_takes_its_data_along_although_both_are_linked() {
     let core = Fixture::new().open();
     let entry = |id: &str| LibraryEntry {
         item: item(id, "The Series"), tracking: at("3"), updated_at: None, read_at: None, added_at: None, previous_tracking: None,
-        is_pending: false, unread_count: None, progress: None, tracker_names: vec![], other_ids: vec![],
+        is_pending: false, unread_count: None, progress: None, last_read_date: None, volumes: None, tracker_names: vec![], other_ids: vec![],
     };
     for (id, twin) in [("old", "x"), ("new", "y")] {
         core.store.record_reading("one", &item(id, "The Series"), &reading(id, 1_700_000_000), 10).unwrap();
         core.store.link_series(("one", &item(id, "The Series")), ("two", &item(twin, twin))).unwrap();
     }
     core.store.add_bookmark("one", &Bookmark { item: item("old", "The Series"), chapter: "c1".into(), name: "1".into(), added_at: 1 }).unwrap();
+    let pages = serde_json::from_value(json!({ "images": 4, "is_by_hand": true, "heights": [], "pages": [], "next": [0, 0] })).unwrap();
+    core.store.save_rebuilt_pages("one", "old", "c1", &pages).unwrap();
     core.store.replace_library("one", &[entry("old")]).unwrap();
     core.store.replace_library("one", &[entry("new")]).unwrap();
     let chapters = |tracker: &str, id: &str| core.store.chapter_marks(tracker, id).unwrap().0.into_iter().map(|r| r.chapter).collect::<BTreeSet<_>>();
     let both: BTreeSet<_> = ["new".to_owned(), "old".to_owned()].into();
     assert_eq!((chapters("one", "new"), chapters("one", "old")), (both.clone(), both));
     assert_eq!(core.store.bookmarks(&["one".into()], Some("new")).unwrap().len(), 1);
+    assert_eq!(core.store.rebuilt_pages("one", "new", "c1").unwrap().len(), 1);
     assert_eq!(chapters("two", "x"), ["old".to_owned()].into(), "the other tracker's series keeps its own");
     assert_eq!((linked(&core, "one", "new"), linked(&core, "two", "x")), (vec!["two/y".to_owned()], vec![]));
     let own_history = core.store.history(&["one".into()], &Default::default(), 0, 10).unwrap();
@@ -286,7 +290,7 @@ fn all_entries(core: &Vendetta, trackers: &[&str]) -> Entries {
 }
 /// Rows about series that don't exist, and more than one active id of a tracker.
 fn assert_consistent(core: &Vendetta, when: &str) {
-    for table in ["marks", "readings", "bookmarks", "links", "series_options", "covers", "choices", "comment_series", "favorite_pages", "page_marks"] {
+    for table in ["marks", "readings", "bookmarks", "links", "series_options", "covers", "choices", "comment_series", "favorite_pages", "page_marks", "rebuilt_pages"] {
         assert_eq!(count(core, &format!("SELECT count(*) FROM {table} WHERE series NOT IN (SELECT series FROM members)")), 0, "{table} {when}");
     }
     assert_eq!(count(core, "SELECT count(*) FROM settings WHERE scope LIKE 'series:%' AND substr(scope, 8) NOT IN (SELECT series FROM members)"), 0, "settings {when}");
@@ -335,7 +339,7 @@ fn random_joins_and_links_lose_nothing() {
                     core.record_reading(tracker.into(), series.clone(), reading(&chapter, 1_700_000_000 + step), 5).unwrap();
                     history.entry((tracker.into(), series.id.clone())).or_default().insert(chapter);
                     if !is_former(tracker, &series.id) {
-                        core.store.save_last_seen_chapter(tracker, &series.id, 3.0).unwrap();
+                        core.store.save_last_seen_chapter(tracker, &series.id, KnownChapter::Number(3.0)).unwrap();
                     }
                 }
                 3 => {
@@ -387,4 +391,29 @@ fn random_joins_and_links_lose_nothing() {
         }
     }
     assert!(join_count > 100, "only {join_count} joins were possible");
+}
+
+#[test]
+fn a_series_on_two_trackers_moves_to_another_source_once() {
+    let core = core_with_trackers(&Fixture::new(), &["one", "two"]);
+    let link = |source: &str| crate::SourceLink { backend: SourceBackend::Device, source: source.into(), source_name: source.into(), manga: "m".into(), title: "A".into(), cover: None, detail: None };
+    for (tracker, id, chapter) in [("one", "1", "5"), ("two", "2", "223")] {
+        core.store.save_edit(tracker, item(id, "A"), Some(at(chapter))).unwrap();
+        core.link_source(tracker.into(), id.into(), link("old")).unwrap();
+    }
+    let listed = core.library(here()).unwrap().remove(0);
+    assert_eq!(listed.other_ids.len(), 1, "both are one series here");
+    let used = core.sources_in_use(here(), vec![]).unwrap();
+    assert_eq!((used.len(), used[0].series_count), (1, 1));
+    let on_old = |among: Vec<String>| core.series_on_source(here(), SourceBackend::Device, "old".into(), among).unwrap();
+    for among in [vec![], vec![listed.item.id.clone()]] {
+        assert_eq!(on_old(among).into_iter().map(|s| (s.series, s.chapter)).collect::<Vec<_>>(), [(listed.item.id.clone(), Some("223".to_owned()))]);
+    }
+
+    let moves = vec![crate::sources::migration::SeriesMigration { series: listed.item.id, link: link("new") }];
+    core.migrate_series(here(), SourceBackend::Device, "old".into(), moves, false).unwrap();
+    assert_eq!(on_old(vec![]), [], "neither of them is left behind");
+    for (tracker, id) in [("one", "1"), ("two", "2")] {
+        assert_eq!(core.source_links(tracker.into(), id.into()).unwrap(), [link("new")]);
+    }
 }

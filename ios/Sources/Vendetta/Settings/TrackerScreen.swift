@@ -28,13 +28,13 @@ struct TrackerScreen: View {
                                 done()
                             }
                         }
-                    } footer: { Text(T.trackers.comeFrom(tracker: tracker.name)) }
+                    } footer: { Text(T.trackers.comeFrom(tracker: tracker.name)).muted() }
                 }
                 if tracker.canLogin { AccountSection(tracker: tracker) }
             } more: {
                 SwiftUI.Section {
                     LabeledContent(T.trackers.version, value: tracker.version)
-                } footer: { Text(tracker.description) }
+                } footer: { Text(tracker.description).muted() }
                 if !tracker.isBuiltIn { SwiftUI.Section {
                     Button(T.common.removeNamed(name: tracker.name), role: .destructive) { isRemoving = true }
                         .confirmationDialog(T.common.removeQuestion(name: tracker.name), isPresented: $isRemoving, titleVisibility: .visible) {

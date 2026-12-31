@@ -42,7 +42,7 @@ fun Spinner(modifier: Modifier = Modifier) =
 
 @Composable
 fun EmptyView(title: String, @DrawableRes icon: Int, text: String? = null, modifier: Modifier = Modifier, action: @Composable () -> Unit = {}) {
-    Column(modifier.fillMaxWidth().padding(24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+    Column(modifier.readableInCenter().padding(24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         Symbol(icon, size = 44.dp, tint = palette.muted)
         Text(title, style = Fonts.headline, textAlign = TextAlign.Center)
         if (text != null) Text(text, style = Fonts.subheadline, color = palette.muted, textAlign = TextAlign.Center)
@@ -89,13 +89,13 @@ fun ErrorView(error: CoreException, modifier: Modifier = Modifier, compact: Bool
     val isNew = error is CoreException.NoSources
     val scope = rememberCoroutineScope()
     var isBusy by remember { mutableStateOf(false) }
-    Column(modifier.fillMaxWidth().padding(24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
+    Column(modifier.readableInCenter().padding(24.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
         if (!compact) Symbol(if (said.isConnectionProblem) R.drawable.ic_wifi_off else if (isNew) R.drawable.ic_search else R.drawable.ic_error, size = 44.dp, tint = palette.muted)
         Text(said.title, style = Fonts.headline, textAlign = TextAlign.Center)
         if (said.text.isNotEmpty()) Text(said.text, style = Fonts.subheadline, color = palette.muted, textAlign = TextAlign.Center)
         FlowRow(Modifier.padding(top = 4.dp), Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally), Arrangement.spacedBy(8.dp)) {
             // A check is what stands in the way, so there is nothing else to do.
-            if (!isNew) Pill(if (isBusy) T.page.trying else if (error.check == null) T.page.tryAgain else T.common.openCheck, enabled = !isBusy) {
+            if (!isNew) Pill(if (isBusy) T.page.trying else if (error.check == null) T.common.tryAgain else T.common.openCheck, enabled = !isBusy) {
                 scope.launch {
                     isBusy = true
                     SiteCheck.open(error.check)

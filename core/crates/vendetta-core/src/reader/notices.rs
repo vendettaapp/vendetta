@@ -19,6 +19,8 @@ pub enum ReaderNotice {
     LongStripDetected { alternative_mode: ReaderMode },
     /// The user picked another source for this chapter.
     SourceChanged { link: SourceLink },
+    /// The source `wanted` that the user picked didn't open the chapter, so the pages are from `shown`.
+    SourceNotChanged { wanted: SourceLink, shown: SourceLink },
     /// The next chapter began without a visible transition.
     ChapterStarted { chapter: String },
     FavoriteAdded { page: FavoritePage },
@@ -46,6 +48,7 @@ impl ReaderNotice {
             Self::EraseSkipped { .. } => t::reader::IT_STAYS_OVER_DRAWINGS.get(),
             Self::LongStripDetected { .. } => t::reader::READS_AS_STRIP.get(),
             Self::SourceChanged { link } => return t::reader::reads_from(&link.source_name),
+            Self::SourceNotChanged { wanted, shown } => return t::reader::source_not_changed(&shown.source_name, &wanted.source_name),
             Self::ChapterStarted { chapter } => return chapter.clone(),
             Self::Prompt { kind, chapter } => return kind.text(chapter),
             Self::FavoriteAdded { .. } => t::reader::PAGE_KEPT.get(),
@@ -68,7 +71,7 @@ impl ReaderNotice {
     /// The label of the button. A notice without one closes when it is tapped.
     pub fn action_label(&self) -> Option<String> {
         match self {
-            Self::EraseHint | Self::ChapterStarted { .. } | Self::FavoriteRemoved | Self::Copied => None,
+            Self::EraseHint | Self::SourceNotChanged { .. } | Self::ChapterStarted { .. } | Self::FavoriteRemoved | Self::Copied => None,
             Self::ContentHidden { .. } | Self::EraseSkipped { .. } | Self::LongStripDetected { .. } | Self::FavoriteAdded { .. } | Self::PagesSkipped { .. } | Self::MarginsChanged { .. }
             | Self::CoverChanged { .. } => Some(t::undo::UNDO.get().to_owned()),
             Self::PartsRepeated { .. } => Some(t::reader::HIDE_IT_EVERYWHERE.get().to_owned()),
@@ -84,7 +87,7 @@ impl ReaderNotice {
         match self {
             Self::EraseHint => Some("eraser".to_owned()),
             Self::FavoriteAdded { .. } => Some("heart".to_owned()),
-            Self::ContentHidden { .. } | Self::EraseSkipped { .. } | Self::LongStripDetected { .. } | Self::SourceChanged { .. } | Self::ChapterStarted { .. } | Self::FavoriteRemoved
+            Self::ContentHidden { .. } | Self::EraseSkipped { .. } | Self::LongStripDetected { .. } | Self::SourceChanged { .. } | Self::SourceNotChanged { .. } | Self::ChapterStarted { .. } | Self::FavoriteRemoved
             | Self::PagesSkipped { .. } | Self::PartsRepeated { .. } | Self::MarginsChanged { .. } | Self::CoverChanged { .. } | Self::Copied | Self::Prompt { .. } => None,
         }
     }
@@ -94,7 +97,7 @@ impl ReaderNotice {
             // An unanswered question is asked again another time.
             Self::Prompt { .. } => 15.0,
             Self::EraseHint | Self::PartsRepeated { .. } => 8.0,
-            Self::ContentHidden { .. } | Self::EraseSkipped { .. } | Self::LongStripDetected { .. } | Self::SourceChanged { .. } | Self::PagesSkipped { .. } | Self::CoverChanged { .. } => 6.0,
+            Self::ContentHidden { .. } | Self::EraseSkipped { .. } | Self::LongStripDetected { .. } | Self::SourceChanged { .. } | Self::SourceNotChanged { .. } | Self::PagesSkipped { .. } | Self::CoverChanged { .. } => 6.0,
             Self::FavoriteAdded { .. } | Self::MarginsChanged { .. } => 4.0,
             Self::ChapterStarted { .. } | Self::FavoriteRemoved | Self::Copied => 2.5,
         }
@@ -106,10 +109,16 @@ impl ReaderNotice {
     fn is_hint(&self) -> bool {
         match self {
             Self::EraseHint | Self::PartsRepeated { .. } => true,
-            Self::ContentHidden { .. } | Self::EraseSkipped { .. } | Self::LongStripDetected { .. } | Self::SourceChanged { .. } | Self::ChapterStarted { .. } | Self::FavoriteAdded { .. } | Self::FavoriteRemoved
+            Self::ContentHidden { .. } | Self::EraseSkipped { .. } | Self::LongStripDetected { .. } | Self::SourceChanged { .. } | Self::SourceNotChanged { .. } | Self::ChapterStarted { .. } | Self::FavoriteAdded { .. } | Self::FavoriteRemoved
             | Self::PagesSkipped { .. } | Self::MarginsChanged { .. } | Self::CoverChanged { .. } | Self::Copied | Self::Prompt { .. } => false,
         }
     }
+}
+
+/// What to say once a chapter is open after the user picked the source `wanted`. The source `preferred` comes first for the series.
+#[uniffi::export]
+pub fn source_notice(wanted: SourceLink, shown: SourceLink, preferred: Option<SourceLink>) -> Option<ReaderNotice> {
+    if wanted != shown { Some(ReaderNotice::SourceNotChanged { wanted, shown }) } else { Some(ReaderNotice::SourceChanged { link: wanted }).filter(|_| preferred != Some(shown)) }
 }
 
 /// Adds a notice to the queue. The first one is shown, and the next one after it closes. The result of an action is shown immediately and
@@ -133,6 +142,13 @@ mod tests {
     fn the_question_about_repeated_parts_names_the_chapter() {
         let chapter = Chapter { name: "Chapter 2".into(), ..Chapter::default() };
         assert_eq!(ReaderNotice::PartsRepeated { chapter, parts: vec![] }.text(), "The end of Chapter 2 also appears in other chapters");
+    }
+    #[test]
+    fn a_source_that_did_not_open_is_named() {
+        let link = |name: &str| -> SourceLink { serde_json::from_value(serde_json::json!({ "source": name, "source_name": name, "manga": "m", "title": "A" })).unwrap() };
+        let text = |wanted, shown, preferred| source_notice(link(wanted), link(shown), Some(link(preferred))).map(|notice| notice.text());
+        assert_eq!(text("A", "B", "B").as_deref(), Some("A didn't open this chapter. These pages are from B."));
+        assert_eq!((text("A", "A", "B").as_deref(), text("A", "A", "A")), (Some("Reading from A"), None));
     }
     #[test]
     fn hints_queue_behind_action_results() {

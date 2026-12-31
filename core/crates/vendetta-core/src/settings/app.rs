@@ -11,6 +11,7 @@ use crate::library::order::ShelfOrder;
 use crate::log::{self, LogArea, LogOption};
 use crate::model::FilterValue;
 use crate::series::custom_links::CustomLink;
+use crate::jobs::lock;
 use crate::texts;
 use crate::{AutoDownload, ChapterListOptions, LibraryPriority, LibrarySort, Vendetta};
 use super::layers::{OLD_READER_KEY, SeriesKind};
@@ -25,8 +26,8 @@ pub(crate) const OLD_APP_KEY: &str = "options";
 pub(crate) const GLOBAL_SCOPE: &str = "";
 const DEVICE: &str = "device";
 /// Settings that depend on the device: its screen, storage and connection, and who uses it.
-const DEVICE_SETTINGS: [&str; 22] = [
-    "columns", "columnsSideways", "locks", "lockDelay", "coversSwitcher", "showsTouches", "vibrates", "downloadsOnMobile", "downloadsAhead", "pageLimit", "backupEvery", "backupsKept", "eink", "boldText",
+const DEVICE_SETTINGS: [&str; 23] = [
+    "columns", "columnsSideways", "locks", "lockDelay", "coversSwitcher", "showsTouches", "showsFrames", "vibrates", "downloadsOnMobile", "downloadsAhead", "pageLimit", "backupEvery", "backupsKept", "eink", "boldText",
     "textSize", "pageContrast", "fullRefresh", "logs", "logsUntil", "logServer", "sendsLog", "sendsLogUntil",
 ];
 
@@ -229,6 +230,8 @@ pub struct AppOptions {
     pub hides_in_app_switcher: bool,
     /// Shows a dot under each finger, for screen recordings.
     pub shows_touches: bool,
+    /// Shows how many frames are drawn per second, and writes to the log when the app stalls.
+    pub shows_frames: bool,
     /// Reading isn't recorded or sent to trackers.
     pub is_private: bool,
     /// The same, only for series that a tracker marks as mature.
@@ -287,6 +290,8 @@ pub struct AppOptions {
     /// How many hours to wait until the app checks again while it is closed. 0 is as each system has it.
     #[serde(rename = "checksEvery")]
     pub check_interval_hours: u32,
+    /// Leaves out series in the background while no new chapter is due, see due_checks.rs.
+    pub checks_only_when_due: bool,
     /// Shows the number of series with new chapters on the app icon. iPhone only.
     pub shows_badge: bool,
 
@@ -386,6 +391,7 @@ impl Default for AppOptions {
             lock_delay: 0,
             hides_in_app_switcher: false,
             shows_touches: false,
+            shows_frames: false,
             is_private: false,
             hides_mature_reading: false,
             backup_interval: BackupInterval::Week,
@@ -406,6 +412,7 @@ impl Default for AppOptions {
             quiet_until_hour: 8,
             digest_hour: 18,
             check_interval_hours: 0,
+            checks_only_when_due: false,
             shows_badge: false,
             log_options: vec![],
             log_options_until: 0,
@@ -535,6 +542,12 @@ impl Vendetta {
             log::set_target(&self.platform, &options, false);
         }
         self.apply_language(&options);
+        // Some trackers answer in the language of the app, such as with other titles.
+        if changed.iter().any(|(_, key, _)| *key == "language") {
+            self.store.expire_cached_pages()?;
+            lock(&self.library_fetched_at).clear();
+            if self.demo { self.translate_demo()? }
+        }
         Ok(())
     }
 }
@@ -598,6 +611,19 @@ impl Vendetta {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn another_language_loads_pages_again() {
+        let core = crate::tests::Fixture::new().open();
+        core.store.cache_page("test", "page", "a").unwrap();
+        let age = || core.store.cached_page("test", "page").unwrap().unwrap().1;
+        let fetched = || core.library_fetched_at.lock().unwrap().len();
+        core.library_fetched_at.lock().unwrap().insert("test".into(), 1);
+        core.set_app_options(AppOptions { uses_app_lock: true, ..core.app_options().unwrap() }).unwrap();
+        assert_eq!((age() < 60, fetched()), (true, 1));
+        core.set_app_options(AppOptions { language: Some("uk".into()), ..core.app_options().unwrap() }).unwrap();
+        assert_eq!((age() >= crate::store::PAGE_FRESH_SECONDS, fetched()), (true, 0));
+    }
 
     #[test]
     fn one_unknown_value_doesnt_cost_the_others() {

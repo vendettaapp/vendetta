@@ -16,8 +16,6 @@ struct SliderRow<Label: View>: View {
     let value: Double
     let range: ClosedRange<Double>
     let step: Double
-    /// Whether the page behind the settings shows a difference.
-    let showsPage: Bool
     let change: (Double) -> Void
     @ViewBuilder let label: Label
     @Environment(\.slidersFadeSheet) private var fadesSheet
@@ -54,7 +52,7 @@ struct SliderRow<Label: View>: View {
                         .accessibilityValue(text)
                 }
         }
-        .background { if fadesSheet, showsPage { SheetFader(shown: .init(name: name, symbol: symbol, hasMenu: hasMenu, text: text, value: dragged ?? value, range: range), isMoving: dragged != nil) } }
+        .background { if fadesSheet { SheetFader(shown: .init(name: name, symbol: symbol, hasMenu: hasMenu, text: text, value: dragged ?? value, range: range), isMoving: dragged != nil) } }
     }
 }
 

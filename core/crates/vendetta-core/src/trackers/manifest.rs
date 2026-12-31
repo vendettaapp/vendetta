@@ -232,13 +232,33 @@ pub struct TrackingOptions {
     /// Whether other people can read the notes.
     #[serde(default)]
     pub open_notes: bool,
+    /// Whether the plugin can tell how far the people whom the user follows are.
+    #[serde(default)]
+    pub friends: bool,
 }
+
+/// More scores than these are too many to choose from.
+const MAX_SCORE_STEPS: f64 = 1000.0;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
 pub struct ScoreScale {
     pub min: f64,
     pub max: f64,
     pub step: f64,
+}
+
+#[uniffi::export]
+impl ScoreScale {
+    /// The scores to choose from, highest first. `current` is among them exactly as it is, also when it isn't on the scale.
+    pub fn choices(&self, current: Option<f64>) -> Vec<f64> {
+        let step = self.step.max((self.max - self.min) / MAX_SCORE_STEPS);
+        let step_count = ((self.max - self.min) / step).round().clamp(0.0, MAX_SCORE_STEPS) as u32;
+        // Steps such as 0.1 don't add up exactly.
+        let on_scale = (0..=step_count).map(|n| ((self.min + f64::from(n) * step) * 1000.0).round() / 1000.0);
+        let mut choices: Vec<_> = on_scale.filter(|score| current.is_none_or(|c| (score - c).abs() > 0.0005)).chain(current).collect();
+        choices.sort_by(|a, b| b.total_cmp(a));
+        choices
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, uniffi::Record)]
@@ -520,6 +540,18 @@ pub struct AvailableTracker {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scores_come_highest_first_with_the_current_one() {
+        let choices = |min, max, step, current| ScoreScale { min, max, step }.choices(current);
+        assert_eq!(choices(0.0, 2.0, 0.5, None), [2.0, 1.5, 1.0, 0.5, 0.0]);
+        assert_eq!(choices(1.0, 3.0, 1.0, Some(2.5)), [3.0, 2.5, 2.0, 1.0], "off the scale");
+        let tenths = choices(0.0, 10.0, 0.1, Some(7.3));
+        assert_eq!((tenths.len(), tenths[27]), (101, 7.3), "once, although 73 steps of 0.1 aren't exactly 7.3");
+        assert!(tenths.iter().all(|score| format!("{score}").len() <= 4));
+        let too_many = choices(0.0, 10.0, 1e-9, None);
+        assert_eq!((too_many.len(), too_many[0], too_many[1]), (1001, 10.0, 9.99));
+    }
 
     fn plugin(versions: &[(&str, &str)]) -> RepositoryPlugin {
         RepositoryPlugin {

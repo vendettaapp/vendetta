@@ -16,6 +16,9 @@ struct StartSheet: View {
                 case .backup: BackupScreen()
                 case .downloads: DownloadsScreen()
                 case .sources: SourcesScreen()
+                case .matureContentSetting:
+                    SettingsForm(kind: .page(.general), row: "matureContent")
+                        .navigationTitle(Texts.observed(SettingsScreen.general.label())).navigationBarTitleDisplayMode(.inline)
                 case .files: LocalFilesScreen()
                 case .server(let id): SourcesScreen(id: id)
                 case .logServer(let address): LogServerScreen(suggestedAddress: address)
@@ -24,6 +27,7 @@ struct StartSheet: View {
             }
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(T.common.done) { dismiss() } } }
         }
+        .modifier(UndoBar(bottom: 8))
         // A series opens below it.
         .onChange(of: app.requestedSeries) { _, series in if series != nil { dismiss() } }
     }
@@ -68,11 +72,12 @@ struct TrackerToolbarItem: ToolbarContent {
     /// Stands next to the icon.
     var title: String?
     @Environment(\.palette) private var palette
+    @Environment(\.verticalBarEdge) private var verticalBarEdge
 
     var body: some ToolbarContent {
         // The icon has its own shape, so it doesn't need a glass button around it.
         if #available(iOS 26, *) {
-            ToolbarItem(placement: .topBarLeading) { content }.sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .topBarLeading) { content }.sharedBackgroundVisibility(.hidden).fitsVerticalBar()
         } else {
             ToolbarItem(placement: .topBarLeading) { content }
         }
@@ -81,7 +86,7 @@ struct TrackerToolbarItem: ToolbarContent {
     private var content: some View {
         HStack(spacing: 4) {
             TrackerButton(tracker: tracker)
-            if let title {
+            if let title, verticalBarEdge == nil {
                 Text(title).font(.headline).foregroundStyle(palette.bar == nil ? palette.text : palette.onBar).lineLimit(1).fixedSize()
                     .allowsHitTesting(false).accessibilityAddTraits(.isHeader)
             }
@@ -98,19 +103,19 @@ struct TrackerRows: View {
         SwiftUI.Section {
             ForEach(app.trackers, id: \.id) { tracker in
                 NavigationLink { TrackerScreen(id: tracker.id, done: done) } label: {
-                    HStack(spacing: 12) {
+                    LabelValueLayout(spacing: Sizes.gap) {
                         TrackerIcon(path: tracker.iconPath, size: 40)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(tracker.name).font(.headline)
-                            if tracker.canLogin { Text(tracker.account?.name ?? T.trackers.notSignedIn).font(.caption).foregroundStyle(.secondary) }
+                            if tracker.canLogin { Text(tracker.account?.name ?? T.trackers.notSignedIn).font(.caption).muted() }
                         }
-                        Spacer()
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         // With only one there is nothing to tell apart.
-                        if app.trackers.count > 1, tracker.id == app.tracker?.id { Text(T.trackers.inUse).font(.subheadline).foregroundStyle(.secondary) }
+                        if app.trackers.count > 1, tracker.id == app.tracker?.id { Text(T.trackers.inUse).font(.subheadline).muted() }
                     }
                 }
             }
             NavigationLink { MoreTrackersScreen() } label: { Label(T.trackers.addATracker, systemImage: "plus").foregroundStyle(.tint) }
-        } header: { Text(T.trackers.trackers) } footer: { Text(T.settingsMenu.tapOneForItsOwn) }
+        } header: { Text(T.trackers.trackers).muted() } footer: { Text(T.settingsMenu.tapOneForItsOwn).muted() }
     }
 }

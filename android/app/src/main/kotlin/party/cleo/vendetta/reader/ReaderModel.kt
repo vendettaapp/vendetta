@@ -23,7 +23,6 @@ import party.cleo.vendetta.app.detail
 import party.cleo.vendetta.app.failure
 import party.cleo.vendetta.app.logText
 import party.cleo.vendetta.app.showErrors
-import party.cleo.vendetta.core.Bookmark
 import party.cleo.vendetta.core.Chapter
 import party.cleo.vendetta.core.CoreException
 import party.cleo.vendetta.core.FavoritePage
@@ -32,6 +31,7 @@ import party.cleo.vendetta.core.ImageHash
 import party.cleo.vendetta.core.InputAction
 import party.cleo.vendetta.core.LogArea
 import party.cleo.vendetta.core.LogLevel
+import party.cleo.vendetta.core.NamedChapter
 import party.cleo.vendetta.core.PageRef
 import party.cleo.vendetta.core.PageRegion
 import party.cleo.vendetta.core.ReaderMode
@@ -43,6 +43,7 @@ import party.cleo.vendetta.core.ReaderState
 import party.cleo.vendetta.core.ReadingDirection
 import party.cleo.vendetta.core.ReadingPosition
 import party.cleo.vendetta.core.ReadingSession
+import party.cleo.vendetta.core.ReturnPosition
 import party.cleo.vendetta.core.SeriesItem
 import party.cleo.vendetta.core.SessionConditions
 import party.cleo.vendetta.core.SourceLink
@@ -50,12 +51,10 @@ import party.cleo.vendetta.core.Tracking
 import party.cleo.vendetta.core.favoriteCropCenter
 import party.cleo.vendetta.core.findFavoritePage
 import party.cleo.vendetta.core.searchChapters
+import party.cleo.vendetta.core.sharedPageName
 import party.cleo.vendetta.design.isEink
 import party.cleo.vendetta.settings.AppSettings
 import party.cleo.vendetta.settings.ReaderSettings
-
-/** The position before a jump. */
-data class ReturnPosition(val chapter: Chapter, val page: Int, /** The position in the pages of the source, as it is stored. */ val sourceIndex: Int, val sourcePageCount: Int, val offset: Double)
 
 /** The state of an open reader. It starts at a chapter from the tracker's list and continues with the ones around it. */
 // parity: reader.continuous, reader.position, reader.progress, reader.source
@@ -64,7 +63,7 @@ class ReaderModel(
     val tracker: String,
     val item: SeriesItem,
     private val isMature: Boolean,
-    private val direction: ReadingDirection?,
+    val direction: ReadingDirection?,
     chapters: List<Chapter>,
     links: List<SourceLink>,
     chapter: Chapter,
@@ -103,6 +102,7 @@ class ReaderModel(
     /** The selection of what to hide everywhere. */
     var eraseDraft by mutableStateOf<EraseDraft?>(null)
     var pageCrop by mutableStateOf<PageCrop?>(null)
+    var comparison by mutableStateOf<SourceComparison?>(null)
     /** Only the first one is visible. The others wait. */
     var notices by mutableStateOf(emptyList<ReaderNotice>())
     /** The picture of the tap zones, in the user's first chapter. */
@@ -174,27 +174,33 @@ class ReaderModel(
     var preferredLink = links.firstOrNull()
     /** The source that the user picked in the reader. It is preferred over a download from another source. */
     var pickedLink: SourceLink? = null
+    /** The same until a chapter is open, which shows whether it works. */
+    var untestedLink: SourceLink? = null
     var bookmarks by mutableStateOf(emptySet<String>())
         private set
     private var favorites by mutableStateOf(emptyList<FavoritePage>())
     /** Whether the user made the last move. Opening a chapter and jumping to a page don't count. */
     var isReading by mutableStateOf(false)
+    /** Whether pages are put back together from the images of this series. */
+    var rebuildsPages = logErrors { app.core.rebuildsPages(tracker, item.id, direction) } ?: false
     /** Decides what counts as read, what to save and what to load. */
     val session = ReadingSession(
-        chapters, logErrors { app.core.seriesHistory(tracker, item.id) }.orEmpty(), logErrors { app.core.chaptersMarkedUnread(tracker, item.id) }.orEmpty(), direction,
-        wasLongStrip = logErrors { app.core.wasLongStrip(tracker, item.id) } ?: false,
+        chapters, logErrors { app.core.seriesHistory(tracker, item.id) }.orEmpty(), logErrors { app.core.chaptersMarkedUnread(tracker, item.id) }.orEmpty(),
+        logErrors { app.core.filteredChapters(tracker, item.id, chapters) }.orEmpty(), direction,
+        // Several pages in one image have the shape of a long strip.
+        wasLongStrip = !rebuildsPages && logErrors { app.core.wasLongStrip(tracker, item.id) } == true,
     )
     /** The conditions that the session was told last. */
     var sessionConditions: SessionConditions? = null
     /** The mode that "Automatic" stands for in this series. */
     var defaultMode by mutableStateOf(session.defaultMode())
-        private set
     /** The average reading time of a page in this series. */
     val secondsPerPage by lazy { logErrors { app.core.averageSecondsPerPage(tracker, item.id) } }
     /** The group of the chapter that was read before this one. */
     var lastGroup: String? = null
     /** Whether the current chapter already has progress. The session needs no more reports from within a page then. */
     var hasCountedProgress = false
+    /** The position before a jump. */
     var returnPosition by mutableStateOf<ReturnPosition?>(null)
     /** Whether the thumbnails are open. */
     var isScrubbing by mutableStateOf(false)
@@ -221,7 +227,7 @@ class ReaderModel(
         loadFavorites()
         loader.onSizeChanged = { page ->
             val heightRatio = page.heightRatio?.toDouble()
-            if (heightRatio != null && session.recordPageSize(page.chapter, page.sourceIndex.toUInt(), (chapter(page.chapter)?.sourcePageCount ?: 0).toUInt(), heightRatio)) {
+            if (heightRatio != null && session.recordPageSize(page.chapter, page.sourceIndex.toUInt(), (chapter(page.chapter)?.allPages?.size ?: 0).toUInt(), heightRatio)) {
                 defaultMode = session.defaultMode()
                 if (!isPrivate) logErrors { app.core.cacheLongStrip(tracker, item.id, defaultMode.isLongStrip()) }
                 if (options.mode == ReaderMode.AUTOMATIC) session.modeNotice()?.let(::showNotice)
@@ -280,13 +286,15 @@ class ReaderModel(
         AppSettings.reload()
     }
     private val pageProcessing by derivedStateOf { options.pageProcessing(mode) }
-    fun renderOptions(region: PageRegion = PageRegion.WHOLE) =
-        RenderOptions(region, pageProcessing, options.sharpensImages, options.fullSize)
+    /** [neighbor] is the page next to it on the screen. */
+    fun renderOptions(region: PageRegion = PageRegion.WHOLE, neighbor: ReaderPage?) =
+        RenderOptions(region, pageProcessing, options.sharpensImages, options.fullSize, neighbor?.takeIf { pageProcessing.matchesChapter }?.sourceIndex?.toUInt())
+    fun neighbor(page: ReaderPage): ReaderPage? = viewer?.adjacentPages(page)?.takeIf { !it.isStacked }?.pages?.firstOrNull { it !== page }
 
     fun toggleBookmark(chapter: Chapter) {
         val isNew = chapter.id !in bookmarks
         app.core.showErrors {
-            if (isNew) addBookmark(tracker, Bookmark(item, chapter.id, chapter.name, 0)) else removeBookmark(tracker, item.id, chapter.id)
+            setBookmarks(tracker, item, listOf(NamedChapter(chapter.id, chapter.name)), isNew)
             bookmarks = if (isNew) bookmarks + chapter.id else bookmarks - chapter.id
         }
     }
@@ -315,7 +323,7 @@ class ReaderModel(
         return searchChapters(chapters.map { it.copy(subtitle = title(it)) }, text).mapNotNull(chaptersById::get)
     }
     /** The file name for a shared page. */
-    fun fileName(page: ReaderPage) = listOfNotNull(item.title, chapter(page.chapter)?.chapter?.name, "${page.sourceIndex + 1}").joinToString(" ")
+    fun fileName(page: ReaderPage) = sharedPageName(item.title, chapter(page.chapter)?.chapter?.name, page.sourceIndex.toUInt())
 
     /** The favorite page that the visible part of `page` belongs to. */
     fun favorite(page: ReaderPage) = findFavoritePage(favorites, page.chapter, page.sourceIndex.toUInt(), visibleCenter(page))
@@ -380,16 +388,16 @@ class ReaderModel(
     fun close() {
         Logbook.add(LogLevel.NORMAL, LogArea.READER, "The reader is closed on page ${page + 1} of ${current.pages.size}")
         saveProgress()
-        openChapters.forEach { it.loadTask?.cancel() }
+        openChapters.forEach { it.cancelTasks() }
         readerScope.cancel()
         isAutomatic = false
         scheduleAutomaticStop()
-        loader.close(openChapters.flatMap { it.allPages })
+        loader.close(openChapters.flatMap { it.loadedPages })
         val limit = AppSettings.options.pageCacheLimitBytes.toLong()
         app.scope.launch {
             // Waits for the last write.
             launch(writeDispatcher) {}.join()
-            app.historyChanged()
+            app.readElsewhere()
             app.downloads.cleanUpAfterReading(tracker, item.id)
             app.downloads.queueAutoDownloads(tracker)
             PageFiles.trim(limit)
@@ -397,13 +405,14 @@ class ReaderModel(
     }
 
     /** Whether a view covers the pages. */
-    val hasOverlay get() = tapZonesTutorial != null || eraseDraft != null || pageCrop != null
+    val hasOverlay get() = tapZonesTutorial != null || eraseDraft != null || pageCrop != null || comparison != null
     fun closeOverlay() {
         tapZonesTutorial = null
         eraseDraft = null
         pageCrop = null
+        comparison = null
     }
-    val state get() = ReaderState(mode, showsControls, isAutomatic, viewer?.isZoomed == true, hasJustHiddenControls = SystemClock.elapsedRealtime() - controlsHiddenAt < 800)
+    val state get() = ReaderState(mode, showsControls, isAutomatic, viewer?.isZoomed == true, secondsSinceControlsHid = (SystemClock.elapsedRealtime() - controlsHiddenAt) / 1000.0)
     /** Runs an action. Those that need a point on a page are handled by the gestures. */
     fun perform(action: InputAction) {
         recordInteraction()

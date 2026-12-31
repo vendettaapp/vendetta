@@ -14,8 +14,9 @@ struct FlowLayout: Layout {
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let frames = place(subviews, width: bounds.width)
         for (view, frame) in zip(subviews, frames) {
+            // Asked for the size that it wanted, a view may get a little less because of rounding, and cut off its text.
             let end = isCentered ? frames.filter { $0.minY == frame.minY }.map(\.maxX).max() ?? 0 : bounds.width
-            view.place(at: CGPoint(x: bounds.minX + frame.minX + (bounds.width - end) / 2, y: bounds.minY + frame.minY), proposal: ProposedViewSize(frame.size))
+            view.place(at: CGPoint(x: bounds.minX + frame.minX + (bounds.width - end) / 2, y: bounds.minY + frame.minY), proposal: frame.width < bounds.width ? .unspecified : ProposedViewSize(frame.size))
         }
     }
 

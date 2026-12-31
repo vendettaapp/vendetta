@@ -45,7 +45,7 @@ fun ReaderModel.updateHiddenParts() {
 fun ReaderModel.pageErased(page: ReaderPage) {
     chapter(page.chapter)?.let(::updateVisiblePages)
     // Otherwise pages further away would change their size when they become visible.
-    if (page.isLoaded && !page.isEmpty) readerScope.launch { failure { loader.decodedPage(page, renderOptions()) } }
+    if (page.isLoaded && !page.isEmpty) readerScope.launch { failure { loader.decodedPage(page, renderOptions(neighbor = neighbor(page))) } }
 }
 
 /** Tells the neighboring page that a hidden part is cut off at the edge, as the rest alone may be too small to be recognized. Returns that page if this is new. */
@@ -67,7 +67,10 @@ fun ReaderModel.pageRubbed(page: ReaderPage, region: PageRegion, area: EraseArea
 suspend fun ReaderModel.selectArea(page: ReaderPage, region: PageRegion, area: EraseArea?) {
     val (decodedPage, copy, file) = loader.loadForErasing(page)
     val target = if (area == null) PixelRect(0u, 0u, copy.originalWidth, copy.originalHeight)
-        else app.runInBackground { findEraseTarget(copy, mapAreaToPage(copy, area, region, renderOptions(region).processing)) }
+        else {
+            val processing = loader.withChapterCrop(page, renderOptions(region, neighbor(page))).processing
+            app.runInBackground { findEraseTarget(copy, mapAreaToPage(copy, area, region, processing)) }
+        }
     // The user may have opened another chapter meanwhile.
     if (eraseDraft != null || openChapters.none { page in it.allPages }) return
     switchAutomatic(false)
@@ -114,8 +117,9 @@ suspend fun ReaderModel.hideArea(area: PixelRect, draft: EraseDraft): Boolean {
 }
 
 /** Shows hidden parts again in all chapters. */
-fun ReaderModel.unhide(hashes: List<ImageHash>) {
-    app.core.showErrors { hashes.forEach { unhidePage(it) } }
+fun ReaderModel.unhide(hashes: List<ImageHash>, offersUndo: Boolean = true) {
+    val step = app.core.showErrors { unhidePages(hashes) }
+    if (offersUndo) app.offerUndo(step)
     updateHiddenParts()
     AppSettings.reload()
 }

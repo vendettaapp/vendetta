@@ -72,6 +72,8 @@ const IMAGE_PREFIX: &str = "picture:";
 const EMBEDDED_IMAGE_PREFIX: &str = "data:;base64,";
 /// The maximum total size of the favorite pages in a backup, which has to fit into memory.
 const MAX_BACKUP_PAGE_BYTES: usize = 24 << 20;
+/// The same for covers. Without a limit, a backup with hundreds of large pictures would be made, but be too large to restore.
+const MAX_BACKUP_COVER_BYTES: usize = 96 << 20;
 
 #[uniffi::export]
 impl Vendetta {
@@ -159,6 +161,10 @@ impl Vendetta {
     /// Deletes the images that are no longer used.
     pub(crate) fn delete_unused_images(&self) -> Result<()> {
         let Ok(files) = fs::read_dir(&self.covers_dir) else { return Ok(()) };
+        // Libraries that were set aside have images there as well.
+        if self.has_set_aside_library() {
+            return Ok(());
+        }
         let used_names: HashSet<_> = self.store.custom_cover_images()?.into_iter().filter_map(|image| Some(image.strip_prefix(IMAGE_PREFIX)?.to_owned())).collect();
         for file in files.flatten().filter(|file| !used_names.contains(&*file.file_name().to_string_lossy())) {
             fs::remove_file(file.path())?;
@@ -166,10 +172,14 @@ impl Vendetta {
         Ok(())
     }
 
-    /// Replaces the file names in a backup by the images themselves.
+    /// Replaces the file names in a backup by the images themselves, until the size limit is reached. Restoring ignores the other names.
     pub(crate) fn embed_cover_images(&self, covers: &mut [CustomCover]) {
+        self.embed_covers_up_to(MAX_BACKUP_COVER_BYTES, covers);
+    }
+    fn embed_covers_up_to(&self, mut remaining_bytes: usize, covers: &mut [CustomCover]) {
         for custom_cover in covers {
-            if let Some(image) = self.load_image(&custom_cover.cover) {
+            if let Some(image) = self.load_image(&custom_cover.cover).filter(|image| image.len() <= remaining_bytes) {
+                remaining_bytes -= image.len();
                 custom_cover.cover = format!("{EMBEDDED_IMAGE_PREFIX}{}", STANDARD.encode(image));
             }
         }
@@ -430,6 +440,19 @@ mod tests {
         assert!(!after.contains("9.1") && after.contains("Good") && after.contains(r#""value":"3""#));
         assert_eq!(before.matches("On Hiatus").count(), after.matches("On Hiatus").count());
         assert_eq!(core.series_overview(tracker(), SeriesItem { id: "a".into(), title: "A".into(), ..Default::default() }).score, None);
+    }
+
+    #[test]
+    fn covers_in_a_backup_have_a_limit() {
+        let fixture = Fixture::new();
+        let core = fixture.open();
+        let sizes = [600, 600, 300];
+        let mut covers: Vec<_> = sizes.iter().enumerate().map(|(i, size)| CustomCover { tracker: "test".into(), series: i.to_string(), cover: core.save_image("test", &i.to_string(), &vec![0; *size]).unwrap(), original: None }).collect();
+        core.embed_covers_up_to(1000, &mut covers);
+        assert_eq!(covers.iter().map(|c| c.cover.starts_with(EMBEDDED_IMAGE_PREFIX)).collect::<Vec<_>>(), [true, false, true]);
+        assert_eq!(core.restore_cover_images(covers).unwrap().len(), 2, "the other one isn't a link to nothing");
+        // Together with the pages and a third more for the encoding, there is room for everything else.
+        assert!(((MAX_BACKUP_COVER_BYTES + MAX_BACKUP_PAGE_BYTES) / 3 * 4) as u64 <= crate::backup::max_backup_file_bytes() * 2 / 3);
     }
 
     #[test]

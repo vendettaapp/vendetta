@@ -48,9 +48,13 @@ const removeCommentsAndStrings = (code: string) =>
 const toCamelCase = (name: string) => name.replace(/_(\w)/g, (_, letter) => letter.toUpperCase());
 
 // Android requires the domains of the links that the app opens in its manifest.
+// It also trusts no certificates of the user for the hosts of the trackers, see network.xml.
+const trackerHosts = new Set<string>();
 const androidManifest = readFileSync(join(root, "android/app/src/main/AndroidManifest.xml"), "utf8");
 for (const file of new Glob("plugins/trackers/*/manifest.json").scanSync(root)) {
-  const { auth, seriesAddresses = [] } = JSON.parse(readFileSync(join(root, file), "utf8"));
+  const { auth, hosts, seriesAddresses = [] } = JSON.parse(readFileSync(join(root, file), "utf8"));
+  for (const host of hosts) trackerHosts.add(host);
+  for (const url of [auth?.tokenUrl, auth?.revokeUrl]) if (url) trackerHosts.add(new URL(url).host);
   // Trackers without a client ID aren't in the app yet.
   if (auth?.clientId === "") continue;
   for (const address of seriesAddresses) {
@@ -58,6 +62,10 @@ for (const file of new Glob("plugins/trackers/*/manifest.json").scanSync(root)) 
     if (!androidManifest.includes(`android:host="${host}"`)) problems.push(`AndroidManifest.xml doesn't have ${host} from ${file}`);
   }
 }
+const networkConfig = readFileSync(join(root, "android/app/src/main/res/xml/network.xml"), "utf8");
+const protectedHosts = new Set(Array.from(networkConfig.matchAll(/<domain [^>]*>([^<]+)</g), ([, host]) => host!));
+for (const host of trackerHosts) if (!protectedHosts.has(host)) problems.push(`network.xml doesn't have ${host}, which a tracker uses`);
+for (const host of protectedHosts) if (!trackerHosts.has(host)) problems.push(`network.xml has ${host}, which no tracker uses`);
 
 for (const p of platforms) {
   const folder = join(root, p.folder);

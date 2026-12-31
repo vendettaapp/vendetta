@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -22,6 +23,7 @@ import party.cleo.vendetta.core.TabBarItem
 import party.cleo.vendetta.core.Vendetta
 import party.cleo.vendetta.design.Arranged
 import party.cleo.vendetta.design.ButtonRow
+import party.cleo.vendetta.design.ConfirmDialog
 import party.cleo.vendetta.design.FormRowLayout
 import party.cleo.vendetta.design.RoundAction
 import party.cleo.vendetta.design.Screen
@@ -45,6 +47,7 @@ fun TabBarScreen(tracker: String) {
     }
     fun set(tabs: List<TabBarItem>) = change { setTabBar(tracker, tabs.map { it.id }) }
     val isFull = shown.size >= MAX_TABS
+    var isResetting by remember { mutableStateOf(false) }
     Screen(T.tabBar.tabBar) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding + PaddingValues(bottom = 24.dp)) {
             group(T.tabBar.inTheBar, if (shown.size == 1) T.tabBar.atLeastOneTabHasTo else if (isFull && hidden.isNotEmpty()) T.tabBar.room(MAX_TABS) else null) {
@@ -68,9 +71,10 @@ fun TabBarScreen(tracker: String) {
                     }
                 }
             }
-            group { row { ButtonRow(T.tabBar.resetTabBar, destructive = true) { change { resetTabBar(tracker) } } } }
+            group { row { ButtonRow(T.tabBar.resetTabBar, destructive = true) { isResetting = true } } }
         }
     }
+    if (isResetting) ConfirmDialog(T.tabBar.resetTabBar, button = T.common.reset, onClosed = { isResetting = false }) { change { resetTabBar(tracker) } }
 }
 
 @Composable

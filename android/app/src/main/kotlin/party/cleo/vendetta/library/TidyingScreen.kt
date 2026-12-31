@@ -71,7 +71,7 @@ fun TidyingScreen(tracker: Tracker, library: LibraryModel) {
                     row {
                         Suggested(listOf(pair.first, pair.second), open) {
                             BarTextButton(T.tidying.join, !isJoining) { asked = pair }
-                            BarTextButton(T.tidying.notTheSame) {
+                            BarTextButton(T.tidying.notTheSame, !isJoining) {
                                 app.core.showErrors { dismissDuplicate(pair.first.id, pair.second.id) }
                                 scope.launch { load() }
                             }

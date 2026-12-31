@@ -183,10 +183,10 @@
               "Português (Brasil)",
               "Русский",
               "Українська",
+              "한국어",
               "日本語",
               "简体中文",
-              "繁體中文",
-              "한국어"
+              "繁體中文"
             ],
             "id": "language",
             "kind": "choice",
@@ -705,15 +705,15 @@
           {
             "choices": [
               "Off",
-              "30 days",
-              "60 days",
-              "90 days"
+              "30 Days",
+              "60 Days",
+              "90 Days"
             ],
             "id": "breakDays",
             "kind": "choice",
             "label": "Suggest Last Chapter Again After a Break",
             "only": null,
-            "usual": "60 days",
+            "usual": "60 Days",
             "when": null
           }
         ],
@@ -846,7 +846,8 @@
               "One Half at a Time",
               "Fit Height",
               "Split in Two",
-              "Rotate"
+              "Rotate Right",
+              "Rotate Left"
             ],
             "id": "wide",
             "kind": "choice",
@@ -905,6 +906,15 @@
             "when": null
           },
           {
+            "choices": [],
+            "id": "cropsAlike",
+            "kind": "switch",
+            "label": "Crop All Pages Alike",
+            "only": null,
+            "usual": "Off",
+            "when": "Crop Borders is on"
+          },
+          {
             "choices": [
               "Light",
               "Medium",
@@ -944,6 +954,21 @@
             "id": "keepsZoom",
             "kind": "switch",
             "label": "Keep Zoom Between Pages",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          }
+        ],
+        "title": "Page Layout"
+      },
+      {
+        "footer": "Some chapters have several pages in one image, or images that end in the middle of a page. This shows one page at a time again. Webtoons stay as they are.",
+        "rows": [
+          {
+            "choices": [],
+            "id": "rebuildsPages",
+            "kind": "switch",
+            "label": "Separate Joined Pages",
             "only": null,
             "usual": "Off",
             "when": null
@@ -999,7 +1024,8 @@
               "Fit Screen",
               "Right Half First",
               "Left Half First",
-              "Rotate"
+              "Rotate Right",
+              "Rotate Left"
             ],
             "id": "stripWide",
             "kind": "choice",
@@ -1158,12 +1184,20 @@
             "when": null
           },
           {
-            "choices": [],
+            "choices": [
+              "25% of the Screen",
+              "50% of the Screen",
+              "75% of the Screen",
+              "90% of the Screen",
+              "100% of the Screen",
+              "To the Next Page",
+              "To the Next Page If It Fits"
+            ],
             "id": "tapScroll",
-            "kind": "slider",
-            "label": "Scroll Distance per Tap",
+            "kind": "choice",
+            "label": "Each Tap Scrolls",
             "only": null,
-            "usual": "75%",
+            "usual": "75% of the Screen",
             "when": null
           }
         ],
@@ -1393,9 +1427,38 @@
             "only": null,
             "usual": "Off",
             "when": null
+          },
+          {
+            "choices": [
+              "Bottom Center",
+              "Bottom Left",
+              "Bottom Right",
+              "Top Center",
+              "Top Left",
+              "Top Right"
+            ],
+            "id": "linePlace",
+            "kind": "choice",
+            "label": "Position",
+            "only": null,
+            "usual": "Bottom Center",
+            "when": null
+          },
+          {
+            "choices": [
+              "Small",
+              "Medium",
+              "Large"
+            ],
+            "id": "lineSize",
+            "kind": "choice",
+            "label": "Text Size",
+            "only": null,
+            "usual": "Small",
+            "when": null
           }
         ],
-        "title": "Display › Info at the Bottom"
+        "title": "Display › Info Line"
       },
       {
         "footer": "You can change the speed with the buttons shown while it runs.",
@@ -1573,6 +1636,15 @@
             "id": "skipsRead",
             "kind": "switch",
             "label": "Skip Read Chapters",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          },
+          {
+            "choices": [],
+            "id": "skipsFiltered",
+            "kind": "switch",
+            "label": "Skip Filtered Chapters",
             "only": null,
             "usual": "Off",
             "when": null
@@ -1799,6 +1871,15 @@
             "when": null
           },
           {
+            "choices": [],
+            "id": "silentSeries",
+            "kind": "screen",
+            "label": "Series Without Notifications",
+            "only": null,
+            "usual": "",
+            "when": "New Chapters is on"
+          },
+          {
             "choices": [
               "Right Away",
               "Outside Quiet Hours",
@@ -1872,6 +1953,21 @@
             "label": "Last Checks",
             "only": null,
             "usual": "",
+            "when": null
+          }
+        ],
+        "title": null
+      },
+      {
+        "footer": "Saves battery and data. A series is then only checked once a day while no new chapter is expected: between the chapters of a regular series, or when none came out for two months. Refreshing the library always checks all.",
+        "rows": [
+          {
+            "choices": [],
+            "id": "checksOnlyWhenDue",
+            "kind": "switch",
+            "label": "Check Regular Series Less Often",
+            "only": null,
+            "usual": "Off",
             "when": null
           }
         ],
@@ -1970,8 +2066,11 @@
       "Export a Backup",
       "Restore a Backup",
       "Copy to a Folder",
+      "Backup Server",
       "Backup Password",
-      "Import from Another App"
+      "Export for Mihon…",
+      "Import from Another App",
+      "Import from MangaDex"
     ],
     "sections": [
       {
@@ -2025,7 +2124,7 @@
     "others": [],
     "sections": [
       {
-        "footer": "What the app did recently, for when something goes wrong. It has no logins or full addresses in it.",
+        "footer": "What the app did recently, for when something goes wrong. It has no logins or full addresses in it, unless you turn on detailed logging.",
         "rows": [
           {
             "choices": [],
@@ -2040,7 +2139,7 @@
         "title": null
       },
       {
-        "footer": "Watch the log on a computer while you use the app. It turns itself off after a day.",
+        "footer": "Watch the log on a computer while you use the app. This turns itself off after a day.",
         "rows": [
           {
             "choices": [],
@@ -2155,6 +2254,15 @@
             "only": null,
             "usual": "Off",
             "when": null
+          },
+          {
+            "choices": [],
+            "id": "logs:frames",
+            "kind": "switch",
+            "label": "Dropped Frames",
+            "only": null,
+            "usual": "Off",
+            "when": null
           }
         ],
         "title": "Detailed Logging"
@@ -2182,6 +2290,21 @@
             "id": "showsTouches",
             "kind": "switch",
             "label": "Show Touches",
+            "only": null,
+            "usual": "Off",
+            "when": null
+          }
+        ],
+        "title": null
+      },
+      {
+        "footer": "Frames per second, the frames that are missing, and the longest wait.",
+        "rows": [
+          {
+            "choices": [],
+            "id": "showsFrames",
+            "kind": "switch",
+            "label": "Show Frame Rate",
             "only": null,
             "usual": "Off",
             "when": null

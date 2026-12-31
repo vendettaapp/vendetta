@@ -140,12 +140,26 @@ struct SectionStack: View {
         LazyVStack(alignment: .leading, spacing: isMessage ? -20 : Sizes.sectionGap) {
             ForEach(shown, id: \.section.id) { SectionView(model: $0, isLast: $0 === shown.last) }
         }
+        .background { HiddenSections(sections: sections) }
     }
 }
 
-private extension AppModel {
-    /// Parts of the library hide while there is nothing in them.
+/// Loads the sections that don't show, as they do as soon as something is in them.
+struct HiddenSections: View {
+    let sections: [SectionModel]
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        ForEach(sections.filter { $0.section.component == nil && !app.shows($0) }, id: \.section.id) { model in
+            Color.clear.task(id: ObjectIdentifier(model)) { await model.load() }
+        }
+    }
+}
+
+extension AppModel {
+    /// Parts of the library hide while there is nothing in them, and people when there are none, or until it is known that there are.
     func shows(_ model: SectionModel) -> Bool {
+        if case .people(let set)? = model.content ?? (model.error == nil ? model.section.placeholder : nil), set.items.isEmpty { return false }
         guard case .series(let set) = model.section.component, let kind = set.library else { return true }
         return library?.rail(kind).isEmpty == false
     }

@@ -78,6 +78,7 @@ struct CoverViewer: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(cover.label ?? T.covers.cover)
+                        .accessibilityValue(isUsed(cover) ? T.covers.inUse : "")
                         .accessibilityAddTraits(cover.image == selected ? .isSelected : [])
                     }
                 }

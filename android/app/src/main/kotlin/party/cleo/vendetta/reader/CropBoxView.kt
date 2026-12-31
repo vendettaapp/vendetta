@@ -68,11 +68,12 @@ import party.cleo.vendetta.design.semibold
 @Composable
 fun CropBoxScreen(
     pages: List<Pair<DecodedPage, Rect>>, canvas: Size, hint: String, box: Rect, onChange: (Rect) -> Unit, cancel: () -> Unit,
+    /** The box is what is below a line. */ onlyMovesTop: Boolean = false,
     /** Each button needs the modifier to get its share of the row. */ buttons: @Composable (Modifier) -> Unit,
 ) {
     BackHandler(onBack = cancel)
     Box(Modifier.fillMaxSize().background(BehindPicture)) {
-        CropBoxView(pages, canvas, box, onChange)
+        CropBoxView(pages, canvas, onlyMovesTop, box, onChange)
         Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = Sizes.margin, vertical = 8.dp)) {
             // In the same place as in the reader.
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -97,7 +98,7 @@ private class DraggedEdges(val left: Boolean, val top: Boolean, val right: Boole
 
 /** The pages at the width of the screen. Dragging an edge of the box changes the box, dragging elsewhere scrolls. */
 @Composable
-private fun CropBoxView(pages: List<Pair<DecodedPage, Rect>>, canvas: Size, box: Rect, onChange: (Rect) -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+private fun CropBoxView(pages: List<Pair<DecodedPage, Rect>>, canvas: Size, onlyMovesTop: Boolean, box: Rect, onChange: (Rect) -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val density = LocalDensity.current
     val screen = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
     val scale = remember(screen, canvas) { longStripWidth(screen.width.toDouble(), screen.height.toDouble(), density.density.toDouble()).toFloat() / canvas.width }
@@ -144,7 +145,7 @@ private fun CropBoxView(pages: List<Pair<DecodedPage, Rect>>, canvas: Size, box:
         Box(Modifier.size(dp(size.width), dp(size.height)).pointerInput(canvas, scale) {
             awaitEachGesture {
                 val down = awaitFirstDown()
-                val edges = edgesNear(Rect(currentBox.left * scale, currentBox.top * scale, currentBox.right * scale, currentBox.bottom * scale), down.position, currentBox, 28.dp.toPx())
+                val edges = edgesNear(Rect(currentBox.left * scale, currentBox.top * scale, currentBox.right * scale, currentBox.bottom * scale), down.position, currentBox, 28.dp.toPx(), onlyMovesTop)
                 if (!edges.isAny) return@awaitEachGesture
                 down.consume()
                 finger = down.position - Offset(0f, scroll.value.toFloat())
@@ -168,7 +169,8 @@ private fun CropBoxView(pages: List<Pair<DecodedPage, Rect>>, canvas: Size, box:
 }
 
 /** The edges near a finger. */
-private fun edgesNear(rect: Rect, at: Offset, box: Rect, tolerance: Float): DraggedEdges {
+private fun edgesNear(rect: Rect, at: Offset, box: Rect, tolerance: Float, onlyMovesTop: Boolean): DraggedEdges {
+    if (onlyMovesTop) return DraggedEdges(false, abs(at.y - rect.top) <= tolerance, false, false, box, at)
     /** -1 for the low edge, 1 for the high edge, 0 for none. In a small box, the closer edge. */
     fun near(low: Float, high: Float, value: Float): Int {
         val a = abs(value - low)

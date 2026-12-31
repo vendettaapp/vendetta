@@ -16,16 +16,16 @@ import party.cleo.vendetta.app.failure
 import party.cleo.vendetta.app.log
 import party.cleo.vendetta.app.logErrors
 import party.cleo.vendetta.app.showErrors
-import party.cleo.vendetta.core.Bookmark
 import party.cleo.vendetta.core.Chapter
 import party.cleo.vendetta.core.ChapterListContent
 import party.cleo.vendetta.core.ChapterListOptions
 import party.cleo.vendetta.core.ChapterListItem
-import party.cleo.vendetta.core.ChapterProgress
 import party.cleo.vendetta.core.CommentsProvider
 import party.cleo.vendetta.core.CoreException
 import party.cleo.vendetta.core.DownloadBatch
+import party.cleo.vendetta.core.NamedChapter
 import party.cleo.vendetta.core.PageRef
+import party.cleo.vendetta.core.ReadingPosition
 import party.cleo.vendetta.core.SeriesInfo
 import party.cleo.vendetta.core.SeriesItem
 import party.cleo.vendetta.core.chapterCommentsPage
@@ -83,6 +83,9 @@ class ChapterListModel(val tracker: String, item: SeriesItem, info: SeriesInfo, 
         core.showErrors { setSeriesOptions(tracker, item.id, seriesOptions(tracker, item.id).copy(acknowledgedMissingCount = gap)) }
         missingInSources = null
     }
+    /** The name of the source if it doesn't have the series anymore. */
+    var sourceWithoutSeries by mutableStateOf<String?>(null)
+        private set
     val links get() = sources.all
     var openedChapter by mutableStateOf<Chapter?>(null)
     /** The comments that are open. */
@@ -154,14 +157,18 @@ class ChapterListModel(val tracker: String, item: SeriesItem, info: SeriesInfo, 
         }
         if (loadedLanguage != requestedLanguage) app.runInBackground { cachedChapters(tracker, item.id, requestedLanguage) }?.let { cached ->
             show(cached.value, requestedLanguage)
-            if (cached.isFresh) return
+            if (cached.isFresh) return fetchProgress()
         }
         // parity: sources.new-page
         val problem = failure { show(app.runInBackground { fetchChapters(tracker, item.id, requestedLanguage) }, requestedLanguage) }
+        sourceWithoutSeries = app.runInBackground { logErrors { sourceWithoutSeries(tracker, item.id) } }
         // An older list is better than none.
         if (loadedLanguage != requestedLanguage) error = problem
-        // parity: sources.server-progress
-        chapters?.takeIf { problem == null }?.let { all -> failure { if (app.runInBackground { fetchRemoteProgress(tracker, item.id, all) }) app.historyChanged() } }
+        if (problem == null) fetchProgress()
+    }
+    // parity: sources.server-progress
+    private suspend fun fetchProgress() {
+        chapters?.let { all -> failure { if (app.runInBackground { fetchRemoteProgress(tracker, item.id, all) }) app.readElsewhere() } }
     }
     private suspend fun show(found: List<Chapter>, language: String) {
         val (next, gap) = app.runInBackground { expectedReleaseText(tracker, item.id, found) to logErrors { missingInSourcesCount(tracker, item.id) } }
@@ -201,17 +208,17 @@ class ChapterListModel(val tracker: String, item: SeriesItem, info: SeriesInfo, 
     }
 
     fun bookmark(chapters: List<Chapter>, isOn: Boolean) {
-        core.showErrors { chapters.forEach { if (isOn) addBookmark(tracker, Bookmark(item, it.id, it.name, 0)) else removeBookmark(tracker, item.id, it.id) } }
+        core.showErrors { setBookmarks(tracker, item, chapters.map { NamedChapter(it.id, it.name) }, isOn) }
         app.historyChanged()
     }
     /** On this device. Trackers keep one number, which "Mark as Read up to Here" sets. */
     fun markRead(chapters: List<Chapter>) {
-        app.offerUndo(core.showErrors { markChaptersRead(tracker, item, chapters.map { ChapterProgress(it.id, it.name, 0u, 0.0, 0u, true, 0) }) })
-        app.historyChanged()
+        app.offerUndo(core.showErrors { markChaptersRead(tracker, item, chapters.map { NamedChapter(it.id, it.name) }) })
+        app.readElsewhere()
     }
     fun markUnread(chapters: List<Chapter>) {
         app.offerUndo(core.showErrors { markChaptersUnread(tracker, item.id, chapters.map { it.id }) })
-        app.historyChanged()
+        app.readElsewhere()
     }
 
     fun showComments(site: CommentsProvider, chapter: Chapter) { openComments = chapterCommentsPage(site.id, item.id, chapter) }
@@ -249,13 +256,15 @@ class ChapterListModel(val tracker: String, item: SeriesItem, info: SeriesInfo, 
     }
 
     /** Without a source, there are still the releases to look at. */
-    fun open(chapter: Chapter, view: ChapterListContent, isPrivate: Boolean = false) {
+    fun open(chapter: Chapter, view: ChapterListContent, isPrivate: Boolean = false, fromFirstPage: Boolean = false) {
         if (links.isEmpty()) {
             openedChapter = chapter
             findSource(chapter, view, isPrivate)
             return
         }
         val readable = view.readableIds.toSet()
-        app.read(ReaderModel(app, tracker, item, info.mature, info.reading, chapters.orEmpty().filter { it.id == chapter.id || it.id in readable }, links, chapter, isPrivate))
+        val reader = ReaderModel(app, tracker, item, info.mature, info.reading, chapters.orEmpty().filter { it.id == chapter.id || it.id in readable }, links, chapter, isPrivate)
+        if (fromFirstPage) reader.startPosition = ReadingPosition(0u, 0u, 0.0)
+        app.read(reader)
     }
 }

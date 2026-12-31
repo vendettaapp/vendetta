@@ -30,6 +30,7 @@ import party.cleo.vendetta.core.ColorLevels
 import party.cleo.vendetta.core.CoreException
 import party.cleo.vendetta.core.PageCropPurpose
 import party.cleo.vendetta.core.PageRegion
+import party.cleo.vendetta.core.checkImageSize
 import party.cleo.vendetta.core.pageCropRows
 import party.cleo.vendetta.design.color
 
@@ -76,8 +77,12 @@ private fun Bitmap.rotated(orientation: Int): Bitmap {
 fun IntSize.fittingWidth(width: Int, pixels: Int = MemoryLimits.MAX_PAGE_PIXELS) =
     minOf(this.width, width, MemoryLimits.MAX_TEXTURE_WIDTH, sqrt(pixels.toDouble() * this.width / height).toInt()).coerceAtLeast(1)
 
-/** Scales the image to [targetWidth] while decoding, so that a large file never takes its full size in memory. */
+/** Fails if the image has so many pixels that decoding it could end the app. */
+private fun IntSize.check() = checkImageSize(width.toUInt(), height.toUInt())
+
+/** Scales the image to [targetWidth] while decoding, so that a large file never takes its full size in memory. Fails if it is too large even for that. */
 fun decode(file: File, size: IntSize, targetWidth: Int): Bitmap {
+    size.check()
     val width = targetWidth.coerceAtLeast(1)
     var sampleSize = 1
     // Android first decodes the image at a power of 2, which has to fit into memory, too.
@@ -118,6 +123,7 @@ fun decodePage(file: File, options: RenderOptions, maxWidth: Int?, maxPixels: In
     // `trim` deletes the oldest files first.
     file.setLastModified(System.currentTimeMillis())
     if (Build.VERSION.SDK_INT >= 28 && file.isAnimated()) {
+        fileSize.check()
         val animation = ImageDecoder.decodeDrawable(ImageDecoder.createSource(file)) { decoder, _, _ -> decoder.setTargetSize(decodedWidth, fileSize.height * decodedWidth / fileSize.width) }
         if (animation is AnimatedImageDrawable) return DecodedPage(emptyList(), IntSize(animation.intrinsicWidth, animation.intrinsicHeight), animation = animation, gaps = emptyList())
     }
@@ -136,7 +142,11 @@ fun decodePage(file: File, options: RenderOptions, maxWidth: Int?, maxPixels: In
             PageRegion.LEFT -> cropped(0, 0, halfWidth, height)
             PageRegion.RIGHT -> cropped(halfWidth, 0, width - halfWidth, height)
             PageRegion.STACKED_RIGHT_FIRST, PageRegion.STACKED_LEFT_FIRST -> stacked(options.region == PageRegion.STACKED_RIGHT_FIRST)
-            PageRegion.ROTATED -> Bitmap.createBitmap(this, 0, 0, width, height, Matrix().apply { postRotate(90f) }, false)
+            // parity: reader.rotate-side
+            PageRegion.ROTATED, PageRegion.ROTATED_LEFT -> {
+                val degrees = if (options.region == PageRegion.ROTATED) 90f else -90f
+                Bitmap.createBitmap(this, 0, 0, width, height, Matrix().apply { postRotate(degrees) }, false)
+            }
         }
     }
     val size = IntSize(image.width, image.height)

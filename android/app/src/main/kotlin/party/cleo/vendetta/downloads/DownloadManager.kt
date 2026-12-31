@@ -37,13 +37,17 @@ import party.cleo.vendetta.app.showErrors
 import party.cleo.vendetta.app.tell
 import party.cleo.vendetta.core.AutoDownload
 import party.cleo.vendetta.core.Chapter
+import party.cleo.vendetta.core.CoreException
 import party.cleo.vendetta.core.DeviceConditions
 import party.cleo.vendetta.core.Download
+import party.cleo.vendetta.core.DownloadedSeries
 import party.cleo.vendetta.core.DownloadState
 import party.cleo.vendetta.core.LogArea
 import party.cleo.vendetta.core.LogLevel
+import party.cleo.vendetta.core.RoundEnd
 import party.cleo.vendetta.core.SeriesItem
 import party.cleo.vendetta.core.Vendetta
+import party.cleo.vendetta.core.WorkLoop
 import party.cleo.vendetta.settings.Notifications
 import party.cleo.vendetta.sources.Document
 import party.cleo.vendetta.sources.documents
@@ -62,7 +66,7 @@ class DownloadManager(private val app: AppModel) {
         private set
     var isRunning = false
         private set
-    private var needsRerun = false
+    private val workLoop = WorkLoop()
     private var retryJob: Job? = null
 
     init {
@@ -102,6 +106,15 @@ class DownloadManager(private val app: AppModel) {
         // Its progress shows there.
         app.scope.launch { Notifications.requestPermissionOnce() }
     }
+    /** For chapters of which only the ids are known. */
+    fun addReleased(chapters: List<String>, item: SeriesItem, tracker: String) {
+        app.scope.launch {
+            try { app.core.downloadReleasedChapters(tracker, item, chapters) } catch (e: CoreException) { return@launch e.tell() }
+            revision += 1
+            run("the user added new chapters")
+            Notifications.requestPermissionOnce()
+        }
+    }
     /** Downloads the next chapters of each of these series, or all unread ones. */
     fun add(series: List<String>, chapters: AutoDownload, tracker: String) {
         app.core.showErrors { downloadSeries(tracker, series, chapters) } ?: return
@@ -114,10 +127,15 @@ class DownloadManager(private val app: AppModel) {
     }
     /** Read downloads that can be removed. Null when there are none. */
     // parity: downloads.space
-    suspend fun finishedDownloads() = app.runInBackground { logErrors { finishedDownloads() } }?.takeIf { it.chapterCount > 0u }
-    fun removeFinished() {
+    suspend fun finishedDownloads() = app.runInBackground { logErrors { finishedDownloads() } }
+    /** Downloads of series that no library has. Null when there are none. */
+    // parity: downloads.not-in-library
+    suspend fun downloadsNotInLibrary() = app.runInBackground { logErrors { downloadsNotInLibrary() } }
+    fun removeFinished() = removeInBackground { removeFinishedDownloads() }
+    fun removeNotInLibrary() = removeInBackground { removeDownloadsNotInLibrary() }
+    private fun removeInBackground(work: Vendetta.() -> Unit) {
         app.scope.launch {
-            app.runInBackground { showErrors { removeFinishedDownloads() } }
+            app.runInBackground { showErrors(work) }
             revision += 1
         }
     }
@@ -160,14 +178,14 @@ class DownloadManager(private val app: AppModel) {
     val saveProgress = mutableStateMapOf<Pair<String, String>, String>()
     /** Writes downloaded chapters into a folder outside of the app. */
     // parity: downloads.save
-    fun save(chapters: List<Download>, folder: Uri) {
-        val key = chapters.first().let { it.tracker to it.item.id }
+    fun save(series: DownloadedSeries, folder: Uri) {
+        val (key, chapters) = (series.tracker to series.item.id) to series.chapters
         app.scope.launch {
             failure {
                 val known = withContext(Dispatchers.IO) { documents(folder).associateBy { it.name } }
                 chapters.forEachIndexed { index, chapter ->
                     saveProgress[key] = T.downloads.saving(number = index + 1, total = chapters.size)
-                    withContext(Dispatchers.IO) { save(chapter, folder, known) }
+                    withContext(Dispatchers.IO) { save(series, chapter, folder, known) }
                 }
                 saveProgress[key] = T.downloads.saved(chapters.size)
             }?.let {
@@ -176,9 +194,9 @@ class DownloadManager(private val app: AppModel) {
             }
         }
     }
-    private fun save(chapter: Download, folder: Uri, known: Map<String, Document>) {
+    private fun save(series: DownloadedSeries, chapter: String, folder: Uri, known: Map<String, Document>) {
         val (draft, resolver) = File(VendettaApp.context.cacheDir, "saving").apply { mkdirs() } to VendettaApp.context.contentResolver
-        val file = File(draft, app.core.saveChapter(chapter.tracker, chapter.item.id, chapter.chapter, draft.path))
+        val file = File(draft, app.core.saveChapter(series.tracker, series.item.id, chapter, draft.path))
         try {
             val parent = DocumentsContract.buildDocumentUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
             // With another kind, Android may add an ending of its own.
@@ -213,22 +231,21 @@ class DownloadManager(private val app: AppModel) {
         // The caller may have added downloads.
         revision += 1
         retryJob?.cancel()
-        if (isRunning) {
-            needsRerun = true
-            return
-        }
+        if (!workLoop.request()) return
         isRunning = true
         app.core.beginWork(reason)
         app.scope.launch {
+            var end: RoundEnd
             do {
-                needsRerun = false
+                workLoop.beginRound()
                 pauseReason = null
                 needsMobileDataPermission = false
-                // A few side by side, as each source has a lane of its own.
-                coroutineScope { repeat(3) { launch { failure { runWorker() }?.let { pauseReason = it.short } } } }
-            } while (needsRerun)
+                coroutineScope { repeat(workLoop.workerCount().toInt()) { launch { failure { runWorker() }?.let { pauseReason = it.short } } } }
+                end = workLoop.endRound()
+            } while (end.runsAgain)
             DownloadService.stop()
             isRunning = false
+            end.retryAfterSeconds?.let(::scheduleRetry)
             revision += 1
         }
     }
@@ -238,16 +255,14 @@ class DownloadManager(private val app: AppModel) {
             if (!step.hasMoreWork) {
                 pauseReason = step.waitingReason
                 needsMobileDataPermission = step.needsMobileDataPermission
-                step.retryAfterSeconds?.let(::scheduleRetry)
-                return
+                return workLoop.workerEnded(step)
             }
             if (!step.didWork) continue
-            val all = app.runInBackground { downloads() }
-            val loading = all.firstOrNull { it.state is DownloadState.Downloading }
-            if (loading != null) {
-                val isNamed = app.runInBackground { logErrors { canNameInNotification(loading.tracker, loading.item) } } == true
+            val total = DownloadService.total
+            val progress = app.runInBackground { logErrors { downloadProgress(total) } }
+            if (progress?.current != null) {
                 DownloadService.start()
-                DownloadService.show(loading, all, isNamed)
+                DownloadService.show(progress)
             }
             revision += 1
             if (step.hasLinkedSource) app.linksChanged()

@@ -67,7 +67,7 @@ impl Store {
     /// categories and covers. `settings` are the keys of settings that only this tracker has.
     pub fn remove_tracker(&self, id: &str, settings: &[String]) -> Result<()> {
         self.write_transaction(|tx| {
-            for table in ["library", "outbox", "source_chapters", "http_cache", "page_cache", "mature"] {
+            for table in ["library", "outbox", "source_chapters", "released_volumes", "http_cache", "page_cache", "mature"] {
                 tx.execute(&format!("DELETE FROM {table} WHERE tracker = ?1"), [id])?;
             }
             for key in settings.iter().cloned().chain(["account", "last-account", "latest", "gone", "to-send"].map(|name| format!("{name}:{id}"))) {

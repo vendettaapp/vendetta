@@ -11,6 +11,9 @@ use crate::{CoreError, Result, Tracker, Vendetta};
 
 pub(crate) const THEMES_KEY: &str = "themes";
 const PREFIX: &str = "own:";
+pub(crate) fn is_custom(theme: &ThemeVariant) -> bool {
+    theme.id.starts_with(PREFIX)
+}
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ThemePart {
@@ -138,6 +141,9 @@ mod tests {
         set("lightTheme", &id);
         assert_eq!((tracker().theme.light, tracker().theme.dark.as_str(), tracker().theme_override), (usual.light, id.as_str(), None), "it is a dark one");
         assert!(uses_theme(tracker(), id.clone()));
+        let templates = crate::settings::templates::theme_templates(&tracker(), true);
+        assert_eq!(templates[0].id, usual.dark, "what the tracker comes with is first");
+        assert!(templates.len() > 1 && !templates.iter().any(is_custom));
         core.remove_theme(id).unwrap();
         assert_eq!((tracker().theme_override, tracker().theme.dark), (None, usual.dark));
     }

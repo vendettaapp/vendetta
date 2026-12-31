@@ -30,7 +30,6 @@ nonisolated enum Texts {
         return full + rest
     }
 
-    /// For dates, numbers and names of languages, so that they are in the same language as the texts around them.
     /// 1.2k, with the small k that sites write.
     static func short(_ count: some BinaryInteger) -> String { short(Double(count)) }
     static func short(_ count: Double) -> String {

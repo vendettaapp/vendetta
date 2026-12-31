@@ -1,4 +1,6 @@
-//! The settings of the reader and their pages.
+//! The settings of the reader: what they are, and how they are stored for all series, a kind or one.
+
+use std::sync::atomic::Ordering;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -6,7 +8,9 @@ use serde_json::Value;
 use crate::Vendetta;
 use crate::error::{CoreError, Result};
 use crate::log::{self, LogArea};
-use crate::reader::long_strips::MAX_MARGIN;
+use crate::reader::chapter_crop::CropMargins;
+use crate::reader::long_strips::LongStripTap;
+use crate::reader::cropping::CropRect;
 use crate::reader::chapter_transitions::{ChapterTransitionStyle, deserialize_transition_style};
 use crate::reader::inputs::{InputAction, DEFAULT_PAGE_ZONES, DEFAULT_LONG_STRIP_ZONES, deserialize_double_tap};
 use crate::settings::buttons::{self, ReaderButton};
@@ -111,12 +115,16 @@ pub struct ReaderOptions {
     pub shows_percent: bool,
     pub shows_chapter: bool,
     pub shows_time_left: bool,
+    #[serde(rename = "linePlace")]
+    pub status_line_position: StatusLinePosition,
+    #[serde(rename = "lineSize")]
+    pub status_line_size: StatusLineSize,
     /// Shows a progress bar at the lower edge.
     pub shows_progress: bool,
     #[serde(deserialize_with = "screen_timeout")]
     #[serde(rename = "keepsAwake")]
     pub screen_timeout: ScreenTimeout,
-    /// Pages use the part of the screen around the camera, too.
+    /// The camera may cover a part of a page. Otherwise the page gives way.
     pub shows_behind_camera: bool,
     pub full_size: bool,
     #[serde(rename = "sharpens")]
@@ -138,6 +146,8 @@ pub struct ReaderOptions {
     pub buttons: Vec<ReaderButton>,
 
     // Pages
+    /// Shows the pages of a comic whose images hold several or were cut in the middle one by one again.
+    pub rebuilds_pages: bool,
     pub fit: PageFit,
     pub landscape_fit: LandscapeFit,
     pub page_turn: PageTurn,
@@ -158,6 +168,11 @@ pub struct ReaderOptions {
     pub shows_cover_alone: bool,
     pub crops_pages: bool,
     pub page_crop_strength: CropStrength,
+    /// The pages of a chapter are cropped alike, so that they don't jump.
+    pub crops_alike: bool,
+    /// What the user cropped by hand, for `CropStrength::Custom`.
+    #[serde(rename = "ownCrop")]
+    pub custom_crop: Option<CropMargins>,
     #[serde(rename = "pageTaps")]
     pub page_tap_zones: TapZones,
     pub page_tap_size: TapSize,
@@ -208,9 +223,8 @@ pub struct ReaderOptions {
     pub long_strip_tap_inversion: TapInversion,
     #[serde(rename = "stripZones")]
     pub custom_long_strip_tap_zones: Vec<InputAction>,
-    /// The distance of a tap, as a fraction of the screen's height.
     #[serde(rename = "tapScroll")]
-    pub tap_scroll_distance: f64,
+    pub long_strip_tap: LongStripTap,
     /// The speed of automatic scrolling in points per second.
     #[serde(rename = "scrollSpeed")]
     pub automatic_scroll_speed: f64,
@@ -221,6 +235,8 @@ pub struct ReaderOptions {
     #[serde(rename = "showsTurns", deserialize_with = "deserialize_transition_style")]
     pub chapter_transitions: ChapterTransitionStyle,
     pub skips_read: bool,
+    /// Chapters that the filter of the chapter list leaves out are skipped.
+    pub skips_filtered: bool,
     #[serde(rename = "readPoint")]
     pub read_threshold: ReadThreshold,
     /// The number of pages to load ahead.
@@ -272,6 +288,8 @@ impl Default for ReaderOptions {
             shows_percent: false,
             shows_chapter: false,
             shows_time_left: false,
+            status_line_position: StatusLinePosition::Bottom,
+            status_line_size: StatusLineSize::Small,
             shows_progress: false,
             screen_timeout: ScreenTimeout::Always,
             shows_behind_camera: true,
@@ -285,6 +303,7 @@ impl Default for ReaderOptions {
             volume_keys: VolumeKeys::On,
             iphone_volume_keys: VolumeKeys::Off,
             buttons: buttons::DEFAULT_BUTTONS.to_vec(),
+            rebuilds_pages: false,
             fit: PageFit::Screen,
             landscape_fit: LandscapeFit::Same,
             page_turn: PageTurn::Slide,
@@ -297,6 +316,8 @@ impl Default for ReaderOptions {
             shows_cover_alone: true,
             crops_pages: false,
             page_crop_strength: CropStrength::Medium,
+            crops_alike: false,
+            custom_crop: None,
             page_tap_zones: TapZones::Automatic,
             page_tap_size: TapSize::Medium,
             page_tap_inversion: TapInversion::None,
@@ -318,11 +339,12 @@ impl Default for ReaderOptions {
             long_strip_tap_size: TapSize::Medium,
             long_strip_tap_inversion: TapInversion::None,
             custom_long_strip_tap_zones: DEFAULT_LONG_STRIP_ZONES.to_vec(),
-            tap_scroll_distance: 0.75,
+            long_strip_tap: LongStripTap::default(),
             automatic_scroll_speed: DEFAULT_SCROLL_SPEED,
             auto_stop_delay: AutoStopDelay::Never,
             chapter_transitions: ChapterTransitionStyle::Card,
             skips_read: false,
+            skips_filtered: false,
             read_threshold: ReadThreshold::LastPage,
             preload_page_count: 6,
             preloads_on_mobile_data: true,
@@ -362,6 +384,7 @@ impl ReaderOptions {
             // The other options are drawn over the pages.
             color_inversion: if self.color_inversion == ColorInversion::LightPages { ColorInversion::LightPages } else { ColorInversion::Off },
             chapter_transitions: self.chapter_transitions,
+            rebuilds_pages: self.rebuilds_pages,
             fit: self.fit,
             landscape_fit: self.landscape_fit,
             page_turn: self.page_turn,
@@ -374,6 +397,8 @@ impl ReaderOptions {
             shows_cover_alone: self.shows_cover_alone,
             crops_pages: self.crops_pages,
             page_crop_strength: self.page_crop_strength,
+            crops_alike: self.crops_alike,
+            custom_crop: self.custom_crop,
             side_padding: self.side_padding,
             side_padding_usage: self.side_padding_usage,
             long_strip_gap: self.long_strip_gap,
@@ -418,169 +443,10 @@ impl ReaderOptions {
     }
 }
 
-/// The settings that `on_eink` replaces, so they aren't shown there.
-const SET_BY_EINK: [&str; 6] = ["backdrop", "animatesTurns", "dim", "warmth", "contrast", "inverts"];
-
-/// The note below the tap zones. Custom zones are the same for all series, so they can only be changed in the settings for all.
-fn zones_note(zones: TapZones, is_global: bool) -> &'static str {
-    match zones {
-        TapZones::Custom if is_global => "",
-        TapZones::Custom => t::settings::OWN_ZONES_ARE_IN_SETTINGS.get(),
-        _ => t::settings::BLUE_GOES_ON_ORANGE_GOES_BACK.get(),
-    }
-}
-
 /// Settings that can't be overridden for a series, because they depend on the user and the ambient light.
 pub(crate) const GLOBAL_ONLY: [&str; 4] = ["ownBrightness", "brightness", "pageSeconds", "scrollSpeed"];
 /// The scroll speed that is shown as 100%, in points per second.
 const DEFAULT_SCROLL_SPEED: f64 = 80.0;
-
-fn brightness(o: &ReaderOptions) -> Vec<Option<FormRow>> {
-    vec![
-        switch("ownBrightness", t::settings::OWN_BRIGHTNESS.get(), o.custom_brightness),
-        percent("brightness", t::settings::BRIGHTNESS.get(), o.brightness, (0.0, 1.0)).filter(|_| o.custom_brightness),
-    ]
-}
-
-fn side_margins(o: &ReaderOptions) -> Option<FormRow> {
-    percent("padding", t::settings::SIDE_MARGINS.get(), o.side_padding, (0.0, MAX_MARGIN))
-}
-
-impl ReaderSettingsPage {
-    /// All pages without duplicate settings.
-    pub(crate) const PAGES: [Self; 8] = [Self::Main, Self::Pages, Self::LongStrip, Self::Taps, Self::Screen, Self::Colors, Self::Chapters, Self::Erasing];
-    /// The pages that the reader's settings link to, in groups.
-    const LINKS: [&[Self]; 2] = [&[Self::Pages, Self::LongStrip, Self::Taps], &[Self::Screen, Self::Colors, Self::Chapters, Self::Erasing]];
-
-    /// The row that opens this page.
-    fn link(self) -> Option<FormRow> {
-        row(&format!("part.{}", stored_name(&self)), &self.label(), FormControl::Page { part: self })
-    }
-
-    /// The sections for a mode. Without one, settings for both paged and long strip modes are included.
-    fn sections(self, o: &ReaderOptions, mode: Option<ReaderMode>, is_global: bool) -> Vec<FormSection> {
-        let (has_pages, has_strips) = (mode.is_none_or(|m| !m.is_long_strip()), mode.is_none_or(|m| m.is_long_strip()));
-        match self {
-            Self::Main | Self::Quick => vec![],
-            Self::Pages => {
-                let in_pairs = mode != Some(ReaderMode::Vertical);
-                vec![section("", "", vec![
-                    illustrated::<PageFit>(choice!("fit", t::settings::SIZE.get(), o.fit, PageFit)),
-                    choice!("landscapeFit", t::settings::LANDSCAPE_FIT.get(), o.landscape_fit, LandscapeFit),
-                    illustrated::<WidePages>(choice!("wide", t::settings::WIDE_PAGES.get(), o.wide_pages, WidePages)),
-                    switch("splitsBackwards", t::settings::SWAP_THE_HALVES.get(), o.splits_in_reverse).filter(|_| o.wide_pages == WidePages::Split),
-                    switch("keepsDrawings", t::settings::KEEP_DRAWINGS_WHOLE.get(), o.keeps_spreads_whole).filter(|_| o.wide_pages == WidePages::Split),
-                    illustrated::<TwoPageMode>(choice!("spread", t::settings::TWO_PAGES.get(), o.two_page_mode, TwoPageMode)).filter(|_| in_pairs),
-                    switch("coverAlone", t::settings::FIRST_PAGE_ALONE.get(), o.shows_cover_alone).filter(|_| in_pairs && o.two_page_mode != TwoPageMode::Never),
-                    switch("cropsPages", t::settings::CROP_BORDERS.get(), o.crops_pages),
-                    choice!("pageCropStrength", t::settings::CROP_STRENGTH.get(), o.page_crop_strength, CropStrength).filter(|_| o.crops_pages),
-                    choice!("pageTurn", t::settings::PAGE_TURNS.get(), o.page_turn, PageTurn),
-                    switch("readsPanels", t::settings::PANEL_BY_PANEL.get(), o.reads_panels),
-                    switch("keepsZoom", t::settings::KEEP_ZOOM.get(), o.keeps_zoom).filter(|_| !o.reads_panels),
-                ])]
-            }
-            Self::LongStrip => vec![section("", if o.disables_zoom_out { "" } else { t::settings::PINCH_CHANGES_MARGINS.get() }, vec![
-                side_margins(o),
-                choice!("paddingUse", t::settings::USE_THEM.get(), o.side_padding_usage, MarginUsage).filter(|_| o.side_padding > 0.0),
-                switch("disablesZoomOut", t::settings::DISABLE_ZOOM_OUT.get(), o.disables_zoom_out),
-                row("stripGap", t::settings::GAPS_BETWEEN_PAGES.get(), FormControl::Slider { value: o.long_strip_gap, min: 4.0, max: 60.0, step: 2.0, text: format!("{:.0}", o.long_strip_gap) })
-                    .filter(|_| mode != Some(ReaderMode::LongStrip)),
-                choice!("stripWide", t::settings::WIDE_PAGES.get(), o.long_strip_wide_pages, LongStripWidePages),
-                switch("cropsStrips", t::settings::CROP_BORDERS.get(), o.crops_long_strips),
-                choice!("stripCropStrength", t::settings::CROP_STRENGTH.get(), o.long_strip_crop_strength, CropStrength).filter(|_| o.crops_long_strips),
-                switch("cutsGaps", t::settings::SHORTEN_EMPTY_STRETCHES.get(), o.shortens_gaps),
-            ])],
-            Self::Taps => {
-                let touches = || InputAction::TAP_ACTIONS.iter().map(|o| (stored_name(o), o.label()));
-                let gestures = section(t::settings::GESTURES.get(), if o.double_tap == InputAction::Nothing { "" } else { t::settings::TURNS_DONT_WAIT.get() }, vec![
-                    picker("doubleTapZooms", t::settings::DOUBLE_TAP.get(), stored_name(&o.double_tap), touches()),
-                    picker("hold", t::settings::HOLD.get(), stored_name(&o.long_press), InputAction::LONG_PRESS_ACTIONS.iter().map(|o| (stored_name(o), o.label()))),
-                    picker("twoFingers", t::settings::TWO_FINGERS.get(), stored_name(&o.two_finger_tap), touches()),
-                    switch("swipeCloses", t::settings::SWIPE_DOWN_TO_CLOSE.get(), o.swipe_closes).filter(|_| has_pages && mode != Some(ReaderMode::Vertical)),
-                    choice!("volumeKeys", t::settings::VOLUME_KEYS.get(), o.volume_keys, VolumeKeys).filter(|_| cfg!(any(target_os = "android", test))),
-                    choice!("iphoneVolumeKeys", t::settings::VOLUME_KEYS.get(), o.iphone_volume_keys, VolumeKeys).filter(|_| cfg!(target_os = "ios")),
-                    switch("animatesTurns", t::settings::ANIMATE_TAPS.get(), o.animates_turns),
-                ]);
-                let shape = mode.unwrap_or(ReaderMode::LeftToRight);
-                let on_pages = || section(if mode.is_none() { t::settings::TAPS_ON_PAGES.get() } else { t::settings::TAPS.get() }, zones_note(o.page_tap_zones, is_global), vec![
-                    tap_zones(choice!("pageTaps", t::settings::TAP_ZONES.get(), o.page_tap_zones, TapZones), o, shape),
-                    row("pageZones", t::settings::OWN_ZONES.get(), FormControl::Link { destination: SettingsLink::PageTapZones, detail: None }).filter(|_| is_global && o.page_tap_zones == TapZones::Custom),
-                    tap_sizes(choice!("pageTapSize", t::settings::SIZE_OF_THE_ZONES.get(), o.page_tap_size, TapSize), o, shape),
-                    tap_inversions(choice!("pageInvert", t::settings::SWAP_SIDES.get(), o.page_tap_inversion, TapInversion), o, shape).filter(|_| !matches!(o.page_tap_zones, TapZones::Off | TapZones::Custom)),
-                ]);
-                let on_strips = || section(if mode.is_none() { t::settings::TAPS_ON_STRIPS.get() } else { t::settings::TAPS.get() }, zones_note(o.long_strip_tap_zones, is_global), vec![
-                    tap_zones(choice!("stripTaps", t::settings::TAP_ZONES.get(), o.long_strip_tap_zones, TapZones), o, ReaderMode::LongStrip),
-                    row("stripZones", t::settings::OWN_ZONES.get(), FormControl::Link { destination: SettingsLink::LongStripTapZones, detail: None }).filter(|_| is_global && o.long_strip_tap_zones == TapZones::Custom),
-                    tap_sizes(choice!("stripTapSize", t::settings::SIZE_OF_THE_ZONES.get(), o.long_strip_tap_size, TapSize), o, ReaderMode::LongStrip),
-                    tap_inversions(choice!("stripInvert", t::settings::SWAP_SIDES.get(), o.long_strip_tap_inversion, TapInversion), o, ReaderMode::LongStrip).filter(|_| !matches!(o.long_strip_tap_zones, TapZones::Off | TapZones::Custom)),
-                    percent("tapScroll", t::settings::TAP_SCROLLS.get(), o.tap_scroll_distance, (0.25, 1.0)).filter(|_| o.long_strip_tap_zones != TapZones::Off),
-                ]);
-                let buttons = || section("", "", vec![row("buttons", t::settings::READER_BUTTONS.get(), FormControl::Link { destination: SettingsLink::ReaderButtons, detail: None })]);
-                [has_pages.then(on_pages), has_strips.then(on_strips), Some(gestures), is_global.then(buttons)].into_iter().flatten().collect()
-            }
-            Self::Screen => vec![
-                section("", "", vec![
-                    illustrated::<ReaderBackground>(choice!("backdrop", t::settings::BACKGROUND.get(), o.background, ReaderBackground)),
-                    choice!("rotation", t::settings::ORIENTATION.get(), o.rotation, ReaderRotation),
-                    switch("showsBehindCamera", t::settings::SHOW_BEHIND_CAMERA.get(), o.shows_behind_camera),
-                    choice!("keepsAwake", t::settings::KEEP_SCREEN_ON.get(), o.screen_timeout, ScreenTimeout),
-                    switch("showsProgress", t::settings::THIN_PROGRESS_LINE.get(), o.shows_progress),
-                ]),
-                section(t::settings::LINE_AT_THE_BOTTOM.get(), "", vec![
-                    switch("showsPageNumber", t::settings::PAGE_NUMBER.get(), o.shows_page_number),
-                    switch("showsPercent", t::settings::PERCENT.get(), o.shows_percent),
-                    switch("showsChapter", t::settings::CHAPTER.get(), o.shows_chapter),
-                    switch("showsTimeLeft", t::settings::TIME_LEFT_IN_THE_CHAPTER.get(), o.shows_time_left),
-                    switch("showsClock", t::settings::CLOCK_AND_BATTERY.get(), o.shows_clock),
-                ]),
-                section(t::settings::AUTOMATIC_READING.get(), t::settings::ITS_SPEED_CHANGES_WHILE_IT_RUNS.get(), vec![choice!("stopAfter", t::settings::STOP_AFTER.get(), o.auto_stop_delay, AutoStopDelay)]),
-            ],
-            Self::Colors => {
-                let darkens = o.custom_brightness || o.dimming > 0.0 || o.warmth > 0.0 || o.color_inversion != ColorInversion::Off;
-                let has_night = darkens && o.dimming_schedule == DimmingSchedule::Night;
-                let hour = |id: &str, label: String, value| row(id, &label, FormControl::Stepper { value, min: 0, max: 23 }).filter(|_| has_night);
-                let mut rows = if is_global { brightness(o) } else { vec![] };
-                rows.extend([
-                    percent("dim", t::settings::DIM.get(), o.dimming, (0.0, 0.8)),
-                    percent("warmth", t::settings::WARMTH.get(), o.warmth, (0.0, 1.0)),
-                    percent("contrast", t::settings::CONTRAST.get(), o.contrast, (0.5, 1.5)),
-                    switch("grayscale", t::settings::BLACK_AND_WHITE.get(), o.is_grayscale),
-                    choice!("inverts", t::settings::INVERT.get(), o.color_inversion, ColorInversion),
-                    choice!("darkenWhen", t::settings::DARKEN.get(), o.dimming_schedule, DimmingSchedule).filter(|_| darkens),
-                    hour("nightFrom", t::settings::from_time(format!("{}:00", o.night_start_hour)), o.night_start_hour),
-                    hour("nightTo", t::settings::until_time(format!("{}:00", o.night_end_hour)), o.night_end_hour),
-                ]);
-                vec![
-                    section("", if darkens && o.dimming_schedule != DimmingSchedule::Always { t::settings::BRIGHTNESS_AND_INVERT_GO_BY_IT.get() } else { "" }, rows),
-                    section(t::settings::QUALITY.get(), t::settings::VERY_LARGE_PAGES_ARE_MADE_SMALLER.get(), vec![
-                        switch("cleansScans", t::settings::CLEAN_FADED_SCANS.get(), o.whitens_paper),
-                        switch("sharpens", t::settings::SHARPEN.get(), o.sharpens_images),
-                        switch("fullSize", t::settings::FULL_RESOLUTION.get(), o.full_size),
-                    ]),
-                ]
-            }
-            Self::Chapters => vec![
-                section("", t::settings::WITHOUT_BREAKS_CHAPTERS_RUN_INTO_EACH.get(), vec![
-                    illustrated::<ChapterTransitionStyle>(choice!("showsTurns", t::settings::CHAPTER_BREAKS.get(), o.chapter_transitions, ChapterTransitionStyle)),
-                    switch("stopsAtBreaks", t::settings::STOP_AT_CHAPTER_ENDS.get(), o.stops_at_transitions).filter(|_| has_strips && o.chapter_transitions != ChapterTransitionStyle::Off),
-                ]),
-                section("", "", vec![
-                    switch("skipsRead", t::settings::SKIP_READ_CHAPTERS.get(), o.skips_read),
-                    choice!("readPoint", t::settings::COUNTS_AS_READ.get(), o.read_threshold, ReadThreshold),
-                ]),
-                section("", "", vec![
-                    row("ahead", &t::settings::load_ahead(o.preload_page_count.into()), FormControl::Stepper { value: o.preload_page_count, min: 1, max: 30 }),
-                    switch("aheadOnMobile", t::settings::LOAD_AHEAD_ON_MOBILE_DATA.get(), o.preloads_on_mobile_data),
-                ]),
-            ],
-            Self::Erasing => vec![section("", t::settings::RUB_YOUR_FINGER.get(), vec![
-                switch("rubsErase", t::settings::ERASE_BY_RUBBING.get(), o.erases_by_rubbing),
-                switch("asksAboutRepeats", t::settings::ASK_ABOUT_REPEATS.get(), o.asks_about_repeated_pages),
-                row("painter", t::settings::REPAINT_DRAWINGS.get(), FormControl::Link { destination: SettingsLink::Inpainting, detail: None }).filter(|_| is_global),
-            ])],
-        }
-    }
-}
 
 #[uniffi::export]
 impl Vendetta {
@@ -604,75 +470,29 @@ impl Vendetta {
             if mode.is_long_strip() { o.automatic_scroll_speed = (o.automatic_scroll_speed + step * 10.0).clamp(20.0, 400.0) } else { o.automatic_turn_seconds = (o.automatic_turn_seconds + step).clamp(2.0, 60.0) }
         })
     }
+    /// Has to be called at the start on a device that folds. Only there the settings have something to choose for that.
+    pub fn set_can_fold(&self) {
+        self.can_fold.store(true, Ordering::Relaxed);
+    }
+    /// Crops all pages like the one that the user cropped by hand, usually those of this series. `area` is the part of the page that stays.
+    pub fn crop_by_hand(&self, scope: ReaderScope, area: CropRect, width: f64, height: f64) -> Result<()> {
+        let layers = self.layers(&scope)?;
+        let new = ReaderOptions { crops_pages: true, page_crop_strength: CropStrength::Custom, custom_crop: Some(CropMargins::around(area, width, height)), ..layers.options() };
+        let (new, inherited) = (to_json_map(&new)?, to_json_map(&layers.inherited())?);
+        let write_scope = self.scope_to_write(&scope)?;
+        let changes = ["cropsPages", "pageCropStrength", "ownCrop"].map(|id| (write_scope.as_str(), id, new.get(id).filter(|v| inherited.get(id) != Some(v))));
+        self.store.update_settings(READER_PREFIX, &changes)
+    }
     /// `None` removes the override.
     pub fn set_reader_mode(&self, scope: ReaderScope, mode: Option<ReaderMode>) -> Result<()> {
         self.change_reader(scope, "mode".to_owned(), mode.map_or(FormValue::Default, |m| FormValue::Text { text: stored_name(&m) }))
-    }
-    /// `usual` is the mode that Automatic resolves to in the series. For other scopes it is the current mode, which limits the form to relevant
-    /// settings, or Automatic for all settings. `reading` is the open series, if any.
-    pub fn reader_form(&self, scope: ReaderScope, usual: ReaderMode, part: ReaderSettingsPage, reading: Option<ReaderScope>) -> Result<Vec<FormSection>> {
-        let layers = self.layers(&scope)?;
-        let options = layers.options();
-        let (is_series, is_global) = (matches!(scope, ReaderScope::Series { .. }), scope == ReaderScope::All);
-        let is_known = usual != ReaderMode::Automatic;
-        let mode = if options.mode == ReaderMode::Automatic || !is_known && is_global { Some(usual).filter(|_| is_known) } else { Some(options.mode) };
-        let modes = ReaderMode::ALL.iter().map(|m| {
-            (stored_name(m), if is_series && *m == ReaderMode::Automatic && is_known { t::settings::automatic_with(usual.label()) } else { m.label() })
-        });
-        let modes = illustrated::<ReaderMode>(picker("mode", t::settings::READING_MODE.get(), stored_name(&options.mode), modes));
-        let footer = match scope {
-            ReaderScope::All => t::settings::FOR_ALL_SERIES_EXCEPT_WHERE_ONE,
-            ReaderScope::Kind { .. } => t::settings::ONLY_FOR_THIS_KIND,
-            ReaderScope::Series { .. } => t::settings::ONLY_FOR_THIS_SERIES_WHAT_YOU,
-        };
-        let matters = |part: &&ReaderSettingsPage| mode.is_none_or(|m| **part != if m.is_long_strip() { ReaderSettingsPage::Pages } else { ReaderSettingsPage::LongStrip });
-        let mut form = match part {
-            ReaderSettingsPage::Quick => vec![
-                section("", footer.get(), vec![modes, match mode {
-                    Some(m) if m.is_long_strip() => side_margins(&options),
-                    _ => illustrated::<PageFit>(choice!("fit", t::settings::SIZE.get(), options.fit, PageFit)),
-                }]),
-                section(if is_global { "" } else { t::reader::ALL_SERIES.get() }, "", brightness(&options)),
-                section(t::common::MORE.get(), "", ReaderSettingsPage::LINKS.concat().iter().filter(matters).map(|p| p.link()).collect()),
-                section("", "", self.reader_resets(&layers, &options, is_known)?),
-            ],
-            ReaderSettingsPage::Main => {
-                let mut form = vec![section("", footer.get(), vec![modes])];
-                form.extend(ReaderSettingsPage::LINKS.iter().map(|links| section("", "", links.iter().filter(matters).map(|p| p.link()).collect())));
-                form.push(section("", "", self.reader_resets(&layers, &options, is_known)?));
-                form
-            }
-            _ => part.sections(&options, mode, is_global),
-        };
-        if part == ReaderSettingsPage::Erasing && is_global {
-            let hidden = self.hidden_pages()?.len();
-            let list = row("hiddenPages", t::settings::HIDDEN_PAGES.get(), FormControl::Link { destination: SettingsLink::HiddenPages, detail: Some(hidden.to_string()) });
-            form[0].rows.extend(list.filter(|_| hidden > 0));
-        }
-        if self.app_options()?.is_eink() {
-            for section in &mut form {
-                section.rows.retain(|r| !SET_BY_EINK.contains(&r.id.as_str()));
-                // The zones have no colors there.
-                if section.footer.as_deref() == Some(t::settings::BLUE_GOES_ON_ORANGE_GOES_BACK.get()) {
-                    section.footer = Some(t::settings::DARK_GOES_ON_LIGHT_GOES_BACK.get().to_owned());
-                }
-            }
-        }
-        form.retain(|s| !s.rows.is_empty());
-        self.add_override_notes(&mut form, &scope, usual, part, reading)?;
-        for row in form.iter_mut().flat_map(|s| &mut s.rows) {
-            row.symbol = SYMBOLS.iter().find(|(id, _)| *id == row.id).map(|(_, symbol)| (*symbol).to_owned());
-            let has_value = !matches!(row.control, FormControl::Page { .. } | FormControl::Link { .. } | FormControl::Action { .. });
-            row.can_override = !is_global && has_value && !GLOBAL_ONLY.contains(&row.id.as_str());
-            row.is_overridden = layers.overrides().is_some_and(|own| own.contains_key(&row.id));
-        }
-        Ok(form)
     }
     pub fn change_reader(&self, scope: ReaderScope, id: String, value: FormValue) -> Result<()> {
         let scope = if GLOBAL_ONLY.contains(&id.as_str()) { ReaderScope::All } else { scope };
         let layers = self.layers(&scope)?;
         match (id.as_str(), value) {
             ("reset", _) => self.store.clear_settings(&layers.scope, READER_PREFIX),
+            ("useForAll", _) => self.use_for_all_series(&layers),
             ("resetSeries", _) => [ALL_SERIES_SCOPES, ALL_KIND_SCOPES].iter().try_for_each(|scope| self.store.clear_settings(scope, READER_PREFIX)),
             (id, FormValue::Default) => self.store.update_settings(READER_PREFIX, &[(&self.scope_to_write(&scope)?, id, None)]),
             (id, value) => {
@@ -687,8 +507,10 @@ impl Vendetta {
                 for change in log::describe_settings::<ReaderOptions>(new.get_key_value(id)) {
                     self.platform.log_note(LogArea::Settings, format!("Changed reader.{change}{place}"));
                 }
-                // An override with the inherited value is deleted, so that later changes for all series reach this one.
-                self.store.update_settings(READER_PREFIX, &[(&self.scope_to_write(&scope)?, id, new.get(id).filter(|v| usual.get(id) != Some(v)))])
+                // An override with the inherited value is deleted, so that later changes for all series reach this one. Webtoons only follow the
+                // setting for joined pages if it is their own.
+                let is_kept = id == "rebuildsPages" && matches!(scope, ReaderScope::Series { .. });
+                self.store.update_settings(READER_PREFIX, &[(&self.scope_to_write(&scope)?, id, new.get(id).filter(|v| is_kept || usual.get(id) != Some(v)))])
             }
         }
     }
@@ -708,48 +530,21 @@ impl Vendetta {
         let scope = ReaderScope::Series { tracker: tracker.to_owned(), id: series.to_owned() };
         if self.layers(&scope)?.overrides().is_some_and(|own| own.contains_key("mode")) { Ok(()) } else { self.set_reader_mode(scope, Some(mode)) }
     }
-    /// Notes on each row when the open series or its kind overrides the value, because changing it then has no visible effect there.
-    fn add_override_notes(&self, form: &mut [FormSection], scope: &ReaderScope, usual: ReaderMode, part: ReaderSettingsPage, reading: Option<ReaderScope>) -> Result<()> {
-        let Some(series) = reading.filter(|series| series != scope) else { return Ok(()) };
-        let above = self.layers(&series)?;
-        let theirs: Vec<_> = self.reader_form(series.clone(), usual, part, None)?.into_iter().flat_map(|s| s.rows).collect();
-        let kind = match &series {
-            ReaderScope::Series { tracker, id } => self.series_kind(tracker.clone(), id.clone())?.map(|kind| kind.label()),
-            _ => None,
-        };
-        for row in form.iter_mut().flat_map(|s| &mut s.rows) {
-            let Some(value) = theirs.iter().find(|r| r.id == row.id).and_then(|r| r.control.value_text()) else { continue };
-            row.note = if above.overrides().is_some_and(|own| own.contains_key(&row.id)) {
-                Some(t::reader::this_series_uses(value))
-            } else if *scope == ReaderScope::All && above.has_inherited_override(&row.id) {
-                kind.clone().map(|kind| t::reader::kind_uses(kind, value))
-            } else {
-                None
-            };
-        }
-        Ok(())
+    /// The reading mode that the user set for one series.
+    pub(crate) fn own_reader_mode(&self, tracker: &str, series: &str) -> Result<Option<ReaderMode>> {
+        let layers = self.layers(&ReaderScope::Series { tracker: tracker.to_owned(), id: series.to_owned() })?;
+        Ok(layers.overrides().and_then(|own| serde_json::from_value(own.get("mode")?.clone()).ok()))
     }
-    /// The rows that reset settings.
-    fn reader_resets(&self, layers: &Layers, options: &ReaderOptions, is_reading: bool) -> Result<Vec<Option<FormRow>>> {
-        let reset = |label: &str, enabled| row("reset", label, FormControl::Action { is_destructive: true, question: None }).map(|r| FormRow { is_enabled: enabled, ..r });
-        if let Some(own) = layers.overrides() {
-            let label = if layers.scope.starts_with("kind:") { t::settings::RESET_THIS_KIND } else { t::settings::RESET_THIS_SERIES };
-            return Ok(vec![reset(label.get(), !own.is_empty())]);
-        }
-        // Resetting everything is only possible in the settings, so that nobody does it by accident while reading.
-        if is_reading {
-            return Ok(vec![]);
-        }
-        let own = row("resetSeries", t::settings::RESET_ALL_SERIES.get(), FormControl::Action {
-            is_destructive: true,
-            question: Some(FormQuestion {
-                title: t::settings::RESET_ALL_SERIES_2.get().to_owned(),
-                message: t::settings::THOSE_WITH_SETTINGS_OF_THEIR_OWN.get().to_owned(),
-                button: t::settings::RESET.get().to_owned(),
-            }),
-        });
-        let has_own = self.store.has_settings(ALL_SERIES_SCOPES, READER_PREFIX)? || self.store.has_settings(ALL_KIND_SCOPES, READER_PREFIX)?;
-        Ok(vec![reset(t::settings::RESET_READER_SETTINGS.get(), *options != ReaderOptions::default()), own.map(|r| FormRow { is_enabled: has_own, ..r })])
+    /// Makes the settings of the top layer those of all series. It only keeps the ones that a layer in between overrides.
+    fn use_for_all_series(&self, layers: &Layers) -> Result<()> {
+        let defaults = to_json_map(&ReaderOptions::default())?;
+        let own = layers.overrides().into_iter().flatten();
+        let changes: Vec<_> = own.flat_map(|(id, value)| {
+            let for_all = (GLOBAL_SCOPE, id.as_str(), Some(value).filter(|value| defaults.get(id) != Some(*value)));
+            let own = (layers.scope.as_str(), id.as_str(), None);
+            [Some(for_all), Some(own).filter(|_| !layers.has_inherited_override(id))]
+        }).flatten().collect();
+        self.store.update_settings(READER_PREFIX, &changes)
     }
     /// Changes the settings for all series.
     pub(crate) fn update_reader_options(&self, change: impl FnOnce(&mut ReaderOptions)) -> Result<()> {
@@ -765,17 +560,8 @@ impl Vendetta {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::all_sources::BUILT_IN;
-    use crate::SeriesKind;
     use crate::tests::Fixture;
     use serde_json::json;
-
-    fn rows(form: &[FormSection]) -> Vec<FormRow> {
-        form.iter().flat_map(|s| s.rows.clone()).collect()
-    }
-    fn every_row(core: &Vendetta, scope: ReaderScope, usual: ReaderMode) -> Vec<FormRow> {
-        ReaderSettingsPage::PAGES.iter().flat_map(|part| rows(&core.reader_form(scope.clone(), usual, *part, None).unwrap())).collect()
-    }
 
     #[test]
     fn what_was_a_switch_is_still_known() {
@@ -786,27 +572,6 @@ mod tests {
         assert_eq!(read(serde_json::to_value(&old).unwrap()), old);
     }
     #[test]
-    fn pages_only_start_over_for_what_changes_them() {
-        // All other settings are drawn over the pages or only affect input.
-        const DRAWN: [&str; 26] = ["mode", "backdrop", "fullSize", "sharpens", "cleansScans", "inverts", "fit", "landscapeFit", "pageTurn", "readsPanels", "keepsZoom", "wide", "splitsBackwards",
-            "keepsDrawings", "spread", "coverAlone", "cropsPages", "pageCropStrength", "padding", "paddingUse", "stripGap", "stripWide", "cropsStrips", "stripCropStrength", "cutsGaps", "showsTurns"];
-        let usual = ReaderOptions::default();
-        let with_all_rows = ReaderOptions { side_padding: 0.1, wide_pages: WidePages::Split, crops_pages: true, crops_long_strips: true, ..usual.clone() };
-        for row in ReaderSettingsPage::PAGES.iter().flat_map(|p| rows(&p.sections(&with_all_rows, None, true))) {
-            let changes: Vec<_> = match row.control {
-                FormControl::Switch { is_on: on, .. } => vec![FormValue::Toggle { is_on: !on }],
-                FormControl::Choice { options, .. } => options.into_iter().map(|o| FormValue::Text { text: o.value }).collect(),
-                FormControl::Slider { min, max, .. } => vec![FormValue::Number { number: min }, FormValue::Number { number: max }],
-                FormControl::Stepper { min, max, .. } => vec![FormValue::Number { number: min.into() }, FormValue::Number { number: max.into() }],
-                _ => continue,
-            };
-            let is_new = changes.into_iter().any(|value| with_changed_setting(&with_all_rows, &row.id, value).unwrap().page_layout_options() != with_all_rows.page_layout_options());
-            assert_eq!(is_new, DRAWN.contains(&row.id.as_str()), "{}", row.id);
-        }
-        // Inverting all pages is a filter over them. Only inverting pages with a white background changes the bitmaps.
-        assert_eq!(ReaderOptions { color_inversion: ColorInversion::All, ..usual.clone() }.page_layout_options(), usual.page_layout_options());
-    }
-    #[test]
     fn landscape_can_have_its_own_page_fit() {
         let fits = |landscape_fit| {
             let o = ReaderOptions { fit: PageFit::Height, landscape_fit, ..Default::default() };
@@ -814,61 +579,6 @@ mod tests {
         };
         assert_eq!(fits(LandscapeFit::Same), [PageFit::Height; 3]);
         assert_eq!(fits(LandscapeFit::Width), [PageFit::Height, PageFit::Width, PageFit::Height]);
-    }
-    #[test]
-    fn the_sheet_has_what_changes_while_reading() {
-        let core = Fixture::new().open();
-        let one = || ReaderScope::Series { tracker: "test".into(), id: "a".into() };
-        let ids = |scope, usual, part| rows(&core.reader_form(scope, usual, part, None).unwrap()).into_iter().map(|r| r.id).collect::<Vec<_>>();
-        assert_eq!(ids(one(), ReaderMode::RightToLeft, ReaderSettingsPage::Quick)[..4], ["mode", "fit", "ownBrightness", "part.pages"]);
-        assert_eq!(ids(ReaderScope::All, ReaderMode::LongStrip, ReaderSettingsPage::Quick)[..4], ["mode", "padding", "ownBrightness", "part.strips"]);
-        // The form changes with the mode, also in the settings for all series.
-        core.set_reader_mode(ReaderScope::All, Some(ReaderMode::LeftToRight)).unwrap();
-        assert_eq!(ids(ReaderScope::All, ReaderMode::LongStrip, ReaderSettingsPage::Quick)[1], "fit");
-        let more = ids(one(), ReaderMode::LongStrip, ReaderSettingsPage::Quick);
-        assert!(more.contains(&"part.pages".into()) && !more.contains(&"part.strips".into()), "{more:?}");
-        let main = ids(ReaderScope::All, ReaderMode::Automatic, ReaderSettingsPage::Main);
-        assert!(["part.pages", "part.strips", "resetSeries"].iter().all(|id| main.contains(&(*id).into())), "everything can be set there: {main:?}");
-
-        // The brightness is the same for all series.
-        core.change_reader(one(), "ownBrightness".into(), FormValue::Toggle { is_on: true }).unwrap();
-        assert!(core.reader_options(ReaderScope::All).unwrap().custom_brightness);
-        assert_eq!(ids(one(), ReaderMode::LongStrip, ReaderSettingsPage::Quick)[2..4], ["ownBrightness", "brightness"]);
-        let all = core.reader_form(ReaderScope::All, ReaderMode::LongStrip, ReaderSettingsPage::Quick, None).unwrap();
-        assert!(all.iter().all(|s| !s.rows.is_empty()), "no gap where nothing can be reset");
-        // Custom zones can only be opened in the settings for all series. Other scopes have a note about that.
-        core.change_reader(ReaderScope::All, "pageTaps".into(), FormValue::Text { text: "own".into() }).unwrap();
-        let below = |scope| core.reader_form(scope, ReaderMode::LeftToRight, ReaderSettingsPage::Taps, None).unwrap()[0].footer.clone();
-        assert_eq!((below(ReaderScope::All), below(one()).as_deref()), (None, Some(t::settings::OWN_ZONES_ARE_IN_SETTINGS.get())));
-    }
-    #[test]
-    fn settings_that_eink_replaces_are_hidden() {
-        let core = Fixture::new().open();
-        let shown = || ReaderSettingsPage::PAGES.iter().flat_map(|p| rows(&core.reader_form(ReaderScope::All, ReaderMode::Automatic, *p, None).unwrap())).map(|r| r.id).collect::<Vec<_>>();
-        let changes = |id: &str| {
-            let usual = ReaderOptions::default();
-            let other = |value| with_changed_setting(&usual, id, value).ok().filter(|o| *o != usual);
-            let values = [FormValue::Number { number: 0.6 }, FormValue::Toggle { is_on: !usual.animates_turns }, FormValue::Text { text: "gray".into() }, FormValue::Text { text: "all".into() }];
-            values.into_iter().find_map(other).unwrap_or_else(|| panic!("{id}")).on_eink(1.2) == usual.on_eink(1.2)
-        };
-        let before = shown();
-        assert!(SET_BY_EINK.iter().all(|id| before.iter().any(|r| r == id) && changes(id)));
-        core.set_app_options(crate::AppOptions { uses_eink: Some(true), ..Default::default() }).unwrap();
-        assert_eq!(before.into_iter().filter(|id| !shown().contains(id)).collect::<Vec<_>>().len(), SET_BY_EINK.len());
-    }
-    #[test]
-    fn settings_for_all_say_where_the_series_on_the_screen_differs() {
-        let core = Fixture::new().open();
-        let one = || ReaderScope::Series { tracker: "test".into(), id: "a".into() };
-        let note = |id: &str, part| rows(&core.reader_form(ReaderScope::All, ReaderMode::LongStrip, part, Some(one())).unwrap()).into_iter().find(|r| r.id == id).unwrap().note;
-        assert_eq!(note("padding", ReaderSettingsPage::Quick), None);
-        core.change_reader(one(), "padding".into(), FormValue::Number { number: 0.2 }).unwrap();
-        core.change_reader(one(), "cropsStrips".into(), FormValue::Toggle { is_on: true }).unwrap();
-        assert_eq!(note("padding", ReaderSettingsPage::Quick), Some(t::reader::this_series_uses("20%")));
-        assert_eq!(note("cropsStrips", ReaderSettingsPage::LongStrip), Some(t::reader::this_series_uses(t::settings::ON.get())));
-        assert_eq!(note("cutsGaps", ReaderSettingsPage::LongStrip), None);
-        let own = rows(&core.reader_form(one(), ReaderMode::LongStrip, ReaderSettingsPage::Quick, Some(one())).unwrap());
-        assert!(own.iter().all(|r| r.note.is_none()), "it says so itself");
     }
     #[test]
     fn it_goes_on_as_fast_as_someone_reads() {
@@ -899,78 +609,6 @@ mod tests {
         let early = ReaderOptions { night_start_hour: 1, night_end_hour: 5, ..o(DimmingSchedule::Night) };
         assert_eq!([0, 1, 4, 5].map(|h| is_dark(&early, false, h)), [false, true, true, false]);
     }
-    #[test]
-    fn series_read_differently() {
-        let fixture = Fixture::new();
-        let core = fixture.open();
-        let named = |tracker: &str, id: &str| ReaderScope::Series { tracker: tracker.to_owned(), id: id.to_owned() };
-        let one = |series: &str| named("test", series);
-        let of = |series: &str| core.reader_options(one(series)).unwrap();
-        let change = |series: Option<&str>, id: &str, value| core.change_reader(series.map_or(ReaderScope::All, one), id.to_owned(), value).unwrap();
-        core.set_reader_mode(one("a"), Some(ReaderMode::LongStrip)).unwrap();
-        assert_eq!((of("a").mode, of("b").mode), (ReaderMode::LongStrip, ReaderMode::Automatic));
-        let mode_in = |tracker: &str, id: &str| core.reader_options(named(tracker, id)).unwrap().mode;
-        assert_eq!(mode_in("other", "a"), ReaderMode::Automatic, "another series that has the same id");
-        assert_eq!(mode_in(BUILT_IN, "@test/a"), ReaderMode::LongStrip, "the same one in the list of all");
-        change(None, "dim", FormValue::Number { number: 0.5 });
-        assert_eq!(of("a").dimming, 0.5);
-        change(Some("a"), "dim", FormValue::Number { number: 0.0 });
-        assert_eq!((of("a").dimming, of("b").dimming), (0.0, 0.5));
-        let own = || every_row(&core, one("a"), ReaderMode::Vertical).into_iter().filter(|r| r.is_overridden).map(|r| r.id).collect::<Vec<_>>();
-        assert_eq!(own(), ["mode", "dim"]);
-        change(Some("a"), "dim", FormValue::Default);
-        assert_eq!((of("a").dimming, own()), (0.5, vec!["mode".to_owned()]));
-        assert!(core.change_reader(one("a"), "dim".to_owned(), FormValue::Text { text: "x".to_owned() }).is_err());
-        change(Some("a"), "reset", FormValue::Toggle { is_on: true });
-        assert_eq!(of("a").mode, ReaderMode::Automatic);
-        assert_eq!(of("a").dimming, 0.5);
-    }
-
-    #[test]
-    fn kinds_of_series_read_differently() {
-        let core = Fixture::new().open();
-        let t = || "test".to_owned();
-        for (id, country) in [("a", "KR"), ("b", "KR"), ("c", "JP")] {
-            core.cache_response("test", "series", (id,), &json!({ "id": id, "title": id, "country": country })).unwrap();
-        }
-        let item = crate::SeriesItem { id: "saved".into(), title: "x".into(), country: Some("HK".into()), ..Default::default() };
-        core.set_tracking(t(), item, Some(crate::Tracking { status: crate::TrackingStatus::Reading, ..Default::default() })).unwrap();
-        assert_eq!(["a", "c", "saved", "x"].map(|id| core.series_kind(t(), id.into()).unwrap()), [Some(SeriesKind::Manhwa), Some(SeriesKind::Manga), Some(SeriesKind::Manhua), None]);
-
-        let one = |id: &str| ReaderScope::Series { tracker: t(), id: id.into() };
-        let manhwa = || ReaderScope::Kind { kind: SeriesKind::Manhwa };
-        let dims = || ["a", "b", "c"].map(|id| core.reader_options(one(id)).unwrap().dimming);
-        let set = |scope, dim| core.change_reader(scope, "dim".into(), FormValue::Number { number: dim }).unwrap();
-        set(one("b"), 0.3);
-        set(manhwa(), 0.5);
-        set(ReaderScope::All, 0.1);
-        assert_eq!(dims(), [0.5, 0.3, 0.1]);
-        let own = |scope| every_row(&core, scope, ReaderMode::LongStrip).into_iter().filter(|r| r.is_overridden).map(|r| r.id).collect::<Vec<_>>();
-        assert_eq!((own(manhwa()), own(one("a")), own(one("b"))), (vec!["dim".to_owned()], vec![], vec!["dim".to_owned()]));
-
-        // The button in the reader deletes an override with the inherited value.
-        core.change_reader(manhwa(), "cropsStrips".into(), FormValue::Toggle { is_on: true }).unwrap();
-        core.set_reader_crop(one("a"), ReaderMode::LongStrip, false).unwrap();
-        assert!(!core.reader_options(one("a")).unwrap().crops_long_strips);
-        core.set_reader_crop(one("a"), ReaderMode::LongStrip, true).unwrap();
-        assert_eq!(own(one("a")), [""; 0]);
-
-        core.change_reader(manhwa(), "reset".into(), FormValue::Toggle { is_on: true }).unwrap();
-        assert_eq!(dims(), [0.1, 0.3, 0.1]);
-    }
-
-    #[test]
-    fn reader_settings_have_symbols_and_drawings() {
-        let fixture = Fixture::new();
-        let all = every_row(&fixture.open(), ReaderScope::All, ReaderMode::Automatic);
-        assert!(all.iter().all(|r| r.symbol.is_some()), "{:?}", all.iter().find(|r| r.symbol.is_none()));
-        for row in all {
-            if let FormControl::Choice { options, .. } = row.control {
-                assert!(options.iter().all(|o| o.illustration.is_some() == options[0].illustration.is_some()), "{}", row.id);
-            }
-        }
-    }
-
     #[test]
     fn where_to_tap_is_told_once_and_only_to_newcomers() {
         let read = |core: &Vendetta, chapter: &str| {

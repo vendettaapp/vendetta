@@ -6,15 +6,24 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::backup::PageMarkRow;
 use crate::error::Result;
+use crate::library::category_options::CategoryOptions;
 use crate::library::organization::{Bookmark, CategoryRule, SeriesCategory, GroupChoice, GroupRule};
 use crate::model::SeriesItem;
 use crate::reader::favorites::FavoritePage;
+use crate::reader::page_rebuilder::SavedPages;
 use crate::series::custom_covers::CustomCover;
 use crate::series::options::SeriesOptions;
 use super::history::JOIN_MEMBER_OF_TRACKERS;
 use super::members::{get_or_create_series, series, upsert_member};
 use super::{Store, from_json, now, or_update, to_json};
 
+/// Limits rows `r` to the series with the id `?2` of the first tracker in the JSON list `?1`. Without a series, `?2` is NULL.
+fn series_condition(series: Option<&str>) -> &'static str {
+    match series {
+        Some(_) => "r.series = (SELECT series FROM members WHERE tracker = json_extract(?1, '$[0]') AND id = ?2)",
+        None => "?2 IS NULL",
+    }
+}
 fn save_chapter_offset(db: &Connection, tracker: &str, series: &str, o: &SeriesOptions) -> Result<()> {
     match (o.first_chapter, o.chapter_offset) {
         (0, 0) => db.execute("DELETE FROM counting WHERE tracker = ?1 AND series = ?2", [tracker, series])?,
@@ -56,6 +65,26 @@ impl Store {
     }
     pub fn set_category_rule(&self, tracker: &str, name: &str, rule: CategoryRule) -> Result<()> {
         self.db().execute("UPDATE categories SET rule = ?3 WHERE tracker = ?1 AND name = ?2", [tracker, name, &to_json(&rule)?])?;
+        Ok(())
+    }
+    /// The categories with options, of all trackers: the tracker, the options and the series.
+    pub fn categories_with_options(&self) -> Result<Vec<(String, CategoryOptions, Vec<String>)>> {
+        let db = self.db();
+        let mut q = db.prepare("SELECT tracker, name, options FROM categories WHERE options != '{}'")?;
+        let mut members = db.prepare("SELECT series FROM category_series WHERE tracker = ?1 AND name = ?2")?;
+        let rows = q.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?.collect::<Result<Vec<_>, _>>()?;
+        rows.into_iter().map(|(tracker, name, options)| {
+            let series = members.query_map([&tracker, &name], |r| r.get(0))?.collect::<Result<_, _>>()?;
+            Ok((tracker, from_json(&options)?, series))
+        }).collect()
+    }
+    /// The default options if there is no such category.
+    pub fn category_options(&self, tracker: &str, name: &str) -> Result<CategoryOptions> {
+        let options = self.db().query_row("SELECT options FROM categories WHERE tracker = ?1 AND name = ?2", [tracker, name], |r| r.get::<_, String>(0)).optional()?;
+        options.map_or(Ok(CategoryOptions::default()), |options| from_json(&options))
+    }
+    pub fn set_category_options(&self, tracker: &str, name: &str, options: CategoryOptions) -> Result<()> {
+        self.db().execute("UPDATE categories SET options = ?3 WHERE tracker = ?1 AND name = ?2", [tracker, name, &to_json(&options)?])?;
         Ok(())
     }
     pub fn add_category(&self, tracker: &str, name: &str) -> Result<()> {
@@ -157,7 +186,8 @@ impl Store {
         let db = self.db();
         let mut q = db.prepare(&format!(
             "SELECT m.tracker, m.item, r.chapter, r.name, r.added_at FROM (SELECT *, '' AS tracker FROM bookmarks) r {JOIN_MEMBER_OF_TRACKERS}
-             WHERE ?2 IS NULL OR r.series = (SELECT series FROM members WHERE tracker = json_extract(?1, '$[0]') AND id = ?2) ORDER BY r.added_at DESC, r.series, r.chapter"
+             WHERE {} ORDER BY r.added_at DESC, r.series, r.chapter",
+            series_condition(series)
         ))?;
         let rows = q.query_map(params![to_json(&trackers)?, series], |r| Ok((r.get(0)?, r.get::<_, String>(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?;
         rows.map(|row| {
@@ -182,7 +212,8 @@ impl Store {
         let db = self.db();
         let mut q = db.prepare(&format!(
             "SELECT m.tracker, {FAVORITE_PAGE_JSON} FROM (SELECT id, series, chapter, page, added_at, '' AS tracker FROM favorite_pages) r {JOIN_MEMBER_OF_TRACKERS}
-             WHERE ?2 IS NULL OR r.series = (SELECT series FROM members WHERE tracker = json_extract(?1, '$[0]') AND id = ?2) ORDER BY r.added_at DESC, r.id"
+             WHERE {} ORDER BY r.added_at DESC, r.id",
+            series_condition(series)
         ))?;
         let rows = q.query_map(params![to_json(&trackers)?, series], |r| Ok((r.get(0)?, r.get::<_, String>(1)?)))?;
         rows.map(|r| r.map_err(Into::into).and_then(|(tracker, page)| Ok((tracker, from_json(&page)?)))).collect()
@@ -212,13 +243,33 @@ impl Store {
         })
         .collect()
     }
+    /// Marks from before all pages of the chapter were found belong to a chapter with this many pages from now on.
+    pub fn count_page_marks(&self, tracker: &str, series: &str, chapter: &str, pages: u32) -> Result<()> {
+        self.db().execute(concat!("UPDATE OR REPLACE page_marks SET pages = ?4 WHERE series = ", series!(), " AND chapter = ?3 AND pages = 0"), params![tracker, series, chapter, pages])?;
+        Ok(())
+    }
+    /// The pages of a chapter that the user joined or split, for each number of images.
+    pub fn rebuilt_pages(&self, tracker: &str, series: &str, chapter: &str) -> Result<Vec<SavedPages>> {
+        let db = self.db();
+        let mut q = db.prepare_cached(concat!("SELECT pages FROM rebuilt_pages WHERE series = ", series!(), " AND chapter = ?3"))?;
+        let rows = q.query_map([tracker, series, chapter], |r| r.get::<_, String>(0))?;
+        rows.map(|pages| from_json(&pages?)).collect()
+    }
+    /// Keeps the pages for good if they are by hand, and otherwise forgets what was kept for this number of images.
+    pub fn save_rebuilt_pages(&self, tracker: &str, series: &str, chapter: &str, pages: &SavedPages) -> Result<()> {
+        self.write_transaction(|tx| {
+            let sql = concat!("DELETE FROM rebuilt_pages WHERE series = ", series!(), " AND chapter = ?3 AND images = ?4");
+            tx.execute(sql, params![tracker, series, chapter, pages.images as i64])?;
+            if pages.is_by_hand { add_rebuilt_pages(tx, tracker, series, chapter, pages) } else { Ok(()) }
+        })
+    }
     /// Adds or removes marks of pages that all belong to one chapter.
     pub fn save_page_marks(&self, pages: &[PageMarkRow], is_on: bool) -> Result<()> {
         self.write_transaction(|tx| {
             for r in pages {
                 // Marks from when the chapter had another number of pages are deleted.
                 tx.execute(
-                    concat!("DELETE FROM page_marks WHERE series = ", series!(), " AND chapter = ?3 AND (page = ?4 AND mark = ?6 OR pages != ?5)"),
+                    concat!("DELETE FROM page_marks WHERE series = ", series!(), " AND chapter = ?3 AND (page = ?4 AND mark = ?6 OR ?5 > 0 AND pages != ?5)"),
                     params![r.tracker, r.series, r.chapter, r.page, r.pages, to_json(&r.mark)?],
                 )?;
                 if is_on {
@@ -344,6 +395,11 @@ pub(super) fn add_favorite_page(tx: &rusqlite::Connection, tracker: &str, p: &Fa
         "INSERT OR IGNORE INTO favorite_pages VALUES (?1, ?2, ?3, ?4, json_remove(?5, '$.item') || '', ?6)",
         params![p.id, get_or_create_series(tx, tracker, &p.item.id)?, tracker, p.chapter, to_json(p)?, p.added_at],
     )?;
+    Ok(())
+}
+pub(super) fn add_rebuilt_pages(tx: &rusqlite::Connection, tracker: &str, series: &str, chapter: &str, pages: &SavedPages) -> Result<()> {
+    let series = get_or_create_series(tx, tracker, series)?;
+    tx.execute("INSERT OR IGNORE INTO rebuilt_pages VALUES (?1, ?2, ?3, ?4)", params![series, chapter, pages.images as i64, to_json(pages)?])?;
     Ok(())
 }
 pub(super) fn add_page_mark(tx: &rusqlite::Connection, r: &PageMarkRow) -> Result<()> {

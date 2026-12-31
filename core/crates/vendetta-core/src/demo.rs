@@ -1,26 +1,95 @@
 //! Demo mode: an account and a library that are made up, to look around or to show the app. It has a folder of its own, so nothing of the reader's is
-//! in it. What trackers list is real. Nothing is ever sent to them, and nobody can sign in.
+//! in it. What trackers list is real. Nothing is ever sent to them, and nobody can sign in. The sources are in `sources`, and are made up as well.
+
+pub(crate) mod sources;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use crate::backup::{self, BackupTables};
+use crate::downloads::DownloadRecord;
 use crate::error::{CoreError, Result};
 use crate::log::{LogArea, LogLevel};
+use crate::model::{Publication, SeriesItem};
 use crate::net::{HttpRequest, HttpResponse, Platform};
 use crate::series::chapters::{Chapter, Uploads};
 use crate::series::form::SeriesAnswer;
-use crate::sources::catalog::{FilterChange, SourceListing, SourceFilter, SourceDetails};
-use crate::sources::chapter_matching::{ChapterMatch, SourceChapter};
-use crate::sources::{ChapterLookup, ReadingSource, SourceLink, SourceProvider, SourceResults};
-use crate::store::now;
-use crate::t;
-use crate::{Account, Vendetta, dates};
+use crate::series::friends::Friend;
+use crate::sources::SourceLink;
+use crate::sources::chapter_matching::comparison_key;
+use crate::store::{JobKind, NewJob, SourceBackoff, now};
+use crate::{t, texts};
+use crate::{Account, Tracking, TrackingStatus, Vendetta, dates};
+use self::sources::{BROKEN, EXAMPLE, SAMPLES, SAMPLE_TRACKER, SampleKind};
 
 /// A backup that `scripts/demo.ts` wrote.
 const LIBRARY: &[u8] = include_bytes!("../demo.vendetta");
 const DAY: i64 = 86400;
-const SOURCE: &str = "demo";
+/// How many chapters of each series have a release date. The time between them says when the next one is expected.
+const LISTED_RELEASES: usize = 10;
+/// The setting that says that the samples were added, as somebody can have opened a demo before there were any.
+const SAMPLES_KEY: &str = "demo-samples";
+/// How long the broken source is left alone, so that a download waits for it. It starts again whenever the demo opens.
+const WAIT_SECONDS: i64 = 6 * 3600;
+
+/// The writers and artists as the trackers name them. Their libraries don't have them, and only these are certain.
+const AUTHORS: [(&str, &[&str]); 47] = [
+    ("Attack on Titan", &["Hajime Isayama"]),
+    ("Shingeki no Kyojin", &["Hajime Isayama"]),
+    ("進撃の巨人", &["Hajime Isayama"]),
+    ("Berserk", &["Kentarou Miura"]),
+    ("Black Butler", &["Yana Toboso"]),
+    ("Black Clover", &["Yuuki Tabata"]),
+    ("Bleach", &["Tite Kubo"]),
+    ("Blue Lock", &["Muneyuki Kaneshiro", "Yuusuke Nomura"]),
+    ("Boku no Hero Academia", &["Kouhei Horikoshi"]),
+    ("My Hero Academia", &["Kouhei Horikoshi"]),
+    ("Chainsaw Man", &["Tatsuki Fujimoto"]),
+    ("Claymore", &["Norihiro Yagi"]),
+    ("D.Gray-man", &["Katsura Hoshino"]),
+    ("Dandadan", &["Yukinobu Tatsu"]),
+    ("Death Note", &["Tsugumi Ohba", "Takeshi Obata"]),
+    ("Demon Slayer: Kimetsu no Yaiba", &["Koyoharu Gotouge"]),
+    ("Fairy Tail", &["Hiro Mashima"]),
+    ("Fullmetal Alchemist", &["Hiromu Arakawa"]),
+    ("Goodnight Punpun", &["Inio Asano"]),
+    ("Haikyu!!", &["Haruichi Furudate"]),
+    ("Horimiya", &["HERO", "Daisuke Hagiwara"]),
+    ("Hunter x Hunter", &["Yoshihiro Togashi"]),
+    ("HUNTER×HUNTER", &["Yoshihiro Togashi"]),
+    ("JoJo's Bizarre Adventure: Part 7–Steel Ball Run", &["Hirohiko Araki"]),
+    ("STEEL BALL RUN", &["Hirohiko Araki"]),
+    ("JoJo's Bizarre Adventure Part 7: Steel Ball Run", &["Hirohiko Araki"]),
+    ("JoJo's Bizarre Adventure Part 6: Stone Ocean", &["Hirohiko Araki"]),
+    ("Jujutsu Kaisen", &["Gege Akutami"]),
+    ("Kaguya-sama: Love is War", &["Aka Akasaka"]),
+    ("Kaiju No.8", &["Naoya Matsumoto"]),
+    ("Komi Can't Communicate", &["Tomohito Oda"]),
+    ("Monster", &["Naoki Urasawa"]),
+    ("20th Century Boys", &["Naoki Urasawa"]),
+    ("Naruto", &["Masashi Kishimoto"]),
+    ("One Piece", &["Eiichiro Oda"]),
+    ("One-Punch Man", &["ONE", "Yusuke Murata"]),
+    ("SPY x FAMILY", &["Tatsuya Endo"]),
+    ("Solo Leveling", &["Chugong"]),
+    ("The Promised Neverland", &["Kaiu Shirai", "Posuka Demizu"]),
+    ("Tokyo Ghoul", &["Sui Ishida"]),
+    ("Tokyo Ghoul:re", &["Sui Ishida"]),
+    ("Tokyo Revengers", &["Ken Wakui"]),
+    ("Uzumaki", &["Junji Ito"]),
+    ("Vagabond", &["Takehiko Inoue"]),
+    ("Vinland Saga", &["Makoto Yukimura"]),
+    ("[Oshi no Ko]", &["Aka Akasaka", "Mengo Yokoyari"]),
+    ("葬送のフリーレン", &["Kanehito Yamada", "Tsukasa Abe"]),
+];
+
+/// People whom the user follows, with the share of the chapters that they read and their score, from 0 to 1.
+const FRIENDS: [(&str, TrackingStatus, f64, Option<f64>); 4] = [
+    ("Mika", TrackingStatus::Reading, 0.9, Some(0.9)),
+    ("Robin", TrackingStatus::Completed, 1.0, Some(0.7)),
+    ("Sasha", TrackingStatus::OnHold, 0.4, None),
+    ("Kim", TrackingStatus::Planned, 0.0, None),
+];
 
 /// Stands between the core and the device: logins stay in memory, and there are none.
 pub(crate) struct DemoPlatform {
@@ -76,15 +145,47 @@ fn library() -> Result<(Vec<String>, BackupTables)> {
     for row in &mut tables.history {
         row.reading.read_at += days * DAY;
         row.first_read_at += days * DAY;
+        // The backup doesn't know the pages that the sources have.
+        let reading = &mut row.reading;
+        let pages = sources::page_count(reading.chapter.trim_start_matches('c'));
+        reading.page = if reading.is_finished { pages - 1 } else { reading.page.min(pages - 2) };
+        reading.page_count = pages;
     }
     tables.times.iter_mut().for_each(|t| t.hour += days * 24);
     tables.bookmarks.iter_mut().for_each(|b| b.bookmark.added_at += days * DAY);
     Ok((trackers.into_iter().map(|t| t.id).collect(), tables))
 }
 
+/// A release every week, up to one in the last days.
+fn weekly_releases(series: &str, latest: i64) -> impl Iterator<Item = (i64, i64)> {
+    let newest = now() / DAY * DAY - i64::from(series.bytes().map(u32::from).sum::<u32>() % 6) * DAY;
+    (1..=latest).rev().map(move |number| (number, newest - (latest - number) * 7 * DAY))
+}
+
 impl Vendetta {
+    /// Whenever a demo opens. The library is made up only once, but its chapters keep coming out.
+    pub(crate) fn open_demo(&self) -> Result<()> {
+        self.fill_demo()?;
+        self.add_samples()?;
+        self.translate_demo()?;
+        self.store.back_off(&BROKEN.lane(), &SourceBackoff { attempts: 1, until: Some(now() + WAIT_SECONDS), error: BROKEN.error() })?;
+        for tracker in self.library_tracker_ids()? {
+            let releases: Vec<_> = self.store.library(&tracker)?.into_iter()
+                .filter(|e| e.tracking.status.is_active() && (e.item.status != Some(Publication::Completed) || e.unread_count.is_some_and(|n| n > 0)))
+                .filter_map(|e| Some((weekly_releases(&e.item.id, sources::chapter_count(e.item.chapter.as_deref())?.into()).take(LISTED_RELEASES).collect(), e.item.id)))
+                .map(|(chapters, series)| (series, chapters)).collect();
+            self.store.replace_tracker_releases(&tracker, &releases)?;
+        }
+        Ok(())
+    }
+    /// Chapters have a name of the app here, and not of a tracker or source.
+    pub(crate) fn translate_demo(&self) -> Result<()> {
+        let name = || t::chapters::chapter("{number}");
+        let all_names: Vec<_> = texts::languages().into_iter().map(|(language, _)| texts::with_language(Some(language), name)).collect();
+        self.store.rename_numbered_chapters(&all_names, &name())
+    }
     /// The first time that a demo opens.
-    pub(crate) fn fill_demo(&self) -> Result<()> {
+    fn fill_demo(&self) -> Result<()> {
         if !self.store.trackers()?.is_empty() {
             return Ok(());
         }
@@ -105,12 +206,64 @@ impl Vendetta {
         Ok(())
     }
 
+    /// What newer features need to be seen: links to several sources, authors, and downloads that aren't done.
+    fn add_samples(&self) -> Result<()> {
+        if self.store.setting(SAMPLES_KEY)?.is_some() {
+            return Ok(());
+        }
+        self.add_authors()?;
+        for sample in SAMPLES {
+            let Some(entry) = self.store.entry(SAMPLE_TRACKER, sample.series)? else { continue };
+            // The source that was linked last is the preferred one.
+            for source in sample.sources.iter().rev() {
+                self.store.add_source_link(SAMPLE_TRACKER, sample.series, &source.link(SAMPLE_TRACKER, &entry.item))?;
+            }
+            match sample.kind {
+                SampleKind::Lost => self.store.save_failed_checks(SAMPLE_TRACKER, &[(sample.series, EXAMPLE.name)], &EXAMPLE.missing())?,
+                SampleKind::BrokenPage(chapter) => self.add_demo_download(entry.item, chapter, Some(EXAMPLE.missing()))?,
+                SampleKind::Waiting(chapter) => self.add_demo_download(entry.item, chapter, None)?,
+                SampleKind::Usual | SampleKind::Finished | SampleKind::Locked | SampleKind::Dates | SampleKind::Volumes => {}
+            }
+        }
+        self.store.set_setting(SAMPLES_KEY, Some("1"))
+    }
+    fn add_authors(&self) -> Result<()> {
+        let authors: HashMap<_, _> = AUTHORS.iter().map(|(title, names)| (comparison_key(title), names)).collect();
+        for tracker in self.store.trackers()? {
+            for item in self.store.library(&tracker.id)?.into_iter().map(|e| e.item).filter(|item| item.authors.is_empty()) {
+                let names = std::iter::once(&item.title).chain(&item.original_title).chain(&item.other_titles).find_map(|title| authors.get(&comparison_key(title)));
+                let Some(names) = names else { continue };
+                let authors: Vec<_> = names.iter().map(|name| (*name).to_owned()).collect();
+                if let Some(read) = self.store.stored_item(&tracker.id, &item.id)? {
+                    self.store.store_item(&tracker.id, &SeriesItem { authors: authors.clone(), ..read })?;
+                }
+                self.store.update_item(&tracker.id, SeriesItem { authors, ..item })?;
+            }
+        }
+        Ok(())
+    }
+    /// A download that waits, or one that has failed.
+    fn add_demo_download(&self, item: SeriesItem, number: u32, failure: Option<CoreError>) -> Result<()> {
+        let number = number.to_string();
+        let chapter = Chapter { id: format!("c{number}"), name: t::chapters::chapter(&number), number: Some(number), ..Default::default() };
+        let (series, key) = (item.id.clone(), chapter.id.clone());
+        let download = DownloadRecord { tracker: SAMPLE_TRACKER.into(), item, chapter, source: None, page_count: 0, total_bytes: 0, is_automatic: false };
+        self.store.add_jobs(JobKind::Download, &[NewJob::new(SAMPLE_TRACKER, &series, &key, &download)?])?;
+        let Some(failure) = failure else { return Ok(()) };
+        for mut job in self.store.jobs(Some((SAMPLE_TRACKER, &series)))?.into_iter().filter(|job| job.key == key) {
+            (job.attempts, job.failure) = (1, Some(failure.clone()));
+            self.store.save_job(&job)?;
+        }
+        Ok(())
+    }
+
     /// Signing in brings the library back.
     pub(crate) async fn demo_login(&self, tracker: &str) -> Result<Account> {
         let _turn = self.sync_lock.lock().await;
         if self.store.cached_library(tracker)?.entries.is_empty() {
             let (_, tables) = library()?;
             self.store.import_tables(&BackupTables { library: only(tables, |t| t == tracker).library, ..Default::default() }, |_| true)?;
+            self.add_authors()?;
         }
         self.store.save_account(tracker, &account())?;
         Ok(account())
@@ -121,17 +274,16 @@ impl Vendetta {
         self.store.pending_edits(tracker)?.iter().try_for_each(|edit| self.store.complete_edit(tracker, edit, edit.desired.as_ref()))
     }
 
-    /// Every series can be read, and has the same pages.
+    /// Series without a link can be read as well, and have the same pages.
     pub(crate) fn demo_link(&self, tracker: &str, series: &str) -> Result<SourceLink> {
-        let count = |chapter: Option<String>| chapter.and_then(|c| c.parse::<f64>().ok()).map(|n| n as u32).filter(|n| *n > 0);
         let known = self.store.entry(tracker, series)?.map(|e| (e.item.title, e.item.chapter));
         // `cached_series` can't be used here, because it adds the chapters of the linked source to the page and so needs this link.
         let page = || self.cached::<SeriesAnswer>(tracker, "series", (series,)).map(|(answer, _)| answer.page(&self.site_name(tracker)).info).map(|info| (info.title, info.latest_chapter));
-        let (title, latest) = known.filter(|(_, chapter)| count(chapter.clone()).is_some()).or_else(page).unwrap_or_default();
-        let chapters = count(latest).unwrap_or_else(|| 30 + series.bytes().map(u32::from).sum::<u32>() % 90);
+        let (title, latest) = known.filter(|(_, chapter)| sources::chapter_count(chapter.as_deref()).is_some()).or_else(page).unwrap_or_default();
+        let chapters = sources::chapter_count(latest.as_deref()).unwrap_or_else(|| 30 + series.bytes().map(u32::from).sum::<u32>() % 90);
         Ok(SourceLink {
             backend: Default::default(),
-            source: SOURCE.into(),
+            source: sources::SAMPLE_CHAPTERS.into(),
             source_name: t::demo::SAMPLE_CHAPTERS.get().into(),
             manga: format!("{tracker} {series}"),
             title,
@@ -141,7 +293,25 @@ impl Vendetta {
     }
     pub(crate) fn demo_links(&self, tracker: &str) -> Result<HashMap<String, HashSet<String>>> {
         let name = t::demo::SAMPLE_CHAPTERS.get();
-        Ok(self.store.library(tracker)?.into_iter().map(|e| (e.item.id, HashSet::from([name.to_owned()]))).collect())
+        let mut names: HashMap<_, _> = self.store.library(tracker)?.into_iter().map(|e| (e.item.id, HashSet::from([name.to_owned()]))).collect();
+        names.extend(self.store.linked_source_names(tracker)?);
+        Ok(names)
+    }
+    /// How far the made-up people are, on the scale of the tracker.
+    pub(crate) fn demo_friends(&self, tracker: &str, series: &str) -> Result<Vec<Friend>> {
+        let chapters = f64::from(self.demo_link(tracker, series)?.detail.and_then(|d| d.parse::<u32>().ok()).unwrap_or(1));
+        let scale = self.manifest(tracker)?.tracking.as_ref().and_then(|options| options.score.clone());
+        Ok(FRIENDS.iter().map(|(name, status, share, score)| Friend {
+            name: (*name).to_owned(),
+            avatar: None,
+            address: None,
+            tracking: Tracking {
+                status: *status,
+                chapter: (*share > 0.0).then(|| (chapters * share).ceil().to_string()),
+                score: score.zip(scale.as_ref()).map(|(score, scale)| (score * scale.max / scale.step).round() * scale.step),
+                ..Default::default()
+            },
+        }).collect())
     }
 }
 
@@ -165,76 +335,4 @@ pub(crate) fn nameless(mut list: Uploads) -> Uploads {
         upload.url = None;
     }
     list
-}
-
-/// A source has whatever chapter is asked for.
-pub(crate) fn lookup(chapter: Chapter) -> ChapterLookup {
-    let own = SourceChapter { id: chapter.id, name: chapter.name, number: chapter.number, volume: chapter.volume, group: None, released_at: None, detail: None };
-    ChapterLookup { result: ChapterMatch::Found { index: 0 }, chapters: vec![own] }
-}
-
-/// Pepper&Carrot by David Revoy, whose pages anyone may show under CC BY 4.0. The last page of each episode says so, and who helped.
-const EPISODES: [(&str, u32); 39] = [
-    ("ep01_Potion-of-Flight", 4), ("ep02_Rainbow-potions", 6), ("ep03_The-secret-ingredients", 8), ("ep04_Stroke-of-genius", 8), ("ep05_Special-holiday-episode", 5),
-    ("ep06_The-Potion-Contest", 10), ("ep07_The-Wish", 6), ("ep08_Pepper-s-Birthday-Party", 7), ("ep09_The-Remedy", 8), ("ep10_Summer-Special", 6),
-    ("ep11_The-Witches-of-Chaosah", 7), ("ep12_Autumn-Clearout", 8), ("ep13_The-Pyjama-Party", 7), ("ep14_The-Dragon-s-Tooth", 7), ("ep15_The-Crystal-Ball", 9),
-    ("ep16_The-Sage-of-the-Mountain", 7), ("ep17_A-Fresh-Start", 8), ("ep18_The-Encounter", 8), ("ep19_Pollution", 8), ("ep20_The-Picnic", 7),
-    ("ep21_The-Magic-Contest", 8), ("ep22_The-Voting-System", 11), ("ep23_Take-a-Chance", 8), ("ep24_The-Unity-Tree", 8), ("ep25_There-are-no-Shortcuts", 10),
-    ("ep26_Books-Are-Great", 7), ("ep27_Coriander-s-Invention", 7), ("ep28_The-Festivities", 10), ("ep29_Destroyer-of-Worlds", 9), ("ep30_Need-a-Hug", 7),
-    ("ep31_The-Fight", 8), ("ep32_The-Battlefield", 8), ("ep33_Spell-of-War", 9), ("ep34_The-Knighting-of-Shichimi", 11), ("ep35_The-Reflection", 13),
-    ("ep36_The-Surprise-Attack", 16), ("ep37_The-Tears-of-the-Phoenix", 9), ("ep38_The-Healer", 9), ("ep39_The-Tavern", 12),
-];
-/// The pages that are animated, by episode and number.
-const GIF_PAGES: [(usize, u32); 3] = [(4, 5), (12, 6), (28, 2)];
-fn episode(chapter: &SourceChapter) -> (usize, &'static str, u32) {
-    let number = chapter.number.as_deref().and_then(|n| n.parse::<f64>().ok()).unwrap_or(1.0).max(1.0) as usize;
-    let place = (number - 1) % EPISODES.len();
-    (place + 1, EPISODES[place].0, EPISODES[place].1)
-}
-
-pub(crate) struct SampleSource;
-#[async_trait::async_trait]
-impl SourceProvider for SampleSource {
-    async fn check_connection(&self) -> Result<()> {
-        Ok(())
-    }
-    async fn sources(&self) -> Result<Vec<ReadingSource>> {
-        Ok(vec![])
-    }
-    async fn search_with_filters(&self, _source: &str, _query: &str, _filters: &[FilterChange], _page: u32) -> Result<SourceResults> {
-        Ok(SourceResults { items: vec![], has_more: false })
-    }
-    async fn fetch_listing(&self, _source: &str, _listing: SourceListing, _page: u32) -> Result<SourceResults> {
-        Ok(SourceResults { items: vec![], has_more: false })
-    }
-    async fn fetch_filters(&self, _source: &str) -> Result<Vec<SourceFilter>> {
-        Ok(vec![])
-    }
-    async fn fetch_details(&self, link: &SourceLink) -> Result<SourceDetails> {
-        Ok(SourceDetails { link: link.clone(), authors: vec![], description: None, genres: vec![], status: None, url: None, links: vec![], direction: None })
-    }
-    /// One a week, for trackers that don't list chapters.
-    async fn fetch_chapters(&self, link: &SourceLink) -> Result<Vec<SourceChapter>> {
-        let count: i64 = link.detail.as_deref().and_then(|d| d.parse().ok()).unwrap_or(30);
-        let newest = now() / DAY * DAY - i64::from(link.manga.bytes().map(u32::from).sum::<u32>() % 6) * DAY;
-        Ok((1..=count).rev().map(|n| SourceChapter {
-            id: n.to_string(),
-            name: t::chapters::chapter(n),
-            number: Some(n.to_string()),
-            volume: None,
-            group: None,
-            released_at: Some(newest - (count - n) * 7 * DAY),
-            detail: None,
-        }).collect())
-    }
-    async fn fetch_pages(&self, _source: &str, chapter: &SourceChapter) -> Result<Vec<String>> {
-        let (number, folder, pages) = episode(chapter);
-        Ok((1..=pages).map(|page| {
-            let extension = if GIF_PAGES.contains(&(number, page)) { "gif" } else { "jpg" };
-            format!("https://www.peppercarrot.com/0_sources/{folder}/low-res/en_Pepper-and-Carrot_by-David-Revoy_E{number:02}P{page:02}.{extension}")
-        }).collect())
-    }
-    async fn chapter_url(&self, _link: &SourceLink, chapter: &SourceChapter) -> Result<Option<String>> {
-        Ok(Some(format!("https://www.peppercarrot.com/en/webcomic/{}.html", episode(chapter).1)))
-    }
 }

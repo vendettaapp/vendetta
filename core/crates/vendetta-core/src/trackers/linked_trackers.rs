@@ -7,13 +7,23 @@ use crate::all_sources::BUILT_IN;
 use crate::backup::import::{ImportMatch, page_urls, merge_tracking};
 use crate::library::PendingEdit;
 use crate::log::{LogArea, mark_title};
-use crate::{CoreError, LibraryEntry, Result, SeriesItem, Tracking, TrackingField, TrackingStatus, Vendetta, describe_error};
+use crate::{CoreError, LibraryEntry, Result, SeriesItem, Tracker, Tracking, TrackingField, TrackingStatus, Vendetta, describe_error};
 
 /// A series on one tracker.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrackerSeries {
     pub tracker: String,
     pub item: SeriesItem,
+}
+
+/// A tracker that doesn't have the series in the user's library anymore, although nobody removed it here.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct GoneSeries {
+    pub tracker: String,
+    pub name: String,
+    pub icon_path: Option<String>,
+    /// The series on that tracker, for `resolve_removed_series`.
+    pub series: String,
 }
 
 /// Another tracker that the series can be linked to.
@@ -49,6 +59,21 @@ impl Vendetta {
         Ok(trackers)
     }
 
+    /// The trackers that lost the series, among its own one and those that it is linked to, until the user decided about it.
+    pub fn trackers_without(&self, tracker: String, series: String) -> Result<Vec<GoneSeries>> {
+        let (owner, series) = self.resolve_series(tracker, series);
+        let linked = self.store.linked_series(&owner, &series)?.into_iter().map(|t| (t.tracker, t.item.id));
+        let mut gone = vec![];
+        for (tracker, series) in [(owner.clone(), series.clone())].into_iter().chain(linked) {
+            if self.store.removed_series(&tracker)?.iter().any(|e| e.item.id == series)
+                && let Some(Tracker { name, icon_path, .. }) = self.trackers()?.into_iter().find(|t| t.id == tracker)
+            {
+                gone.push(GoneSeries { tracker, name, icon_path, series });
+            }
+        }
+        Ok(gone)
+    }
+
     /// Searches for the series on another tracker, by its titles and by the links that both pages have.
     pub async fn match_on_tracker(&self, tracker: String, series: String, other: String) -> Result<ImportMatch> {
         let (owner, series) = self.resolve_series(tracker, series);
@@ -76,6 +101,7 @@ impl Vendetta {
             }
         }
         self.store.link_series((&owner, &item), (&other, &linked))?;
+        self.set_removed(&other, &linked.id, false)?;
         let Some(progress) = self.tracking_of(&owner, &item.id)? else { return Ok(()) };
         // The progress is sent when the user signs in there.
         if other != BUILT_IN && self.store.account(&other)?.is_none() {
@@ -88,7 +114,7 @@ impl Vendetta {
         let Some(incoming) = self.with_offset((&owner, &item.id), (&other, &linked.id), incoming)? else { return Ok(()) };
         let is_private = incoming.is_private;
         let mut merged_progress = self.convert_tracking(&other, merge_tracking(scaled_existing.as_ref(), incoming))?;
-        merged_progress = self.without_unsupported_volume(&other, existing.as_ref(), false, merged_progress);
+        merged_progress = self.without_unsupported_progress((&other, &linked.id), existing.as_ref(), merged_progress, false)?;
         if is_private && !merged_progress.is_private && existing.is_none() && other != BUILT_IN {
             return Ok(());
         }
@@ -180,6 +206,19 @@ impl Vendetta {
 }
 
 impl Vendetta {
+    /// The tracking of a series that comes back to a library. The trackers that it is linked to may have changed in the meantime, so they count,
+    /// except for a lower progress.
+    pub(crate) fn caught_up(&self, tracker: &str, series: &str, mut tracking: Tracking) -> Result<Tracking> {
+        for linked in self.store.linked_series(tracker, series)? {
+            let Some(progress) = self.tracking_of(&linked.tracker, &linked.item.id)? else { continue };
+            // Notes and lists belong to one tracker.
+            let progress = Tracking { note: None, lists: vec![], ..self.with_score_on_ten(&linked.tracker, progress)? };
+            let Some(progress) = self.with_offset((&linked.tracker, &linked.item.id), (tracker, series), progress)? else { continue };
+            let progress = self.without_unsupported_progress((tracker, series), Some(&tracking), self.convert_tracking(tracker, progress)?, false)?;
+            tracking = merge_tracking(Some(&progress), tracking);
+        }
+        Ok(tracking)
+    }
     fn exclude_tracker(&self, tracker: &str, series: &str, other: &str) -> Result<()> {
         self.update_series_options(tracker, series, |mut o| {
             o.ambiguous_trackers.retain(|t| t != other);
@@ -188,6 +227,22 @@ impl Vendetta {
             }
             o
         })
+    }
+    /// Remembers whether the user removed the series from the library of a tracker. This only matters for linked series.
+    pub(crate) fn set_removed(&self, tracker: &str, series: &str, is_removed: bool) -> Result<()> {
+        let was_removed = self.store.series_options(tracker, series)?.removed_from.iter().any(|t| t == tracker);
+        if was_removed == is_removed || is_removed && self.store.linked_series(tracker, series)?.is_empty() {
+            return Ok(());
+        }
+        self.update_series_options(tracker, series, |mut o| {
+            o.removed_from.retain(|t| t != tracker);
+            o.removed_from.extend(is_removed.then(|| tracker.to_owned()));
+            o
+        })
+    }
+    /// Whether the user removed the series here or on the tracker's site, and didn't add it again.
+    fn is_removed(&self, tracker: &str, series: &str) -> Result<bool> {
+        Ok(self.store.series_options(tracker, series)?.removed_from.iter().any(|t| t == tracker) || self.store.removed_series(tracker)?.iter().any(|e| e.item.id == series))
     }
     pub(crate) fn tracking_of(&self, tracker: &str, series: &str) -> Result<Option<Tracking>> {
         Ok(self.store.entry(tracker, series)?.map(|e| e.tracking))
@@ -214,6 +269,9 @@ impl Vendetta {
                 continue;
             }
             let existing = self.tracking_of(&linked.tracker, &linked.item.id)?;
+            if existing.is_none() && self.is_removed(&linked.tracker, &linked.item.id)? {
+                continue;
+            }
             let with_offset = |t: Tracking| self.with_offset((tracker, series), (&linked.tracker, &linked.item.id), t);
             // A tracker whose entry starts with a later season has nothing to update yet.
             let Some(current) = with_offset(current.clone())? else { continue };
@@ -225,7 +283,7 @@ impl Vendetta {
             let known = existing.as_ref().map(|e| if moves_on && base.as_ref().is_some_and(|b| b.volume.is_none() && !e.has_higher_chapter(b)) { first_volume(e) } else { e.clone() });
             base = base.map(|b| if moves_on { first_volume(&b) } else { b });
             let edit = PendingEdit { series: linked.item.id.clone(), base, desired: Some(self.convert_tracking(&linked.tracker, current.clone())?) };
-            let mut updated = edit.merged_with(known.as_ref()).map(|t| self.without_unsupported_volume(&linked.tracker, existing.as_ref(), moves_on, t));
+            let mut updated = edit.merged_with(known.as_ref()).map(|t| self.without_unsupported_progress((&linked.tracker, &linked.item.id), existing.as_ref(), t, false)).transpose()?;
             // A private series isn't added to a tracker that can't hide it.
             if current.is_private && existing.is_none() && !is_built_in && updated.as_ref().is_none_or(|w| !w.is_private) {
                 continue;
@@ -266,6 +324,7 @@ impl Vendetta {
 mod tests {
     use super::*;
     use crate::tests::{Fixture, package_with, publish};
+    use crate::trackers::differences::tests::install_tracker_with;
     use crate::Account;
     use futures::executor::block_on;
     use serde_json::json;
@@ -354,6 +413,81 @@ export default {
         core.store.save_edit("two", item("b"), Some(tracking(OnHold, "3", Some(8.0)))).unwrap();
         assert!(core.finish_chapter("one".into(), item("a"), chapter("4"), false).unwrap().is_saved);
         assert_eq!(tracking_on_two(), tracking(Reading, "4", Some(8.0)), "whoever reads on isn't holding it");
+    }
+
+    /// Signed in to "one" and "two", where the series `a` and `b` are linked, both at chapter 5 and without pending edits.
+    fn open_linked() -> (std::sync::Arc<Vendetta>, impl Fn(&str, &str, Option<&str>), impl Fn(&str) -> Option<String>) {
+        let core = Fixture::new().open();
+        let item = |id: &str| SeriesItem { id: id.into(), title: "The One".into(), ..Default::default() };
+        let reading = |chapter: &str| Tracking { status: TrackingStatus::Reading, chapter: Some(chapter.into()), ..Default::default() };
+        for (tracker, id) in [("one", "a"), ("two", "b")] {
+            install_tracker_with(&core, tracker, json!({ "statuses": ["reading", "completed"] }));
+            core.store.save_tracker(tracker, "1.0.0", "", "", "").unwrap();
+            core.store.save_account(tracker, &Account { id: "me".into(), name: "Me".into(), avatar: None }).unwrap();
+            core.set_tracking(tracker.into(), item(id), Some(reading("5"))).unwrap();
+            settle(&core, tracker);
+        }
+        core.link_tracker_series("one".into(), item("a"), "two".into(), item("b")).unwrap();
+        let (setter, reader) = (core.clone(), core.clone());
+        let set = move |tracker: &str, id: &str, chapter: Option<&str>| {
+            let tracking = chapter.map(reading);
+            setter.change_tracking(tracker.into(), vec![crate::TrackingChange { item: item(id), tracking }]).unwrap();
+        };
+        let chapter_on = move |tracker: &str| reader.store.library(tracker).unwrap().into_iter().next().and_then(|e| e.tracking.chapter);
+        (core, set, chapter_on)
+    }
+    /// As if all edits were sent.
+    fn settle(core: &Vendetta, tracker: &str) {
+        core.store.pending_edits(tracker).unwrap().iter().for_each(|edit| core.store.complete_edit(tracker, edit, edit.desired.as_ref()).unwrap());
+    }
+
+    #[test]
+    fn a_series_removed_from_one_tracker_stays_removed_there() {
+        let (core, set, chapter_on) = open_linked();
+        set("one", "a", None);
+        set("two", "b", Some("6"));
+        assert_eq!((chapter_on("one"), chapter_on("two")), (None, Some("6".into())));
+        assert_eq!(core.tracker_differences(None).unwrap(), [], "the user wants it this way");
+        set("one", "a", Some("6"));
+        set("two", "b", Some("7"));
+        assert_eq!(chapter_on("one").as_deref(), Some("7"), "the user added it again");
+        set("one", "a", None);
+        let item = |id: &str| SeriesItem { id: id.into(), title: "The One".into(), ..Default::default() };
+        core.link_tracker_series("two".into(), item("b"), "one".into(), item("a")).unwrap();
+        set("two", "b", Some("8"));
+        assert_eq!(chapter_on("one").as_deref(), Some("8"), "the user linked it again");
+        let removal = core.change_tracking("one".into(), vec![crate::TrackingChange { item: item("a"), tracking: None }]).unwrap().unwrap();
+        core.undo(removal).unwrap();
+        set("two", "b", Some("9"));
+        assert_eq!(chapter_on("one").as_deref(), Some("9"), "removing it was undone");
+    }
+
+    #[test]
+    fn a_series_removed_on_the_site_waits_for_the_users_decision() {
+        let (core, set, chapter_on) = open_linked();
+        settle(&core, "one");
+        core.store.replace_library("one", &[]).unwrap();
+        assert_eq!(core.removed_series("one".into()).unwrap().len(), 1, "it is linked, although nothing was read here");
+        set("two", "b", Some("6"));
+        assert_eq!(chapter_on("one"), None);
+        core.resolve_removed_series("one".into(), vec!["a".into()], false).unwrap();
+        set("two", "b", Some("7"));
+        assert_eq!(chapter_on("one"), None, "the user doesn't want it there");
+    }
+
+    #[test]
+    fn a_series_that_comes_back_has_the_progress_of_the_other_tracker() {
+        let (core, set, chapter_on) = open_linked();
+        let trackers_without = |tracker: &str, id: &str| core.trackers_without(tracker.into(), id.into()).unwrap().into_iter().map(|gone| (gone.tracker, gone.series)).collect::<Vec<_>>();
+        assert_eq!(trackers_without("one", "a"), []);
+        settle(&core, "one");
+        core.store.replace_library("one", &[]).unwrap();
+        set("two", "b", Some("8"));
+        let gone = [("one".to_owned(), "a".to_owned())];
+        assert_eq!((trackers_without("one", "a"), trackers_without("two", "b")), (gone.to_vec(), gone.to_vec()), "both pages say it");
+        core.resolve_removed_series("one".into(), vec!["a".into()], true).unwrap();
+        assert_eq!((chapter_on("one").as_deref(), chapter_on("two").as_deref()), (Some("8"), Some("8")));
+        assert_eq!(trackers_without("two", "b"), []);
     }
 
     /// The second tracker stores all fields, and the first only some of them.

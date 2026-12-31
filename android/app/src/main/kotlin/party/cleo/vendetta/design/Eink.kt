@@ -52,16 +52,14 @@ fun Modifier.available(isAvailable: Boolean, alpha: Float, isSymbol: Boolean = f
     if (isAvailable) this else alpha(if (!isEink) alpha else if (isSymbol) 0f else 0.6f)
 /** Lies above the page: with a shadow, or a line where that would be dirt. */
 fun Modifier.raised(height: Dp, shape: Shape) = if (isEink) edged(shape) else shadow(height, shape)
-/** The same for a sheet, which cuts off whatever is outside of it. This is its top. */
+/** The same for a sheet, which cuts off whatever is outside of it. This is its top. It is as wide as the screen, so its sides need no line. */
 fun Modifier.sheetEdge() = if (!isEink) this else drawBehind {
-    val (round, bottom) = 28.dp.toPx() to 4000.dp.toPx()
+    val round = 28.dp.toPx()
     val edge = Path().apply {
-        moveTo(0f, bottom)
-        lineTo(0f, round)
+        moveTo(0f, round)
         quadraticTo(0f, 0f, round, 0f)
         lineTo(size.width - round, 0f)
         quadraticTo(size.width, 0f, size.width, round)
-        lineTo(size.width, bottom)
     }
     drawPath(edge, Color.Black, style = Stroke(3.dp.toPx()))
 }

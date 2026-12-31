@@ -24,13 +24,14 @@ struct PendingChangesScreen: View {
                         }
                     }
                     .disabled(isRetrying)
-                } footer: { Text(T.library.waitingText) }
+                } footer: { Text(T.library.waitingText).muted() }
                 SwiftUI.Section { ForEach(changes, id: \.self, content: row) }
             }
             .navigationTitle(T.library.waiting)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(T.common.done) { dismiss() } } }
         }
+        .opaqueSheet()
         .task(id: library.revision) {
             let found = try? await app.core.runInBackground { [tracker] in $0.logErrors { try $0.pendingChanges(tracker: tracker.id) } }
             guard let found, !Task.isCancelled else { return }
@@ -45,8 +46,8 @@ struct PendingChangesScreen: View {
                 Cover(url: change.cover, width: Sizes.cover)
                 VStack(alignment: .leading, spacing: Sizes.lines) {
                     Text(change.title).font(.subheadline.weight(.semibold)).lineLimit(2)
-                    Text(change.text).font(.footnote).foregroundStyle(.secondary)
-                    if let reason = change.reason { Text("\(change.trackerName): \(reason)").font(.footnote).foregroundStyle(.secondary) }
+                    Text(change.text).font(.footnote).muted()
+                    if let reason = change.reason { Text("\(change.trackerName): \(reason)").font(.footnote).muted() }
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)

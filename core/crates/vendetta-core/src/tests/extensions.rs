@@ -21,6 +21,8 @@ pub(super) fn run_all_jobs(core: &Vendetta) {
 pub(super) struct MockHost {
     files: Mutex<HashMap<String, Vec<u8>>>,
     requests: Mutex<Vec<Value>>,
+    /// The urls that were asked for.
+    fetched: Mutex<Vec<String>>,
     /// The number of pages that still fail.
     failing_pages: Mutex<usize>,
     is_offline: Mutex<bool>,
@@ -37,6 +39,7 @@ pub(super) struct MockHost {
 impl Platform for MockHost {
     async fn http(&self, r: HttpRequest) -> Result<HttpResponse> {
         let body = self.files.lock().unwrap().get(&r.url).cloned();
+        self.fetched.lock().unwrap().push(r.url);
         Ok(HttpResponse { status: if body.is_some() { 200 } else { 404 }, headers: HashMap::new(), body: body.unwrap_or_default() })
     }
     async fn authorize(&self, _: String, _: String) -> Result<String> {
@@ -109,9 +112,16 @@ fn number(tag: u32, value: u64) -> Vec<u8> {
     out
 }
 fn index(key: &str, code: u64) -> Vec<u8> {
+    index_with_warning(key, code, 0)
+}
+/// The warning 3 is for sources with only mature content.
+fn index_with_warning(key: &str, code: u64, warning: u64) -> Vec<u8> {
+    index_of(PACKAGE, key, code, warning)
+}
+fn index_of(package: &str, key: &str, code: u64, warning: u64) -> Vec<u8> {
     let files = [text(2, "https://x/i.png"), text(501, &format!("https://files.example/{code}.jar"))].concat();
     let source = [number(1, 7), text(2, "One"), text(3, "en"), text(4, "https://some-scans.example")].concat();
-    let offer = [text(1, "One"), text(2, PACKAGE), bytes(3, &files), text(4, "1.6"), number(5, code), text(6, &format!("1.6.{code}")), bytes(8, &source)];
+    let offer = [text(1, "One"), text(2, package), bytes(3, &files), text(4, "1.6"), number(5, code), text(6, &format!("1.6.{code}")), number(7, warning), bytes(8, &source)];
     [text(1, "Repo"), text(3, key), bytes(101, &bytes(1, &offer.concat()))].concat()
 }
 
@@ -207,6 +217,108 @@ fn extensions_are_installed_updated_and_removed() {
         assert!(core.reading_sources(place).await.unwrap().is_empty());
         assert_eq!(files(), 0);
     });
+}
+
+#[test]
+fn a_failing_repository_leaves_the_others() {
+    const DEAD_URL: &str = "https://dead.example/index.pb";
+    let (key, host) = ("a".repeat(64), Arc::new(MockHost::default()));
+    let (core, _dir) = open(&host);
+    let place = SourceBackend::Device;
+    publish_extension(&host, &key, 1);
+    host.files.lock().unwrap().insert(DEAD_URL.into(), index_of("org.example.other", &"b".repeat(64), 1, 0));
+    block_on(async {
+        for url in [DEAD_URL, REPOSITORY_URL] {
+            core.add_extension_repository(place, url.into()).await.unwrap();
+        }
+        core.change_extension(place, PACKAGE.into(), ExtensionChange::Install).await.unwrap();
+        host.files.lock().unwrap().remove(DEAD_URL);
+        publish_extension(&host, &key, 2);
+        core.store.db().execute("UPDATE extension_repositories SET checked_at = 0", []).unwrap();
+        let fetched = || std::mem::take(&mut *host.fetched.lock().unwrap());
+        fetched();
+        assert_eq!(core.check_source_updates().await.unwrap(), 1);
+        assert_eq!(fetched(), [DEAD_URL, REPOSITORY_URL]);
+        assert_eq!(core.check_source_updates().await.unwrap(), 1);
+        assert_eq!(fetched(), [DEAD_URL], "the others are up to date");
+
+        core.set_app_options(AppOptions { updates_extensions_automatically: true, ..core.app_options().unwrap() }).unwrap();
+        assert_eq!(core.check_source_updates().await.unwrap(), 0);
+        assert_eq!(core.extensions(place, false).await.unwrap().iter().find(|e| e.is_installed).unwrap().version, "1.6.2");
+    });
+}
+
+const OTHER_REPOSITORY_URL: &str = "https://other.example/index.pb";
+/// Another repository that offers the same package with a higher number and its own signature.
+fn publish_impostor(host: &MockHost, key: &str) {
+    let mut files = host.files.lock().unwrap();
+    files.insert(OTHER_REPOSITORY_URL.into(), index(key, 9));
+    files.insert("https://files.example/9.jar".into(), key.as_bytes().to_vec());
+}
+
+#[test]
+fn a_repository_cannot_replace_the_sources_of_others() {
+    let (key, host) = ("a".repeat(64), Arc::new(MockHost::default()));
+    let (core, _dir) = open(&host);
+    let place = SourceBackend::Device;
+    publish_extension(&host, &key, 1);
+    publish_impostor(&host, &"b".repeat(64));
+    let installed = || block_on(core.extensions(place, false)).unwrap().into_iter().find(|e| e.is_installed).unwrap();
+    let change = |change| block_on(core.change_extension(place, PACKAGE.into(), change));
+    let add = |url: &str| block_on(core.add_extension_repository(place, url.into())).unwrap();
+    add(REPOSITORY_URL);
+    change(ExtensionChange::Install).unwrap();
+    // As an older version has stored it. The file tells who signed it.
+    core.store.db().execute("UPDATE extensions SET extension = json_remove(extension, '$.origin')", []).unwrap();
+    block_on(core.remove_extension_repository(place, REPOSITORY_URL.into())).unwrap();
+    add(OTHER_REPOSITORY_URL);
+    for _ in 0..2 {
+        assert!(!installed().has_update && installed().is_obsolete);
+        assert!(change(ExtensionChange::Update).is_err());
+        // Now it's known where the source comes from, but the other repository is still the first one.
+        add(REPOSITORY_URL);
+        assert!(!installed().has_update && !installed().is_obsolete);
+        block_on(core.remove_extension_repository(place, REPOSITORY_URL.into())).unwrap();
+    }
+    add(REPOSITORY_URL);
+    publish_extension(&host, &key, 2);
+    block_on(core.extensions(place, true)).unwrap();
+    assert!(installed().has_update);
+    change(ExtensionChange::Update).unwrap();
+    assert_eq!(installed().version, "1.6.2");
+
+    // A person who adds the same repository again accepts its new key.
+    block_on(core.remove_extension_repository(place, REPOSITORY_URL.into())).unwrap();
+    publish_extension(&host, &"c".repeat(64), 3);
+    add(REPOSITORY_URL);
+    change(ExtensionChange::Update).unwrap();
+    assert_eq!(installed().version, "1.6.3");
+}
+
+#[test]
+fn restoring_uses_the_repository_of_each_source() {
+    let (key, host) = ("a".repeat(64), Arc::new(MockHost::default()));
+    let place = SourceBackend::Device;
+    publish_extension(&host, &key, 1);
+    publish_impostor(&host, &"b".repeat(64));
+    let open_with = |url: &str| {
+        let (core, dir) = open(&host);
+        block_on(core.add_extension_repository(place, url.into())).unwrap();
+        (core, dir)
+    };
+    let (source, _dir) = open_with(REPOSITORY_URL);
+    block_on(source.change_extension(place, PACKAGE.into(), ExtensionChange::Install)).unwrap();
+    let restore = |url: &str| {
+        let (target, _dir) = open_with(url);
+        let failed = block_on(target.restore_backup(source.create_backup().unwrap(), None)).unwrap();
+        (failed, block_on(target.extensions(place, false)).unwrap().into_iter().find(|e| e.is_installed).map(|e| e.version))
+    };
+    assert_eq!(restore(OTHER_REPOSITORY_URL), (vec![], Some("1.6.1".into())));
+
+    source.store.db().execute("UPDATE extensions SET extension = json_remove(extension, '$.origin')", []).unwrap();
+    assert_eq!(restore(REPOSITORY_URL), (vec![], Some("1.6.1".into())), "only one repository offers it");
+    let (failed, version) = restore(OTHER_REPOSITORY_URL);
+    assert!(failed.len() == 1 && failed[0].contains("Several repositories") && version.is_none(), "{failed:?}");
 }
 
 #[test]
@@ -307,9 +419,12 @@ fn series_migrate_to_another_source() {
     let new = SourceLink { source: "7".into(), source_name: "One".into(), manga: "/m/1".into(), ..old("A") };
     let go = |id: &str, keeps| core.migrate_series(t(), place, "gone".into(), vec![SeriesMigration { series: id.into(), link: new.clone() }], keeps).unwrap();
     go("1", true);
-    go("2", false);
+    let step = go("2", false);
     let names = |id: &str| core.source_links(t(), id.into()).unwrap().into_iter().map(|l| l.source).collect::<Vec<_>>();
     assert_eq!((names("1"), names("2")), (vec!["7".to_owned(), "gone".to_owned()], vec!["7".to_owned()]));
+    assert_eq!(step.label(), "Moved 1 series");
+    core.undo(step).unwrap();
+    assert_eq!((names("1").len(), names("2")), (2, vec!["gone".to_owned()]), "only that one goes back");
 }
 
 #[test]
@@ -360,9 +475,32 @@ fn downloads_run_fail_and_are_cleaned_up() {
     assert_eq!((states().len(), folders()), (1, 0));
     core.download_chapters(t(), item.clone(), vec![chapter("2")]).unwrap();
     run();
-    assert_eq!(core.finished_downloads().unwrap(), crate::ReadDownloads { chapter_count: 1, size: 9 });
+    assert_eq!(core.finished_downloads().unwrap(), Some(crate::RemovableDownloads { chapter_count: 1, size: 9 }));
+
+    let not_in_library = || core.downloads_not_in_library().unwrap().map_or(0, |d| d.chapter_count);
+    let track = |tracker: &str, item: &SeriesItem, is_reading: bool| {
+        let tracking = is_reading.then(|| crate::Tracking { status: crate::TrackingStatus::Reading, ..Default::default() });
+        core.set_tracking(tracker.into(), item.clone(), tracking).unwrap();
+    };
+    let other = SeriesItem { id: "other".into(), title: "B".into(), ..Default::default() };
+    assert_eq!(not_in_library(), 0, "without a library, as after signing out");
+    track("t", &item, true);
+    track("t", &other, true);
+    assert_eq!(not_in_library(), 0);
+    track("t", &item, false);
+    assert_eq!(not_in_library(), 1);
+    let same = SeriesItem { id: "same".into(), title: "A".into(), ..Default::default() };
+    core.store.link_series(("t", &item), (crate::all_sources::BUILT_IN, &same)).unwrap();
+    track(crate::all_sources::BUILT_IN, &same, true);
+    assert_eq!(not_in_library(), 0, "in the library of another tracker");
+    track(crate::all_sources::BUILT_IN, &same, false);
+    core.remove_downloads_not_in_library().unwrap();
+    assert_eq!((states().len(), folders(), not_in_library()), (1, 0, 0));
+
+    core.download_chapters(t(), item.clone(), vec![chapter("2")]).unwrap();
+    run();
     core.remove_finished_downloads().unwrap();
-    assert_eq!((states().len(), folders(), core.finished_downloads().unwrap().chapter_count), (1, 0, 0));
+    assert_eq!((states().len(), folders(), core.finished_downloads().unwrap()), (1, 0, None));
     core.download_ahead(t(), item.clone(), vec![chapter("5"), chapter("4"), chapter("3"), chapter("2")], "c3".into()).unwrap();
     assert_eq!(states().into_iter().map(|s| s.0).collect::<Vec<_>>(), ["c3", "c4"]);
     core.remove_downloads(None, None, vec![]).unwrap();
@@ -400,6 +538,48 @@ fn with_source(host: &Arc<MockHost>) -> (Arc<Vendetta>, tempfile::TempDir) {
 }
 fn reading(chapter: &str) -> Option<Tracking> {
     Some(serde_json::from_value(json!({ "status": "reading", "chapter": chapter })).unwrap())
+}
+
+#[test]
+fn installed_but_hidden_sources_are_not_called_missing() {
+    let home = |core: &Vendetta| {
+        let page = block_on(core.fetch_page(BUILT_IN.into(), PageRef { id: "home".into(), title: None, params: HashMap::new() })).unwrap();
+        page.sections.into_iter().rev().take(2).filter_map(|s| match s.component {
+            Some(Component::Text(text)) => text.title,
+            Some(Component::Buttons(set)) => Some(format!("{:?}", set.buttons.into_iter().map(|b| b.action).collect::<Vec<_>>())),
+            _ => None,
+        }).collect::<Vec<_>>()
+    };
+    let search = |core: &Vendetta| {
+        let error = block_on(core.search(BUILT_IN.into(), "a".into(), HashMap::new(), None)).unwrap_err();
+        let details = describe_error(error.clone());
+        (error, details.title, details.suggested_action.unwrap().target)
+    };
+    let hidden = |reason| CoreError::NoSources { hidden: Some(reason) };
+    let title = "All Sources Are Hidden".to_owned();
+
+    let host = Arc::new(MockHost::default());
+    let (core, _dir) = open(&host);
+    assert_eq!(home(&core), ["[AddTracker, OpenSources]", "Welcome to Vendetta"]);
+    assert_eq!(search(&core), (CoreError::NoSources { hidden: None }, "No Sources Yet".into(), RecoveryTarget::Sources));
+
+    let (core, _dir) = with_source(&host);
+    assert_eq!(home(&core).len(), 0, "the source is shown");
+    let options = core.app_options().unwrap();
+    for changed in [AppOptions { hidden_sources: vec!["7".into()], ..options.clone() }, AppOptions { source_languages: vec!["fr".into()], ..options }] {
+        core.set_app_options(changed).unwrap();
+        assert_eq!(home(&core), ["[OpenSources]", &title]);
+        assert_eq!(search(&core), (hidden(HiddenSources::NotSelected), title.clone(), RecoveryTarget::Sources));
+    }
+
+    let (core, _dir) = open(&host);
+    host.files.lock().unwrap().insert(REPOSITORY_URL.into(), index_with_warning(&"a".repeat(64), 1, 3));
+    block_on(core.add_extension_repository(SourceBackend::Device, REPOSITORY_URL.into())).unwrap();
+    block_on(core.change_extension(SourceBackend::Device, PACKAGE.into(), ExtensionChange::Install)).unwrap();
+    assert_eq!(home(&core), ["[OpenMatureContentSetting]", &title]);
+    assert_eq!(search(&core), (hidden(HiddenSources::Mature), title, RecoveryTarget::MatureContentSetting));
+    core.set_mature_content(true).unwrap();
+    assert_eq!(home(&core).len(), 0);
 }
 
 #[test]
@@ -1037,7 +1217,7 @@ fn latest_chapter_comes_from_sources_without_tracker_data() {
         let entries: Vec<_> = core.store.library("t").unwrap().into_iter().map(|mut e| { if e.item.id == "silent" { e.item.chapter = None }; e }).collect();
         core.store.replace_library("t", &entries).unwrap();
         assert_eq!(chapters(), expected("2", 1));
-        assert_eq!(core.notified_chapters("t").unwrap()["silent"], 2.0);
+        assert_eq!(core.notified_chapters("t").unwrap()["silent"], crate::library::volumes::KnownChapter::Number(2.0));
     });
 }
 

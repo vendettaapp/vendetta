@@ -8,8 +8,13 @@ use serde_json::Value;
 use crate::error::Result;
 use super::*;
 
+pub(super) fn parse(contents: &Contents) -> Result<Option<ImportedLibrary>> {
+    let Contents::Zip(data) = contents else { return Ok(None) };
+    Ok(read_archive(data)?.map(|lists| parse_library(&lists)))
+}
+
 /// The JSON lists that the import uses, by name. `None` if the file is from another app.
-pub(super) fn read_archive(data: &[u8]) -> Result<Option<HashMap<String, Value>>> {
+fn read_archive(data: &[u8]) -> Result<Option<HashMap<String, Value>>> {
     let mut zip = zip::ZipArchive::new(Cursor::new(data)).map_err(|_| unknown_format())?;
     let mut remaining_bytes = MAX_UNPACKED_BYTES;
     let mut lists = HashMap::new();
@@ -28,7 +33,7 @@ pub(super) fn read_archive(data: &[u8]) -> Result<Option<HashMap<String, Value>>
     Ok((lists.contains_key("history") || lists.contains_key("favourites")).then_some(lists))
 }
 
-pub(super) fn parse_kotatsu(lists: &HashMap<String, Value>) -> ImportedLibrary {
+fn parse_library(lists: &HashMap<String, Value>) -> ImportedLibrary {
     let list = |name: &str| lists.get(name).and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
     let mut names: Vec<_> = list("categories").iter().filter_map(|c| Some((c["sort_key"].as_i64()?, c["category_id"].as_i64()?, non_empty_text(&c["title"])?))).collect();
     names.sort();
@@ -93,5 +98,5 @@ pub(super) fn parse_kotatsu(lists: &HashMap<String, Value>) -> ImportedLibrary {
     }
     let created_at = lists.get("index").and_then(|i| i[0]["created_at"].as_i64().or(i["created_at"].as_i64())).map(|t| t / 1000);
     let series = order.iter().filter_map(|id| series_by_id.remove(id)).collect();
-    ImportedLibrary { app: "Kotatsu", created_at, series, categories: names.into_iter().map(|(_, _, n)| n).collect() }
+    ImportedLibrary { app: "Kotatsu", created_at, series, categories: names.into_iter().map(|(_, _, n)| n).collect(), ..Default::default() }
 }

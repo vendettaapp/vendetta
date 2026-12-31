@@ -61,6 +61,6 @@ struct RefreshProblemsScreen: View {
                 }
                 .buttonStyle(.plain)
             }
-        } header: { Text(problem.sourceName) } footer: { Text(problem.reason) }
+        } header: { Text(problem.sourceName).muted() } footer: { Text(problem.reason).muted() }
     }
 }

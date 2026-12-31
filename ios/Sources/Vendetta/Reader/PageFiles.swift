@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import VendettaCore
 
@@ -8,10 +7,7 @@ extension PageLoader {
     nonisolated static func path(_ file: String) -> URL { file.hasPrefix("/") ? URL(filePath: file) : folder.appending(path: file) }
 
     /// The path for a copy without hidden parts. Downloaded pages aren't changed themselves.
-    nonisolated static func erasedCopyPath(_ file: String, _ name: String) -> URL {
-        let prefix = file.hasPrefix("/") ? SHA256.hash(data: Data(URL(filePath: file).pathComponents.suffix(4).joined(separator: "/").utf8)).map { String(format: "%02x", $0) }.joined() : file
-        return folder.appending(path: "\(prefix)-\(name)")
-    }
+    nonisolated static func erasedCopyPath(_ file: String, _ name: String) -> URL { folder.appending(path: erasedCopyFileName(page: file, copyName: name)) }
 
     @concurrent
     nonisolated static func write(_ data: Data, to path: URL) async throws {

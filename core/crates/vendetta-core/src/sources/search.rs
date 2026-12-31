@@ -134,7 +134,7 @@ impl Vendetta {
                 continue;
             }
             if !libraries.contains_key(&job.tracker) {
-                let read_chapters = self.store.library(&job.tracker)?.into_iter().map(|e| (e.item.id, e.tracking.chapter)).collect();
+                let read_chapters = self.store.library(&job.tracker)?.into_iter().map(|e| (e.item.id.clone(), e.last_read_chapter().cloned())).collect();
                 libraries.insert(job.tracker.clone(), read_chapters);
             }
             let read = libraries[&job.tracker].get(&job.series).cloned().flatten();
@@ -178,7 +178,7 @@ impl Vendetta {
     fn series_without_source(&self, tracker: &str) -> Result<BTreeMap<(String, String), SeriesItem>> {
         let (mut linked, mut items) = (HashSet::new(), HashMap::new());
         for owner in if tracker == BUILT_IN { self.library_tracker_ids()? } else { vec![tracker.to_owned()] } {
-            linked.extend(self.store.all_source_links(&owner)?.into_iter().map(|(series, _)| (owner.clone(), series)));
+            linked.extend(self.store.series_with_links(&owner)?.into_iter().map(|series| (owner.clone(), series)));
             items.extend(self.store.library(&owner)?.into_iter().map(|e| ((owner.clone(), e.item.id.clone()), e.item)));
         }
         let mut unlinked = BTreeMap::new();
@@ -195,13 +195,13 @@ impl Vendetta {
     /// Runs a search job. Returns whether a source was linked.
     pub(crate) async fn run_source_search(&self, job: &mut Job) -> Result<bool> {
         let mut search: SourceSearchJob = job.parse_data()?;
-        if self.source_links(job.tracker.clone(), job.series.clone())?.is_empty() {
+        if self.store.source_links(&job.tracker, &job.series)?.is_empty() {
             search.link = self.find_certain_link(&self.series_query(&job.tracker, &job.series, vec![search.item.title.clone()])?, None).await?.map(|(link, _)| link);
         }
         job.done_at = Some(now());
         job.data = serde_json::to_string(&search).map_err(CoreError::internal)?;
         // The user may have stopped the search or chosen a source meanwhile.
-        if self.store.save_job(job)? && let Some(link) = search.link && self.source_links(job.tracker.clone(), job.series.clone())?.is_empty() {
+        if self.store.save_job(job)? && let Some(link) = search.link && self.store.source_links(&job.tracker, &job.series)?.is_empty() {
             self.save_source_link(job.tracker.clone(), job.series.clone(), &link)?;
             return Ok(true);
         }

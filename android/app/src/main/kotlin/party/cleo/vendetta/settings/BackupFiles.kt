@@ -12,11 +12,11 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import party.cleo.vendetta.app.AppModel
+import party.cleo.vendetta.app.Dates
 import party.cleo.vendetta.app.Demo
 import party.cleo.vendetta.app.Logbook
 import party.cleo.vendetta.app.T
@@ -24,8 +24,10 @@ import party.cleo.vendetta.app.VendettaApp
 import party.cleo.vendetta.app.app
 import party.cleo.vendetta.app.detail
 import party.cleo.vendetta.app.failure
+import party.cleo.vendetta.app.log
 import party.cleo.vendetta.app.logErrors
 import party.cleo.vendetta.app.logText
+import party.cleo.vendetta.core.FolderFile
 import party.cleo.vendetta.core.LogArea
 import party.cleo.vendetta.core.LogLevel
 
@@ -46,7 +48,6 @@ internal fun <F> replaceFiles(old: List<F>, create: () -> F, write: (F) -> Unit,
 object BackupFolder {
     const val TYPE = "application/gzip"
     private val key get() = Demo.key("backup folder")
-    private val backupNamePattern = Regex("""Vendetta \d{4}-\d\d-\d\d \d\d\.\d\d\.gz""")
     /** What the folder adds to the name of a second file with the same one, before or after ".gz". */
     private val counterPattern = Regex(""" \(\d+\)""")
     private val preferences = VendettaApp.context.getSharedPreferences("app", Context.MODE_PRIVATE)
@@ -72,15 +73,25 @@ object BackupFolder {
 
     /** Creates a backup when one is due. */
     fun createBackupIfDue(app: AppModel) {
-        app.scope.launch { failure { if (app.runInBackground { createLocalBackupIfDue() } != null) copyToCustomFolder(app) }?.let { Logbook.add(LogLevel.PROBLEM, LogArea.BACKUPS, "The automatic backup failed: ${it.logText}") } }
+        app.scope.launch {
+            failure { if (app.runInBackground { createLocalBackupIfDue() } != null) copyToCustomFolder(app) }?.let { Logbook.add(LogLevel.PROBLEM, LogArea.BACKUPS, "The automatic backup failed: ${it.logText}") }
+            // Also without a new one, because the last copy may have failed.
+            failure { withContext(Dispatchers.IO) { app.core.copyBackupToServer(Dates.clock) } }?.log()
+        }
+    }
+    /** After a new backup, or when the copies have to be made again. */
+    suspend fun copyOutside(app: AppModel) {
+        copyToCustomFolder(app)
+        withContext(Dispatchers.IO) { app.core.copyBackupToServer(Dates.clock) }
     }
 
-    /** Copies the latest regular backup to the folder. As many stay there as in the app. */
+    /** Copies the latest regular backup to the folder. As many of each library stay there as in the app. */
     suspend fun copyToCustomFolder(app: AppModel) = withContext(Dispatchers.IO) {
         val folder = folder ?: return@withContext
         val newest = app.core.latestRegularBackup() ?: return@withContext
-        val name = name(newest.createdAt)
+        var name = ""
         val error = failure {
+            name = app.core.folderCopyName(newest.createdAt, Dates.clock)
             val backup = app.core.exportBackup(newest.createdAt)
             var copy: Uri? = null
             val old = children(folder).filter { it.nameWithoutCounter == name }.map { it.address }
@@ -99,9 +110,8 @@ object BackupFolder {
         app.core.logErrors { recordBackupCopy(error) }
         if (error != null) return@withContext Logbook.add(LogLevel.PROBLEM, LogArea.BACKUPS, "The backup couldn't be copied to the chosen folder: ${error.logText}")
         failure {
-            // Only deletes backups that the app has made. Their names use the local time, which can go back when traveling.
-            val others = children(folder).filter { backupNamePattern.matches(it.nameWithoutCounter) && it.nameWithoutCounter != name }.sortedByDescending { it.changed }
-            others.drop(max(AppSettings.options.maxBackupCount.toInt() - 1, 0)).forEach { DocumentsContract.deleteDocument(files, it.address) }
+            val copies = children(folder)
+            app.core.outdatedFolderCopies(copies.map { FolderFile(it.name, it.changed) }, name).forEach { DocumentsContract.deleteDocument(files, copies[it.toInt()].address) }
         }?.let { Logbook.add(LogLevel.WARNING, LogArea.BACKUPS, "Old copies of backups couldn't be deleted: ${it.logText}") }
     }
 

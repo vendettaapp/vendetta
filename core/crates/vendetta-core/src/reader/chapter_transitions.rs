@@ -25,10 +25,10 @@ pub enum ChapterTransition {
     Line,
 }
 
-#[uniffi::export]
 impl ReaderOptions {
-    /// The transition to show, or none if the next chapter follows directly. `missing` is the number of missing chapters in between, `are_ready` whether the pages of both chapters are loaded.
-    pub fn chapter_transition(&self, mode: ReaderMode, missing_count: u32, are_both_loaded: bool) -> Option<ChapterTransition> {
+    /// The transition to show, or none if the next chapter follows directly. `missing_count` is how many chapters are missing
+    /// in between, `are_both_loaded` whether the pages of both are.
+    pub(crate) fn chapter_transition(&self, mode: ReaderMode, missing_count: u32, are_both_loaded: bool) -> Option<ChapterTransition> {
         match self.chapter_transitions {
             // The user has to know about missing chapters, loading and errors.
             _ if missing_count > 0 || !are_both_loaded => Some(ChapterTransition::Card),
@@ -37,7 +37,11 @@ impl ReaderOptions {
             ChapterTransitionStyle::Off => None,
         }
     }
-    /// The notice at the start of a chapter if no transition is shown. `last` is the group of the previous chapter, `group` that of this one.
+}
+
+#[uniffi::export]
+impl ReaderOptions {
+    /// The notice at the start of a chapter if no transition is shown, with the groups of both chapters if they differ.
     pub fn chapter_start_notice(&self, mode: ReaderMode, chapter: String, previous_group: Option<String>, group: Option<String>) -> Option<ReaderNotice> {
         self.chapter_transition(mode, 0, true).is_none().then(|| ReaderNotice::ChapterStarted { chapter: chapter_start_text(chapter, previous_group, group) })
     }

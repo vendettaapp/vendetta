@@ -1,17 +1,22 @@
 //! Backup files with the user's data, to move to another phone or to restore an earlier state.
 //! They never contain logins: a person who gets the file can see the library, but can't act for the user.
 
+pub(crate) mod account_import;
 pub(crate) mod changed_series;
 pub(crate) mod failed_backups;
+pub(crate) mod folder_copies;
 pub(crate) mod import;
 pub(crate) mod local_backups;
+pub(crate) mod mihon_export;
 pub(crate) mod other_apps;
 pub(crate) mod parts;
-mod sealing;
+pub(crate) mod sealing;
+pub(crate) mod set_aside;
 mod settings;
+pub(crate) mod webdav;
 
-use std::collections::HashSet;
-use std::io::{Read, Write};
+use std::collections::{BTreeMap, HashSet};
+use std::io::{BufWriter, Read};
 
 use flate2::{Compression, read::GzDecoder, write::GzEncoder};
 use serde::{Deserialize, Serialize};
@@ -22,21 +27,24 @@ use crate::backup::parts::{BackupCounts, BackupPart, BackupPartSummary};
 use crate::backup::local_backups::WayBack;
 use crate::browse::page_layout;
 use crate::error::{CoreError, Result};
+use crate::library::category_options::CategoryOptions;
 use crate::library::history::ChapterProgress;
 use crate::library::organization::{Bookmark, CategoryRule, GroupChoice};
+use crate::library::text_search::NameKey;
 use crate::log::LogArea;
 use crate::model::SeriesItem;
 use crate::reader::favorites::FavoritePage;
 use crate::reader::hidden_pages::HiddenPage;
 use crate::reader::page_marks::PageMark;
+use crate::reader::page_rebuilder::SavedPages;
 use crate::series::custom_covers::CustomCover;
 use crate::series::options::SeriesOptions;
 use crate::settings::MATURE_CONTENT;
 use crate::settings::app::APP_PREFIX;
 use crate::settings::layers::READER_PREFIX;
 use crate::settings::themes::THEMES_KEY;
-use crate::sources::extensions::InstalledExtension;
-use crate::sources::{ExtensionChange, SourceLink, SourceBackend};
+use crate::sources::extensions::ExtensionOrigin;
+use crate::sources::{SourceLink, SourceBackend};
 use crate::store::{ReadingRow, now};
 use crate::t;
 use crate::trackers::setting_keys;
@@ -46,6 +54,12 @@ const FORMAT: &str = "vendetta-backup";
 const VERSION: u32 = 2;
 /// The limit for all backups after unpacking, because a small compressed file can expand to any size.
 const MAX_UNPACKED_BYTES: u64 = 256 << 20;
+
+/// The size of the largest file that can be a backup or a list. The apps check it before they read a file into memory.
+#[uniffi::export]
+pub fn max_backup_file_bytes() -> u64 {
+    MAX_UNPACKED_BYTES
+}
 /// The year 2100. Damaged files can contain times that no calendar has.
 const LATEST_TIME: i64 = 4_102_444_800;
 /// The limit for the reading time of one row, so that the sum of all rows can't overflow.
@@ -62,6 +76,9 @@ pub(crate) struct Backup {
     extension_repositories: Vec<RepositoryRow>,
     /// Package names.
     extensions: Vec<String>,
+    /// Where the extensions come from, by package. Missing in old backups.
+    #[serde(default)]
+    extension_origins: BTreeMap<String, ExtensionOrigin>,
     settings: Vec<(String, String)>,
     /// Scope, key and JSON value of each option of the app and the reader. Version 1 had one JSON text for each of the two in `settings`.
     #[serde(default)]
@@ -69,6 +86,13 @@ pub(crate) struct Backup {
     app_settings: Vec<(String, String, String)>,
     #[serde(flatten)]
     pub tables: BackupTables,
+}
+/// The fields that are checked before the rest of a backup is parsed.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct BackupHeader {
+    format: Value,
+    version: Value,
 }
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct TrackerRow {
@@ -110,6 +134,7 @@ pub struct BackupTables {
     pub comment_series: Vec<CommentSeriesRow>,
     pub favorite_pages: Vec<FavoritePageRow>,
     pub page_marks: Vec<PageMarkRow>,
+    pub rebuilt_pages: Vec<RebuiltPagesRow>,
     /// Reader options of single series.
     #[serde(rename = "own_settings")]
     pub series_settings: Vec<SettingRow>,
@@ -165,6 +190,14 @@ pub struct PageMarkRow {
     pub pages: u32,
     pub page: u32,
     pub mark: PageMark,
+}
+/// Pages that the user joined or split.
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
+pub struct RebuiltPagesRow {
+    pub tracker: String,
+    pub series: String,
+    pub chapter: String,
+    pub pages: SavedPages,
 }
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct FavoritePageRow {
@@ -250,6 +283,8 @@ pub struct CategoryRow {
     pub series: Vec<String>,
     #[serde(default)]
     pub rule: CategoryRule,
+    #[serde(default)]
+    pub options: CategoryOptions,
 }
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct GroupRuleRow {
@@ -294,14 +329,14 @@ pub(crate) fn parse_backup(data: &[u8]) -> Result<Backup> {
     if unpacked_bytes as u64 > MAX_UNPACKED_BYTES {
         return Err(CoreError::plugin(t::backup::THIS_BACKUP_IS_TOO_LARGE.get()));
     }
-    let value: Value = serde_json::from_str(&text).map_err(|_| not_a_backup())?;
-    if value["format"] != FORMAT {
+    let header: BackupHeader = serde_json::from_str(&text).map_err(|_| not_a_backup())?;
+    if header.format != FORMAT {
         return Err(not_a_backup());
     }
-    if value["version"].as_u64().is_none_or(|v| v > u64::from(VERSION)) {
+    if header.version.as_u64().is_none_or(|v| v > u64::from(VERSION)) {
         return Err(CoreError::plugin(t::backup::THIS_BACKUP_IS_FROM_A_NEWER.get()));
     }
-    let mut backup: Backup = serde_json::from_value(value).map_err(|e| CoreError::plugin(t::backup::damaged(e)))?;
+    let mut backup: Backup = serde_json::from_str(&text).map_err(|e| CoreError::plugin(t::backup::damaged(e)))?;
     backup.created_at = possible_time(backup.created_at);
     backup.tables.limit_times();
     Ok(backup)
@@ -347,6 +382,7 @@ impl Vendetta {
         let mut tables = self.store.export_tables()?;
         self.embed_cover_images(&mut tables.covers);
         self.embed_page_images(&mut tables.favorite_pages);
+        let extensions = self.store.extensions()?;
         let backup = Backup {
             format: FORMAT.to_owned(),
             version: VERSION,
@@ -354,14 +390,16 @@ impl Vendetta {
             trackers,
             repositories: self.store.repositories()?.into_iter().map(|r| RepositoryRow { url: r.url, key: r.key }).collect(),
             extension_repositories: self.store.extension_repositories()?.into_iter().map(|r| RepositoryRow { url: r.url, key: Some(r.key) }).collect(),
-            extensions: self.store.extensions()?.into_iter().map(|e: InstalledExtension| e.package).collect(),
+            extensions: extensions.iter().map(|e| e.package.clone()).collect(),
+            extension_origins: extensions.into_iter().filter_map(|e| Some((e.package, e.origin?))).collect(),
             settings,
             app_settings: self.app_and_reader_settings()?,
             tables,
         };
-        let mut file = GzEncoder::new(vec![], Compression::default());
-        file.write_all(&serde_json::to_vec(&backup).map_err(CoreError::internal)?)?;
-        Ok(file.finish()?)
+        // The JSON of a large library is more than ten times as large as the file, so it is never in memory as a whole.
+        let mut file = BufWriter::with_capacity(1 << 16, GzEncoder::new(vec![], Compression::new(3)));
+        serde_json::to_writer(&mut file, &backup).map_err(CoreError::internal)?;
+        Ok(file.into_inner().map_err(CoreError::internal)?.finish()?)
     }
     /// The settings that the user changed, except for those of the app and the reader. The keys are listed explicitly, so that no login gets into a backup.
     fn changed_settings(&self, trackers: &[TrackerRow]) -> Result<Vec<(String, String)>> {
@@ -387,7 +425,7 @@ impl Vendetta {
         let (mut library, restricted) = (self.library(tracker.clone())?, self.restricted_series()?);
         // Everyone can read a CSV file, so locked series are left out.
         library.retain(|e| !std::iter::once(&e.item.id).chain(&e.other_ids).any(|id| self.is_locked(&restricted, &tracker, id)));
-        library.sort_by_cached_key(|e| e.item.title.to_lowercase());
+        library.sort_by_cached_key(|e| NameKey::of_title(&e.item.title));
         let scale = self.trackers()?.into_iter().find(|t| t.id == tracker).and_then(|t| t.tracking?.score);
         Ok(other_apps::csv::write_csv(&library, scale.map_or(10.0, |s| s.max)).into_bytes())
     }
@@ -493,11 +531,13 @@ impl Vendetta {
     fn count_contents(&self, backup: &Backup) -> Result<(BackupCounts, BackupCounts, u32)> {
         let tables = &backup.tables;
         let contents = BackupCounts {
-            series_count: tables.library.len() as u32,
+            series_count: tables.count_series(|_| true),
+            library_count: tables.library.iter().map(|row| &row.tracker).collect::<HashSet<_>>().len() as u32,
             read_chapter_count: (tables.history.iter().filter(|h| h.reading.is_finished).count() + tables.chapter_marks.iter().filter(|m| m.finished).count()) as u32,
             source_link_count: tables.links.len() as u32,
             bookmark_count: tables.bookmarks.len() as u32,
-            category_count: tables.categories.len() as u32,
+            category_count: tables.categories.iter().map(|c| &c.name).collect::<HashSet<_>>().len() as u32,
+            row_count: (tables.library.len() + tables.categories.len()) as u32,
         };
         let (additions, skipped_count) = self.store.preview_import(tables, self.library_filter(backup)?)?;
         Ok((contents, additions, skipped_count))
@@ -537,17 +577,26 @@ impl Vendetta {
             if self.store.extensions()?.iter().any(|existing| existing.package == *package) {
                 continue;
             }
-            if let Err(e) = self.change_extension(device, package.clone(), ExtensionChange::Install).await {
+            if let Err(e) = self.restore_extension(package, backup.extension_origins.get(package)).await {
                 failed.push(format!("{}: {e}", package.rsplit('.').next().unwrap_or(package)));
             }
         }
-        Ok(())
+        // Jobs may have been waiting for these extensions.
+        self.store.clear_backoff(None)
+    }
+    async fn restore_extension(&self, package: &str, origin: Option<&ExtensionOrigin>) -> Result<()> {
+        let extensions = self.device_extensions()?;
+        if origin.is_none() && extensions.has_several_origins(package)? {
+            return Err(CoreError::plugin(t::backup::SEVERAL_REPOSITORIES.get()));
+        }
+        extensions.install(package, origin).await
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write;
     use crate::tests::Fixture;
     use crate::{AppOptions, ReaderMode, ReaderScope, TrackingStatus};
     use futures::executor::block_on;
@@ -574,6 +623,7 @@ mod tests {
         }
         source.reorder_categories(t(), vec!["First".into(), "Second".into()]).unwrap();
         source.set_category_membership(t(), "First".into(), vec!["a".into()], true).unwrap();
+        source.change_category(t(), "First".into(), "checksChapters".into(), crate::FormValue::Toggle { is_on: false }).unwrap();
         let link = |manga: &str| SourceLink { backend: SourceBackend::Device, source: "1".into(), source_name: "S".into(), manga: manga.into(), title: "T".into(), cover: None, detail: None };
         for manga in ["x", "y"] {
             source.link_source(t(), "a".into(), link(manga)).unwrap();
@@ -596,7 +646,7 @@ mod tests {
         GzDecoder::new(file.as_slice()).read_to_string(&mut text).unwrap();
         assert!(!text.contains("password") && !text.contains("Someone"));
         let count = |core: &Vendetta| core.count_contents(&parse_backup(&file).unwrap()).unwrap();
-        let contents = BackupCounts { series_count: 1, read_chapter_count: 1, source_link_count: 2, bookmark_count: 1, category_count: 2 };
+        let contents = BackupCounts { series_count: 1, library_count: 1, read_chapter_count: 1, source_link_count: 2, bookmark_count: 1, category_count: 2, row_count: 3 };
         assert_eq!(count(&source), (contents, BackupCounts::default(), 0), "this device has everything already");
 
         let third_device = Fixture::new();
@@ -607,13 +657,14 @@ mod tests {
 
         let target = target_device.open();
         let tables_before = target.store.export_tables().unwrap();
-        assert_eq!(count(&target), (contents, contents, 0), "the other device has nothing yet");
+        assert_eq!(count(&target), (contents, BackupCounts { library_count: 0, ..contents }, 0), "the other device has nothing yet");
         assert_eq!(target.store.export_tables().unwrap(), tables_before, "describing a backup changes nothing");
         for _ in 0..2 {
             assert_eq!(block_on(target.restore_backup(file.clone(), None)).unwrap(), Vec::<String>::new());
             assert_eq!(target.store.export_tables().unwrap(), source.store.export_tables().unwrap(), "restoring twice changes nothing");
         }
         assert_eq!(target.trackers().unwrap().len(), 2);
+        assert!(target.store.category_options("test", "First").unwrap().skips_checks);
         assert_eq!(target.source_links(t(), "a".into()).unwrap()[0].manga, "y", "the preferred source stays first");
         let options = target.app_options().unwrap();
         assert_eq!((options.columns, options.uses_app_lock), (4, false));
@@ -639,7 +690,7 @@ mod tests {
             let (_, additions, skipped_count) = target.count_contents(&parse_backup(&file).unwrap()).unwrap();
             (additions, skipped_count)
         };
-        assert_eq!(count_additions(), (BackupCounts { series_count: 2, read_chapter_count: 2, ..Default::default() }, 0));
+        assert_eq!(count_additions(), (BackupCounts { series_count: 2, read_chapter_count: 2, row_count: 2, ..Default::default() }, 0));
         let details = || target.describe_backup(file.clone()).unwrap().parts.into_iter().map(|p| p.detail).collect::<Vec<_>>();
         assert_eq!(details(), ["3 series\nAdds: 2 series.", "2 read chapters\nAdds: 2 read chapters.", t::backup::REPLACES_SETTINGS.get()], "it has no bookmarks and sources");
 
@@ -648,6 +699,34 @@ mod tests {
         assert!(target.describe_backup(file.clone()).unwrap().note.starts_with("2 series stay out"));
         block_on(target.restore_backup(file, None)).unwrap();
         assert_eq!(target.library(t()).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_series_on_several_trackers_counts_once() {
+        let (source_device, target_device) = (Fixture::new(), Fixture::new());
+        let source = source_device.open();
+        let on = |core: &Vendetta, tracker: &str, id: &str, title: &str| {
+            let item = SeriesItem { id: id.into(), title: title.into(), ..Default::default() };
+            core.store.save_edit(tracker, item, Some(tracking("5"))).unwrap();
+        };
+        for (tracker, id, title) in [("one", "1", "A"), ("one", "2", "Joined"), ("one", "3", "B"), ("two", "a", "a!"), ("two", "b", "Under another name")] {
+            on(&source, tracker, id, title);
+        }
+        source.store.link_series(("one", &item("2")), ("two", &item("b"))).unwrap();
+        for tracker in ["one", "two"] {
+            source.add_category(tracker.into(), "Weekend".into()).unwrap();
+        }
+        let file = source.create_backup().unwrap();
+        let target = target_device.open();
+        on(&target, "one", "1", "A");
+        let details = || target.describe_backup(file.clone()).unwrap();
+        assert_eq!(details().parts[0].detail, "3 series in 2 libraries · 1 category\nAdds: 2 series · 1 category.");
+        for (id, title) in [("2", "Joined"), ("3", "B")] {
+            on(&target, "one", id, title);
+        }
+        target.add_category("one".into(), "Weekend".into()).unwrap();
+        assert_eq!((details().parts[0].detail.as_str(), details().note.as_str()), ("3 series in 2 libraries · 1 category", ""), "nothing new to see, but the other tracker gets its part");
+        assert_eq!(crate::store::count_series(&std::path::Path::new(&source_device.data()).join("vendetta.db")).unwrap(), (3, 2), "also for a library that isn't open");
     }
 
     #[test]
@@ -723,6 +802,41 @@ mod tests {
         }
     }
 
+    /// Damage inside the packed content gets past the checksum if another program packed it again.
+    #[test]
+    fn damaged_files_crash_nothing_and_change_nothing() {
+        let fixture = Fixture::new();
+        let core = fixture.open();
+        core.set_tracking("test".into(), item("a"), Some(tracking("5"))).unwrap();
+        core.record_reading("test".into(), item("a"), reading("c5", true), 60).unwrap();
+        let backup = core.create_backup().unwrap();
+        let pack = |data: &[u8]| {
+            let mut file = GzEncoder::new(vec![], Compression::fast());
+            file.write_all(data).unwrap();
+            file.finish().unwrap()
+        };
+        for file in [backup, crate::backup::other_apps::tests::mihon_file()] {
+            for length in 0..file.len() {
+                assert!(core.describe_backup(file[..length].to_vec()).is_err() && core.open_import(file[..length].to_vec()).is_err_and(|e| !e.to_string().is_empty()));
+            }
+            let mut content = vec![];
+            GzDecoder::new(file.as_slice()).read_to_end(&mut content).unwrap();
+            for i in 0..content.len() {
+                for change in [1, 0x40, 0xff] {
+                    content[i] ^= change;
+                    let damaged = pack(&content);
+                    let _ = core.describe_backup(damaged.clone());
+                    if let Ok(import) = core.open_import(damaged) {
+                        let _ = (import.summary(), import.series());
+                    }
+                    content[i] ^= change;
+                }
+            }
+        }
+        let library = core.library("test".into()).unwrap();
+        assert_eq!((library.len(), library[0].tracking.chapter.as_deref()), (1, Some("5")));
+    }
+
     #[test]
     fn impossible_times_are_limited() {
         let (fixture, t) = (Fixture::new(), || "test".to_owned());
@@ -748,7 +862,7 @@ mod tests {
             let is_possible = |time: i64| (0..=LATEST_TIME).contains(&time);
             assert!(is_possible(core.describe_backup(file.clone()).unwrap().created_at));
             block_on(core.restore_backup(file, None)).unwrap();
-            core.reading_statistics(t(), crate::library::statistics::StatisticsPeriod::All, vec![]).unwrap();
+            core.reading_statistics(t(), crate::library::statistics::StatisticsPeriod::All, 0, vec![]).unwrap();
             let tables = core.store.export_tables().unwrap();
             assert!(tables.readings.iter().all(|r| is_possible(r.started_at) && is_possible(r.ended_at)), "{:?}", tables.readings);
             assert!(tables.chapter_marks.iter().all(|m| is_possible(m.read_at)) && tables.bookmarks.iter().all(|b| is_possible(b.bookmark.added_at)));

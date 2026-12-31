@@ -45,7 +45,7 @@ extension SearchScreen {
                     Label {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(search.title)
-                            if let detail = search.detail { Text(detail).font(.footnote).foregroundStyle(.secondary) }
+                            if let detail = search.detail { Text(detail).font(.footnote).muted() }
                         }
                         .lineLimit(1)
                     } icon: { Image(systemName: "clock") }
@@ -54,7 +54,7 @@ extension SearchScreen {
             }
         } header: {
             HStack {
-                Text(T.search.recent)
+                Text(T.search.recent).muted()
                 Spacer()
                 Button(T.common.clear) { removeSearch(nil) }.font(.footnote)
             }

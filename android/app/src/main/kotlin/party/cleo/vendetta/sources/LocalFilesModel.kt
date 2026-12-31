@@ -19,8 +19,10 @@ import party.cleo.vendetta.app.failure
 import party.cleo.vendetta.app.logErrors
 import party.cleo.vendetta.app.short
 import party.cleo.vendetta.core.AddFileResult
+import party.cleo.vendetta.core.AddFilesReport
 import party.cleo.vendetta.core.LocalFileSeries
 import party.cleo.vendetta.core.PickedFile
+import party.cleo.vendetta.core.addFilesReport
 import party.cleo.vendetta.core.folderContents
 import party.cleo.vendetta.core.isPdfFile
 
@@ -33,7 +35,7 @@ class LocalFilesModel(private val app: AppModel) {
     var report by mutableStateOf<Report?>(null)
 
     class Progress(val number: Int, val total: Int)
-    class Report(/** A title, and what else there is to say below it. */ val text: String, /** Where all of it is, if that is one place. */ val series: String?)
+    class Report(val text: AddFilesReport, /** Where all of it is, if that is one place. */ val series: String?)
     private class PickedItem(val uri: Uri, val name: String, val folders: List<String>, /** Of a folder that is a chapter. */ val images: List<Document> = emptyList())
     /** From another app, while others were still being added. */
     private var queuedFiles = emptyList<Uri>()
@@ -75,20 +77,12 @@ class LocalFilesModel(private val app: AppModel) {
                 }?.let { failures += "${file.name}: ${it.short}" }
             }
             progress = null
-            report = Report(report(files.size, added, failures), series.singleOrNull())
+            report = Report(addFilesReport(added.toUInt(), failures, files.isNotEmpty()), series.singleOrNull())
             val next = queuedFiles
             queuedFiles = emptyList()
             if (next.isNotEmpty()) add(next)
         }
     }
-    private fun report(files: Int, added: Int, failures: List<String>): String {
-        if (files == 0 && failures.isEmpty()) return T.files.nothingFound
-        val missing = if (failures.isEmpty()) null else T.files.notAdded(failures.size)
-        val lines = listOfNotNull(if (added > 0) T.files.added(added) else null, missing).ifEmpty { listOf(T.files.nothingNew) }
-        // More than a few say nothing new.
-        return (lines + failures.take(5) + if (failures.size > 5) listOf("…") else emptyList()).joinToString("\n")
-    }
-
     private fun copy(file: PickedItem): AddFileResult {
         val folder = File(VendettaApp.context.cacheDir, "adding").apply { deleteRecursively(); mkdirs() }
         try {

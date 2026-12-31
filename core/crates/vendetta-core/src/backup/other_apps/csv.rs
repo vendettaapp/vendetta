@@ -1,6 +1,7 @@
 //! Parses lists that users keep themselves: CSV files from a spreadsheet or a site, and text with one title per line. Also exports the library as CSV.
 
 use crate::error::Result;
+use crate::series::chapter_numbers::CHAPTER_NUMBER_LIMIT;
 use crate::sources::chapter_matching::comparison_key;
 use crate::texts::{languages, with_language};
 use crate::{LibraryEntry, TrackingStatus, t};
@@ -8,6 +9,9 @@ use super::*;
 
 /// The score column of an exported file. The name has the scale, so that a file with only low scores isn't read as a five-star scale.
 const SCORE_COLUMN: &str = "Score of 10";
+
+/// Some spreadsheets also accept the wide forms of the signs.
+const FORMULA_STARTS: [char; 8] = ['=', '+', '-', '@', '＝', '＋', '－', '＠'];
 
 /// A line with a longer title is text, not an entry of a list.
 const MAX_TITLE_LENGTH: usize = 250;
@@ -26,7 +30,8 @@ const START_DATE_COLUMNS: &[&str] = &["started", "startedat", "startdate", "date
 const FINISH_DATE_COLUMNS: &[&str] = &["finished", "finishedat", "finishdate", "datefinished", "myfinishdate", "dateread"];
 const REREAD_COLUMNS: &[&str] = &["timesreadagain", "rereads", "timesreread"];
 
-pub(super) fn parse_list(data: &[u8]) -> Result<ImportedLibrary> {
+pub(super) fn parse(contents: &Contents) -> Result<Option<ImportedLibrary>> {
+    let Contents::Text(data) = contents else { return Ok(None) };
     let text = std::str::from_utf8(data).map_err(|_| unknown_format())?.trim_start_matches('\u{feff}');
     if text.contains('\0') {
         return Err(unknown_format());
@@ -47,7 +52,7 @@ pub(super) fn parse_list(data: &[u8]) -> Result<ImportedLibrary> {
     for s in &mut series {
         s.score = s.score.map(|n| n * factor).filter(|n| *n > 0.0 && *n <= 10.0);
     }
-    Ok(ImportedLibrary { app: t::import::YOUR_LIST.get(), series, ..Default::default() })
+    Ok(Some(ImportedLibrary { app: t::import::YOUR_LIST.get(), series, ..Default::default() }))
 }
 
 /// Writes a library as CSV, with column names that other apps and sites understand. `max_score` is the highest score of the tracker.
@@ -62,9 +67,10 @@ pub(in crate::backup) fn write_csv(library: &[LibraryEntry], max_score: f64) -> 
         ].map(Option::unwrap_or_default)
     });
     let lines = std::iter::once(names).chain(rows).map(|row| row.map(|cell| {
-        // A cell that starts like a formula would be run by spreadsheets. Titles come from websites, so they get a leading space.
-        let cell = if cell.starts_with(['=', '+', '-', '@']) { format!(" {cell}") } else { cell };
-        if cell.contains([',', '"', '\n', '\r']) || cell.starts_with(' ') { format!("\"{}\"", cell.replace('"', "\"\"")) } else { cell }
+        // A cell that starts like a formula would be run by spreadsheets, and titles come from websites. A tab within quotes prevents it.
+        let cell = cell.trim_start();
+        let cell = if cell.starts_with(FORMULA_STARTS) { format!("\t{cell}") } else { cell.to_owned() };
+        if cell.contains([',', '"', '\n', '\r', '\t']) { format!("\"{}\"", cell.replace('"', "\"\"")) } else { cell }
     }).join(","));
     // Some spreadsheets only recognize UTF-8 with a byte order mark.
     format!("\u{feff}{}\r\n", lines.collect::<Vec<_>>().join("\r\n"))
@@ -197,7 +203,7 @@ fn parse_chapter(text: &str) -> Option<f64> {
     let mut parts: Vec<_> = number.split(['.', ',']).collect();
     let last = parts.pop().filter(|p| p.len() != 3 && !parts.is_empty());
     let whole = if last.is_some() { parts.concat() } else { number.replace(['.', ','], "") };
-    format!("{whole}.{}", last.unwrap_or("0")).parse().ok().filter(|n| *n > 0.0 && *n < PROGRESS_LIMIT)
+    format!("{whole}.{}", last.unwrap_or("0")).parse().ok().filter(|n| *n > 0.0 && *n < CHAPTER_NUMBER_LIMIT)
 }
 
 /// Parses a date with year, month and day in this order. Month and day can be missing. Other orders are ambiguous and rejected.
@@ -249,6 +255,17 @@ mod tests {
         let series = parse(&text);
         assert_eq!((series.len(), series[0].title.as_str(), series[0].other_titles.as_slice(), series[1].title.as_str()), (5, "One, \"Two\"", ["Uno".to_owned()].as_slice(), "=1+1"));
         assert_eq!((series[0].status, series[0].tracker_chapter, series[0].score), (Some(TrackingStatus::OnHold), Some(12.5), Some(4.0)));
+    }
+
+    #[test]
+    fn written_cells_are_never_formulas() {
+        let titles = ["=1+1", "+1", "-1", "@a", "\t=1", "\r\n =1", "＝1"];
+        let library: Vec<_> = titles.map(|title| serde_json::from_value(serde_json::json!({ "item": { "id": "a", "title": title }, "tracking": { "status": "reading" } })).unwrap()).into();
+        let text = write_csv(&library, 10.0);
+        for (line, title) in text.lines().skip(1).zip(titles) {
+            assert!(line.starts_with(&format!("\"\t{}\",", title.trim())), "{line:?}");
+        }
+        assert_eq!(parse(&text).iter().map(|s| s.title.as_str()).collect::<Vec<_>>(), titles.map(str::trim), "the tab is removed again");
     }
 
     #[test]

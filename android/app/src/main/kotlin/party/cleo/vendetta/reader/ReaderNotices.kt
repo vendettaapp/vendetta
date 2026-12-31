@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,14 +62,14 @@ private fun ReaderModel.respond(notice: ReaderNotice, isAccepted: Boolean = true
     dismissNotice(notice)
     when (notice) {
         is ReaderNotice.Prompt -> answerPrompt(notice.kind, notice.chapter, isAccepted)
-        is ReaderNotice.EraseHint, is ReaderNotice.ChapterStarted, is ReaderNotice.FavoriteRemoved, is ReaderNotice.Copied -> {}
+        is ReaderNotice.EraseHint, is ReaderNotice.SourceNotChanged, is ReaderNotice.ChapterStarted, is ReaderNotice.FavoriteRemoved, is ReaderNotice.Copied -> {}
         is ReaderNotice.FavoriteAdded -> {
             app.core.showErrors { removeFavoritePages(listOf(notice.page.id)) }
             loadFavorites()
         }
-        is ReaderNotice.ContentHidden -> unhide(notice.hashes)
-        is ReaderNotice.EraseSkipped -> unhide(listOf(notice.hash))
-        is ReaderNotice.PagesSkipped -> chapter(notice.chapter)?.takeIf { it.sourcePageCount == notice.pageCount.toInt() }?.let { chapter ->
+        is ReaderNotice.ContentHidden -> unhide(notice.hashes, offersUndo = false)
+        is ReaderNotice.EraseSkipped -> unhide(listOf(notice.hash), offersUndo = false)
+        is ReaderNotice.PagesSkipped -> chapter(notice.chapter)?.takeIf { notice.pageCount.toInt() in setOf(0, it.sourcePageCount) }?.let { chapter ->
             restorePages(chapter.allPages.filter { it.sourceIndex.toUInt() in notice.pageIndices })
             chapter.pages.firstOrNull { it.sourceIndex.toUInt() == notice.currentPage }?.let { viewer?.goTo(it, 0.0) }
         }
@@ -98,17 +99,20 @@ fun ReaderModel.answerPrompt(kind: LibraryPrompt, chapter: Chapter, isAccepted: 
     app.librariesChanged()
     updateHistory()
 }
-private fun ReaderModel.undoLastChange() {
-    app.undoLastChange()
-    updateHistory()
-}
 /** Passes the saved history to the session. Has to be called when the user changes the progress elsewhere. */
 fun ReaderModel.updateHistory() { logErrors { session.updateHistory(app.core.seriesHistory(tracker, item.id), app.core.chaptersMarkedUnread(tracker, item.id)) } }
 
 @Composable
 fun ReaderNotices(model: ReaderModel, modifier: Modifier = Modifier) {
     val accessibilityManager = LocalAccessibilityManager.current
-    val undoStep = model.app.pendingUndo
+    // A sheet offers it itself.
+    val undoStep = model.app.pendingUndo?.takeIf { model.app.openSheets.isEmpty() && model.app.sheet == null }
+    val undoneBefore = remember { model.app.undoCount }
+    LaunchedEffect(model.app.undoCount) {
+        if (model.app.undoCount == undoneBefore) return@LaunchedEffect
+        model.updateHistory()
+        model.updateHiddenParts()
+    }
     // An undo step or a notice.
     val current: Any? = undoStep ?: model.notices.firstOrNull()
     LaunchedEffect(current) {
@@ -135,7 +139,7 @@ fun ReaderNotices(model: ReaderModel, modifier: Modifier = Modifier) {
             // parity: reader.saved
             Text(notice?.text() ?: (shown as Undo).label(), Modifier.weight(1f, fill = false), style = Fonts.subheadline, color = OnPicture, maxLines = 3, overflow = TextOverflow.Ellipsis)
             notice?.declineLabel()?.let { NoticeButton(it) { model.respond(notice, isAccepted = false) } }
-            if (actionLabel != null) NoticeButton(actionLabel) { if (notice != null) model.respond(notice) else model.undoLastChange() }
+            if (actionLabel != null) NoticeButton(actionLabel) { if (notice != null) model.respond(notice) else model.app.undoLastChange() }
         }
     }
 }

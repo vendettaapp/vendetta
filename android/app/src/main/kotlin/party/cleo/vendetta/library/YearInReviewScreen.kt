@@ -98,7 +98,7 @@ fun YearInReviewScreen(tracker: Tracker) {
 @Composable
 private fun YearCard(review: YearInReview, modifier: Modifier) = Column(modifier.background(palette.sheet).padding(24.dp), Arrangement.spacedBy(20.dp)) {
     Column {
-        Text(review.year.toString(), style = Fonts.largeTitle.bold.copy(fontSize = 56.sp, lineHeight = 62.sp), color = palette.primary)
+        Text(review.year.toString(), style = Fonts.largeTitle.bold.copy(fontSize = 56.sp, lineHeight = 62.sp), color = palette.mark)
         Text(T.statistics.yearInReview, style = Fonts.title3.semibold)
     }
     // Full rows only.

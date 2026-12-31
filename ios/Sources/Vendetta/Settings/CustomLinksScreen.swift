@@ -30,7 +30,7 @@ struct CustomLinksScreen: View {
                 .onMove { settings.options.customLinks.move(fromOffsets: $0, toOffset: $1) }
                 .onDelete { settings.options.customLinks.remove(atOffsets: $0) }
                 Button(T.ownLinks.add, systemImage: "plus") { editing = Edited() }
-            } footer: { Text(T.settings.ownLinksText) }
+            } footer: { Text(T.settings.ownLinksText).muted() }
             if !suggested.isEmpty {
                 SwiftUI.Section(T.ownLinks.suggestions) {
                     ForEach(suggested, id: \.name) { link in Button(link.name, systemImage: "plus") { withAnimation { settings.options.customLinks.append(link) } } }
@@ -64,7 +64,7 @@ private struct LinkEditor: View {
                 SwiftUI.Section {
                     TextField(T.categories.name, text: $name)
                     TextField(T.ownLinks.address, text: $address).keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                } footer: { Text(T.ownLinks.how(placeholder: "{title}")) } // not translated
+                } footer: { Text(T.ownLinks.how(placeholder: "{title}")).muted() } // not translated
             }
             .navigationTitle(link?.name ?? T.ownLinks.add)
             .navigationBarTitleDisplayMode(.inline)

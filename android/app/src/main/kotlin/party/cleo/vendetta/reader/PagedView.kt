@@ -52,6 +52,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import party.cleo.vendetta.core.AutomaticStep
 import party.cleo.vendetta.core.PageZoom
+import party.cleo.vendetta.core.ReaderFrame
 import party.cleo.vendetta.core.PageTurn
 import party.cleo.vendetta.core.ReaderMode
 import party.cleo.vendetta.core.EraseArea
@@ -60,27 +61,37 @@ import party.cleo.vendetta.design.ZoomState
 import party.cleo.vendetta.design.isEink
 
 @Stable
-class PagedReaderState(val model: ReaderModel, isSideways: Boolean, private val scope: CoroutineScope) : ReaderViewer {
-    var spreads by mutableStateOf(model.spreads(isSideways))
+class PagedReaderState(val model: ReaderModel, frame: ReaderFrame, private val scope: CoroutineScope) : ReaderViewer {
+    override var frame by mutableStateOf(frame)
+    // Grouping the pages is too slow to repeat at the start and end of every swipe.
+    /** What the spreads will be as soon as nothing moves anymore. */
+    val newestSpreads: List<Spread> by derivedStateOf { model.spreads(this.frame) }
+    var spreads: List<Spread> by mutableStateOf(newestSpreads)
         private set
     val pagerState = PagerState(spreads.indexOfFirst { it.has(model.current.pages.getOrNull(model.page)) }.coerceAtLeast(0)) { spreads.size }
     val current get() = spreads.getOrNull(pagerState.currentPage)
     /** The zoom of each composed spread. */
     val zooms = mutableStateMapOf<Spread, ZoomState>()
+    /** Where the pages of each composed spread are. */
+    val places = mutableMapOf<Spread, SpreadPlaces>()
     /** The zoom of the last page, for the setting to keep it. */
     var lastZoom by mutableStateOf(PageZoom(1.0, 0.5))
     private var isGoingBack = false
+    /** The page that the user turned to. Turning the device can put another one before it, and turning it back leads here again. */
+    private var keptPage: ReaderPage? = null
     /** Goes up with every page turn that isn't a swipe. */
     var turnCount by mutableIntStateOf(0)
         private set
 
-    /** The page to show as soon as it is in `spreads`, such as one that was hidden until now. */
-    private var pendingPage: ReaderPage? = null
+    /** The page to show as soon as it is in `spreads`, such as one that was hidden until now, and the point of it. */
+    private var pendingPage: Pair<ReaderPage, Double>? = null
 
     fun updateSpreads(newSpreads: List<Spread>) {
         if (newSpreads == spreads) return
-        val pendingIndex = newSpreads.indexOfFirst { pendingPage != null && it.has(pendingPage) }
-        val index = if (pendingIndex >= 0) pendingIndex else spreadIndex(currentOrNext(), newSpreads)
+        val pendingIndex = pendingPage?.let { (page, offset) -> index(page, offset, newSpreads) } ?: -1
+        val replacement = (current as? Spread.Pages)?.pages?.first()?.page?.let(model::replacement)
+        val replacementIndex = if (replacement == null) -1 else newSpreads.indexOfFirst { it.has(replacement) }
+        val index = if (pendingIndex >= 0) pendingIndex else if (replacementIndex >= 0) replacementIndex else spreadIndex(currentOrNext(), newSpreads)
         spreads = newSpreads
         pagerState.requestScrollToPage(index)
     }
@@ -98,14 +109,14 @@ class PagedReaderState(val model: ReaderModel, isSideways: Boolean, private val 
     /** The index of the same page or transition in the new spreads. */
     private fun spreadIndex(spread: Spread?, newSpreads: List<Spread>): Int = when (spread) {
         is Spread.Transition -> {
-            val sameIndex = newSpreads.indexOfFirst { it is Spread.Transition && spread.transition.isSameTransition(it.transition) }
+            val sameIndex = spread.transition.indexIn(newSpreads) { (it as? Spread.Transition)?.transition }
             val lastPage = if (isGoingBack) model.chapter(spread.transition.before)?.pages?.lastOrNull() else null
             val lastPageIndex = newSpreads.indexOfLast { lastPage != null && it.has(lastPage) }
             val nextChapter = model.chapter(spread.transition.after) ?: model.chapter(spread.transition.before)
             // If the transition was removed, the page behind it is shown.
             if (sameIndex >= 0) sameIndex else if (lastPageIndex >= 0) lastPageIndex else newSpreads.indexOfFirst { it.has(nextChapter?.pages?.firstOrNull()) }
         }
-        is Spread.Pages -> newSpreads.indexOf(spread).takeIf { it >= 0 } ?: newSpreads.indexOfFirst { other -> spread.pages.any { other.has(it.page) } }
+        is Spread.Pages -> newSpreads.indexOf(spread).takeIf { it >= 0 } ?: newSpreads.indexOfFirst { spread.has(keptPage) && it.has(keptPage) }.takeIf { it >= 0 } ?: newSpreads.indexOfFirst { other -> spread.pages.any { other.has(it.page) } }
         null -> 0
     }.coerceAtLeast(0)
 
@@ -126,15 +137,21 @@ class PagedReaderState(val model: ReaderModel, isSideways: Boolean, private val 
             spreads.indexOf(spread).takeIf { it >= 0 }?.let { pagerState.scrollToPage(it) }
         }
         val pages = if (model.mode == ReaderMode.RIGHT_TO_LEFT) spread.pages.reversed() else spread.pages
-        var left = zoom.imageOffset.x.toDouble()
-        val height = zoom.imageSize.height.toDouble() * zoom.scale
-        val totalWidth = pages.sumOf { 1.0 / it.page.heightRatio(it.region) }
-        pages.forEachIndexed { index, spreadPage ->
-            val width = zoom.imageSize.width * zoom.scale / spreadPage.page.heightRatio(spreadPage.region) / totalWidth
-            if (index == pages.lastIndex || area.center.x < left + width) return model.pageRubbed(spreadPage.page, spreadPage.region, area.relativeTo(left, 0.0, width, height))
-            left += width
-        }
+        val places = places[spread] ?: return
+        val index = places.pageIndex(area.center.x, zoom)
+        val left = places.corner.x + zoom.imageOffset.x + places.lefts[index] * zoom.scale
+        val rubbedArea = area.relativeTo(left.toDouble(), places.corner.y.toDouble(), (places.widths[index] * zoom.scale).toDouble(), (zoom.imageSize.height * zoom.scale).toDouble())
+        model.pageRubbed(pages[index].page, pages[index].region, rubbedArea)
     }
+    fun pageAt(point: Offset): ReaderPage? {
+        val spread = current as? Spread.Pages ?: return null
+        val index = places[spread]?.pageIndex(point.x, zooms[spread] ?: return null) ?: return null
+        return (if (model.mode == ReaderMode.RIGHT_TO_LEFT) spread.pages.reversed() else spread.pages)[index].page
+    }
+    /** The index of the page at this distance from the left of the window, counted from the left. */
+    private fun SpreadPlaces.pageIndex(x: Float, zoom: ZoomState): Int = lefts.indexOfLast { corner.x + zoom.imageOffset.x + it * zoom.scale <= x }.coerceAtLeast(0)
+    /** A point of the window in the frame of the current spread. */
+    fun inFrame(point: Offset) = point - (places[current]?.corner ?: Offset.Zero)
 
     override fun pageSizeChanged(page: ReaderPage) {}
     override fun adjacentPages(page: ReaderPage): AdjacentPages {
@@ -145,9 +162,13 @@ class PagedReaderState(val model: ReaderModel, isSideways: Boolean, private val 
     override val isZoomed get() = zooms[current]?.isZoomed == true
 
     override fun goTo(page: ReaderPage, offset: Double) {
-        val index = spreads.indexOfFirst { it.has(page) }
-        if (index < 0) pendingPage = page else scope.launch { pagerState.scrollToPage(index) }
+        pendingPage = page to offset
+        if (newestSpreads != spreads) return updateSpreads(newestSpreads)
+        val index = index(page, offset, spreads)
+        if (index >= 0) scope.launch { pagerState.scrollToPage(index) }
     }
+    /** The second half of a split page is a spread of its own. */
+    private fun index(page: ReaderPage, offset: Double, spreads: List<Spread>) = if (offset < 0.5) spreads.indexOfFirst { it.has(page) } else spreads.indexOfLast { it.has(page) }
 
     override fun turn(step: Int) {
         turnCount += 1
@@ -168,6 +189,7 @@ class PagedReaderState(val model: ReaderModel, isSideways: Boolean, private val 
                 nearbySpread?.let { model.loadAround(listOf(it.pages.first().page)) }
             }
             is Spread.Pages -> {
+                if (!spread.has(keptPage)) keptPage = spread.pages.first().page
                 model.pageReached(spread.pages.first().page, 0.0, lastPage = spread.pages.last().page)
                 model.loadAround(spread.pages.map { it.page })
             }
@@ -179,7 +201,7 @@ class PagedReaderState(val model: ReaderModel, isSideways: Boolean, private val 
         val spread = current as? Spread.Pages ?: return null
         val lastPage = spread.pages.last().page
         val isLastPart = spreads.getOrNull(pagerState.currentPage + 1)?.has(lastPage) != true
-        return lastPage.takeIf { isLastPart && it.isLoaded && zooms[spread]?.isAtEnd(margin, model.mode == ReaderMode.RIGHT_TO_LEFT) == true }
+        return lastPage.takeIf { isLastPart && it.isSettled && zooms[spread]?.isAtEnd(margin, model.mode == ReaderMode.RIGHT_TO_LEFT) == true }
     }
 }
 
@@ -189,9 +211,8 @@ class PagedReaderState(val model: ReaderModel, isSideways: Boolean, private val 
 fun PagedReader(model: ReaderModel) = BoxWithConstraints(Modifier.fillMaxSize()) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val isSideways = maxWidth > maxHeight
-    val viewport = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
-    val state = remember { PagedReaderState(model, isSideways, scope) }
+    val window = rememberReaderWindow(Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()), model.options.showsBehindCamera)
+    val state = remember { PagedReaderState(model, window.frame, scope) }
     val pagerState = state.pagerState
     // The distance of a swipe down, which closes the reader.
     var pullDistance by remember { mutableFloatStateOf(0f) }
@@ -200,12 +221,11 @@ fun PagedReader(model: ReaderModel) = BoxWithConstraints(Modifier.fillMaxSize())
         model.viewer = state
         onDispose { if (model.viewer === state) model.viewer = null }
     }
-    // Grouping the pages is too slow to repeat at the start and end of every swipe.
-    val currentSpreads = remember(isSideways) { derivedStateOf { model.spreads(isSideways) } }
-    LaunchedEffect(currentSpreads) { snapshotFlow { currentSpreads.value to pagerState.isScrollInProgress }.collect { (spreads, isMoving) ->
+    LaunchedEffect(window.frame) { state.frame = window.frame }
+    LaunchedEffect(state) { snapshotFlow { state.newestSpreads to pagerState.isScrollInProgress }.collect { (spreads, isMoving) ->
         if (isMoving) return@collect
         state.updateSpreads(spreads)
-        model.hasPairs = canPairPages(model.options, model.mode, isSideways)
+        model.hasPairs = canPairPages(model.options, model.mode, state.frame)
     } }
     LaunchedEffect(state) {
         var previousIndex = pagerState.currentPage
@@ -222,7 +242,7 @@ fun PagedReader(model: ReaderModel) = BoxWithConstraints(Modifier.fillMaxSize())
     LaunchedEffect(model.isRunning) {
         // Starts again after every page turn and when a page has loaded, so each page gets its full time.
         if (model.isRunning) snapshotFlow {
-            val isLoaded = (state.current as? Spread.Pages)?.pages?.all { it.page.isLoaded } != false
+            val isLoaded = (state.current as? Spread.Pages)?.pages?.all { it.page.isSettled } != false
             (state.turnCount to state.zooms[state.current]?.stop) to model.options.nextAutomaticStep(isLoaded, pagerState.currentPage == state.spreads.lastIndex, model.openChapters.last().isLoading) to state.current
         }.collectLatest { (turnAndStep, _) ->
             when (val step = turnAndStep.second) {
@@ -238,9 +258,9 @@ fun PagedReader(model: ReaderModel) = BoxWithConstraints(Modifier.fillMaxSize())
 
     val isVertical = model.mode == ReaderMode.VERTICAL
     val isMoving = remember { { false } }
-    val pageAt = remember { { point: Offset -> state.pageAt(point) } }
-    val zoom = remember { { point: Offset -> state.zooms[state.current]?.toggle(point) ?: Unit } }
-    val zoomBy = remember { { point: Offset, factor: Float -> state.zooms[state.current]?.zoom(point, Offset.Zero, factor) ?: Unit } }
+    val pageAt = remember { state::pageAt }
+    val zoom = remember { { point: Offset -> state.zooms[state.current]?.toggle(state.inFrame(point)) ?: Unit } }
+    val zoomBy = remember { { point: Offset, factor: Float -> state.zooms[state.current]?.zoom(state.inFrame(point), Offset.Zero, factor) ?: Unit } }
     val onRubStart = remember<() -> Unit> { state::onRubStart }
     val dragOffset = remember { { state.dragOffset } }
     val onErase = remember { state::onErase }
@@ -253,7 +273,7 @@ fun PagedReader(model: ReaderModel) = BoxWithConstraints(Modifier.fillMaxSize())
         Box(Modifier.pageTurnEffect(pageTurn, pagerState, index, model.mode)) {
             when (val spread = state.spreads.getOrNull(index)) {
                 is Spread.Transition -> TransitionCard(spread.transition, model, Modifier.fillMaxSize())
-                is Spread.Pages -> SpreadView(spread, state, viewport, isShown = index == pagerState.settledPage, startsAtEnd = remember(spread) { index < pagerState.currentPage })
+                is Spread.Pages -> SpreadView(spread, state, window, isShown = index == pagerState.settledPage, startsAtEnd = remember(spread) { index < pagerState.currentPage })
                 null -> {}
             }
         }
@@ -305,14 +325,6 @@ private fun Modifier.pageTurnEffect(style: PageTurn, pagerState: PagerState, ind
         if (isVertical) clipRect(bottom = visibleLength) { this@drawWithContent.drawContent() }
         else clipRect(left = if (isMirrored) length - visibleLength else 0f, right = if (isMirrored) length else visibleLength) { this@drawWithContent.drawContent() }
     }
-}
-
-private fun PagedReaderState.pageAt(point: Offset): ReaderPage? {
-    val spread = current as? Spread.Pages ?: return null
-    val zoom = zooms[spread] ?: return null
-    // Both pages of a spread are about equally wide.
-    val isRight = spread.pages.size > 1 && point.x > zoom.imageOffset.x + zoom.imageSize.width * zoom.scale / 2
-    return spread.pages[if (isRight != (model.mode == ReaderMode.RIGHT_TO_LEFT) && spread.pages.size > 1) 1 else 0].page
 }
 
 private suspend fun PointerInputScope.detectPullDown(canPull: () -> Boolean, onMove: (Float) -> Unit, onEnd: (distance: Float, velocity: Float) -> Unit) = awaitEachGesture {

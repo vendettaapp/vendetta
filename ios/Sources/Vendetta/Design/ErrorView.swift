@@ -43,7 +43,7 @@ struct ErrorView: View {
     var body: some View {
         let said = describeError(error: error)
         // Nothing went wrong, and trying again wouldn't help.
-        let isNew = error == .NoSources
+        let isNew = if case .NoSources = error { true } else { false }
         VStack(spacing: 8) {
             // As large as the messages of empty screens.
             if !compact { Image(systemName: said.isConnectionProblem ? "wifi.exclamationmark" : isNew ? "magnifyingglass" : "exclamationmark.triangle").font(.system(size: 44)).foregroundStyle(palette.muted) }
@@ -52,7 +52,7 @@ struct ErrorView: View {
             FlowLayout(spacing: 8, isCentered: true) {
                 // A check is what stands in the way, so there is nothing else to do.
                 if !isNew {
-                    PillButton(title: isBusy ? T.page.trying : error.check == nil ? T.page.tryAgain : T.common.openCheck) {
+                    PillButton(title: isBusy ? T.page.trying : error.check == nil ? T.common.tryAgain : T.common.openCheck) {
                         Task {
                             isBusy = true
                             await SiteCheck.shared.open(error.check)
@@ -67,7 +67,7 @@ struct ErrorView: View {
             .padding(.top, 4)
         }
         .padding(24)
-        .frame(maxWidth: .infinity)
+        .readableInCenter()
         .sheet(item: $recoverySheet) { StartSheet(sheet: $0) }
     }
 }
@@ -86,6 +86,7 @@ extension RecoveryTarget {
         case .server(let id): return .server(id)
         case .systemSettings: Browser.openSystemSettings()
         case .downloads: return .downloads
+        case .matureContentSetting: return .matureContentSetting
         }
         return nil
     }

@@ -8,7 +8,7 @@ struct DownloadsScreen: View {
 
     var body: some View {
         SettingsForm(kind: .page(.downloads), row: row) { DownloadRows() }
-            .task(id: [app.downloads.revision, app.historyRevision, settings.revision]) { await app.downloads.loadFinishedDownloads() }
+            .task(id: [app.downloads.revision, app.historyRevision, app.library?.revision ?? 0, settings.revision]) { await app.downloads.loadRemovableDownloads() }
             .navigationTitle(T.downloads.downloads)
             .navigationBarTitleDisplayMode(.inline)
             // The settings above may allow what was waiting.
@@ -25,23 +25,24 @@ struct DownloadsTab: View {
 
     var body: some View {
         List { DownloadRows(isOnPage: true) }
-            .task(id: [app.downloads.revision, app.historyRevision, settings.revision]) { await app.downloads.loadFinishedDownloads() }
+            .task(id: [app.downloads.revision, app.historyRevision, app.library?.revision ?? 0, settings.revision]) { await app.downloads.loadRemovableDownloads() }
             .pageList()
             .themedBackground(palette)
             .overlay {
-                if app.downloads.all.isEmpty { ContentUnavailableView(T.downloads.noDownloads, systemImage: "arrow.down.circle", description: Text(T.downloads.holdAChapterInA)) }
+                if app.downloads.overview(isAboutSpace: false).isEmpty { ContentUnavailableView(T.downloads.noDownloads, systemImage: "arrow.down.circle", description: Text(T.downloads.holdAChapterInA)) }
             }
             .tabTitle(T.downloads.downloads, tracker: tracker)
     }
 }
 
-/// What waits, then what is here.
+/// What failed, what waits, then what is here.
 private struct DownloadRows: View {
     /// Between a tracker's pages, and not in the settings.
     var isOnPage = false
     @State private var confirmsDelete = false
     @State private var confirmsCancel = false
     @State private var confirmsDeleteFinished = false
+    @State private var confirmsDeleteNotInLibrary = false
     /// The series whose chapters go to the folder that is picked.
     @State private var seriesToExport: DownloadedSeries?
     @State private var pickerKind: PickerKind?
@@ -50,69 +51,73 @@ private struct DownloadRows: View {
     @Environment(\.palette) private var palette
     @Environment(AppModel.self) private var app
 
-    private struct DownloadedSeries: Identifiable {
-        let id: String
-        let tracker: String
-        let item: SeriesItem
-        let chapters: [Download]
-        var size: UInt64 { chapters.reduce(0) { $0 + $1.size } }
-    }
-
-    /// In the settings it's about space, on a page about what to read.
-    private func isOrderedBefore(_ a: DownloadedSeries, _ b: DownloadedSeries) -> Bool {
-        if !isOnPage, a.size != b.size { return a.size > b.size }
-        return a.item.title.localizedCompare(b.item.title) == .orderedAscending
-    }
-
     var body: some View {
         let downloads = app.downloads
         let isPaused = downloads.isPaused
-        let all = downloads.all
-        let open = all.filter { $0.state != .completed }
-        let done = Dictionary(grouping: all.filter { $0.state == .completed }) { "\($0.tracker) \($0.item.id)" }
-            .map { DownloadedSeries(id: $0.key, tracker: $0.value[0].tracker, item: $0.value[0].item, chapters: $0.value) }
-            .sorted(by: isOrderedBefore)
+        // In the settings it's about space, on a page about what to read.
+        let overview = downloads.overview(isAboutSpace: !isOnPage)
+        let (failed, waiting, done) = (overview.failed, overview.waiting, overview.completed)
         let read = done.isEmpty ? nil : downloads.finishedDownloads
-        let canRetry = open.contains { $0.state.problem != nil }
+        let notInLibrary = done.isEmpty ? nil : downloads.downloadsNotInLibrary
+        // A source that doesn't answer is named in the rows it holds up already.
+        let pause = isPaused || waiting.contains { $0.state.problem?.summary == downloads.pauseReason } ? nil : downloads.pauseReason
         Group {
             if isOnPage {
-                if !open.isEmpty {
-                    ListHeading(title: isPaused ? T.downloads.paused : T.downloads.waiting, count: open.count).pagePart(top: 12, bottom: 10)
+                if !failed.isEmpty {
+                    ListHeading(title: T.downloads.failed, count: failed.count).pagePart(top: 12, bottom: 10)
+                    HStack(spacing: 10) {
+                        button(T.common.tryAgain, "arrow.clockwise") { downloads.retry() }
+                        if waiting.isEmpty { cancelling(button(T.downloads.cancelAll, "xmark") { confirmsCancel = true }) }
+                    }
+                    .padding(.horizontal, Sizes.margin).pagePart(bottom: 6)
+                    ForEach(Array(failed.enumerated()), id: \.element) { index, download in row(download).pageRow(index, palette) }
+                }
+                if !waiting.isEmpty {
+                    ListHeading(title: isPaused ? T.downloads.paused : T.downloads.waiting, count: waiting.count).pagePart(top: failed.isEmpty ? 12 : 28, bottom: 10)
                     HStack(spacing: 10) {
                         button(isPaused ? T.downloads.resume : T.downloads.pause, isPaused ? "play" : "pause") { downloads.setPaused(!isPaused) }
-                        if canRetry { button(T.common.tryAgain, "arrow.clockwise") { downloads.retry() } }
+                        if overview.canRetryWaiting { button(T.common.tryAgain, "arrow.clockwise") { downloads.retry() } }
                         cancelling(button(T.downloads.cancelAll, "xmark") { confirmsCancel = true })
                     }
                     .padding(.horizontal, Sizes.margin).pagePart(bottom: 6)
-                    if !isPaused, let pause = downloads.pauseReason { Text(pause).font(.footnote).foregroundStyle(palette.muted).padding(.horizontal, Sizes.margin).pagePart(top: 4, bottom: 4) }
+                    if let pause { Text(pause).font(.footnote).foregroundStyle(palette.muted).padding(.horizontal, Sizes.margin).pagePart(top: 4, bottom: 4) }
                     if !isPaused, downloads.needsMobileDataPermission { button(T.downloads.useMobileDataOnce, "antenna.radiowaves.left.and.right") { downloads.useMobileData() }.padding(.horizontal, Sizes.margin).pagePart(top: 4, bottom: 6) }
-                    ForEach(Array(open.enumerated()), id: \.element) { index, download in row(download, open).pageRow(index, palette) }
+                    ForEach(Array(waiting.enumerated()), id: \.element) { index, download in row(download).pageRow(index, palette) }
                 }
                 if !done.isEmpty {
-                    ListHeading(title: T.downloads.onThisDevice, count: done.count).pagePart(top: open.isEmpty ? 12 : 28, bottom: 2)
-                    ForEach(Array(done.enumerated()), id: \.element.id) { index, series in row(series).pageRow(index, palette) }
+                    ListHeading(title: T.downloads.onThisDevice, count: done.count).pagePart(top: failed.isEmpty && waiting.isEmpty ? 12 : 28, bottom: 2)
+                    ForEach(Array(done.enumerated()), id: \.element.key) { index, series in row(series).pageRow(index, palette) }
                     VStack(spacing: 10) {
                         if let read { deletingRead(button(T.downloads.deleteReadChapters, "trash") { confirmsDeleteFinished = true }, read) }
+                        if let notInLibrary { deletingNotInLibrary(button(T.downloads.deleteNotInLibrary, "trash") { confirmsDeleteNotInLibrary = true }, notInLibrary) }
                         deleting(button(T.downloads.deleteAllDownloads, "trash") { confirmsDelete = true })
                     }
                     .padding(.horizontal, Sizes.margin).pagePart(top: 20, bottom: 20)
                 }
             } else {
-                if !open.isEmpty {
+                if !failed.isEmpty {
+                    SwiftUI.Section {
+                        Button(T.common.tryAgain) { downloads.retry() }
+                        if waiting.isEmpty { cancelling(Button(T.downloads.cancelAll, role: .destructive) { confirmsCancel = true }) }
+                        ForEach(failed, id: \.self) { row($0) }
+                    } header: { Text(T.downloads.failed).muted() }
+                }
+                if !waiting.isEmpty {
                     SwiftUI.Section {
                         Button(isPaused ? T.downloads.resume : T.downloads.pause) { downloads.setPaused(!isPaused) }
                         if !isPaused, downloads.needsMobileDataPermission { Button(T.downloads.useMobileDataOnce) { downloads.useMobileData() } }
-                        if canRetry { Button(T.common.tryAgain) { downloads.retry() } }
+                        if overview.canRetryWaiting { Button(T.common.tryAgain) { downloads.retry() } }
                         cancelling(Button(T.downloads.cancelAll, role: .destructive) { confirmsCancel = true })
-                        ForEach(open, id: \.self) { row($0, open) }
-                    } header: { Text(isPaused ? T.downloads.paused : T.downloads.waiting) } footer: { if !isPaused, let pause = downloads.pauseReason { Text(pause) } }
+                        ForEach(waiting, id: \.self) { row($0) }
+                    } header: { Text(isPaused ? T.downloads.paused : T.downloads.waiting).muted() } footer: { if let pause { Text(pause).muted() } }
                 }
                 if !done.isEmpty {
-                    SwiftUI.Section { ForEach(done) { row($0) } } header: { Text(T.downloads.onThisDevice) } footer: {
-                        if let free = Device.freeSpace { Text(T.downloads.space(free: size(free), used: size(done.reduce(0) { $0 + $1.size }))) }
+                    SwiftUI.Section { ForEach(done, id: \.key) { row($0) } } header: { Text(T.downloads.onThisDevice).muted() } footer: {
+                        if let free = downloads.freeBytes { Text(T.downloads.space(free: size(free), used: size(overview.size))).muted() }
                     }
                     SwiftUI.Section {
                         if let read { deletingRead(Button(T.downloads.deleteReadChapters, role: .destructive) { confirmsDeleteFinished = true }, read) }
+                        if let notInLibrary { deletingNotInLibrary(Button(T.downloads.deleteNotInLibrary, role: .destructive) { confirmsDeleteNotInLibrary = true }, notInLibrary) }
                         deleting(Button(T.downloads.deleteAllDownloads, role: .destructive) { confirmsDelete = true })
                     }
                 }
@@ -131,13 +136,18 @@ private struct DownloadRows: View {
         button.confirmationDialog(T.downloads.deleteAllDownloads2, isPresented: $confirmsDelete, titleVisibility: .visible) {
             Button(T.downloads.deleteAll, role: .destructive) { app.downloads.remove() }
         }
-        .background { FilePicker(picks: $pickerKind) { if let seriesToExport { app.downloads.save(seriesToExport.chapters, as: seriesToExport.id, to: $1[0]) } } }
+        .background { FilePicker(picks: $pickerKind) { if let seriesToExport { app.downloads.save(seriesToExport, to: $1[0]) } } }
     }
 
-    private func deletingRead(_ button: some View, _ read: ReadDownloads) -> some View {
+    private func deletingRead(_ button: some View, _ read: RemovableDownloads) -> some View {
         button.confirmationDialog(T.downloads.deleteReadQuestion(read.chapterCount), isPresented: $confirmsDeleteFinished, titleVisibility: .visible) {
             Button(T.common.delete, role: .destructive) { app.downloads.removeFinished() }
         } message: { Text(T.downloads.thisFrees(size: size(read.size))) }
+    }
+    private func deletingNotInLibrary(_ button: some View, _ downloads: RemovableDownloads) -> some View {
+        button.confirmationDialog(T.downloads.deleteNotInLibraryQuestion(downloads.chapterCount), isPresented: $confirmsDeleteNotInLibrary, titleVisibility: .visible) {
+            Button(T.common.delete, role: .destructive) { app.downloads.removeNotInLibrary() }
+        } message: { Text(T.downloads.thisFrees(size: size(downloads.size))) }
     }
     private func size(_ bytes: UInt64) -> String { Int64(bytes).formatted(.byteCount(style: .file).locale(Texts.locale)) }
 
@@ -150,11 +160,11 @@ private struct DownloadRows: View {
         .buttonStyle(.plain)
     }
 
-    private func row(_ download: Download, _ open: [Download]) -> some View {
+    private func row(_ download: Download) -> some View {
         Menu {
             // parity: downloads.queue-ways
             if let step = download.state.problem?.suggestedAction { Button(step.label, systemImage: "arrow.up.forward.square") { sheet = step.target.take() } }
-            if download.state.isWaiting, download != open.first(where: \.state.isWaiting) {
+            if download.canPrioritize {
                 Button(T.downloads.downloadNext, systemImage: "arrow.up.to.line") { withAnimation { app.downloads.prioritize(download) } }
             }
             Button(T.downloads.openSeries, systemImage: "book") { app.show(download.item.id, of: download.tracker) }
@@ -171,7 +181,7 @@ private struct DownloadRows: View {
                 VStack(alignment: .leading, spacing: Sizes.lines) {
                     Text(series.item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
                     let size = "\(T.counts.chapters(series.chapters.count)) · \(size(series.size))"
-                    Text(app.downloads.saveProgress[series.id] ?? size).font(.footnote).monospacedDigit().foregroundStyle(muted)
+                    Text(app.downloads.saveProgress[series.key] ?? size).font(.footnote).monospacedDigit().foregroundStyle(palette.muted)
                 }
                 Spacer(minLength: 0)
             }
@@ -189,27 +199,32 @@ private struct DownloadRows: View {
             RemoveButton(T.downloads.removeDownloads, symbol: "arrow.down.circle.dotted") { remove(series) }
         }
     }
-    private var muted: Color { isOnPage ? palette.muted : .secondary }
 
     private func remove(_ download: Download) {
         app.downloads.remove(tracker: download.tracker, series: download.item.id, chapters: [download.chapter])
     }
     private func remove(_ series: DownloadedSeries) {
-        app.downloads.remove(tracker: series.tracker, series: series.item.id, chapters: series.chapters.map(\.chapter))
+        app.downloads.remove(tracker: series.tracker, series: series.item.id, chapters: series.chapters)
     }
 
     private func line(_ download: Download) -> some View {
         VStack(alignment: .leading, spacing: Sizes.lines) {
             Text(download.item.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-            HStack {
-                Text(download.name)
-                Spacer()
-                if case .downloading = download.state { Text(T.counts.of(number: download.downloadedPageCount, total: download.pageCount)).monospacedDigit() }
+            LabelValueLayout {
+                Text(download.name).frame(maxWidth: .infinity, alignment: .leading)
+                if let progress = download.progressText { Text(progress).monospacedDigit() }
             }
-            .font(.footnote).foregroundStyle(muted)
-            if let problem = download.state.problem { Text(problem.summary).font(.footnote).foregroundStyle(download.state.isWaiting ? AnyShapeStyle(muted) : AnyShapeStyle(.red)) }
+            .font(.footnote).foregroundStyle(palette.muted)
+            if let problem = download.state.problem { Text(problem.summary).font(.footnote).foregroundStyle(download.state.isWaiting ? AnyShapeStyle(palette.muted) : AnyShapeStyle(.red)) }
         }
         .multilineTextAlignment(.leading)
         .foregroundStyle(isOnPage ? palette.text : .primary)
     }
+}
+
+extension DownloadOverview {
+    var isEmpty: Bool { failed.isEmpty && waiting.isEmpty && completed.isEmpty }
+}
+extension DownloadedSeries {
+    var key: String { "\(tracker) \(item.id)" }
 }

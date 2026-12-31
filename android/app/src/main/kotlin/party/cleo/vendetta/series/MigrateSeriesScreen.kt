@@ -28,6 +28,7 @@ import party.cleo.vendetta.core.ReadingSource
 import party.cleo.vendetta.core.SeriesMigration
 import party.cleo.vendetta.core.SourceLink
 import party.cleo.vendetta.core.Tracker
+import party.cleo.vendetta.core.explainMigration
 import party.cleo.vendetta.design.ButtonRow
 import party.cleo.vendetta.design.ChoiceRow
 import party.cleo.vendetta.design.ErrorDialog
@@ -56,17 +57,19 @@ fun MigrateSeriesScreen(
     val app = app
     var sources by kept("sources") { mutableStateOf(known) }
     val perform = LocalActionHandler.current
-    var linkedSources by kept("used") { mutableStateOf(emptyList<LinkedSource>()) }
+    var loadedSources by kept("used") { mutableStateOf<List<LinkedSource>?>(null) }
+    val linkedSources = loadedSources.orEmpty()
     var from by kept("from") { mutableStateOf<LinkedSource?>(null) }
     var to by kept("to") { mutableStateOf<MigrationTarget?>(null) }
     var keepsOldSource by kept("keeps old") { mutableStateOf(true) }
     var error by remember { mutableStateOf<CoreException?>(null) }
-    // Also after coming back, when the numbers may have changed.
-    LaunchedEffect(Unit) {
-        val isFirst = linkedSources.isEmpty()
-        linkedSources = app.core.logErrors { sourcesInUse(tracker.id, candidateSeries) }.orEmpty()
-        if (isFirst) from = if (candidateSeries.isEmpty()) linkedSources.firstOrNull { it.source == start } else linkedSources.firstOrNull()
-        from = linkedSources.firstOrNull { it.source == from?.source && it.backend == from?.backend }
+    // Also after coming back or an undo, when the numbers may have changed.
+    LaunchedEffect(app.undoCount) {
+        val isFirst = loadedSources.isNullOrEmpty()
+        val used = app.core.logErrors { sourcesInUse(tracker.id, candidateSeries) }.orEmpty()
+        loadedSources = used
+        if (isFirst) from = if (candidateSeries.isEmpty()) used.firstOrNull { it.source == start } else used.firstOrNull()
+        from = used.firstOrNull { it.source == from?.source && it.backend == from?.backend }
         if (sources.isEmpty()) error = failure { sources = app.runInBackground { migrationTargets() } }
     }
     // Some extensions bring one source for each language, all with the same name.
@@ -75,7 +78,8 @@ fun MigrateSeriesScreen(
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding + PaddingValues(bottom = 24.dp)) {
             val old = from
             val new = to
-            val warnings = listOfNotNull(old?.takeIf { !it.isInstalled }?.let { T.moving.notInstalled(it.name) }, T.moving.toAnyOfThem.takeIf { new != null && new.source == null })
+            val problem = if (candidateSeries.isNotEmpty() && loadedSources?.isEmpty() == true) T.moving.noneHasASource else old?.takeIf { !it.isInstalled }?.let { T.moving.notInstalled(it.name) }
+            val warnings = listOfNotNull(problem, T.moving.toAnyOfThem.takeIf { new != null && new.source == null })
             group(footer = Texts.joinSentences(*warnings.toTypedArray()).ifEmpty { null }) {
                 row {
                     ChoiceRow(T.moving.from, old, listOf(null to T.moving.choose) + linkedSources.map { it to "${it.name} · ${it.seriesCount}" }) {
@@ -116,16 +120,17 @@ private fun MigrationReview(moving: MigrationPlan, tracker: Tracker) {
         MatchModel(
             to.source?.let { T.moving.toSource(it.name) } ?: T.moving.moveSeries, T.moving.move, { T.moving.question(it) }, from.name, to.name,
             moving.series.map { series -> MatchRow(series.series, series.title, series.cover, series.chapter?.let { T.moving.readUpTo(it) } ?: T.moving.notStarted) },
-            if (!moving.keepsOldSource) T.moving.isUnlinked(from.name) else if (to.source == null) T.moving.theNewOneIsUsed else T.moving.staysLinked(old = from.name, new = to.name),
             findMatch = { series ->
                 val found = app.runInBackground { matchForMigration(tracker.id, series, from, to.source) }
                 MatchResult(found.isCertain, found.candidates.mapIndexed { index, link -> option(link, to, found.latestChapter?.takeIf { index == 0 }?.let { T.moving.hasUpTo(it) }) })
             },
             search = { query -> app.runInBackground { searchForMigration(query, from, to.source) }.map { option(it, to, null) } },
+            explain = { picked, left -> explainMigration(picked.toUInt(), left.toUInt(), from.name, to.source?.name, moving.keepsOldSource) },
         ) { picks ->
             val moves = picks.map { (series, link) -> SeriesMigration(series, link) }
-            app.runInBackground { migrateSeries(tracker.id, from.backend, from.source, moves, moving.keepsOldSource) }
+            val step = app.runInBackground { migrateSeries(tracker.id, from.backend, from.source, moves, moving.keepsOldSource) }
             app.linksChanged()
+            app.offerUndo(step)
         }
     }
     MatchReview(model)

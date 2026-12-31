@@ -20,14 +20,14 @@ struct HiddenSeriesScreen: View {
                         app.hidingChanged()
                     })
                 }
-            } header: { Text(T.hiding.types) } footer: { Text(T.hiding.typesText) }
+            } header: { Text(T.hiding.types).muted() } footer: { Text(T.hiding.typesText).muted() }
             SwiftUI.Section {
                 LabeledContent(T.comments.words) { TextField(T.comments.wordsHint, text: $words).multilineTextAlignment(.trailing).autocorrectionDisabled().onSubmit(hideWords).submitLabel(.done) }
                 NavigationLink { GenreColorsScreen(tracker: tracker) } label: {
                     let genres = settings.hiddenGenres[tracker.id]?.count ?? 0
                     if genres > 0 { LabeledContent(T.genres.genres) { Text(Texts.number(genres)) } } else { Text(T.genres.genres) }
                 }
-            } footer: { Text(T.hiding.wordsText) }
+            } footer: { Text(T.hiding.wordsText).muted() }
             SwiftUI.Section {
                 ForEach(hidden, id: \.id) { item in
                     HStack(spacing: Sizes.gap) {
@@ -42,19 +42,21 @@ struct HiddenSeriesScreen: View {
                         .buttonStyle(.plain)
                         Button(T.categories.showAgain) {
                             app.unhide(item)
-                            withAnimation { hidden.removeAll { $0.id == item.id } }
                         }
                         .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
                     }
                 }
-            } header: { if !hidden.isEmpty { Text(T.hiding.byYou) } } footer: { Text(T.settings.hiddenWithHideThisSeriesIn) }
+            } header: { if !hidden.isEmpty { Text(T.hiding.byYou).muted() } } footer: { Text(T.settings.hiddenWithHideThisSeriesIn).muted() }
         }
         .navigationTitle(T.categories.hiddenSeries)
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { hidden = app.core.logErrors { try $0.ignoredSeries(tracker: tracker.id) } ?? [] }
+        .onAppear(perform: loadHidden)
+        // Also after "Undo".
+        .onChange(of: settings.revision) { withAnimation { loadHidden() } }
         .onDisappear(perform: hideWords)
     }
 
+    private func loadHidden() { hidden = app.core.logErrors { try $0.ignoredSeries(tracker: tracker.id) } ?? [] }
     private func hideWords() {
         let new = splitWords(text: words)
         guard new != settings.hiddenWords else { return }

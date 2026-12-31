@@ -65,7 +65,7 @@ struct SourceSettingsScreen: View {
     private func label(_ setting: SourceSetting) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(setting.title)
-            if let summary = setting.summary { Text(summary).font(.caption).foregroundStyle(.secondary) }
+            if let summary = setting.summary { Text(summary).font(.caption).muted() }
         }
     }
 

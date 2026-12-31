@@ -7,6 +7,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -45,6 +46,7 @@ import party.cleo.vendetta.core.Undo
 import party.cleo.vendetta.core.Vendetta
 import party.cleo.vendetta.core.isComicFile
 import party.cleo.vendetta.core.isFromTracker
+import party.cleo.vendetta.core.setDateWriter
 import party.cleo.vendetta.design.setLibraryCoverUrls
 import party.cleo.vendetta.downloads.DownloadManager
 import party.cleo.vendetta.library.LibraryModel
@@ -140,10 +142,14 @@ class AppModel private constructor(context: Context, val core: Vendetta) {
     /** Runs core work off the main thread. */
     suspend fun <T> runInBackground(work: suspend Vendetta.() -> T): T = withContext(Dispatchers.Default) { core.work() }
 
-    fun historyChanged() { historyRevision += 1 }
-    /** For chapters that were read outside of the app's screens, such as with a notification. */
+    fun historyChanged() {
+        historyRevision += 1
+        // A server may have to learn about it.
+        downloads.run("what was read has changed")
+    }
+    /** For chapters that were read or marked without a change of the library itself, also with a notification. */
     fun readElsewhere() {
-        // Other libraries can have the same series. The tracker already knows about it.
+        // Dates and chapters of volumes are counted by what was read here. Other libraries can have the same series.
         libraries.values.forEach { it.reload() }
         historyChanged()
     }
@@ -169,6 +175,11 @@ class AppModel private constructor(context: Context, val core: Vendetta) {
         pendingUndo = null
         commitDownloadRemovals()
     }
+    /** The open sheets that are windows of their own, the topmost last. That one offers to undo, as it covers what is behind it. */
+    val openSheets = mutableStateListOf<Any>()
+    /** Goes up with every undo, so that an open reader notices one from a sheet over it. */
+    var undoCount by mutableIntStateOf(0)
+        private set
     /** Files don't come back, so they stay until the series they belong to can't either. */
     // parity: library.remove-downloads
     private var downloadRemovals = emptyList<Pair<String, String>>()
@@ -195,12 +206,14 @@ class AppModel private constructor(context: Context, val core: Vendetta) {
         }?.tell()
     }
     private fun reloadAfterUndo() {
+        undoCount += 1
         librariesChanged()
         historyChanged()
         linksChanged()
         AppSettings.reload()
-        if (hidden.isEmpty()) return
+        if (!wasHidingChanged) return
         hidden = emptySet()
+        wasHidingChanged = false
         hidingChanged()
     }
 
@@ -213,10 +226,13 @@ class AppModel private constructor(context: Context, val core: Vendetta) {
 
     /** The series that were just hidden. The core leaves them out when the lists load again. */
     private var hidden by mutableStateOf(emptySet<String>())
+    /** Whether a series was hidden or shown again since the lists were loaded again after an undo. */
+    private var wasHidingChanged = false
     fun withoutHidden(items: List<SeriesItem>) = if (hidden.isEmpty()) items else items.filter { it.id !in hidden }
     fun hide(item: SeriesItem) {
         offerUndo(core.showErrors { setSeriesIgnored(tracker.id, item, true) } ?: return)
         hidden += item.id
+        wasHidingChanged = true
         AppSettings.reload()
     }
     /** Leaves it out of the row Continue Reading until it is read again. */
@@ -227,6 +243,7 @@ class AppModel private constructor(context: Context, val core: Vendetta) {
     fun unhide(item: SeriesItem) {
         offerUndo(core.showErrors { setSeriesIgnored(tracker.id, item, false) } ?: return)
         hidden -= item.id
+        wasHidingChanged = true
         AppSettings.reload()
         hidingChanged()
     }
@@ -387,6 +404,8 @@ class AppModel private constructor(context: Context, val core: Vendetta) {
         scope.launch {
             // Behind the page it is at.
             withContext(writeDispatcher) { core.logErrors { saveOpenChapter(open) } }
+            // The user may go on reading on another device.
+            if (open != null) downloads.run("the app was left while reading")
             // Widgets may still get covers, and Android doesn't have to wait for that.
             updateShortcuts(this@AppModel)
             Widgets.update(this@AppModel)
@@ -532,6 +551,11 @@ class AppModel private constructor(context: Context, val core: Vendetta) {
         SettingChangeEffect.TRACKERS -> reload()
         SettingChangeEffect.PAGES -> contentRevision += 1
         SettingChangeEffect.EVERYTHING -> reloadEverything()
+        SettingChangeEffect.LANGUAGE -> {
+            reloadEverything()
+            library?.takeIf { tracker?.account != null }?.let { scope.launch { it.refresh() } }
+            Unit
+        }
         SettingChangeEffect.HISTORY -> historyChanged()
         SettingChangeEffect.DEMO -> VendettaApp.context.switchDemo()
     }
@@ -542,8 +566,10 @@ class AppModel private constructor(context: Context, val core: Vendetta) {
             val core = withContext(Dispatchers.IO) {
                 Logbook.start()
                 val config = Config(Demo.folder.apply { mkdirs() }.path, unpackTrackers(context).path, Locale.getDefault().toLanguageTag(), Demo.isOn)
-                Vendetta(Device(context), config, ExtensionHost)
+                // parity: reader.unfolded
+                Vendetta(Device(context), config, ExtensionHost).also { if (context.packageManager.hasSystemFeature("android.hardware.sensor.hinge_angle")) it.setCanFold() }
             }
+            setDateWriter(Dates.writer)
             return withContext(Dispatchers.Main) { AppModel(context, core) }
         }
     }

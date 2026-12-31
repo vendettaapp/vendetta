@@ -15,14 +15,19 @@ final class ReaderChapter: Identifiable {
     let chapter: Chapter
     var state = State.loading
     var pages: [ReaderPage] = []
-    /// All pages from the source, with the hidden ones.
+    /// The images from the source. Most of the time, each is a page.
+    @ObservationIgnored var images: [ReaderPage] = []
+    /// Knows which parts of the images are a page.
+    @ObservationIgnored var rebuilder: PageRebuilder?
+    @ObservationIgnored var rebuildTask: Task<Void, Never>?
+    /// All pages, with the hidden ones.
     @ObservationIgnored var allPages: [ReaderPage] = []
     /// All pages that aren't hidden, but at least one.
     var visiblePages: [ReaderPage] {
         let shown = allPages.filter(\.isVisible)
         return shown.isEmpty ? Array(allPages.prefix(1)) : shown
     }
-    /// The number of pages from the source, with the hidden ones.
+    /// The number of pages, with the hidden ones. 0 while more of them may be found.
     var sourcePageCount = 0
     /// The chapters of the source that was asked last.
     var lookup: ChapterLookup?
@@ -46,20 +51,17 @@ final class ReaderChapter: Identifiable {
     var loadTask: Task<Void, Never>?
 
     init(_ chapter: Chapter) { self.chapter = chapter }
+    func cancelTasks() {
+        loadTask?.cancel()
+        rebuildTask?.cancel()
+    }
+    /// Everything that the loader may work on.
+    var loadedPages: [ReaderPage] { images + allPages.filter { !$0.pieces.isEmpty } }
     var id: String { chapter.id }
     var isReady: Bool { if case .ready = state { true } else { false } }
     var isLoading: Bool { if case .loading = state { true } else { false } }
     /// The chapter as the core's session needs it.
-    var sessionChapter: SessionChapter { SessionChapter(id: id, visiblePages: pages.map { UInt32($0.sourceIndex) }, pageCount: UInt32(sourcePageCount), wasEnteredFromEnd: wasEnteredFromEnd) }
-}
-
-/// The transition between two chapters. A side is nil if no chapter is open there.
-struct ReaderTransition: Hashable {
-    let before: String?
-    let after: String?
-    var shows = ChapterTransition.card
-    /// Whether `other` is the same transition after another chapter was opened.
-    func isSameTransition(_ other: ReaderTransition) -> Bool { before != nil && before == other.before || after != nil && after == other.after }
+    var sessionChapter: SessionChapter { SessionChapter(id: id, visiblePages: pages.map { UInt32($0.sourceIndex) }, pageCount: UInt32(sourcePageCount), wasEnteredFromEnd: wasEnteredFromEnd, rebuilder: rebuilder) }
 }
 
 /// The view that shows the pages. The model moves it, and it reports its position to the model.
@@ -72,6 +74,8 @@ protocol ReaderViewer: AnyObject {
     /// The pages that can be cropped together with `page`, including itself, from top to bottom or left to right.
     func adjacentPages(_ page: ReaderPage) -> (pages: [ReaderPage], isStacked: Bool)
     var isZoomed: Bool { get }
+    /// The size of the window for the pages.
+    var size: CGSize { get }
     func setAutomatic(_ isOn: Bool)
     /// Has to be called when the size of a page changes.
     func pageSizeChanged(_ page: ReaderPage)

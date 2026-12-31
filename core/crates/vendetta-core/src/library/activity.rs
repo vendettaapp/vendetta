@@ -4,8 +4,8 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::all_sources::BUILT_IN;
 use crate::library::PendingEdit;
-use crate::library::text_search::parse_number;
 use crate::model::SeriesItem;
 use crate::store::{begin_action, now};
 use crate::t;
@@ -13,6 +13,8 @@ use crate::{ChapterNews, CoreError, LibraryEntry, Result, Tracking, Vendetta, de
 
 /// How many checks are kept. With one an hour, that is a day.
 const MAX_SAVED_CHECKS: usize = 24;
+/// Each different reason is a line of its own.
+const MAX_FAILURES_PER_CHECK: usize = 5;
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct SyncActivity {
@@ -21,6 +23,8 @@ pub struct SyncActivity {
     pub refused: Vec<RefusedChange>,
     /// Those while the app was closed, the newest first.
     pub checks: Vec<BackgroundCheck>,
+    /// Whether anything that the user turned on needs these checks.
+    pub needs_checks: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -52,9 +56,9 @@ pub struct RefusedChange {
 pub struct BackgroundCheck {
     pub tracker_name: String,
     pub checked_at: i64,
-    /// A line for each series with something new.
-    pub found: Vec<String>,
-    pub problem: Option<String>,
+    /// What went wrong. Otherwise a line for each series with something new, how many had their source asked, and a line for each reason
+    /// why some of them couldn't be checked.
+    pub lines: Vec<String>,
 }
 
 /// Series that are being read, but of which no notification comes.
@@ -102,6 +106,18 @@ struct SavedCheck {
     /// Their ids, and such as "Chapter 54 is out".
     found: Vec<(String, String)>,
     problem: Option<String>,
+    #[serde(default)]
+    series_count: u32,
+    /// The reasons, and how many series each of them concerns.
+    #[serde(default)]
+    failures: Vec<(String, u32)>,
+}
+
+fn check_lines(mut found: Vec<String>, series_count: u32, failures: Vec<(String, u32)>) -> Vec<String> {
+    if found.is_empty() { found.push(t::activity::NOTHING_NEW.get().to_owned()) }
+    if series_count > 0 { found.push(t::activity::asked(series_count.into())) }
+    found.extend(failures.into_iter().map(|(reason, count)| format!("{reason} · {}", t::counts::series(count.into()))));
+    found
 }
 
 const CHECKS_KEY: &str = "checks";
@@ -133,7 +149,10 @@ impl Vendetta {
                     series,
                 }
             }));
-            trackers.push(TrackerActivity { pending_count: self.pending_change_count(t.id.clone())?, reached_at: last.at, problem: last.problem, name: t.name.clone(), id: t.id.clone() });
+            // The built-in tracker is always there, whether or not the user has any sources.
+            if t.id != BUILT_IN || last.at.is_some() || last.problem.is_some() {
+                trackers.push(TrackerActivity { pending_count: self.pending_change_count(t.id.clone())?, reached_at: last.at, problem: last.problem, name: t.name.clone(), id: t.id.clone() });
+            }
             names.insert(t.id, t.name);
         }
         refusals.sort_by(|a, b| (b.refused_at, &a.series).cmp(&(a.refused_at, &b.series)));
@@ -142,10 +161,10 @@ impl Vendetta {
         let checks = checks.into_iter().filter_map(|c| {
             let tracker_name = names.get(&c.tracker)?.clone();
             let found = c.found.into_iter().filter(|(id, _)| !self.is_locked(&restricted, &c.tracker, id))
-                .map(|(id, text)| self.find_stored_item(&c.tracker, &id).map_or_else(|| text.clone(), |i| format!("{} · {text}", i.title))).collect();
-            Some(BackgroundCheck { tracker_name, checked_at: c.at, found, problem: c.problem })
+                .map(|(id, text)| self.find_stored_item(&c.tracker, &id).map_or_else(|| text.clone(), |i| format!("{} · {text}", i.title))).collect::<Vec<_>>();
+            Some(BackgroundCheck { tracker_name, checked_at: c.at, lines: c.problem.map_or_else(|| check_lines(found, c.series_count, c.failures), |problem| vec![problem]) })
         }).collect();
-        Ok(SyncActivity { trackers, refused: refusals, checks })
+        Ok(SyncActivity { trackers, refused: refusals, checks, needs_checks: self.should_check_in_background()? })
     }
     /// Makes the change again, except for what was changed on the tracker since. `sync` sends it.
     pub async fn redo_refused_change(&self, tracker: String, series: String) -> Result<()> {
@@ -172,27 +191,34 @@ impl Vendetta {
     /// Why nothing is heard of some, with those that have the same reason together. The others had nothing new.
     pub fn silent_series(&self, tracker: String) -> Result<Vec<SilentSeries>> {
         let only_caught_up = self.app_options()?.notifies_only_caught_up;
-        let (quiet, restricted) = (self.muted_series(&tracker)?, self.restricted_series()?);
-        let (mut muted, mut unknown, mut behind) = (vec![], vec![], vec![]);
+        let (quiet, restricted) = (self.collect_listed_ids(&tracker, |owner| self.series_without_chapter_notifications(owner))?, self.restricted_series()?);
+        let muted_by_user = self.collect_listed_ids(&tracker, |owner| {
+            Ok(self.store.all_series_options(owner)?.into_iter().filter(|(_, o)| o.is_muted).map(|(series, _)| series).collect())
+        })?;
+        let (mut muted, mut off_for_category, mut unknown, mut behind) = (vec![], vec![], vec![], vec![]);
         for entry in self.library(tracker.clone())? {
             if !entry.tracking.status.is_active() || self.is_locked(&restricted, &tracker, &entry.item.id) {
                 continue;
             }
-            let newest = parse_number(entry.item.chapter.as_deref());
+            let newest = entry.latest_position();
             if quiet.contains(&entry.item.id) {
-                muted.push(entry.item);
+                if muted_by_user.contains(&entry.item.id) { &mut muted } else { &mut off_for_category }.push(entry.item);
             } else if newest.is_none() {
                 unknown.push(entry.item);
-            } else if only_caught_up && parse_number(entry.tracking.chapter.as_deref()).unwrap_or(0.0) < newest.unwrap_or(0.0) {
+            } else if only_caught_up && entry.last_read_number().unwrap_or(0.0) < newest.unwrap_or(0.0) {
                 behind.push(entry.item);
             }
         }
-        Ok([(t::activity::MUTED, muted), (t::activity::NEWEST_UNKNOWN, unknown), (t::activity::NOT_CAUGHT_UP, behind)].into_iter()
+        Ok([(t::activity::MUTED, muted), (t::activity::OFF_FOR_CATEGORY, off_for_category), (t::activity::NEWEST_UNKNOWN, unknown), (t::activity::NOT_CAUGHT_UP, behind)].into_iter()
             .filter(|(_, items)| !items.is_empty()).map(|(reason, items)| SilentSeries { reason: reason.get().to_owned(), items }).collect())
     }
 }
 
 impl Vendetta {
+    /// When the library of the tracker was last fetched.
+    pub(crate) fn last_sync_time(&self, tracker: &str) -> Result<Option<i64>> {
+        Ok(self.load_json::<SyncResult>(&sync_result_key(tracker))?.at)
+    }
     /// Its library was fetched, or not.
     pub(crate) fn save_sync_result(&self, tracker: &str, error: Option<&CoreError>) -> Result<()> {
         let at = if error.is_none() { Some(now()) } else { self.load_json::<SyncResult>(&sync_result_key(tracker))?.at };
@@ -231,13 +257,25 @@ impl Vendetta {
         self.store.set_setting(&sync_result_key(tracker), None)?;
         self.store.set_setting(&refused_edits_key(tracker), None)
     }
-    pub(crate) fn save_check(&self, tracker: &str, result: &Result<ChapterNews>) -> Result<()> {
+    /// `started_at` tells which answers and failures of sources belong to the check.
+    pub(crate) fn save_check(&self, tracker: &str, started_at: i64, result: &Result<ChapterNews>) -> Result<()> {
         let mut all: Vec<SavedCheck> = self.load_json(CHECKS_KEY)?;
         let (found, problem) = match result {
             Ok(news) => (news.chapters.iter().map(|n| (n.item.id.clone(), n.text.clone())).collect(), None),
             Err(e) => (vec![], Some(describe_error(e.clone()).title)),
         };
-        all.push(SavedCheck { tracker: tracker.to_owned(), at: now(), found, problem });
+        let mut failures: Vec<(String, u32)> = vec![];
+        for (_, check) in self.store.failed_checks()?.into_iter().filter(|((owner, _), check)| owner == tracker && check.failed_at >= started_at) {
+            let reason = describe_error(check.error).summary;
+            match failures.iter_mut().find(|(r, _)| *r == reason) {
+                Some((_, count)) => *count += 1,
+                None => failures.push((reason, 1)),
+            }
+        }
+        failures.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        failures.truncate(MAX_FAILURES_PER_CHECK);
+        let series_count = self.store.answered_check_count(tracker, started_at)?;
+        all.push(SavedCheck { tracker: tracker.to_owned(), at: now(), found, problem, series_count, failures });
         all.drain(..all.len().saturating_sub(MAX_SAVED_CHECKS));
         self.store_json(CHECKS_KEY, &all)
     }
@@ -246,7 +284,6 @@ impl Vendetta {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::all_sources::BUILT_IN;
     use crate::tests::Fixture;
     use crate::{Account, SeriesOptions, TrackingStatus};
 
@@ -267,6 +304,9 @@ mod tests {
         assert_eq!(shown.refused.iter().map(|r| (r.series.as_str(), r.tracker.as_str())).collect::<Vec<_>>(), [("a", "test")]);
         let tracker = shown.trackers.iter().find(|a| a.id == "test").unwrap();
         assert!(tracker.reached_at.is_some() && tracker.problem.is_some(), "when it still worked, and what is wrong now");
+        assert!(shown.trackers.iter().all(|a| a.id != BUILT_IN), "nothing was read from a source yet");
+        core.save_sync_result(BUILT_IN, None).unwrap();
+        assert!(core.sync_activity().unwrap().trackers.iter().any(|a| a.id == BUILT_IN));
     }
 
     #[test]
@@ -274,9 +314,16 @@ mod tests {
         let fixture = Fixture::with("export default { page: () => ({ sections: [] }) }");
         let core = fixture.open();
         for _ in 0..MAX_SAVED_CHECKS + 5 {
-            core.save_check(BUILT_IN, &Err(CoreError::Http { status: 500 })).unwrap();
+            core.save_check(BUILT_IN, now(), &Err(CoreError::Http { status: 500 })).unwrap();
         }
         assert_eq!(core.load_json::<Vec<SavedCheck>>(CHECKS_KEY).unwrap().len(), MAX_SAVED_CHECKS);
+    }
+
+    #[test]
+    fn a_check_says_what_it_found_and_what_failed() {
+        assert_eq!(check_lines(vec![], 0, vec![]), ["Nothing new"]);
+        assert_eq!(check_lines(vec!["A · Chapter 5".into()], 0, vec![]), ["A · Chapter 5"]);
+        assert_eq!(check_lines(vec![], 2, vec![("No answer".into(), 2)]), ["Nothing new".to_owned(), t::activity::asked(2), "No answer · 2 series".into()]);
     }
 
     #[test]

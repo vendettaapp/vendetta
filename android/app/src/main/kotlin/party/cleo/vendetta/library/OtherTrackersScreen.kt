@@ -38,6 +38,8 @@ import party.cleo.vendetta.core.LibraryEntry
 import party.cleo.vendetta.core.OtherTracker
 import party.cleo.vendetta.core.SeriesItem
 import party.cleo.vendetta.core.Tracker
+import party.cleo.vendetta.core.idsByTitle
+import party.cleo.vendetta.core.isListedFrom
 import party.cleo.vendetta.design.ErrorDialog
 import party.cleo.vendetta.design.ErrorView
 import party.cleo.vendetta.design.Fonts
@@ -104,18 +106,17 @@ fun LinkedTrackersScreen(tracker: Tracker, item: SeriesItem) {
     ErrorDialog(error) { error = null }
 }
 
-/** On the page of a series that could be one of several there. */
+/** Something to decide about another tracker, on the page of a series. */
 @Composable
-fun TrackerMatchPrompt(other: OtherTracker, modifier: Modifier = Modifier, chooseMatch: () -> Unit, dismissMatch: () -> Unit) = Column(
+fun TrackerQuestion(iconPath: String?, text: String, yes: Pair<String, () -> Unit>, no: Pair<String, () -> Unit>, modifier: Modifier = Modifier) = Column(
     modifier.fillMaxWidth().padding(horizontal = Sizes.margin).panel(palette).padding(palette.inset(14.dp)), Arrangement.spacedBy(10.dp),
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        TrackerIcon(other.iconPath, 24.dp)
-        Text(T.trackers.whichOneOn(other.name), style = Fonts.subheadline)
+        TrackerIcon(iconPath, 24.dp)
+        Text(text, style = Fonts.subheadline)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Pill(T.trackers.choose, onClick = chooseMatch)
-        Pill(T.trackers.dontAskAgain, onClick = dismissMatch)
+        listOf(yes, no).forEach { (title, action) -> Pill(title, onClick = action) }
     }
 }
 
@@ -150,10 +151,10 @@ fun TrackerMatchReview(tracker: Tracker, other: Tracker, entries: List<LibraryEn
     val app = app
     val model = kept("link") {
         // In the list across all trackers, some are on that one already.
-        val items = entries.map { it.item }.filter { !it.id.startsWith("@${other.id}/") }.associateBy { it.id }
+        val items = entries.map { it.item }.filter { !isListedFrom(it.id, other.id) }.associateBy { it.id }
         MatchModel(
             T.trackers.linkTo(other.name), T.trackers.link, { T.trackers.linkQuestion(it) }, tracker.name, other.name,
-            items.values.sortedBy { it.title }.map { MatchRow(it.id, it.title, it.cover, it.subtitle.orEmpty()) }, T.trackers.linkedTakesItAlong,
+            idsByTitle(items.mapValues { it.value.title }).mapNotNull(items::get).map { MatchRow(it.id, it.title, it.cover, it.subtitle.orEmpty()) }, T.trackers.linkedTakesItAlong,
             findMatch = { series ->
                 val found = app.runInBackground { matchOnTracker(tracker.id, series, other.id) }
                 MatchResult(found.isCertain, found.candidates.map(::option))

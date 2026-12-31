@@ -43,6 +43,8 @@ data class ListStyle(private val availableWidth: Dp, /** 0 for as many as fit. *
     fun fitting(width: Dp) = ((availableWidth + Sizes.gap) / (width + Sizes.gap)).toInt().coerceAtLeast(1)
     /** For lists of rows. */
     val rowColumns get() = fitting(Sizes.rowMinimum * textScale).coerceAtMost(2)
+    /** For tiles with the number of a chapter. */
+    fun chapterColumns(needsWideTiles: Boolean) = fitting((if (needsWideTiles) 100.dp else 56.dp) * textScale)
     /** In a part of the screen. */
     fun withWidth(width: Dp) = copy(availableWidth = width - Sizes.margin * 2, selectedColumns = 0)
     fun withStyle(style: String?) = copy(palette = palette.withStyle(style))

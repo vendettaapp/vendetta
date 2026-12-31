@@ -78,9 +78,11 @@ struct RootView: View {
 
     var body: some View {
         content
+            .withLessMotion()
             .background { ShortcutsAndWidgetsUpdater() }
             .onChange(of: phase) { AppLock.shared.scenePhaseChanged(to: phase) }
             .onChange(of: AppSettings.shared.showsTouches, initial: true) { TouchIndicators.shared.isOn = $1 }
+            .onChange(of: [AppSettings.shared.showsFrames, AppSettings.shared.logOptions.contains(.frames)], initial: true) { FrameMeter.shared.set(isShown: $1[0], isLogged: $1[1]) }
             .onChange(of: AppSettings.shared.logOptions.contains(.interface), initial: true) { if $1 { TouchIndicators.listen() } }
     }
 

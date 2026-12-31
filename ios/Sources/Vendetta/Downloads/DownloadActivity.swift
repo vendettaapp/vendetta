@@ -14,8 +14,8 @@ final class DownloadActivity {
     private var isRunning = false
     /// When the last one ended without being done. iOS vibrates for each, so a source that keeps failing must not start one after the other.
     private var lastFailure: Date?
-    /// Chapters that were already done don't count.
-    private var total = 0
+    /// How many chapters there are since it began.
+    private(set) var total: UInt32 = 0
     private static var genericTitles: (title: String, text: String) { (T.downloads.downloading, T.downloads.gettingReady) }
     private var lastTitles = genericTitles
 
@@ -62,24 +62,18 @@ final class DownloadActivity {
     }
 
     /// For downloads that the user has just asked for. All others only get an activity once something is loading.
-    func beginRequested(_ all: [Download]) {
-        if all.contains(where: { $0.state.isLoading || $0.state == .queued(reason: nil) }) { begin() }
+    func beginRequested(_ waiting: [Download]) {
+        if waiting.contains(where: { $0.state.isLoading || $0.state == .queued(reason: nil) }) { begin() }
     }
 
-    /// `isNamed` is whether others may see which series it is.
-    func update(_ all: [Download], isNamed: Bool) {
-        let open = all.filter { if case .failed = $0.state { false } else { $0.state != .completed } }
+    func update(_ progress: DownloadProgress) {
         // The queue does other things too, and there may be nothing to fetch.
-        if let loading = open.first(where: \.state.isLoading), lastFailure.map({ loading.downloadedPageCount > 0 && abs($0.timeIntervalSinceNow) > 60 }) ?? true { begin() }
-        total = max(total, open.count)
-        guard let task, total > 0 else { return }
-        let current = open.first(where: \.state.isLoading)
-        let part = current.map { Double($0.downloadedPageCount) / Double(max($0.pageCount, 1)) } ?? 0
-        task.progress.completedUnitCount = Int64((Double(total - open.count) + part) / Double(total) * 100)
-        guard let current else { return }
-        let number = total - open.count + 1
-        let next = if !isNamed { (T.downloads.downloading, T.counts.of(number: number, total: total)) }
-            else { (current.item.title, total == 1 ? current.name : T.downloads.progress(chapter: current.name, number: number, total: total)) }
+        if let current = progress.current, lastFailure.map({ current.hasPages && abs($0.timeIntervalSinceNow) > 60 }) ?? true { begin() }
+        total = progress.total
+        guard let task else { return }
+        task.progress.completedUnitCount = Int64(progress.percent)
+        guard let current = progress.current else { return }
+        let next = (current.title ?? T.downloads.downloading, current.text)
         guard lastTitles != next else { return }
         lastTitles = next
         task.updateTitle(lastTitles.title, subtitle: lastTitles.text)
@@ -88,7 +82,7 @@ final class DownloadActivity {
     func end(isDone: Bool) {
         if isRunning { lastFailure = isDone ? nil : .now }
         if task != nil { Logbook.add(.normal, .downloads, "The download activity ends, \(isDone ? "all is done" : "something is left")") }
-        isRunning = false
+        (isRunning, total) = (false, 0)
         task?.setTaskCompleted(success: isDone)
         task = nil
         if isRegistered { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.id) }

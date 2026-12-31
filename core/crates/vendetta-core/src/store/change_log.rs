@@ -7,12 +7,12 @@ use std::marker::PhantomData;
 
 use rusqlite::functions::FunctionFlags;
 use rusqlite::{Connection, OptionalExtension, params};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::error::Result;
-use super::library::LibraryRevisions;
+use super::library::ChangedSeries;
 use super::members::random_id;
-use super::{Store, now, or_update};
+use super::{Store, from_json, now, or_update, to_json};
 
 const RETENTION_DAYS: i64 = 30;
 
@@ -20,7 +20,7 @@ const RETENTION_DAYS: i64 = 30;
 const LOGGED_TABLES: [(&str, &[&str], &[&str]); 11] = [
     ("library", &["tracker", "series"], &["entry"]),
     ("marks", &["series", "chapter"], &["name", "page", "offset", "pages", "finished", "unread", "read_at"]),
-    ("categories", &["tracker", "name"], &["position", "rule"]),
+    ("categories", &["tracker", "name"], &["position", "rule", "options"]),
     ("category_series", &["tracker", "name", "series"], &[]),
     ("bookmarks", &["series", "chapter"], &["name", "added_at"]),
     ("favorite_pages", &["id"], &["series", "tracker", "chapter", "page", "added_at"]),
@@ -30,6 +30,9 @@ const LOGGED_TABLES: [(&str, &[&str], &[&str]); 11] = [
     ("series_options", &["series"], &["options"]),
     ("counting", &["tracker", "series"], &["first_chapter", "ahead"]),
 ];
+
+/// In the column for the table, for chapters that were marked as read on the user's server without a change in `marks`.
+const SERVER_MARKS: &str = "server_marks";
 
 thread_local! {
     static CURRENT_ACTION: Cell<Option<i64>> = const { Cell::new(None) };
@@ -80,21 +83,38 @@ impl RowChange {
     }
 }
 
-/// Creates the temporary triggers that log the user's changes and count the changes of each library.
-pub(super) fn install_triggers(db: &Connection, revisions: LibraryRevisions) -> Result<()> {
+/// Creates the temporary triggers that log the user's changes and note the changed series of each library.
+pub(super) fn install_triggers(db: &Connection, changed_series: ChangedSeries) -> Result<()> {
     db.create_scalar_function("current_action", 0, FunctionFlags::SQLITE_UTF8, |_| Ok(CURRENT_ACTION.get()))?;
-    db.create_scalar_function("library_changed", 1, FunctionFlags::SQLITE_UTF8, move |c| {
-        *revisions.lock().unwrap().entry(c.get(0)?).or_default() += 1;
+    db.create_scalar_function("library_changed", 2, FunctionFlags::SQLITE_UTF8, move |c| {
+        changed_series.lock().unwrap().entry(c.get(0)?).or_default().add(c.get(1)?);
         Ok(0)
     })?;
     // Without this, REPLACE deletes the old row without a DELETE trigger. The synced tables don't use it, see `or_update`.
     db.pragma_update(None, "recursive_triggers", true)?;
     // `INSERT OR IGNORE` doesn't work in a trigger: SQLite uses the conflict clause of the statement that fired it instead.
     let mut sql = String::new();
-    for table in ["library", "outbox", "source_chapters"] {
-        for (event, row) in [("INSERT", "new"), ("UPDATE", "new"), ("DELETE", "old")] {
-            sql += &format!("CREATE TEMP TRIGGER library_changed_{table}_{event} AFTER {event} ON main.{table} BEGIN SELECT library_changed({row}.tracker); END;\n");
+    for table in ["library", "outbox", "source_chapters", "released_volumes"] {
+        for (event, rows) in [("INSERT", &["new"][..]), ("UPDATE", &["old", "new"]), ("DELETE", &["old"])] {
+            let notes: String = rows.iter().map(|row| format!("SELECT library_changed({row}.tracker, {row}.series); ")).collect();
+            sql += &format!("CREATE TEMP TRIGGER library_changed_{table}_{event} AFTER {event} ON main.{table} BEGIN {notes}END;\n");
         }
+    }
+    // What was read of series whose chapters have dates as numbers is part of their entries, see `last_read_date`.
+    let is_read = |row: &str| format!("{row}.finished AND NOT {row}.unread");
+    let (is_read_now, was_read) = (is_read("new"), is_read("old"));
+    let read_changes = format!("({was_read}) != ({is_read_now}) OR {is_read_now} AND old.read_at != new.read_at");
+    for (table, event, row, condition) in [
+        ("marks", "INSERT", "new", is_read_now), ("marks", "UPDATE", "new", read_changes), ("marks", "DELETE", "old", was_read),
+        ("series_options", "INSERT", "new", "true".into()), ("series_options", "UPDATE", "new", "true".into()), ("series_options", "DELETE", "old", "true".into()),
+        // The series got the marks of another one, or its own ones back.
+        ("members", "UPDATE OF series", "new", "old.series != new.series".into()),
+    ] {
+        let name = event.split(' ').next().unwrap_or_default();
+        sql += &format!(
+            "CREATE TEMP TRIGGER library_changed_{table}_{name} AFTER {event} ON main.{table} WHEN {condition}
+                BEGIN SELECT library_changed(tracker, id) FROM main.members WHERE series = {row}.series AND NOT former; END;\n"
+        );
     }
     for (table, key, others) in LOGGED_TABLES {
         let row_json = |row: &str| {
@@ -132,7 +152,7 @@ impl Store {
     /// The rows that an action changed. A row that it changed several times is listed once.
     pub fn action_changes(&self, action: i64) -> Result<Vec<RowChange>> {
         let db = self.db();
-        let mut q = db.prepare_cached("SELECT place, key, before, after FROM changes WHERE action = ?1 ORDER BY id")?;
+        let mut q = db.prepare_cached("SELECT place, key, before, after FROM changes WHERE action = ?1 AND place != 'server_marks' ORDER BY id")?;
         let json = |r: &rusqlite::Row, i: usize| Ok::<_, rusqlite::Error>(r.get::<_, Option<String>>(i)?.and_then(|text| serde_json::from_str(&text).ok()));
         let rows = q.query_map([action], |r| Ok(RowChange { table: r.get(0)?, key: r.get(1)?, before: json(r, 2)?, after: json(r, 3)? }))?;
         let mut changes: Vec<RowChange> = vec![];
@@ -147,6 +167,22 @@ impl Store {
         }
         changes.retain(|c| c.before != c.after);
         Ok(changes)
+    }
+    /// Notes the chapters that the current action marked as read on the server. Does nothing if the action changed nothing here.
+    pub fn log_server_marks(&self, tracker: &str, series: &str, chapters: &[String]) -> Result<()> {
+        if !chapters.is_empty() {
+            let after = to_json(&json!({ "tracker": tracker, "series": series, "chapters": chapters }))?;
+            let sql = "INSERT INTO changes (action, place, key, before, after) SELECT id, ?1, '[]', NULL, ?2 FROM actions WHERE id = current_action()";
+            self.db().execute(sql, params![SERVER_MARKS, after])?;
+        }
+        Ok(())
+    }
+    /// The chapters that an action marked as read on the server, with their tracker and series.
+    pub fn logged_server_marks(&self, action: i64) -> Result<Vec<(String, String, Vec<String>)>> {
+        let db = self.db();
+        let mut q = db.prepare("SELECT after ->> '$.tracker', after ->> '$.series', after -> '$.chapters' FROM changes WHERE action = ?1 AND place = ?2")?;
+        let rows = q.query_map(params![action, SERVER_MARKS], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?)))?;
+        rows.map(|row| row.map_err(Into::into).and_then(|(tracker, series, chapters)| Ok((tracker, series, from_json(&chapters)?)))).collect()
     }
     /// The changes whose rows still are as the action left them, so that they can be undone.
     pub fn unmodified_since(&self, changes: Vec<RowChange>) -> Result<Vec<RowChange>> {
@@ -278,7 +314,7 @@ mod tests {
         for text in ["1", "2"] {
             let _action = begin_action().unwrap();
             store.save_edit("t", item("A"), Some(tracking(&format!("1{text}")))).unwrap();
-            store.save_last_seen_chapter("t", "a", text.parse().unwrap()).unwrap();
+            store.save_last_seen_chapter("t", "a", crate::library::volumes::KnownChapter::Number(text.parse().unwrap())).unwrap();
             store.add_source_link("t", "a", &link).unwrap();
             store.save_chapter_match("t", "a", &link, "c1", text, None, 1).unwrap();
             store.save_comment_series("p", "t", "a", Some(&item(text))).unwrap();

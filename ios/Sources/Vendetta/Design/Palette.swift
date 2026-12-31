@@ -10,6 +10,8 @@ struct Palette: Equatable {
     var coverAspect: CGFloat = 2 / 3
     /// Set when the user picked a variant instead of following the device.
     var forcedScheme: ColorScheme?
+    /// In light and in dark mode.
+    private var borders: [Color?] = [nil, nil]
     /// Colors for genres, by name. Empty when they aren't shown.
     var genres: [String: Color] = [:]
     /// How components are drawn, whatever their colors.
@@ -22,6 +24,8 @@ struct Palette: Equatable {
     init(tracker: Tracker, scheme: ColorScheme) {
         let look = resolveAppearance(tracker: tracker, options: AppSettings.shared.options, isDark: scheme == .dark, dynamicColors: nil)
         colors = look.colors.compactMapValues(Color.init(hex:))
+        let other = resolveAppearance(tracker: tracker, options: AppSettings.shared.options, isDark: scheme != .dark, dynamicColors: nil).colors["border"].flatMap(Color.init(hex:))
+        borders = scheme == .dark ? [other, colors["border"]] : [colors["border"], other]
         cornerRadius = look.cornerRadius
         coverAspect = look.coverAspect
         if look.isUserSelected { forcedScheme = look.isDark ? .dark : .light }
@@ -62,15 +66,24 @@ struct Palette: Equatable {
     var group: Color { colors["group"] ?? card }
     var fill: Color { colors["fill"] ?? Color(.tertiarySystemFill) }
     var border: Color { colors["border"] ?? Color(.separator) }
+    /// The same for the lines between the rows of a list. UIKit draws them, and keeps the color of rows that are there when the device turns dark.
+    /// This one changes by itself.
+    var separator: Color {
+        let (light, dark) = (UIColor(borders[0] ?? border), UIColor(borders[1] ?? border))
+        return Color(UIColor { $0.userInterfaceStyle == .dark ? dark : light })
+    }
     var text: Color { colors["text"] ?? .primary }
     var muted: Color { colors["mutedText"] ?? .secondary }
     var primary: Color { colors["primary"] ?? .accentColor }
+    /// The accent where it is drawn on the background, such as for checkmarks and bars. `primary` is for what stands behind text.
+    // parity: app.contrast
+    var mark: Color { colors["mark"] ?? primary }
+    var onMark: Color { colors["onMark"] ?? onPrimary }
     var onPrimary: Color { colors["onPrimary"] ?? .white }
     var link: Color { colors["link"] ?? .accentColor }
     var star: Color { colors["star"] ?? .yellow }
 
     /// Behind one of several that was picked, and the text on it. A test in the core's published.rs measures both.
-    // parity: app.contrast
     var selected: Color { style.isTinted ? primary.opacity(0.1) : primary }
     var onSelected: Color { style.isTinted ? link : onPrimary }
 

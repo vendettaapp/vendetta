@@ -6,6 +6,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::all_sources::{BUILT_IN, listed_item};
+use crate::library::last_activity::ImportedProgress;
 use crate::library::undo::Undo;
 use crate::model::SeriesItem;
 use crate::series::chapter_numbers::{CorrectedNumber, IgnoredGap};
@@ -68,6 +69,9 @@ pub struct SeriesOptions {
     #[uniffi(default = 0)]
     #[serde(rename = "notifiesAfter")]
     pub notify_after_count: u32,
+    /// Notifications come for each new chapter, even if a category of the series turns them off.
+    #[uniffi(default = false)]
+    pub notifies_each: bool,
     /// Other trackers with several possible matches, so that the user has to choose one.
     #[uniffi(default = [])]
     #[serde(rename = "unsureOn")]
@@ -76,6 +80,9 @@ pub struct SeriesOptions {
     #[uniffi(default = [])]
     #[serde(rename = "staysOff")]
     pub excluded_trackers: Vec<String>,
+    /// Linked trackers from whose library the user removed the series. A change on another tracker doesn't add it there again.
+    #[uniffi(default = [])]
+    pub removed_from: Vec<String>,
     /// When the user removed it from the row Continue Reading, in seconds since 1970. Reading it again brings it back.
     #[uniffi(default = 0)]
     pub set_aside_at: i64,
@@ -89,6 +96,8 @@ pub struct SeriesOptions {
     /// The language of its chapters. If it is empty, the setting for all series applies.
     #[uniffi(default = "")]
     pub chapter_language: String,
+    #[uniffi(default = None)]
+    pub imported_progress: Option<ImportedProgress>,
 }
 
 impl SeriesOptions {
@@ -104,8 +113,8 @@ impl SeriesOptions {
             own
         }
         let Self {
-            is_private, is_muted, auto_download, note, is_pinned, title, acknowledged_missing_count, is_library_declined, first_chapter, chapter_offset, notify_after_count,
-            ambiguous_trackers, excluded_trackers, set_aside_at, chapter_list, corrected_numbers, ignored_gaps, chapter_language,
+            is_private, is_muted, auto_download, note, is_pinned, title, acknowledged_missing_count, is_library_declined, first_chapter, chapter_offset, notify_after_count, notifies_each,
+            ambiguous_trackers, excluded_trackers, removed_from, set_aside_at, chapter_list, corrected_numbers, ignored_gaps, chapter_language, imported_progress,
         } = other;
         let excluded_trackers = all(self.excluded_trackers, excluded_trackers, String::clone);
         let mut ambiguous_trackers = all(self.ambiguous_trackers, ambiguous_trackers, String::clone);
@@ -122,32 +131,52 @@ impl SeriesOptions {
             first_chapter: first(self.first_chapter, first_chapter),
             chapter_offset: first(self.chapter_offset, chapter_offset),
             notify_after_count: first(self.notify_after_count, notify_after_count),
+            notifies_each: first(self.notifies_each, notifies_each),
             ambiguous_trackers,
             excluded_trackers,
+            removed_from: all(self.removed_from, removed_from, String::clone),
             set_aside_at: first(self.set_aside_at, set_aside_at),
             // How a list is sorted and filtered is one choice.
             chapter_list: first(self.chapter_list, chapter_list),
             corrected_numbers: all(self.corrected_numbers, corrected_numbers, |n| n.chapter.clone()),
             ignored_gaps: all(self.ignored_gaps, ignored_gaps, |g| (g.older.clone(), g.newer.clone())),
             chapter_language: first(self.chapter_language, chapter_language),
+            imported_progress: first(self.imported_progress, imported_progress),
         }
     }
 }
 
-/// When to tell about a series: with each new chapter, with several, or never.
+/// When to tell about a series.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Enum)]
+pub enum NotificationRule {
+    /// As its categories say. Without any that turn notifications off, this is the same as `Each`.
+    Default,
+    Each,
+    /// Once so many chapters are new.
+    After { count: u32 },
+    Never,
+}
+
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct NotificationChoice {
     pub label: String,
-    /// `notify_after_count`, or nothing for `is_muted`.
-    pub after_count: Option<u32>,
+    pub rule: NotificationRule,
 }
 
 #[uniffi::export]
-pub fn series_notification_choices() -> Vec<NotificationChoice> {
-    let after = |count: u32| NotificationChoice { label: t::series::notify_after_count(count.into()), after_count: Some(count) };
-    let each = NotificationChoice { label: t::series::NOTIFY_EACH.get().to_owned(), after_count: Some(0) };
-    let never = NotificationChoice { label: t::series::NOTIFY_NEVER.get().to_owned(), after_count: None };
-    vec![each, after(3), after(5), after(10), never]
+impl SeriesOptions {
+    pub fn notification_rule(&self) -> NotificationRule {
+        match self.notify_after_count {
+            _ if self.is_muted => NotificationRule::Never,
+            0 if self.notifies_each => NotificationRule::Each,
+            0 => NotificationRule::Default,
+            count => NotificationRule::After { count },
+        }
+    }
+    pub fn with_notification_rule(&self, rule: NotificationRule) -> SeriesOptions {
+        let notify_after_count = if let NotificationRule::After { count } = rule { count } else { 0 };
+        SeriesOptions { is_muted: rule == NotificationRule::Never, notifies_each: rule == NotificationRule::Each, notify_after_count, ..self.clone() }
+    }
 }
 
 #[uniffi::export]
@@ -156,14 +185,34 @@ impl Vendetta {
         let (tracker, series) = self.resolve_series(tracker, series);
         self.store.series_options(&tracker, &series)
     }
+    /// The choices for the notifications of a series, one of which is its current rule. The default is only a choice of its own if a category
+    /// of the series turns notifications off.
+    pub fn notification_choices(&self, tracker: String, series: String) -> Result<Vec<NotificationChoice>> {
+        let series = self.resolve_series(tracker, series);
+        let is_muted_by_category = self.category_options_by_series()?.get(&series).is_some_and(|c| c.blocks_chapter_notifications());
+        let has_own_rule = self.store.series_options(&series.0, &series.1)?.notifies_each;
+        let choice = |label: &str, rule| NotificationChoice { label: label.to_owned(), rule };
+        let after = |count: u32| choice(&t::series::notify_after_count(count.into()), NotificationRule::After { count });
+        let mut choices = vec![
+            choice(t::series::NOTIFY_EACH.get(), if is_muted_by_category || has_own_rule { NotificationRule::Each } else { NotificationRule::Default }),
+            after(3), after(5), after(10), choice(t::series::NOTIFY_NEVER.get(), NotificationRule::Never),
+        ];
+        if is_muted_by_category {
+            choices.insert(0, choice(t::keep_ready::USUAL.get(), NotificationRule::Default));
+        }
+        Ok(choices)
+    }
     pub fn set_series_options(&self, tracker: String, series: String, options: SeriesOptions) -> Result<()> {
         let (tracker, series) = self.resolve_series(tracker, series);
         let _action = begin_action()?;
         self.update_series_options(&tracker, &series, |current| {
             // The other options aren't part of this screen and may have changed while it was open.
-            let SeriesOptions { is_private, is_muted, auto_download, notify_after_count, .. } = options;
+            let SeriesOptions { is_private, is_muted, auto_download, notify_after_count, notifies_each, .. } = options;
             let acknowledged_missing_count = options.acknowledged_missing_count.max(current.acknowledged_missing_count);
-            SeriesOptions { is_private, is_muted, auto_download, notify_after_count, acknowledged_missing_count, note: options.note.trim().to_owned(), title: options.title.trim().to_owned(), ..current }
+            SeriesOptions {
+                is_private, is_muted, auto_download, notify_after_count, notifies_each, acknowledged_missing_count,
+                note: options.note.trim().to_owned(), title: options.title.trim().to_owned(), ..current
+            }
         })
     }
     /// Shows its chapters in this language, whatever is set for all series. Empty to follow the setting again.
@@ -220,10 +269,6 @@ impl Vendetta {
     /// The series with notifications for several chapters at once, with that number of chapters.
     pub(crate) fn notification_chapter_counts(&self, tracker: &str) -> Result<HashMap<String, u32>> {
         Ok(self.store.all_series_options(tracker)?.into_iter().filter(|(_, o)| o.notify_after_count > 0).map(|(series, o)| (series, o.notify_after_count)).collect())
-    }
-    /// The ids of the series without notifications.
-    pub(crate) fn muted_series(&self, tracker: &str) -> Result<HashSet<String>> {
-        Ok(self.store.all_series_options(tracker)?.into_iter().filter(|(_, options)| options.is_muted).map(|(series, _)| series).collect())
     }
 }
 

@@ -22,6 +22,10 @@ struct MockSources {
     awaited_flags: Mutex<Vec<bool>>,
     /// The urls of series that aren't there anymore, with the error of the source. Without one, it lists no chapters.
     gone_pages: Mutex<HashMap<String, Option<CoreError>>>,
+    /// The error of every search.
+    search_error: Mutex<Option<CoreError>>,
+    /// Sources that never answer.
+    silent_sources: Mutex<HashSet<String>>,
 }
 impl MockSources {
     fn set_chapters(&self, source: &str, numbers: &[f64]) {
@@ -60,6 +64,13 @@ impl ExtensionRuntime for MockSources {
                 return Err(e.clone());
             }
         }
+        if let Some(e) = self.search_error.lock().unwrap().as_ref().filter(|_| what == "search") {
+            return Err(e.clone());
+        }
+        let is_silent = self.silent_sources.lock().unwrap().contains(source);
+        if is_silent {
+            futures::future::pending::<()>().await;
+        }
         let gone_page = self.gone_pages.lock().unwrap().get(r["manga"]["url"].as_str().unwrap_or_default()).cloned();
         if let Some(Some(e)) = &gone_page {
             return Err(e.clone());
@@ -97,6 +108,12 @@ fn open_with_host(dir: &tempfile::TempDir) -> (Arc<Vendetta>, Arc<MockSources>, 
         core.change_extension(SourceBackend::Device, PACKAGE.into(), ExtensionChange::Install).await.unwrap();
     });
     (core, mock, host)
+}
+/// Opens the same data again, as after a restart of the app.
+fn reopen(dir: &tempfile::TempDir) -> (Arc<Vendetta>, Arc<MockSources>) {
+    let mock = Arc::new(MockSources::default());
+    let config = Config { data_dir: dir.path().to_string_lossy().into(), bundled_repository: None, locale: "en".into(), demo: false };
+    (Vendetta::new(Arc::new(MockHost::default()), config, Some(mock.clone())).unwrap(), mock)
 }
 fn item(id: &str) -> SeriesItem {
     SeriesItem { id: id.into(), title: "The Tower".into(), ..Default::default() }
@@ -373,6 +390,26 @@ fn chapter_list_merges_all_sources() {
 }
 
 #[test]
+fn silent_sources_do_not_hold_up_the_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let (core, mock) = open(&dir);
+    // The first one starts with the oldest chapter.
+    mock.set_chapters("1", &[1.0, 2.0, 3.0]);
+    mock.set_chapters("2", &[5.0, 4.0, 3.0]);
+    block_on(core.search_source(SourceBackend::Device, "1".into(), "a".into(), 1)).unwrap();
+    let series = "d:1:/m".to_owned();
+    core.link_source(BUILT_IN.into(), series.clone(), link("2")).unwrap();
+    core.link_source(BUILT_IN.into(), series.clone(), link("1")).unwrap();
+    let numbers = || block_on(core.fetch_chapters(BUILT_IN.into(), series.clone(), "en".into())).unwrap().into_iter().filter_map(|c| c.number).collect::<Vec<_>>();
+    assert_eq!(numbers(), ["5", "4", "3", "2", "1"]);
+
+    mock.silent_sources.lock().unwrap().insert("2".into());
+    mock.set_chapters("1", &[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
+    core.store.db().execute("UPDATE release_lists SET checked_at = 0", []).unwrap();
+    assert_eq!(numbers(), ["6", "5", "4", "3", "2", "1"]);
+}
+
+#[test]
 fn library_update_continues_when_a_source_fails() {
     let dir = tempfile::tempdir().unwrap();
     let (core, mock) = open(&dir);
@@ -398,9 +435,73 @@ fn library_update_continues_when_a_source_fails() {
     // Only the series of the first source are due again.
     block_on(core.update_chapters_of_series(true)).expect("the list says it, not an alert whenever the app opens");
     assert_eq!(problems().len(), 1);
-    mock.set_error("1", None);
+    drop(core);
+    let (core, mock) = reopen(&dir);
+    let problems = || core.refresh_problems(BUILT_IN.into()).unwrap();
+    assert_eq!(problems()[0].series.len(), 5, "also after a restart of the app");
+    mock.set_chapters("1", &[3.0]);
     block_on(core.update_chapters_of_series(true)).unwrap();
     assert!(problems().is_empty());
+}
+
+#[test]
+fn what_a_source_delivers_is_shown_on_a_full_device() {
+    let dir = tempfile::tempdir().unwrap();
+    let (core, mock) = open(&dir);
+    mock.set_chapters("1", &[2.0, 1.0]);
+    let trigger = "CREATE TEMP TRIGGER full BEFORE INSERT ON main.source_records BEGIN SELECT raise(ABORT, 'full'); END";
+    core.store.db().execute_batch(trigger).unwrap();
+    let request = || block_on(core.provider(SourceBackend::Device).unwrap().fetch_chapters(&link("1")));
+    assert_eq!(request().unwrap().len(), 2);
+    mock.set_error("1", Some(UNREACHABLE));
+    assert!(matches!(request(), Err(CoreError::Source { fault: SourceFault::Unreachable, .. })), "the error is that of the source");
+}
+
+#[test]
+fn library_update_replaces_gone_pages() {
+    let dir = tempfile::tempdir().unwrap();
+    let (core, mock) = open(&dir);
+    mock.set_chapters("1", &[12.0, 11.0]);
+    let reading = |id: &str, chapter: &str| core.set_tracking(BUILT_IN.into(), item(id), Some(serde_json::from_value(json!({ "status": "reading", "chapter": chapter })).unwrap())).unwrap();
+    let links = |id: &str| core.source_links(BUILT_IN.into(), id.into()).unwrap().into_iter().map(|l| l.manga).collect::<Vec<_>>();
+    let at = |page: &str| SourceLink { manga: page.into(), detail: Some(json!({ "url": page }).to_string()), ..link("1") };
+    let at_old = at("/old");
+    // The source numbers the first series two ahead. The second one was read further than any result has chapters.
+    let (found, unsure) = ("d:1:/old", "d:1:/lost");
+    core.store.cache_source_links(&[(found.into(), at_old.clone()), (unsure.into(), at("/lost"))]).unwrap();
+    reading(found, "5");
+    reading(unsure, "40");
+    for n in [1, 2] {
+        let picked = SourceChapter { id: format!("/{}", n + 2), name: String::new(), number: Some((n + 2).to_string()), volume: None, group: None, released_at: None, detail: None };
+        core.choose_source_chapter(BUILT_IN.into(), found.into(), at_old.clone(), chapter(n), picked).unwrap();
+    }
+    core.download_chapters(BUILT_IN.into(), item(found), vec![chapter(9)]).unwrap();
+    run_all_jobs(&core);
+    let downloads = states(&core);
+    assert_eq!(downloads, ["d:1:/old c9 here"]);
+    for page in ["/old", "/lost"] {
+        mock.gone_pages.lock().unwrap().insert(page.into(), Some(CoreError::source_fault(SourceFault::NotFound)));
+    }
+    let check = || {
+        core.store.backdate_cache(3600);
+        block_on(core.update_chapters_of_series(false)).unwrap();
+        mock.take_requests()
+    };
+    for e in [CoreError::Cancelled, CoreError::Network { reason: String::new(), is_offline: true }] {
+        *mock.search_error.lock().unwrap() = Some(e);
+        assert!(check().contains("search"), "an interrupted search doesn't count");
+    }
+    *mock.search_error.lock().unwrap() = None;
+    check();
+    assert_eq!((links(found), links(unsure)), (vec!["/m".to_owned()], vec!["/lost".to_owned()]));
+    let entry = |id: &str| core.library(BUILT_IN.into()).unwrap().into_iter().find(|e| e.item.id == id).unwrap();
+    assert_eq!((entry(found).item.chapter.as_deref(), entry(found).tracking.chapter.as_deref()), (Some("12"), Some("5")), "with the new page's chapters and the old progress");
+    assert_eq!(states(&core), downloads);
+    let gone = |id: &str| core.source_without_series(BUILT_IN.into(), id.into()).unwrap();
+    assert_eq!((gone(found), gone(unsure)), (None, Some("S1".to_owned())), "the user has to look for the other one");
+    assert!(!check().contains("search"), "it isn't searched each time");
+    core.link_source(BUILT_IN.into(), unsure.into(), link("2")).unwrap();
+    assert_eq!(gone(unsure), None);
 }
 
 #[test]
@@ -667,6 +768,9 @@ fn auto_downloads_respect_download_conditions() {
     assert_eq!(rows(&core), ["The Tower Next 5"], "one entry until the chapters are known");
     run_all_jobs(&core);
     assert_eq!(rows(&core), ["The Tower Chapter 2", "The Tower Chapter 3"]);
+    let overview = core.download_overview(true).unwrap();
+    assert_eq!((overview.completed.len(), overview.completed[0].chapters.len(), overview.failed.len(), overview.waiting.len()), (1, 2, 0, 0), "one row for each series");
+    assert!(overview.size > 0 && overview.size == overview.completed[0].size);
     core.remove_downloads(None, None, vec![]).unwrap();
     core.download_series(BUILT_IN.into(), vec![series()], AutoDownload::Next5).unwrap();
     let key = core.downloads().unwrap().remove(0).chapter;
@@ -723,6 +827,31 @@ fn exported_chapters_can_be_imported() {
     let chapter = block_on(core.fetch_source_chapters(own.clone(), false)).unwrap().remove(0);
     let pages = block_on(core.fetch_chapter_pages(own, chapter)).unwrap();
     assert_eq!((pages.len(), block_on(core.fetch_extension_image(pages[3].clone(), true)).unwrap()), (4, b"picture 3".to_vec()));
+}
+
+#[test]
+fn the_progress_counts_the_chapters_since_the_downloads_began() {
+    let dir = tempfile::tempdir().unwrap();
+    let (core, mock) = open(&dir);
+    mock.set_chapters("1", &[2.0, 1.0]);
+    core.link_source("t".into(), "a".into(), link("1")).unwrap();
+    assert_eq!(core.download_progress(0).unwrap(), None);
+    core.download_chapters("t".into(), item("a"), vec![chapter(1), chapter(2)]).unwrap();
+    assert_eq!(core.download_progress(0).unwrap(), Some(crate::DownloadProgress { total: 2, percent: 0, current: None }));
+
+    let run_until_loading = |id: &str| while !states(&core).contains(&format!("a {id} loading")) { run_step(&core, &IDEAL_CONDITIONS); };
+    let current = |total: u32| core.download_progress(total).unwrap().unwrap().current.map(|c| (c.title, c.text)).unwrap();
+    run_until_loading("c1");
+    assert_eq!(current(0), (Some("The Tower".into()), "Chapter 1 · 1 of 2".into()));
+    run_until_loading("c2");
+    assert_eq!(current(2), (Some("The Tower".into()), "Chapter 2 · 2 of 2".into()));
+    assert!((50..100).contains(&core.download_progress(2).unwrap().unwrap().percent));
+    assert_eq!(current(0), (Some("The Tower".into()), "Chapter 2".into()), "a chapter that was done before doesn't count");
+    core.set_app_options(AppOptions { uses_app_lock: true, ..core.app_options().unwrap() }).unwrap();
+    assert_eq!(current(2), (None, "2 of 2".into()));
+
+    while run_step(&core, &IDEAL_CONDITIONS).has_more_work {}
+    assert_eq!(core.download_progress(2).unwrap(), Some(crate::DownloadProgress { total: 2, percent: 100, current: None }));
 }
 
 #[test]
@@ -810,6 +939,11 @@ fn partial_downloads_open_offline() {
     mock.set_error("1", Some(CoreError::Network { reason: "x".into(), is_offline: true }));
     let Ok(OpenedChapter::Partial { files, .. }) = opens(vec![link("1")]) else { panic!() };
     assert_eq!(files.iter().map(|f| std::path::Path::new(f).exists()).collect::<Vec<_>>(), [true, false, false, false], "one page at a time while a chapter is open");
+    // Comparing sources asks for one of them. Reading takes what is there.
+    mock.set_error("2", Some(CoreError::Network { reason: "x".into(), is_offline: true }));
+    let compares = |id| block_on(core.open_chapter_to_compare("t".into(), "a".into(), chapter(1), link(id), None));
+    assert!(matches!(opens(vec![link("2")]), Ok(OpenedChapter::Partial { .. })));
+    assert!(matches!((compares("1"), compares("2")), (Ok(OpenedChapter::Partial { .. }), Err(CoreError::Network { .. }))), "not under the name of another source");
     mock.set_error("1", None);
     assert!(matches!(opens(vec![link("1")]), Ok(OpenedChapter::Found { .. })));
 }
@@ -960,4 +1094,141 @@ fn a_search_names_the_sources_that_want_a_check() {
     let both = WantedCheck::join(WantedCheck::join(one("A"), one("B")), one("A")).unwrap();
     assert_eq!((both.sources, both.url.as_str()), (vec!["A".to_owned(), "B".into()], "a"));
     assert_eq!((WantedCheck::join(None, one("A")), WantedCheck::join(one("A"), None)), (one("A"), one("A")));
+}
+
+#[test]
+fn categories_decide_what_is_checked_and_downloaded() {
+    let dir = tempfile::tempdir().unwrap();
+    let (core, mock) = open(&dir);
+    let t = || BUILT_IN.to_owned();
+    let series = |source: &str| format!("d:{source}:/m");
+    for source in ["1", "2", "3"] {
+        mock.set_chapters(source, &[5.0, 4.0, 3.0, 2.0, 1.0]);
+        let newest = SeriesItem { chapter: Some("5".into()), ..item(&series(source)) };
+        core.set_tracking(t(), newest, Some(Tracking { status: TrackingStatus::Reading, chapter: Some("1".into()), ..Default::default() })).unwrap();
+    }
+    for (name, sources) in [("Finished", &["1", "2"][..]), ("Offline", &["2", "3"])] {
+        core.add_category(t(), name.into()).unwrap();
+        core.set_category_membership(t(), name.into(), sources.iter().map(|s| series(s)).collect(), true).unwrap();
+    }
+    let set = |name: &str, id: &str, value| core.change_category(t(), name.into(), id.into(), value).unwrap();
+    let queued = || {
+        core.queue_auto_downloads(t()).unwrap();
+        let mut queued: Vec<_> = core.store.jobs(None).unwrap().into_iter().map(|j| j.series).collect();
+        queued.sort();
+        core.store.remove_jobs(core.store.jobs(None).unwrap().into_iter().map(|j| j.id)).unwrap();
+        queued
+    };
+    assert!(queued().is_empty() && !core.should_check_in_background().unwrap());
+    set("Offline", "autoDownload", FormValue::Text { text: "next3".into() });
+    assert!(core.should_check_in_background().unwrap());
+    assert_eq!(queued(), [series("2"), series("3")], "although the setting for all series is off");
+    core.set_app_options(AppOptions { auto_download: AutoDownload::Next3, ..core.app_options().unwrap() }).unwrap();
+    set("Offline", "autoDownload", FormValue::Text { text: "off".into() });
+    assert_eq!(queued(), [series("1")], "although the setting for all series is on");
+    core.set_series_options(t(), series("3"), SeriesOptions { auto_download: AutoDownload::Next5, ..Default::default() }).unwrap();
+    assert_eq!(queued(), [series("1"), series("3")]);
+
+    set("Finished", "checksChapters", FormValue::Toggle { is_on: false });
+    set("Offline", "autoDownload", FormValue::Text { text: "all".into() });
+    assert_eq!(queued(), [series("3")], "nothing is downloaded for series that aren't checked");
+    mock.take_requests();
+    block_on(core.update_chapters_of_series(true)).unwrap();
+    assert_eq!(mock.take_requests(), "chapters3");
+    // A series that is to be downloaded by its own setting is still checked.
+    core.set_series_options(t(), series("1"), SeriesOptions { auto_download: AutoDownload::Next5, ..Default::default() }).unwrap();
+    block_on(core.update_chapters_of_series(true)).unwrap();
+    assert_eq!(mock.take_requests(), "chapters1");
+}
+
+#[test]
+fn waiting_automatic_downloads_follow_the_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let (core, mock) = open(&dir);
+    let (t, series) = (|| BUILT_IN.to_owned(), || "d:1:/m".to_owned());
+    mock.set_chapters("1", &[9.0, 8.0, 7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0]);
+    let newest = SeriesItem { chapter: Some("9".into()), ..item(&series()) };
+    let track = |status| core.set_tracking(t(), newest.clone(), Some(Tracking { status, chapter: Some("1".into()), ..Default::default() })).unwrap();
+    track(TrackingStatus::Reading);
+    core.add_category(t(), "Offline".into()).unwrap();
+    core.set_category_membership(t(), "Offline".into(), vec![series()], true).unwrap();
+    let set = |choice: &str| core.change_category(t(), "Offline".into(), "autoDownload".into(), FormValue::Text { text: choice.into() }).unwrap();
+    // Queued by another choice than the one that counts when it runs.
+    let queue_old = || core.store.add_jobs(store::JobKind::AutoDownload, &[store::NewJob::new(BUILT_IN, &series(), "", &AutoDownload::Next3).unwrap()]).unwrap();
+    let run = || {
+        mock.take_requests();
+        run_all_jobs(&core);
+        assert!(core.store.jobs(None).unwrap().is_empty());
+        (core.download_states(t(), series()).unwrap().len(), mock.take_requests())
+    };
+    queue_old();
+    assert_eq!(run(), (0, String::new()), "it is off");
+    set("next3");
+    queue_old();
+    track(TrackingStatus::Dropped);
+    assert_eq!(run(), (0, String::new()), "the series was dropped");
+    track(TrackingStatus::Reading);
+    queue_old();
+    core.queue_auto_downloads(t()).unwrap();
+    set("off");
+    core.queue_auto_downloads(t()).unwrap();
+    assert!(core.store.jobs(None).unwrap().is_empty(), "nothing waits for what is off");
+    queue_old();
+    set("next5");
+    assert_eq!(run().0, 5);
+    queue_old();
+    core.set_series_options(t(), series(), SeriesOptions { auto_download: AutoDownload::All, ..Default::default() }).unwrap();
+    assert_eq!(run().0, 8, "the setting of the series comes first");
+}
+
+#[test]
+fn categories_apply_to_the_linked_sources_of_trackers() {
+    let dir = tempfile::tempdir().unwrap();
+    let (core, mock) = open(&dir);
+    for source in ["1", "2"] {
+        mock.set_chapters(source, &[2.0]);
+        core.store.save_edit("t", item(source), Some(Tracking { status: TrackingStatus::Reading, ..Default::default() })).unwrap();
+        core.link_source("t".into(), source.into(), link(source)).unwrap();
+    }
+    core.add_category("t".into(), "Finished".into()).unwrap();
+    core.set_category_membership("t".into(), "Finished".into(), vec!["1".into()], true).unwrap();
+    core.change_category("t".into(), "Finished".into(), "checksChapters".into(), FormValue::Toggle { is_on: false }).unwrap();
+    mock.take_requests();
+    block_on(core.check_linked_sources("t", true)).unwrap();
+    assert_eq!(mock.take_requests(), "chapters2");
+    core.change_category("t".into(), "Finished".into(), "checksChapters".into(), FormValue::Toggle { is_on: true }).unwrap();
+    block_on(core.check_linked_sources("t", true)).unwrap();
+    assert_eq!(mock.take_requests(), "chapters1");
+}
+
+#[test]
+fn settings_of_a_series_beat_categories_on_every_linked_tracker() {
+    let dir = tempfile::tempdir().unwrap();
+    let (core, _mock) = open(&dir);
+    for tracker in ["t", "u"] {
+        core.store.save_edit(tracker, item("1"), Some(Tracking { status: TrackingStatus::Reading, ..Default::default() })).unwrap();
+    }
+    core.store.link_series(("t", &item("1")), ("u", &item("1"))).unwrap();
+    core.link_source("t".into(), "1".into(), link("1")).unwrap();
+    core.add_category("t".into(), "Best".into()).unwrap();
+    core.set_category_membership("t".into(), "Best".into(), vec!["1".into()], true).unwrap();
+    let set = |id: &str, value| core.change_category("t".into(), "Best".into(), id.into(), value).unwrap();
+    let queued = |tracker: &str| {
+        core.queue_auto_downloads(tracker.into()).unwrap();
+        let jobs = core.store.jobs(None).unwrap();
+        core.store.remove_jobs(jobs.iter().map(|j| j.id)).unwrap();
+        jobs.len()
+    };
+    set("autoDownload", FormValue::Text { text: "next3".into() });
+    assert_eq!([queued("t"), queued("u")], [1, 1], "the category counts on both");
+    // The options are stored for the series on all of its trackers.
+    core.set_series_options("t".into(), "1".into(), SeriesOptions { auto_download: AutoDownload::Off, ..Default::default() }).unwrap();
+    assert_eq!([queued("t"), queued("u")], [0, 0]);
+
+    core.set_app_options(AppOptions { notifies_new_chapters: true, ..core.app_options().unwrap() }).unwrap();
+    let is_blocked = |tracker: &str| (core.unchecked_series(tracker).unwrap().len(), core.series_without_chapter_notifications(tracker).unwrap().len());
+    set("checksChapters", FormValue::Toggle { is_on: false });
+    assert_eq!([is_blocked("t"), is_blocked("u")], [(1, 1); 2]);
+    core.set_series_options("t".into(), "1".into(), SeriesOptions { notifies_each: true, ..Default::default() }).unwrap();
+    assert_eq!([is_blocked("t"), is_blocked("u")], [(0, 0); 2]);
 }

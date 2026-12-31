@@ -21,7 +21,7 @@ struct ExtensionRepositoriesScreen: View {
                 ForEach(repositories ?? [], id: \.url) { repository in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(repository.name).font(.headline)
-                        Text(repository.url).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        Text(repository.url).font(.caption).muted().lineLimit(1).truncationMode(.middle)
                     }
                     // Without the role: with it, the row leaves at once and comes back while the question is open.
                     .swipeActions {
@@ -30,7 +30,7 @@ struct ExtensionRepositoriesScreen: View {
                 }
                 Button(T.sources.addRepository, systemImage: "plus") { isAsking = true }.disabled(isBusy)
             } footer: {
-                Text(place == .device ? T.sources.runInside : T.sources.runOnServer)
+                Text(place == .device ? T.sources.runInside : T.sources.runOnServer).muted()
             }
         }
         .animation(.default, value: repositories?.map(\.url))

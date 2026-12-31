@@ -16,18 +16,22 @@ mod migrations;
 mod organization;
 mod plugins;
 mod releases;
+mod renumbering;
+mod set_aside;
 mod settings;
 mod sources;
 
+pub(crate) use self::cache::PAGE_FRESH_SECONDS;
 pub use self::change_log::{ActionScope, RowChange, begin_action};
 pub use self::members::{JoinPlan, JoinedEntry};
-pub use self::migration_backup::{list_copies, restore_copy};
+pub use self::migration_backup::{LIBRARY_KEY, RESTORED_COPY, list_copies, random_id, restore_copy};
 pub use self::history::{ReadingRow, ReadingTime};
 pub use self::downloads::MovedDownload;
 pub use self::jobs::{Job, JobKind, MAX_BACKOFF_SECONDS, NewJob, SourceBackoff};
 pub use self::plugins::{InstalledTracker, StoredRepository};
 pub use self::releases::ChapterListKey;
-pub use self::sources::StoredExtensionRepository;
+pub use self::set_aside::{count_series, fold_log};
+pub use self::sources::{SourceRecord, StoredExtensionRepository};
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -54,14 +58,14 @@ const BUSY_TIMEOUT: Duration = Duration::from_secs(60);
 pub struct Store {
     db: Mutex<Connection>,
     path: PathBuf,
-    /// The library of each tracker as it was last loaded, with its revision at that time.
-    library_cache: Mutex<HashMap<String, (u64, Arc<library::CachedLibrary>)>>,
-    /// How often the library of each tracker changed since the app started.
-    library_revisions: library::LibraryRevisions,
+    /// The library of each tracker as it was last loaded.
+    library_cache: Mutex<HashMap<String, Arc<library::CachedLibrary>>>,
+    changed_series: library::ChangedSeries,
     /// How many rows were written to the cache since the app started.
     cache_write_count: AtomicU32,
     /// Below `db`, because fields are dropped in order and its connection has to close first.
-    checkpoints: checkpoint::Checkpoints,
+    checkpoints: Mutex<Option<checkpoint::Checkpoints>>,
+    is_closed: AtomicBool,
     /// Whether each statement is logged, which the user can turn on.
     is_traced: AtomicBool,
 }
@@ -129,9 +133,13 @@ impl Store {
         // Earlier versions could leave changes of the built-in library here, which are never sent.
         db.execute("DELETE FROM outbox WHERE tracker = ?1", [BUILT_IN])?;
         releases::prune(&db)?;
+        // A series that the user removed can come back days later. Without its volumes and dates, it would look as if it was hardly read.
+        for (table, exception) in [("failed_checks", ""), ("released_volumes", "AND NOT EXISTS (SELECT 1 FROM members m WHERE m.tracker = released_volumes.tracker AND m.id = released_volumes.series)")] {
+            db.execute(&format!("DELETE FROM {table} WHERE NOT EXISTS (SELECT 1 FROM library l WHERE l.tracker = {table}.tracker AND l.series = {table}.series) {exception}"), [])?;
+        }
         migration_backup::clean_up(path);
-        let library_revisions = library::LibraryRevisions::default();
-        change_log::install_triggers(&db, library_revisions.clone())?;
+        let changed_series = library::ChangedSeries::default();
+        change_log::install_triggers(&db, changed_series.clone())?;
         let used_series_filter: Vec<_> = [("series", "library"), ("series", "downloads"), ("series", "jobs"), ("id", "members")].iter()
             .map(|(id, table)| format!("AND series NOT IN (SELECT {id} FROM {table} WHERE tracker = ?2)"))
             .collect();
@@ -141,7 +149,7 @@ impl Store {
         if let Some(progress) = progress {
             progress.finish();
         }
-        Ok(Self { db: Mutex::new(db), path: path.to_owned(), library_cache: Default::default(), library_revisions, cache_write_count: AtomicU32::new(0), checkpoints, is_traced: AtomicBool::new(false) })
+        Ok(Self { db: Mutex::new(db), path: path.to_owned(), library_cache: Default::default(), changed_series, cache_write_count: AtomicU32::new(0), checkpoints: Mutex::new(Some(checkpoints)), is_closed: AtomicBool::new(false), is_traced: AtomicBool::new(false) })
     }
 
     pub(crate) fn db(&self) -> MutexGuard<'_, Connection> {
@@ -156,6 +164,9 @@ impl Store {
     /// Opens a connection with a read transaction for queries that take seconds with a large library. They would block all other calls through
     /// the shared connection.
     fn open_snapshot(&self) -> Result<Connection> {
+        if self.is_closed.load(Ordering::Relaxed) {
+            return Err(CoreError::Cancelled);
+        }
         let db = open_connection(&self.path)?;
         db.execute_batch("BEGIN")?;
         Ok(db)
@@ -166,7 +177,15 @@ impl Store {
     }
     /// Call this when the user leaves the app, because the next commit after a restart can wait for the disk.
     pub fn restart_log(&self) {
-        self.checkpoints.restart_log();
+        self.checkpoints.lock().unwrap().iter().for_each(checkpoint::Checkpoints::restart_log);
+    }
+    /// Closes the connections, so that the file can be renamed. Later calls find an empty database without tables and fail.
+    pub fn close(&self) -> Result<()> {
+        self.is_closed.store(true, Ordering::Relaxed);
+        // The connection has to close before the thread, see `Checkpoints`.
+        *self.db.lock().unwrap_or_else(|e| e.into_inner()) = Connection::open_in_memory()?;
+        drop(self.checkpoints.lock().unwrap().take());
+        Ok(())
     }
     /// Runs `write` in one transaction, which is rolled back if it fails.
     fn write_transaction<T>(&self, write: impl FnOnce(&Transaction) -> Result<T>) -> Result<T> {

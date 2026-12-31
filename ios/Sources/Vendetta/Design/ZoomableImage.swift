@@ -12,7 +12,7 @@ struct ZoomableImage: View {
         ZoomView(image: image)
             .overlay {
                 if image == nil {
-                    if failed { Image(systemName: "book.closed").font(.largeTitle).foregroundStyle(.secondary) } else { ProgressView().tint(.white) }
+                    if failed { Image(systemName: "book.closed").font(.largeTitle).muted() } else { ProgressView().tint(.white) }
                 }
             }
             .accessibilityElement()
@@ -28,7 +28,8 @@ struct ZoomableImage: View {
     }
 }
 
-private struct ZoomView: UIViewRepresentable {
+/// Another image takes the place of the last one, at the same zoom.
+struct ZoomView: UIViewRepresentable {
     let image: UIImage?
     func makeUIView(context: Context) -> ZoomScrollView { ZoomScrollView() }
     func updateUIView(_ view: ZoomScrollView, context: Context) { view.show(image) }

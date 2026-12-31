@@ -100,7 +100,7 @@ fun PageScreen(tracker: Tracker, ref: PageRef, isRoot: Boolean = false, /** Inst
                 if (error != null) item { ErrorView(error, Modifier.padding(top = 120.dp)) { model.load() } }
                 else {
                     if (outdated != null) item("old") { OutdatedNotice(outdated.first, outdated.second) { model.load(force = true) } }
-                    sections(shown, look, app, gap = if (isMessage) 0.dp else null)
+                    sections(model.sections, look, app, gap = if (isMessage) 0.dp else null)
                 }
             }
         }

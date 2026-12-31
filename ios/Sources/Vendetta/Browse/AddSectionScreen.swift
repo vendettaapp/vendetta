@@ -77,7 +77,7 @@ private struct SearchSectionScreen: View {
             }
             SwiftUI.Section {
                 Picker(T.pageEditor.showAs, selection: $searchLayout) { ForEach(SearchLayout.allCases, id: \.self) { Text(Texts.observed($0.label())).tag($0) } }
-            } footer: { if searchLayout == .grid { Text(T.pageEditor.itGoesOnForAs) } }
+            } footer: { if searchLayout == .grid { Text(T.pageEditor.itGoesOnForAs).muted() } }
         }
         .navigationTitle(T.pageEditor.fromASearch2)
         .navigationBarTitleDisplayMode(.inline)

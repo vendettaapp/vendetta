@@ -7,7 +7,6 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::downloads::DownloadRecord;
 use crate::error::{CoreError, Result};
 use crate::model::SeriesItem;
-use crate::series::chapters::Chapter;
 use super::{Store, from_json, to_json};
 
 /// A download whose series or chapter got another id, so that its folder has another name. `new` is missing if there already was one.
@@ -44,7 +43,7 @@ pub(super) fn move_downloads(db: &Connection, tracker: &str, old: &str, new: &st
 }
 
 /// Moves the download of a chapter, or the job for it, to another chapter id. A finished download is kept over one that is still pending.
-pub(super) fn move_chapter_download(db: &Connection, tracker: &str, series: &str, old_id: &str, rename: impl FnOnce(&mut Chapter)) -> Result<Option<MovedDownload>> {
+pub(super) fn move_chapter_download(db: &Connection, tracker: &str, series: &str, old_id: &str, rename: impl FnOnce(&mut DownloadRecord)) -> Result<Option<MovedDownload>> {
     let find = |sql: &str, chapter: &str| Ok::<_, CoreError>(db.query_row(sql, [tracker, series, chapter], |r| r.get::<_, String>(0)).optional()?);
     let (downloads, jobs) = ("SELECT download FROM downloads WHERE tracker = ?1 AND series = ?2 AND chapter = ?3", "SELECT data FROM jobs WHERE kind = 'download' AND tracker = ?1 AND series = ?2 AND key = ?3");
     let (is_downloaded, old) = match find(downloads, old_id)? {
@@ -56,7 +55,7 @@ pub(super) fn move_chapter_download(db: &Connection, tracker: &str, series: &str
     };
     let old: DownloadRecord = from_json(&old)?;
     let mut new = old.clone();
-    rename(&mut new.chapter);
+    rename(&mut new);
     let new_id = new.chapter.id.as_str();
     let is_replaced = find(downloads, new_id)?.is_none() && (is_downloaded || find(jobs, new_id)?.is_none());
     if is_replaced && is_downloaded {
@@ -66,9 +65,9 @@ pub(super) fn move_chapter_download(db: &Connection, tracker: &str, series: &str
         // The job gets a new id, so that it doesn't finish under the old chapter if it is running now.
         db.execute(
             "INSERT INTO jobs (kind, tracker, series, key, position, tries, failure, done_at, lane, data)
-             SELECT kind, tracker, series, ?4, position, tries, failure, done_at, lane, json_set(data, '$.chapter', json(?5)) FROM jobs
+             SELECT kind, tracker, series, ?4, position, tries, failure, done_at, lane, json_set(data, '$.chapter', json(?5), '$.from', json(?6)) FROM jobs
              WHERE kind = 'download' AND tracker = ?1 AND series = ?2 AND key = ?3",
-            params![tracker, series, old_id, new_id, to_json(&new.chapter)?],
+            params![tracker, series, old_id, new_id, to_json(&new.chapter)?, to_json(&new.source)?],
         )?;
     }
     db.execute("DELETE FROM downloads WHERE tracker = ?1 AND series = ?2 AND chapter = ?3", [tracker, series, old_id])?;
@@ -110,7 +109,9 @@ impl Store {
     /// The downloads of one series, or all.
     pub fn downloads(&self, series: Option<(&str, &str)>) -> Result<Vec<DownloadRecord>> {
         let db = self.db();
-        let mut q = db.prepare_cached("SELECT download FROM downloads WHERE ?1 IS NULL OR (tracker = ?1 AND series = ?2) ORDER BY position")?;
+        // One condition for both would keep SQLite from using the index.
+        let condition = if series.is_some() { "tracker = ?1 AND series = ?2" } else { "?1 IS NULL AND ?2 IS NULL" };
+        let mut q = db.prepare_cached(&format!("SELECT download FROM downloads WHERE {condition} ORDER BY position"))?;
         let rows = q.query_map(params![series.map(|s| s.0), series.map(|s| s.1)], |r| r.get::<_, String>(0))?;
         rows.map(|r| from_json(&r?)).collect()
     }

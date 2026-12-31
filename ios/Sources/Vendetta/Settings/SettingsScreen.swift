@@ -46,7 +46,7 @@ struct SettingsSheet: View {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(T.settings.privateReading)
-                        Text(T.settings.leavesNoHistoryAndNo).font(.caption).foregroundStyle(.secondary)
+                        Text(T.settings.leavesNoHistoryAndNo).font(.caption).muted()
                     }
                 } icon: { Image(systemName: "eye.slash.fill") }
                     .labelStyle(TileLabel(color: Color(hex: SettingsScreen.privacy.color())))
@@ -71,7 +71,7 @@ struct SettingsSheet: View {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(hit.title)
-                        if hit.title != hit.path { Text(hit.path).font(.caption).foregroundStyle(.secondary) }
+                        if hit.title != hit.path { Text(hit.path).font(.caption).muted() }
                     }
                 } icon: { Image(systemName: hit.screen.symbol) }
                     .labelStyle(TileLabel(hit.screen))
@@ -112,7 +112,7 @@ private struct NotificationSettings: View {
         let isOn = settings.notifiesNewChapters || settings.showsBadge
         SettingsForm(kind: .page(.notifications), row: row, first: {
             if isBlocked, isOn {
-                SwiftUI.Section { Button(T.failures.systemSettings) { Browser.openSystemSettings() } } footer: { Text(T.notifications.notificationsAreTurnedOffFor) }
+                SwiftUI.Section { Button(T.failures.systemSettings) { Browser.openSystemSettings() } } footer: { Text(T.notifications.notificationsAreTurnedOffFor).muted() }
             }
         }, more: {})
         .task(id: [phase == .active, isOn]) { isBlocked = await Notifications.shared.isBlocked() }

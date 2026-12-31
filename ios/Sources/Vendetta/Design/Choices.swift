@@ -43,16 +43,9 @@ struct ChoiceRow<Value: Hashable, Label: View>: View {
     @Environment(\.palette) private var palette
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: Sizes.gap) {
-                label.lineLimit(1)
-                Spacer(minLength: 0)
-                menu.lineLimit(1)
-            }
-            VStack(alignment: .leading, spacing: Sizes.lines) {
-                label
-                menu
-            }
+        ChoiceRowLayout(gap: Sizes.gap, lines: Sizes.lines) {
+            label
+            menu
         }
         .accessibilityElement(children: .combine)
     }
@@ -67,6 +60,36 @@ struct ChoiceRow<Value: Hashable, Label: View>: View {
             }
             .foregroundStyle(palette.muted.opacity(isEnabled ? 1 : 0.5)).contentShape(.rect)
         }
+    }
+}
+
+/// The name and the value on one line, or the value below the name. Not `ViewThatFits`: asked for its ideal width, a `Label` in a list says only that of
+/// its icon, so that both seemed to fit and were cut off.
+private struct ChoiceRowLayout: Layout {
+    let gap: CGFloat
+    /// Between the name and a value below it.
+    let lines: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let (name, value, isBelow) = sizes(proposal.width, subviews)
+        if isBelow { return CGSize(width: proposal.width ?? max(name.width, value.width), height: name.height + lines + value.height) }
+        return CGSize(width: proposal.width ?? (name.width + gap + value.width), height: max(name.height, value.height))
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let (name, value, isBelow) = sizes(bounds.width, subviews)
+        if isBelow {
+            subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: name.height))
+            subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.minY + name.height + lines), proposal: ProposedViewSize(width: bounds.width, height: value.height))
+        } else {
+            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(width: bounds.width - gap - value.width, height: name.height))
+            subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: ProposedViewSize(value))
+        }
+    }
+
+    private func sizes(_ width: CGFloat?, _ subviews: Subviews) -> (name: CGSize, value: CGSize, isBelow: Bool) {
+        let all = ProposedViewSize(width: width ?? .infinity, height: nil)
+        let (name, value) = (subviews[0].sizeThatFits(all), subviews[1].sizeThatFits(all))
+        return (name, value, name.width + gap + value.width > (width ?? .infinity))
     }
 }
 
@@ -87,7 +110,7 @@ struct ChoiceBar: View {
             row { option, on in
                 text(option, on ? palette.onSelected : palette.muted, isLarge ? 14 : 11)
                     .background { if on { palette.control.fill(palette.selected) } }
-                    .overlay { if on, palette.style.isTinted { palette.control.stroke(palette.primary.opacity(0.4), lineWidth: 1) } }
+                    .overlay { if on, palette.style.isTinted { palette.control.stroke(palette.mark.opacity(0.4), lineWidth: 1) } }
             }
             .padding(2)
             .background(palette.fill.opacity(0.6), in: palette.control)
@@ -95,7 +118,7 @@ struct ChoiceBar: View {
             let shape = palette.control
             row { option, on in
                 text(option, on ? palette.text : palette.muted, 12)
-                    .background(on ? palette.primary.opacity(0.3) : .clear)
+                    .background(on ? palette.mark.opacity(0.3) : .clear)
                     .overlay(alignment: .leading) { if option.id != choices.first?.id { Rectangle().fill(palette.border).frame(width: 1) } }
             }
             .background(palette.card)
@@ -104,8 +127,8 @@ struct ChoiceBar: View {
         case .underline:
             row { option, on in
                 text(option, on ? palette.text : palette.muted, isLarge ? 14 : 9)
-                    .background(isLarge && on ? palette.primary.opacity(0.14) : .clear)
-                    .overlay(alignment: .bottom) { if on { Rectangle().fill(palette.primary).frame(height: 2) } }
+                    .background(isLarge && on ? palette.mark.opacity(0.14) : .clear)
+                    .overlay(alignment: .bottom) { if on { Rectangle().fill(palette.mark).frame(height: 2) } }
             }
             .background(alignment: .bottom) { if isLarge { Rectangle().fill(palette.border).frame(height: 1) } }
         case .folder:

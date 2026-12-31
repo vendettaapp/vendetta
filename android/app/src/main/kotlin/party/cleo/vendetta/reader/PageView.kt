@@ -24,9 +24,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -40,8 +44,10 @@ import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.check
 import party.cleo.vendetta.app.short
 import party.cleo.vendetta.core.CoreException
+import party.cleo.vendetta.core.InputAction
 import party.cleo.vendetta.core.PageRegion
 import party.cleo.vendetta.core.describeError
+import party.cleo.vendetta.core.secondsUntilLoadText
 import party.cleo.vendetta.design.Fonts
 import party.cleo.vendetta.design.Menu
 import party.cleo.vendetta.design.Pill
@@ -54,10 +60,10 @@ import party.cleo.vendetta.design.semibold
 import party.cleo.vendetta.sources.SiteCheck
 
 /** Shows a page or half of one, or its loading progress or error. [width] is its width on the screen with zoom, in pixels, or 0 while it isn't visible.
- * [visibleMiddleOffset] is the distance from the middle of the page to the middle of its visible part. */
+ * [visibleMiddleOffset] is the distance from the middle of the page to the middle of its visible part, and [neighbor] is the page next to it on the screen. */
 @Composable
-fun PageView(page: ReaderPage, model: ReaderModel, modifier: Modifier = Modifier, region: PageRegion = PageRegion.WHOLE, visibleMiddleOffset: () -> Int = { 0 }, width: () -> Float) {
-    val options = model.renderOptions(region)
+fun PageView(page: ReaderPage, model: ReaderModel, modifier: Modifier = Modifier, region: PageRegion = PageRegion.WHOLE, visibleMiddleOffset: () -> Int = { 0 }, neighbor: ReaderPage? = null, width: () -> Float) {
+    val options = model.renderOptions(region, neighbor)
     var decodedPage by remember(page, options, page.reloadToken) { mutableStateOf(model.loader.cachedPage(page, options)) }
     LaunchedEffect(page, options, page.reloadToken, page.erasedCopyName) {
         // After an edit the old image stays until the new one is ready.
@@ -81,8 +87,12 @@ fun PageView(page: ReaderPage, model: ReaderModel, modifier: Modifier = Modifier
     }
     // parity: reader.other-source
     var isSlow by remember(page, page.reloadToken) { mutableStateOf(false) }
+    var isWaiting by remember(page, page.reloadToken) { mutableStateOf(false) }
     if (decodedPage == null) LaunchedEffect(page, page.reloadToken) {
-        delay(20_000)
+        val textDelay = (secondsUntilLoadText() * 1000).toLong()
+        delay(textDelay)
+        isWaiting = true
+        delay(20_000 - textDelay)
         isSlow = true
     }
     // parity: reader.zoom
@@ -99,9 +109,17 @@ fun PageView(page: ReaderPage, model: ReaderModel, modifier: Modifier = Modifier
             }
         }
     }
+    // parity: reader.waiting
+    val stage = if (isWaiting && decodedPage == null && page.error == null) page.stage.label() else null
     Box(modifier.semantics {
         role = Role.Image
         contentDescription = T.reader.page(page.index + 1)
+        if (stage != null) stateDescription = stage
+        // TalkBack would touch the middle of the page otherwise, which can be a zone that turns pages.
+        onClick(T.inputAction.controls) {
+            model.perform(InputAction.TOGGLE_CONTROLS)
+            true
+        }
     }, Alignment.Center) {
         val visiblePage = fullPage ?: decodedPage
         val error = page.error
@@ -114,7 +132,7 @@ fun PageView(page: ReaderPage, model: ReaderModel, modifier: Modifier = Modifier
                         model.readerScope.launch {
                             SiteCheck.open(error.check)
                             // parity: downloads.missing-pages
-                            if (page.url == null) model.loadMissingPages() else model.loader.retryAll()
+                            if (!page.isFromSource) model.reopen() else model.loader.retryAll()
                         }
                     }
                     // parity: reader.loading-ring
@@ -123,6 +141,7 @@ fun PageView(page: ReaderPage, model: ReaderModel, modifier: Modifier = Modifier
                         // Before the first bytes arrive, only a spinner is shown.
                         if (page.progress > 0) CircularProgressIndicator({ page.progress }, Modifier.size(34.dp), Color.Gray.orBlack(), 3.dp, Color.Gray.copy(alpha = 0.3f), gapSize = 0.dp)
                         else CircularProgressIndicator(Modifier.size(34.dp), Color.Gray.orBlack(), 3.dp)
+                        if (stage != null) Text(stage, Modifier.padding(horizontal = 24.dp).padding(top = 14.dp).clearAndSetSemantics {}, style = Fonts.footnote, color = Color.Gray.orBlack(), textAlign = TextAlign.Center)
                     }
                 }
                 val otherSources = if (error?.let { describeError(it).isSourceProblem } ?: isSlow) model.otherSources(page) else emptyList()

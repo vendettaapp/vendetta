@@ -39,6 +39,7 @@ import party.cleo.vendetta.design.ButtonRow
 import party.cleo.vendetta.design.ChoiceRow
 import party.cleo.vendetta.design.Cover
 import party.cleo.vendetta.design.ErrorDialog
+import party.cleo.vendetta.design.ErrorView
 import party.cleo.vendetta.design.Fonts
 import party.cleo.vendetta.design.FormRowLayout
 import party.cleo.vendetta.design.Screen
@@ -64,14 +65,19 @@ fun CompareTrackersScreen(/** Whose library this was opened from. */ tracker: Tr
     var main by remember { mutableStateOf<String?>(null) }
     var compared by remember { mutableStateOf<TrackerComparison?>(null) }
     var excludedSeries by remember { mutableStateOf(emptySet<String>()) }
+    /** Why there is nothing to compare. */
+    var loadError by remember { mutableStateOf<CoreException?>(null) }
     var error by remember { mutableStateOf<CoreException?>(null) }
-    LaunchedEffect(main) {
+    suspend fun load() {
         val others = app.linkedTrackers(tracker)
-        error = failure {
+        loadError = null
+        val failed = failure {
             compared = app.runInBackground { TrackerComparison(comparableTrackers(), trackerDifferences(main), others.map { it to unlinkedSeries(tracker.id, it.id) }.filter { it.second.isNotEmpty() }) }
             excludedSeries = emptySet()
         }
+        if (compared == null) loadError = failed else error = failed
     }
+    LaunchedEffect(main) { load() }
     val differences = compared?.differences.orEmpty()
     fun makeSame() = app.scope.launch {
         error = failure {
@@ -90,7 +96,10 @@ fun CompareTrackersScreen(/** Whose library this was opened from. */ tracker: Tr
                 val picked = differences.size - excludedSeries.size
                 if (differences.isNotEmpty()) row { ButtonRow(T.trackers.makeSame(picked), enabled = picked > 0) { makeSame() } }
             }
-            if (compared == null && error == null) item { Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { Spinner() } }
+            if (compared == null) item {
+                val problem = loadError
+                if (problem != null) ErrorView(problem, compact = true) { load() } else Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { Spinner() }
+            }
             if (differences.isNotEmpty()) group {
                 differences.forEach { series ->
                     row { DifferenceRow(series, series.id !in excludedSeries) { excludedSeries = if (series.id in excludedSeries) excludedSeries - series.id else excludedSeries + series.id } }
@@ -128,5 +137,5 @@ private fun DifferenceRow(series: TrackerDifference, isPicked: Boolean, toggle: 
             }
         }
     }
-    Symbol(if (isPicked) R.drawable.ic_check_circle_fill else R.drawable.ic_circle, tint = if (isPicked) palette.primary else palette.muted)
+    Symbol(if (isPicked) R.drawable.ic_check_circle_fill else R.drawable.ic_circle, tint = if (isPicked) palette.mark else palette.muted)
 }

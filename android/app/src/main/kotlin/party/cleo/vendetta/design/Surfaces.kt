@@ -47,7 +47,7 @@ fun ChipBox(on: Boolean = false, color: Color? = null, onHold: (() -> Unit)? = n
     ) {
         Row(
             Modifier.clip(palette.control).background(back)
-                .then(if (isOutlined) Modifier.border(1.dp, palette.border, palette.control) else if (on && palette.style.isTinted) Modifier.border(1.dp, palette.primary.faded(0.4f), palette.control) else Modifier)
+                .then(if (isOutlined) Modifier.border(1.dp, palette.border, palette.control) else if (on && palette.style.isTinted) Modifier.border(1.dp, palette.mark.faded(0.4f), palette.control) else Modifier)
                 .then(if (onClick == null && onHold == null) Modifier else Modifier.combinedClickable(role = Role.Button, onLongClickLabel = onHold?.let { T.common.more }, onLongClick = onHold, onClick = onClick ?: {}))
                 .then(if (on) Modifier.semantics { selected = true } else Modifier)
                 .heightIn(min = Sizes.chip).padding(horizontal = 12.dp),

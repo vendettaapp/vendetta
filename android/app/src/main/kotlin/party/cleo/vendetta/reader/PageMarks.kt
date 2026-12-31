@@ -34,6 +34,13 @@ fun ReaderModel.loadPageMarks(chapter: ReaderChapter) {
     chapter.allPages.forEach { it.isSkipped = marks?.skipped?.contains(it.sourceIndex.toUInt()) ?: false }
     unpairedPages = unpairedPages.filter { it.chapter != chapter.id }.toSet() + chapter.allPages.filter { marks?.unpaired?.contains(it.sourceIndex.toUInt()) ?: false }
 }
+/** Marks these pages again after the user joined or split others, which changes the numbers of the pages. */
+fun ReaderModel.restoreMarks(skipped: List<ReaderPage>, unpaired: List<ReaderPage>, chapter: ReaderChapter) {
+    val lostSkipped = skipped.filter { it in chapter.allPages && !it.isSkipped }
+    val lostUnpaired = unpaired.filter { it in chapter.allPages && it !in unpairedPages }
+    if (lostSkipped.isNotEmpty()) setSkipped(true, lostSkipped, chapter)
+    if (lostUnpaired.isNotEmpty() && setMark(lostUnpaired, chapter, PageMark.UNPAIRED, true)) unpairedPages = unpairedPages + lostUnpaired
+}
 private fun ReaderModel.setMark(pages: List<ReaderPage>, chapter: ReaderChapter, mark: PageMark, isOn: Boolean) =
     app.core.showErrors { setPageMark(tracker, item.id, chapter.id, chapter.sourcePageCount.toUInt(), pages.map { it.sourceIndex.toUInt() }, mark, isOn) } != null
 private fun ReaderModel.setSkipped(isSkipped: Boolean, pages: List<ReaderPage>, chapter: ReaderChapter): Boolean {

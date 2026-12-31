@@ -21,6 +21,12 @@ struct MatchResult<Value> {
     let options: [MatchOption<Value>]
 }
 
+/// Some of what was found, by what finishing does to it. The ids of the rows, each with a text in place of its own.
+struct MatchGroup {
+    let title: String
+    let details: [String: String?]
+}
+
 /// Looks up many series, and lets the user check what isn't certain before anything changes.
 struct MatchReview<Value>: View {
     let title: String
@@ -34,12 +40,19 @@ struct MatchReview<Value>: View {
     let findMatch: (String) async throws -> MatchResult<Value>
     let search: (String) async throws -> [MatchOption<Value>]
     /// What to know before agreeing.
-    let warning: String
+    var warning = ""
+    /// Says it by how many were picked and how many stay out, in place of `warning`.
+    var explain: ((_ picked: Int, _ left: Int) -> String)?
+    /// Remembers a choice for the next time, with everything that was found for the row.
+    var savePick: ((String, MatchResult<Value>, Value?) -> Void)?
+    /// Divides what was found. Without it, that is one section.
+    var compare: (@MainActor ([String: Value]) async throws -> [MatchGroup])?
     let finish: @MainActor ([String: Value]) async throws -> Void
 
     @State private var results: [String: MatchResult<Value>] = [:]
     /// Without one it stays out.
     @State private var selections: [String: MatchOption<Value>] = [:]
+    @State private var groups: [MatchGroup] = []
     @State private var error: CoreError?
     @State private var retryCount = 0
     @State private var showsConfirmation = false
@@ -59,7 +72,9 @@ struct MatchReview<Value>: View {
                 section(T.matching.notFound, rows.filter { selections[$0.id] == nil && results[$0.id]?.options.isEmpty == true })
                 let duplicates = duplicates
                 section(T.matching.sameOneTwice, rows.filter { duplicates.contains(selections[$0.id]?.id) })
-                section(T.matching.found, rows.filter { selections[$0.id] != nil && !duplicates.contains(selections[$0.id]?.id) })
+                let found = rows.filter { selections[$0.id] != nil && !duplicates.contains(selections[$0.id]?.id) }
+                ForEach(groups, id: \.title) { group in section(group.title, found.filter { group.details[$0.id] != nil }, details: group.details) }
+                section(T.matching.found, found.filter { row in !groups.contains { $0.details[row.id] != nil } })
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
@@ -74,23 +89,30 @@ struct MatchReview<Value>: View {
                 Button(T.common.cancel, role: .cancel) {}
             } message: {
                 let left = rows.count - selections.count
-                Text(Texts.joinSentences(left > 0 ? T.matching.stayOut(left) : nil, warning))
+                Text(explain?(selections.count, left) ?? Texts.joinSentences(left > 0 ? T.matching.stayOut(left) : nil, warning))
             }
         }
         .interactiveDismissDisabled()
         .alert(for: $failure)
         .task(id: retryCount) { await findMatches() }
+        .task(id: isSearching ? nil : selections.mapValues(\.id)) {
+            guard let compare, !isSearching else { return }
+            do {
+                let new = try await compare(selections.mapValues(\.value))
+                if !Task.isCancelled { withAnimation { groups = new } }
+            } catch { if !error.isCancellation { failure = error.core } }
+        }
     }
 
     private var progress: some View {
         SwiftUI.Section {
             VStack(alignment: .leading, spacing: 8) {
                 ProgressView(value: Double(results.count), total: Double(max(rows.count, 1)))
-                Text(T.matching.progress(name: to, number: results.count, total: rows.count)).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                Text(T.matching.progress(name: to, number: results.count, total: rows.count)).font(.footnote).muted().monospacedDigit()
             }
             .padding(.vertical, 4)
             if let error {
-                Text(error.short).font(.footnote).foregroundStyle(.secondary)
+                Text(error.short).font(.footnote).muted()
                 Button(error.check == nil ? T.common.tryAgain : T.common.openCheck) {
                     Task {
                         await SiteCheck.shared.open(error.check)
@@ -102,20 +124,25 @@ struct MatchReview<Value>: View {
     }
 
     @ViewBuilder
-    private func section(_ title: String, _ rows: [MatchRow]) -> some View {
+    private func section(_ title: String, _ rows: [MatchRow], details: [String: String?] = [:]) -> some View {
         if !rows.isEmpty {
             SwiftUI.Section("\(title) · \(rows.count)") {
                 ForEach(rows, id: \.id) { row in
                     NavigationLink {
                         MatchChoice(row: row, from: from, to: to, options: results[row.id]?.options ?? [], search: search,
-                                    pick: Binding(get: { selections[row.id] }, set: { selections[row.id] = $0 }))
+                                    pick: Binding(get: { selections[row.id] }, set: { pick($0, for: row.id) }))
                     } label: {
                         let pick = selections[row.id]
-                        MatchLine(cover: pick?.cover ?? row.cover, title: pick?.title ?? row.title, detail: row.detail)
+                        MatchLine(cover: pick?.cover ?? row.cover, title: pick?.title ?? row.title, detail: (details[row.id] ?? nil) ?? row.detail)
                     }
                 }
             }
         }
+    }
+
+    private func pick(_ option: MatchOption<Value>?, for id: String) {
+        selections[id] = option
+        if let found = results[id] { savePick?(id, found, option?.value) }
     }
 
     private func findMatches() async {
@@ -176,8 +203,8 @@ struct MatchChoice<Value>: View {
         ThemedList {
             SwiftUI.Section(T.matching.inPlace(name: from)) { MatchLine(cover: row.cover, title: row.title, detail: row.detail) }
             SwiftUI.Section(T.matching.onPlace(name: to)) {
-                if let error { Text(error.short).font(.footnote).foregroundStyle(.secondary) }
-                if shown.isEmpty, error == nil { Text(T.matching.nothingFoundSearchForAnother).foregroundStyle(.secondary) }
+                if let error { Text(error.short).font(.footnote).muted() }
+                if shown.isEmpty, error == nil { Text(T.matching.nothingFoundSearchForAnother).muted() }
                 ForEach(shown, id: \.id) { option in
                     Button {
                         pick = option
@@ -203,7 +230,7 @@ struct MatchChoice<Value>: View {
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: T.matching.search(name: to))
         .task(id: query) {
-            guard !query.isEmpty else { return results = nil }
+            guard !query.isEmpty else { return (results, error) = (nil, nil) }
             try? await Task.sleep(for: .milliseconds(400))
             guard !Task.isCancelled else { return }
             do {
@@ -224,7 +251,7 @@ private struct MatchLine: View {
             Cover(url: cover, width: Sizes.cover)
             VStack(alignment: .leading, spacing: Sizes.lines) {
                 Text(title).font(.subheadline.weight(.semibold)).lineLimit(2)
-                if !detail.isEmpty { Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(2) }
+                if !detail.isEmpty { Text(detail).font(.footnote).muted().lineLimit(2) }
             }
             .multilineTextAlignment(.leading)
         }

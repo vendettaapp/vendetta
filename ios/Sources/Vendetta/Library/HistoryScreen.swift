@@ -56,7 +56,7 @@ private struct BookmarkList: View {
     var body: some View {
         PageRows {
             ForEach(Array((bookmarks ?? []).enumerated()), id: \.element) { index, bookmark in
-                HistoryRow(item: bookmark.item, text: bookmark.name, time: Text(Date(timeIntervalSince1970: TimeInterval(bookmark.addedAt)), format: .dateTime.day().month()))
+                HistoryRow(item: bookmark.item, text: bookmark.name, time: Text(Date(timeIntervalSince1970: TimeInterval(bookmark.addedAt)), format: .dateTime.day().month().locale(Texts.locale)))
                     .swipeActions { Button(T.common.remove, role: .destructive) { remove(bookmark) }.tint(.red) }
                     .seriesMenu(bookmark.item) {
                         SeriesMenu(item: bookmark.item)
@@ -87,16 +87,17 @@ private struct BookmarkList: View {
 // parity: history.viewed
 private struct ViewedList: View {
     let tracker: Tracker
-    @State private var viewed: [ViewedSeries] = []
+    /// Nil until they are loaded.
+    @State private var viewed: [ViewedSeries]?
     @State private var isClearing = false
     @Environment(\.palette) private var palette
     @Environment(AppModel.self) private var app
 
     var body: some View {
         PageRows {
-            ForEach(Array(viewed.enumerated()), id: \.element.item.id) { index, one in
-                HistoryRow(item: one.item, text: nil, time: Text(Date(timeIntervalSince1970: TimeInterval(one.viewedAt)), format: .dateTime.day().month()))
-                    .swipeActions { Button(T.common.remove, role: .destructive) { remove(one.item.id) }.tint(.red) }
+            ForEach(Array((viewed ?? []).enumerated()), id: \.element.item.id) { index, one in
+                HistoryRow(item: one.item, text: nil, time: Text(Date(timeIntervalSince1970: TimeInterval(one.viewedAt)), format: .dateTime.day().month().locale(Texts.locale)))
+                    .swipeActions { Button(T.history.forget, role: .destructive) { remove(one.item.id) }.tint(.red) }
                     .seriesMenu(one.item) {
                         SeriesMenu(item: one.item)
                         Divider()
@@ -106,10 +107,10 @@ private struct ViewedList: View {
             }
         }
         .overlay {
-            if viewed.isEmpty { ContentUnavailableView(T.history.nothingViewed, systemImage: "eye", description: Text(T.history.viewedText)) }
+            if viewed?.isEmpty == true { ContentUnavailableView(T.history.nothingViewed, systemImage: "eye", description: Text(T.history.viewedText)) }
         }
         .toolbar {
-            if !viewed.isEmpty { ToolbarItem(placement: .topBarTrailing) {
+            if viewed?.isEmpty == false { ToolbarItem(placement: .topBarTrailing) {
                 Menu { RemoveButton(T.common.clear) { isClearing = true } } label: { Label(T.common.options, systemImage: "ellipsis") }
             } }
         }
@@ -307,10 +308,6 @@ private struct ReadingList: View {
         isComplete = (next?.0.count ?? 0) < Self.page
     }
 
-    private func text(_ entry: HistoryEntry) -> String {
-        let (reading, page) = (entry.progress, entry.progress.page + 1)
-        return reading.isFinished ? reading.name : reading.pageCount > 0 ? T.history.atPageOf(chapter: reading.name, page: page, pages: reading.pageCount) : T.history.atPage(chapter: reading.name, page: page)
-    }
     /// Stands first in a row, so that the times are below each other.
     private func time(_ entry: HistoryEntry) -> String { date(entry).formatted(.dateTime.hour().minute().locale(Texts.locale)) }
 
@@ -318,9 +315,8 @@ private struct ReadingList: View {
     private func row(_ line: HistoryGroup, _ key: String) -> some View {
         let (entry, earlierCount) = (line.latest, line.earlier.count)
         let chapters = ([entry] + line.earlier).map(\.progress.chapter)
-        let words = earlierCount == 0 ? text(entry) : T.history.andMore(earlierCount, chapter: text(entry))
         return HStack(spacing: 0) {
-            HistoryRow(item: entry.item, text: "\(time(entry)) · \(words)", continues: line.isLatest)
+            HistoryRow(item: entry.item, text: "\(time(entry)) · \(line.text)", continues: line.isLatest)
             if earlierCount > 0 {
                 let isOpen = expandedGroups.contains(key)
                 Button(isOpen ? T.library.fold : T.library.unfold, systemImage: "chevron.down") {
@@ -345,7 +341,7 @@ private struct ReadingList: View {
     }
     /// One of those chapters.
     private func singleRow(_ entry: HistoryEntry) -> some View {
-        Text("\(time(entry)) · \(text(entry))").font(.footnote).foregroundStyle(palette.muted)
+        Text("\(time(entry)) · \(entry.text)").font(.footnote).foregroundStyle(palette.muted)
             .padding(.leading, Sizes.cover + Sizes.gap).frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
         .swipeActions { Button(T.history.forget, role: .destructive) { clearHistory(series: entry.item.id, [entry.progress.chapter]) }.tint(.red) }
     }

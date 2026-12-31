@@ -35,6 +35,7 @@ struct ActionHandler {
         case .share(let url): web(url).map(Browser.share)
         case .addTracker: openSheet(.trackers)
         case .openSources: openSheet(.sources)
+        case .openMatureContentSetting: openSheet(.matureContentSetting)
         case .chooseCommentSeries(let provider, let series): openSheet(.commentSeries(provider: provider, series: series))
         }
     }
@@ -64,6 +65,8 @@ extension EnvironmentValues {
 
 enum AppSheet: Hashable, Identifiable {
     case trackers, backup, downloads, sources
+    /// The general settings at the switch for it.
+    case matureContentSetting
     /// The user's own.
     case files
     /// The settings of one, by its id.
@@ -94,7 +97,8 @@ struct Stack<Root: View>: View {
             root.navigationDestination(for: Route.self) { route in
                 switch route.screen {
                 case .series(let id, let preview, let source):
-                    SeriesScreen(tracker: tracker, id: id, preview: preview, app: app).modifier(ZoomTarget(id: source, namespace: zoom))
+                    // A link can replace the page of one series by that of another, and SwiftUI would keep what the first has loaded.
+                    SeriesScreen(tracker: tracker, id: id, preview: preview, app: app).id(id).modifier(ZoomTarget(id: source, namespace: zoom))
                 case .history: HistoryScreen(tracker: tracker)
                 case .releases: ReleasesScreen(tracker: tracker)
                 case .page(let ref): PageScreen(tracker: tracker, ref: ref)
@@ -105,7 +109,8 @@ struct Stack<Root: View>: View {
             }
         }
         .onChange(of: requestedSeries.wrappedValue, initial: true) {
-            guard let series = requestedSeries.wrappedValue else { return }
+            // Not in the tracker that is just leaving, which would take it from the next one.
+            guard let series = requestedSeries.wrappedValue, app.tracker?.id == tracker.id else { return }
             path = [Route(screen: .series(id: series, preview: nil, source: nil))]
             requestedSeries.wrappedValue = nil
         }

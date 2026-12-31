@@ -71,6 +71,10 @@ final class AppModel {
         files = LocalFilesModel(core: core)
         ExtensionImage.core = core
         AppSettings.shared.setCore(core)
+        setDateWriter(writer: SystemDateWriter())
+        // parity: reader.unfolded
+        let screen = UIScreen.main.nativeBounds.size
+        if UIDevice.current.userInterfaceIdiom == .phone, hasFoldingShape(width: screen.width, height: screen.height) { core.setCanFold() }
         try reload()
         AppLock.shared.start()
         Self.shared = self
@@ -108,6 +112,8 @@ final class AppModel {
     /// Closes the reader and the sheets on top of the tabs.
     private func closeOverlays() {
         externalRequestCount += 1
+        // The keyboard of a search field would stay, even over the reader.
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         reader?.wantsClose = true
         (activeReader, sheet, showsSettings) = (nil, nil, false)
     }
@@ -159,10 +165,10 @@ final class AppModel {
         case .continueReading(let id, let item):
             guard let tracker = trackers.first(where: { $0.id == id }) else { return }
             if tracker.id != self.tracker?.id { select(tracker) }
-            read(item)
+            readOnceClosed(item)
         case .continueLastRead:
             guard let tracker, let last = core.logErrors({ try $0.history(tracker: tracker.id, title: "", filter: .all, skip: 0, limit: 1) })?.first else { return }
-            read(last.item)
+            readOnceClosed(last.item)
         case .library: requestedTab = .library
         case .logServer(let address): sheet = .logServer(address)
         case .search(let query): (requestedTab, requestedQuery) = (.search, query.isEmpty ? nil : query)
@@ -173,15 +179,28 @@ final class AppModel {
     /// Adds comics to the local files. Everything else may be a backup, so the backup screen gets it.
     // parity: sources.files-open
     private func open(file: URL) {
-        let isCovered = activeReader != nil || sheet != nil || showsSettings
         closeOverlays()
         let isComic = isComicFile(start: (try? FileHandle(forReadingFrom: file).read(upToCount: 1024)) ?? Data())
         if !isComic { fileToOpen = file }
         Task {
-            // Nothing can open while something else is still closing.
-            if isCovered { try? await Task.sleep(for: .seconds(0.7)) }
+            await overlaysClosed()
             sheet = isComic ? .files : .backup
             if isComic { files.add([file]) }
+        }
+    }
+    /// Nothing can open while something else is still closing: a reader that closes would take the next one with it.
+    private func overlaysClosed() async {
+        for _ in 0..<40 {
+            // What is just being closed isn't the top anymore, but still presented by it.
+            let top = UIApplication.shared.topScreen
+            if reader == nil, top?.presentingViewController == nil, top?.presentedViewController == nil { return }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+    }
+    private func readOnceClosed(_ item: SeriesItem) {
+        Task {
+            await overlaysClosed()
+            read(item)
         }
     }
     /// Opens the reader, or the page of the series if there is nothing left to read.
@@ -212,10 +231,14 @@ final class AppModel {
     /// Goes up when the user changed what is on a page.
     private(set) var pageRevision = 0
     func pageChanged() { pageRevision += 1 }
-    func historyChanged() { historyRevision += 1 }
-    /// For chapters that were read outside of the app's screens, such as with a notification.
+    func historyChanged() {
+        historyRevision += 1
+        // A server may have to learn about it.
+        downloads.run("what was read has changed")
+    }
+    /// For chapters that were read or marked without a change of the library itself, also with a notification.
     func readElsewhere() {
-        // Other libraries can have the same series. The tracker already knows about it.
+        // Dates and chapters of volumes are counted by what was read here. Other libraries can have the same series.
         libraries.values.forEach { $0.reload() }
         historyChanged()
     }
@@ -226,6 +249,8 @@ final class AppModel {
 
     /// The last change, while it can still be undone.
     private(set) var pendingUndo: Undo?
+    /// Where undoing is offered, the topmost last. Only that one shows it.
+    var undoPlaces: [UUID] = []
     @ObservationIgnored private var undoTimeout: Task<Void, Never>?
     func offerUndo(_ step: Undo?) {
         guard let step else { return }
@@ -266,15 +291,17 @@ final class AppModel {
             reloadAfterUndo()
         } catch { error.core.tell() }
     }
+    /// Goes up with every undo, so that an open reader notices one from a sheet over it.
+    private(set) var undoCount = 0
     private func reloadAfterUndo() {
+        undoCount += 1
         librariesChanged()
         historyChanged()
         linksChanged()
         AppSettings.shared.reload()
-        if !hidden.isEmpty {
-            hidden = []
-            hidingChanged()
-        }
+        guard wasHidingChanged else { return }
+        (hidden, wasHidingChanged) = ([], false)
+        hidingChanged()
     }
 
     /// Lists of series have to load again, because others are hidden now.
@@ -282,11 +309,14 @@ final class AppModel {
 
     /// The series that were just hidden. The core leaves them out when the lists load again.
     private var hidden: Set<String> = []
+    /// Whether a series was hidden or shown again since the lists were loaded again after an undo.
+    @ObservationIgnored private var wasHidingChanged = false
     func withoutHidden(_ items: [SeriesItem]) -> [SeriesItem] { hidden.isEmpty ? items : items.filter { !hidden.contains($0.id) } }
     func hide(_ item: SeriesItem) {
         guard let tracker, let step = core.showErrors({ try $0.setSeriesIgnored(tracker: tracker.id, item: item, unwanted: true) }) else { return }
         offerUndo(step)
         hidden.insert(item.id)
+        wasHidingChanged = true
         AppSettings.shared.reload()
     }
     /// Leaves it out of the row Continue Reading until it is read again.
@@ -296,8 +326,10 @@ final class AppModel {
         historyChanged()
     }
     func unhide(_ item: SeriesItem) {
-        guard let tracker, core.showErrors({ try $0.setSeriesIgnored(tracker: tracker.id, item: item, unwanted: false) }) != nil else { return }
+        guard let tracker, let step = core.showErrors({ try $0.setSeriesIgnored(tracker: tracker.id, item: item, unwanted: false) }) else { return }
+        offerUndo(step)
         hidden.remove(item.id)
+        wasHidingChanged = true
         AppSettings.shared.reload()
         hidingChanged()
     }
@@ -379,8 +411,12 @@ final class AppModel {
         if isRestoringChapter { return }
         let open = reader.flatMap { $0.isPrivate ? nil : InterruptedChapter(tracker: $0.tracker, item: $0.item, chapter: $0.current.id) }
         // Behind the page it is at.
-        let core = core
-        ReaderModel.writeQueue.async { core.logErrors { try $0.saveOpenChapter(chapter: open) } }
+        let (core, downloads) = (core, downloads)
+        ReaderModel.writeQueue.async {
+            core.logErrors { try $0.saveOpenChapter(chapter: open) }
+            // The user may go on reading on another device.
+            if open != nil { Task { @MainActor in downloads.run("the app was left while reading") } }
+        }
         // New ones move there when they show the next time.
         cacheLibraryCovers()
     }
@@ -539,6 +575,9 @@ final class AppModel {
         case .trackers: try reload()
         case .pages: contentRevision += 1
         case .everything: try reloadEverything()
+        case .language:
+            try reloadEverything()
+            if let tracker, tracker.account != nil { Task { [library] in await library?.refresh() } }
         case .history: historyChanged()
         case .demo: OpenLibrary.shared.switchDemo()
         }

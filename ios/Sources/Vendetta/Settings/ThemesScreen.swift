@@ -25,11 +25,10 @@ struct ThemesScreen: View {
                 SwiftUI.Section {
                     ForEach(own, id: \.id) { theme in
                         Button { editing = ThemeDraft(theme: theme) } label: {
-                            HStack(spacing: 14) {
+                            LabelValueLayout(spacing: 14) {
                                 IllustrationView(picture: themeIllustration(theme: theme), height: 64)
-                                Text(theme.name)
-                                Spacer()
-                                if usesTheme(tracker: tracker, theme: theme.id) { Text(T.theme.inUse).font(.subheadline).foregroundStyle(.secondary) }
+                                Text(theme.name).frame(maxWidth: .infinity, alignment: .leading)
+                                if usesTheme(tracker: tracker, theme: theme.id) { Text(T.theme.inUse).font(.subheadline).muted() }
                             }
                             .contentShape(.rect)
                         }
@@ -51,12 +50,12 @@ struct ThemesScreen: View {
                 .pickerStyle(.segmented).labelsHidden()
                 .listRowSeparator(.hidden)
                 templates
-            } header: { Text(T.theme.templates) }
+            } header: { Text(T.theme.templates).muted() }
             SwiftUI.Section {
                 Button(T.theme.pasteATheme) {
                     do { editing = ThemeDraft(theme: try parseTheme(text: UIPasteboard.general.string ?? "")) } catch { self.error = error.core }
                 }
-            } footer: { Text(T.theme.theyCanBeChosenFor) }
+            } footer: { Text(T.theme.theyCanBeChosenFor).muted() }
         }
         .animation(.default, value: own.map(\.id))
         .navigationTitle(T.theme.yourThemes)
@@ -69,7 +68,7 @@ struct ThemesScreen: View {
     /// What the tracker looks like, and well-known color schemes.
     private var templates: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 3), spacing: 18) {
-            ForEach(tracker.theme.variants.filter { $0.dark == isDark && !$0.id.hasPrefix("own:") } + themeTemplates(dark: isDark), id: \.name) { theme in
+            ForEach(themeTemplates(tracker: tracker, dark: isDark), id: \.name) { theme in
                 Button { editing = ThemeDraft(theme: theme.id.isEmpty ? theme : copy(theme)) } label: {
                     VStack(spacing: 8) {
                         IllustrationView(picture: themeIllustration(theme: theme), height: 130)

@@ -2,30 +2,21 @@
 
 use std::collections::HashMap;
 
-use serde_json::{Map, Value, json};
+use serde_json::Value;
 
 use crate::error::Result;
 use crate::series::chapter_numbers::round_chapter_number;
 use super::*;
 
-/// Converts a property list to JSON. Dates become seconds since 1970, as in Aidoku's older backups.
-pub(super) fn plist_to_json(value: plist::Value) -> Value {
-    match value {
-        plist::Value::Array(a) => a.into_iter().map(plist_to_json).collect(),
-        plist::Value::Dictionary(d) => Value::Object(d.into_iter().map(|(k, v)| (k, plist_to_json(v))).collect::<Map<_, _>>()),
-        plist::Value::Boolean(b) => json!(b),
-        plist::Value::Date(d) => json!(std::time::SystemTime::from(d).duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())),
-        plist::Value::Real(n) => json!(n),
-        plist::Value::Integer(n) => n.as_signed().map_or(Value::Null, |n| json!(n)),
-        plist::Value::String(s) => json!(s),
-        _ => Value::Null,
-    }
+/// Both the property lists of current versions and the JSON of older ones.
+pub(super) fn parse(contents: &Contents) -> Result<Option<ImportedLibrary>> {
+    Ok(match contents {
+        Contents::Json(backup) if backup["library"].is_array() && backup["manga"].is_array() => Some(parse_library(backup)),
+        _ => None,
+    })
 }
 
-pub(super) fn parse_aidoku(backup: &Value) -> Result<ImportedLibrary> {
-    if !backup["library"].is_array() || !backup["manga"].is_array() {
-        return Err(unknown_format());
-    }
+fn parse_library(backup: &Value) -> ImportedLibrary {
     let key = |v: &Value, id: &str| (text_or_empty(&v["sourceId"]), text_or_empty(&v[id]));
     let manga: HashMap<_, _> = array(backup, "manga").iter().map(|m| (key(m, "id"), m)).collect();
     let numbers: HashMap<_, _> = array(backup, "chapters").iter()
@@ -96,5 +87,5 @@ pub(super) fn parse_aidoku(backup: &Value) -> Result<ImportedLibrary> {
     let series = series.collect();
     // Newer versions save an object for each category instead of its name.
     let categories = array(backup, "categories").iter().filter_map(|c| non_empty_text(c).or_else(|| non_empty_text(&c["title"]))).collect();
-    Ok(ImportedLibrary { app: "Aidoku", created_at: backup["date"].as_f64().map(|t| t as i64), series, categories })
+    ImportedLibrary { app: "Aidoku", created_at: backup["date"].as_f64().map(|t| t as i64), series, categories, ..Default::default() }
 }

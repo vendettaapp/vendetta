@@ -110,7 +110,8 @@ private class HistoryModel(private val tracker: String, private val app: AppMode
     val hasHistory get() = totals.seriesCount > 0u
     var bookmarks by mutableStateOf(emptyList<Bookmark>())
         private set
-    var viewed by mutableStateOf(emptyList<ViewedSeries>())
+    /** Null until they are loaded. */
+    var viewed by mutableStateOf<List<ViewedSeries>?>(null)
         private set
     private var loadedRequest: Any? = null
     /** Goes up with every other list. */
@@ -193,7 +194,7 @@ fun HistoryScreen(tracker: Tracker, isRoot: Boolean = false) {
         // parity: history.by-series, history.clear-period, history.filter
         actions = {
             if (model.part == HistoryTab.PAGES && pages.all.isNotEmpty()) pages.SortOptions()
-            if (model.part == HistoryTab.VIEWED && model.viewed.isNotEmpty()) BarMenuButton(T.common.options, R.drawable.ic_more_vert) {
+            if (model.part == HistoryTab.VIEWED && !model.viewed.isNullOrEmpty()) BarMenuButton(T.common.options, R.drawable.ic_more_vert) {
                 Item(T.common.clear, R.drawable.ic_delete, destructive = true) { clearsViewed = true }
             }
             if (model.part == HistoryTab.READ && model.hasHistory) BarMenuButton(T.common.options, R.drawable.ic_more_vert) {
@@ -256,8 +257,9 @@ private fun LazyListScope.unread(model: HistoryModel) { model.problem?.let { ite
 /** Series that were only looked at. */
 // parity: history.viewed
 private fun LazyListScope.viewed(model: HistoryModel) {
-    if (model.viewed.isEmpty()) return item { EmptyView(T.history.nothingViewed, R.drawable.ic_visibility, T.history.viewedText, Modifier.padding(top = 60.dp)) }
-    itemsIndexed(model.viewed) { index, one ->
+    val viewed = model.viewed ?: return
+    if (viewed.isEmpty()) return item { EmptyView(T.history.nothingViewed, R.drawable.ic_visibility, T.history.viewedText, Modifier.padding(top = 60.dp)) }
+    itemsIndexed(viewed) { index, one ->
         LongPressMenu(menu = {
             SeriesMenu(one.item)
             Gap()
@@ -315,18 +317,13 @@ private fun LazyListScope.readings(model: HistoryModel, tracker: Tracker, groups
     }
 }
 
-private val HistoryEntry.text: String get() {
-    val page = progress.page + 1u
-    return if (progress.isFinished) progress.name else if (progress.pageCount > 0u) T.history.atPageOf(chapter = progress.name, page = page, pages = progress.pageCount) else T.history.atPage(chapter = progress.name, page = page)
-}
-
 /** Stands first in a row, so that the times are below each other. */
 private val HistoryEntry.time get() = Dates.time(progress.readAt)
 
 /** All that was read of a series on a day. */
 @Composable
 private fun HistoryGroupRow(model: HistoryModel, index: Int, line: HistoryGroup, groups: Boolean, isOpen: Boolean, fold: () -> Unit) {
-    val (entry, more) = line
+    val (entry, more) = line.latest to line.earlier
     LongPressMenu(menu = {
         SeriesMenu(entry.item)
         Gap()
@@ -335,8 +332,7 @@ private fun HistoryGroupRow(model: HistoryModel, index: Int, line: HistoryGroup,
         }
         Item(T.history.forgetTheWholeSeries, R.drawable.ic_delete, destructive = true) { model.clearHistory(entry.item.id) }
     }) { hold ->
-        val text = if (more.isEmpty()) entry.text else T.history.andMore(more.size, entry.text)
-        HistoryRow(index, entry.item, "${entry.time} · $text", null, hold, continues = line.isLatest) {
+        HistoryRow(index, entry.item, "${entry.time} · ${line.text}", null, hold, continues = line.isLatest) {
             if (more.isEmpty()) return@HistoryRow
             val turn by animateFloatAsState(if (isOpen) 180f else 0f)
             BarIconButton(if (isOpen) T.library.fold else T.library.unfold, R.drawable.ic_expand_more, modifier = Modifier.rotate(turn), onClick = fold)

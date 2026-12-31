@@ -17,6 +17,7 @@ import party.cleo.vendetta.core.AutoDownload
 import party.cleo.vendetta.core.Component
 import party.cleo.vendetta.core.CoreException
 import party.cleo.vendetta.core.CustomLink
+import party.cleo.vendetta.core.GoneSeries
 import party.cleo.vendetta.core.OtherTracker
 import party.cleo.vendetta.core.PageRef
 import party.cleo.vendetta.core.SeriesInfo
@@ -45,6 +46,9 @@ class SeriesModel(private val tracker: Tracker, val id: String, val preview: Ser
     /** Where else it could be tracked. */
     var linkedTrackers by mutableStateOf(emptyList<OtherTracker>())
         private set
+    /** Trackers that lost it, until the user decided about it. */
+    var goneFrom by mutableStateOf(emptyList<GoneSeries>())
+        private set
     var options by mutableStateOf(SeriesOptions(isPrivate = false, isMuted = false, autoDownload = AutoDownload.DEFAULT))
         private set
 
@@ -72,6 +76,7 @@ class SeriesModel(private val tracker: Tracker, val id: String, val preview: Ser
     fun reload() {
         sources.reload(key)
         linkedTrackers = app.core.logErrors { otherTrackers(tracker.id, key) }.orEmpty()
+        goneFrom = app.core.logErrors { trackersWithout(tracker.id, key) }.orEmpty()
         app.core.logErrors { seriesOptions(tracker.id, key) }?.let { options = it }
     }
 
@@ -125,6 +130,11 @@ class SeriesModel(private val tracker: Tracker, val id: String, val preview: Ser
         if (new.title != old.title) app.coversChanged()
         // What stands outside of the app, too.
         if (new.isPrivate != old.isPrivate) app.historyChanged()
+    }
+    fun resolveGone(gone: GoneSeries, bringsBack: Boolean) {
+        app.offerUndo(app.core.showErrors { resolveRemovedSeries(gone.tracker, listOf(gone.series), bringsBack) })
+        app.librariesChanged()
+        reload()
     }
     fun dismissMatch(other: OtherTracker) {
         app.core.showErrors { dismissTrackerMatch(tracker.id, key, other.id) }

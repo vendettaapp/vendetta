@@ -57,7 +57,7 @@ private struct BarList: View {
 
     private var most: Double { max(items.map(amount).max() ?? 1, .leastNonzeroMagnitude) }
     private func amount(_ item: Stat) -> Double { item.amount ?? 0 }
-    private func color(_ item: Stat) -> Color { palette.colorNamed(item.accent) ?? palette.primary }
+    private func color(_ item: Stat) -> Color { palette.colorNamed(item.accent) ?? palette.mark }
 
     var body: some View {
         switch layout {

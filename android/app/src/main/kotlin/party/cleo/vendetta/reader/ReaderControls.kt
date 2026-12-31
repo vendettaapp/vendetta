@@ -9,10 +9,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -62,6 +64,8 @@ import party.cleo.vendetta.core.pageNumberText
 import party.cleo.vendetta.core.ReaderMode
 import party.cleo.vendetta.core.ReaderOptions
 import party.cleo.vendetta.core.StatusLineInfo
+import party.cleo.vendetta.core.StatusLinePosition
+import party.cleo.vendetta.core.StatusLineSize
 import party.cleo.vendetta.design.Fonts
 import party.cleo.vendetta.design.OnPicture
 import party.cleo.vendetta.design.SelectionFeedback
@@ -80,7 +84,7 @@ import party.cleo.vendetta.design.semibold
 /** The line with the page number, the time and the battery. */
 // parity: reader.clock, reader.line
 @Composable
-fun StatusLine(model: ReaderModel, options: ReaderOptions, modifier: Modifier) {
+fun BoxScope.StatusLine(model: ReaderModel, options: ReaderOptions) {
     val context = LocalContext.current
     val now by produceState(System.currentTimeMillis()) {
         while (true) {
@@ -93,9 +97,25 @@ fun StatusLine(model: ReaderModel, options: ReaderOptions, modifier: Modifier) {
     val text = remember(now, options, model.page, model.lastPage, pages, model.current) {
         options.statusLine(StatusLineInfo(model.page.toUInt(), model.lastPage.toUInt(), pages.toUInt(), model.current.chapter.name, if (options.showsTimeLeft) model.secondsPerPage else null, Dates.time(now / 1000), battery.takeIf { it in 1..100 }?.toUInt()))
     }
+    val (alignment, isInCorner) = when (options.statusLinePosition) {
+        StatusLinePosition.BOTTOM -> Alignment.BottomCenter to false
+        StatusLinePosition.BOTTOM_LEFT -> Alignment.BottomStart to true
+        StatusLinePosition.BOTTOM_RIGHT -> Alignment.BottomEnd to true
+        StatusLinePosition.TOP -> Alignment.TopCenter to false
+        StatusLinePosition.TOP_LEFT -> Alignment.TopStart to true
+        StatusLinePosition.TOP_RIGHT -> Alignment.TopEnd to true
+    }
+    val style = when (options.statusLineSize) {
+        StatusLineSize.SMALL -> Fonts.caption2
+        StatusLineSize.MEDIUM -> Fonts.footnote
+        StatusLineSize.LARGE -> Fonts.subheadline
+    }
+    // The camera is never where the line usually is.
+    val area = Modifier.align(alignment).then(if (options.statusLinePosition == StatusLinePosition.BOTTOM) Modifier else Modifier.displayCutoutPadding())
+    // The corners of the screen are round, so there the line stays further away from the edge.
     if (text.isNotEmpty()) Text(
-        text, modifier.padding(horizontal = Sizes.margin).padding(bottom = 4.dp).background(if (isEink) Color.White else Color.Black.copy(alpha = 0.45f), CircleShape).padding(horizontal = 8.dp, vertical = 3.dp).clearAndSetSemantics {},
-        style = Fonts.caption2.semibold.digits, color = if (isEink) Color.Black else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        text, area.padding(horizontal = Sizes.margin, vertical = if (isInCorner) 16.dp else 4.dp).background(if (isEink) Color.White else Color.Black.copy(alpha = 0.45f), CircleShape).padding(horizontal = 8.dp, vertical = 3.dp).clearAndSetSemantics {},
+        style = style.semibold.digits, color = if (isEink) Color.Black else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 }
 
@@ -206,7 +226,7 @@ private fun BackToPage(model: ReaderModel) {
         Arrangement.spacedBy(6.dp), Alignment.CenterVertically,
     ) {
         Symbol(R.drawable.ic_undo, size = 16.dp)
-        Text(if (isSameChapter) T.reader.backToPage(position.page + 1) else T.reader.backTo(position.chapter.name), style = Fonts.footnote.semibold.digits, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(if (isSameChapter) T.reader.backToPage(position.page.toInt() + 1) else T.reader.backTo(position.chapter.name), style = Fonts.footnote.semibold.digits, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

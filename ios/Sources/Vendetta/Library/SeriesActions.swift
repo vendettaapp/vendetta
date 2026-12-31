@@ -99,8 +99,8 @@ private struct TrackingCard: View {
             Button { isEditing = true } label: {
                 ValueCell(title: T.library.chapter2) {
                     HStack(spacing: 2) {
-                        Text(tracking.chapter ?? "–")
-                        if let latest = item.chapter { Text("/ \(latest)").foregroundStyle(palette.muted) }
+                        Text(chapterNumberText(number: entry.lastRead, volumes: entry.volumes)).lineLimit(1).minimumScaleFactor(0.7)
+                        if let total = chapterTotal(latest: item.chapter, volumes: entry.volumes) { Text("/ \(total)").foregroundStyle(palette.muted) }
                     }
                     .monospacedDigit()
                 }
@@ -110,7 +110,7 @@ private struct TrackingCard: View {
                 Menu {
                     Picker(T.library.score, selection: Binding(get: { tracking.score }, set: { new in change(library, tracking) { $0.score = new } })) {
                         Text(T.library.noScore).tag(Double?.none)
-                        ForEach(scale.options(including: tracking.score), id: \.self) { Text(score($0)).tag(Double?.some($0)) }
+                        ForEach(scale.choices(current: tracking.score), id: \.self) { Text(score($0)).tag(Double?.some($0)) }
                     }
                 } label: {
                     ValueCell(title: T.library.score) {

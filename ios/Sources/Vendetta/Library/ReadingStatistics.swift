@@ -7,6 +7,7 @@ import VendettaCore
 struct ReadingStatisticsScreen: View {
     let tracker: Tracker
     @State private var period = StatisticsPeriod.month
+    @State private var periodsBack: UInt32 = 0
     @State private var numbers: VendettaCore.ReadingStatistics?
     @State private var opened: ReadingShare?
     @Environment(AppModel.self) private var app
@@ -14,7 +15,7 @@ struct ReadingStatisticsScreen: View {
     var body: some View {
         ThemedList {
             SwiftUI.Section {
-                Picker(T.statistics.period, selection: $period) {
+                Picker(T.statistics.period, selection: Binding { period } set: { (period, periodsBack) = ($0, 0) }) {
                     ForEach(StatisticsPeriod.allCases, id: \.self) { Text(Texts.observed($0.label())).tag($0) }
                 }
                 .pickerStyle(.segmented)
@@ -22,12 +23,19 @@ struct ReadingStatisticsScreen: View {
                 .listRowBackground(Color.clear)
             }
             if let numbers {
-                SwiftUI.Section { ReadingChart(numbers: numbers).id(numbers.bars.first?.startsAt) }
+                SwiftUI.Section {
+                    // parity: history.earlier-statistics
+                    if period != .all { PeriodHeader(title: title(numbers), note: change(numbers), hasEarlier: numbers.hasEarlier, back: $periodsBack).padding(.vertical, 6) }
+                    ReadingChart(numbers: numbers).id(numbers.bars.first?.startsAt)
+                }
                 SwiftUI.Section {
                     LabeledContent(T.statistics.series, value: Texts.number(numbers.seriesCount))
                     LabeledContent(T.statistics.daysWithReading, value: Texts.number(numbers.activeDayCount))
-                    LabeledContent(T.statistics.daysInARow, value: Texts.number(numbers.streak))
-                    LabeledContent(T.statistics.mostDaysInARow, value: Texts.number(numbers.longestStreak))
+                    // These two are about today and about all time, not about a period of the past.
+                    if periodsBack == 0 {
+                        LabeledContent(T.statistics.daysInARow, value: Texts.number(numbers.streak))
+                        LabeledContent(T.statistics.mostDaysInARow, value: Texts.number(numbers.longestStreak))
+                    }
                     NavigationLink(T.statistics.calendar) { ReadingCalendarScreen(tracker: tracker) }
                     if numbers.hasYearInReview { NavigationLink(T.statistics.yearInReview) { YearInReviewScreen(tracker: tracker) } }
                 }
@@ -51,14 +59,54 @@ struct ReadingStatisticsScreen: View {
                 .navigationTitle(share.name)
                 .navigationBarTitleDisplayMode(.inline)
         }
-        .task(id: "\(period) \(app.historyRevision)") { await load() }
+        .task(id: "\(period) \(periodsBack) \(app.historyRevision)") { await load() }
     }
 
     private func load() async {
         let clock = Dates.clock
-        let found = try? await app.core.runInBackground { [tracker, period] in $0.logErrors { try $0.readingStatistics(tracker: tracker.id, period: period, clock: clock) } }
+        let found = try? await app.core.runInBackground { [tracker, period, periodsBack] in $0.logErrors { try $0.readingStatistics(tracker: tracker.id, period: period, back: periodsBack, clock: clock) } }
         guard let found, !Task.isCancelled else { return }
         numbers = found
+    }
+    private func title(_ numbers: VendettaCore.ReadingStatistics) -> String {
+        // The days are given as if in UTC. At noon, because an interval that ends at midnight could be written with the day before.
+        let noon = { (day: Int64) in Date(timeIntervalSince1970: TimeInterval(day + 43_200)) }
+        let days = noon(numbers.startsAt)..<noon(numbers.endsAt)
+        let plain = Date.IntervalFormatStyle(locale: Texts.locale, timeZone: .gmt).month(.abbreviated).year()
+        return days.formatted(numbers.span == .day ? plain.day() : plain)
+    }
+    /// Less than a minute isn't worth a line.
+    private func change(_ numbers: VendettaCore.ReadingStatistics) -> String? {
+        guard let change = numbers.changeSeconds, abs(change) >= 60 else { return nil }
+        return change > 0 ? T.statistics.moreThanBefore(time: readingTime(change)) : T.statistics.lessThanBefore(time: readingTime(-change))
+    }
+}
+
+/// The dates of a month or another period, between arrows to the one before and the one after.
+private struct PeriodHeader: View {
+    let title: String
+    let note: String?
+    let hasEarlier: Bool
+    @Binding var back: UInt32
+    @Environment(\.palette) private var palette
+
+    var body: some View {
+        HStack {
+            arrow("chevron.left", T.statistics.earlier, isOn: hasEarlier) { back += 1 }
+            VStack(spacing: Sizes.lines) {
+                Text(title).font(.headline).foregroundStyle(palette.text)
+                if let note { Text(note).font(.footnote.monospacedDigit()).foregroundStyle(palette.muted) }
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
+            arrow("chevron.right", T.statistics.later, isOn: back > 0) { back -= 1 }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func arrow(_ symbol: String, _ label: String, isOn: Bool, _ action: @escaping () -> Void) -> some View {
+        Button(label, systemImage: symbol, action: action).labelStyle(.iconOnly).font(.body.weight(.semibold)).foregroundStyle(palette.link)
+            .frame(width: 44, height: 44).contentShape(.rect).disabled(!isOn).opacity(isOn ? 1 : 0.3)
     }
 }
 
@@ -82,7 +130,7 @@ struct ReadingChart: View {
             .monospacedDigit()
             Chart(numbers.bars, id: \.startsAt) { bar in
                 BarMark(x: .value("Date", start(bar), unit: unit, calendar: Self.calendar), y: .value(inHours ? "Hours" : "Minutes", Double(bar.seconds) / (inHours ? 3600 : 60)), width: .ratio(0.7))
-                    .foregroundStyle(palette.primary.opacity(shown == nil || shown == bar ? 1 : 0.35))
+                    .foregroundStyle(palette.mark.opacity(shown == nil || shown == bar ? 1 : 0.35))
                     .cornerRadius(3)
                     .accessibilityLabel(name(bar, numbers.span))
                     .accessibilityValue("\(readingTime(bar.seconds)), \(finished(bar.chapterCount))")
@@ -97,8 +145,9 @@ struct ReadingChart: View {
             .chartXAxis {
                 // Under the middle of their own bar, however many bars there are for each.
                 AxisMarks(values: stride(from: 0, to: numbers.bars.count, by: gap(numbers)).map { middle(numbers.bars[$0], unit) }) { value in
-                    AxisValueLabel(anchor: .top) {
-                        if let date = value.as(Date.self) { Text(date.formatted(short(numbers.span))) }
+                    // A label begins at its place. One without a width stands on both sides of it.
+                    AxisValueLabel(horizontalSpacing: 0) {
+                        if let date = value.as(Date.self) { Text(date.formatted(short(numbers.span))).fixedSize().frame(width: 1) }
                     }
                     .foregroundStyle(palette.muted)
                 }
@@ -211,15 +260,7 @@ private struct ReadingCalendarScreen: View {
 
     private func calendar(_ month: ReadingMonth) -> some View {
         VStack(spacing: Sizes.gap) {
-            HStack {
-                monthButton("chevron.left", T.statistics.earlier, isOn: month.hasEarlierMonths) { monthsBack += 1 }
-                VStack(spacing: Sizes.lines) {
-                    Text(name(month.startsAt, .dateTime.month(.wide).year())).font(.headline).foregroundStyle(palette.text)
-                    Text("\(readingTime(month.seconds)) · \(finished(month.chapterCount))").font(.footnote.monospacedDigit()).foregroundStyle(palette.muted)
-                }
-                .frame(maxWidth: .infinity)
-                monthButton("chevron.right", T.statistics.later, isOn: monthsBack > 0) { monthsBack -= 1 }
-            }
+            PeriodHeader(title: name(month.startsAt, .dateTime.month(.wide).year()), note: "\(readingTime(month.seconds)) · \(finished(month.chapterCount))", hasEarlier: month.hasEarlierMonths, back: $monthsBack)
             LazyVGrid(columns: Self.columns, spacing: 6) {
                 ForEach(Array(weekdays.enumerated()), id: \.offset) { _, name in Text(name).font(.caption2.weight(.semibold)).foregroundStyle(palette.muted).accessibilityHidden(true) }
                 ForEach(0..<Int(month.leadingBlankCount), id: \.self) { _ in Color.clear.frame(height: 1) }
@@ -239,18 +280,13 @@ private struct ReadingCalendarScreen: View {
         return Array(names[first...] + names[..<first])
     }
 
-    private func monthButton(_ symbol: String, _ label: String, isOn: Bool, _ action: @escaping () -> Void) -> some View {
-        Button(label, systemImage: symbol, action: action).labelStyle(.iconOnly).font(.body.weight(.semibold)).foregroundStyle(palette.link)
-            .frame(width: 44, height: 44).contentShape(.rect).disabled(!isOn).opacity(isOn ? 1 : 0.3)
-    }
-
     private func cell(_ cell: CalendarDay, _ number: Int) -> some View {
         let shape = RoundedRectangle(cornerRadius: 8)
         return Button { day = day == cell.startsAt ? nil : cell.startsAt } label: {
             Text(Texts.number(number)).font(.footnote.monospacedDigit().weight(.semibold))
-                .foregroundStyle(cell.intensity > 2 ? palette.onPrimary : cell.intensity > 0 ? palette.text : palette.muted)
+                .foregroundStyle(cell.intensity > 2 ? palette.onMark : cell.intensity > 0 ? palette.text : palette.muted)
                 .frame(maxWidth: .infinity, minHeight: 38)
-                .background(cell.intensity == 0 ? AnyShapeStyle(palette.fill.opacity(0.4)) : AnyShapeStyle(palette.primary.opacity(0.1 + 0.225 * Double(cell.intensity))), in: shape)
+                .background(cell.intensity == 0 ? AnyShapeStyle(palette.fill.opacity(0.4)) : AnyShapeStyle(palette.mark.opacity(0.1 + 0.225 * Double(cell.intensity))), in: shape)
                 .overlay { if day == cell.startsAt { shape.strokeBorder(palette.text, lineWidth: 2) } }
                 .contentShape(.rect)
         }

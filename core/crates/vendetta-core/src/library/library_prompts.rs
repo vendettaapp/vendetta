@@ -11,6 +11,7 @@ use crate::library::text_search::parse_number;
 use crate::library::undo::Undo;
 use crate::model::{Publication, SeriesItem};
 use crate::reader::notices::ReaderNotice;
+use crate::series::chapter_numbers::is_date_number;
 use crate::series::chapters::Chapter;
 use crate::settings::options::choices;
 use crate::store::begin_action;
@@ -196,6 +197,9 @@ impl Vendetta {
         let volumes = parse_number(tracking.volume.as_deref()).zip(parse_number(chapter.volume.as_deref()));
         let skips_volumes = volumes.is_some_and(|(before, after)| after - before > LARGE_VOLUME_JUMP);
         let is_large_jump = skips_volumes || after - before > LARGE_CHAPTER_JUMP && (before > 0.0 || updated.volume == tracking.volume);
+        // The distance to a date says nothing. Trackers don't get it, and the library on this device needs a date to start from.
+        let is_date = is_date_number(updated.chapter.as_deref()) && (target.tracker != BUILT_IN || is_date_number(tracking.chapter.as_deref()));
+        let is_large_jump = is_large_jump && !is_date;
         // Without any progress, the series was probably read elsewhere up to here.
         if is_large_jump && (before > 0.0 || skips_volumes) && !self.continues_jump(&target, HeldJump::to(&chapter, false)) {
             let is_declined = lock(&self.held_jumps).get(&target.key()).is_some_and(|held| held.is_declined);
@@ -331,7 +335,7 @@ impl Vendetta {
     fn save_with_undo(&self, label: &str, target: &ProgressTarget, tracking: Tracking) -> Result<Arc<Undo>> {
         let options = self.app_options()?;
         let action = begin_action()?;
-        self.save_tracking(target.tracker.clone(), target.item.clone(), Some(tracking), |t| options.updates_tracker(t))?;
+        self.save_tracking(target.tracker.clone(), target.item.clone(), Some(tracking), false, |t| options.updates_tracker(t))?;
         Ok(Undo::for_action(&action, label))
     }
 
@@ -491,6 +495,36 @@ mod tests {
         assert_eq!((reader.asked("26"), reader.asked("24"), reader.now()), (None, None, Some(at(Reading, "12"))), "it was only looked up");
         assert!(reader.read("13").is_saved);
         assert_eq!(reader.asked("45"), Some(LibraryPrompt::Jump), "another place");
+    }
+
+    #[test]
+    fn dates_are_no_progress_on_trackers() {
+        let reader = Reader::starts(Planned, "12");
+        for date in ["20240131", "240207"] {
+            let end = reader.read(date);
+            assert!(end.prompt.is_none() && end.undo.is_none());
+            assert_eq!(reader.now(), Some(at(Reading, "12")), "{date}");
+        }
+        assert_eq!(reader.known(), ["20240131", "240207"], "it is still marked as read here");
+        reader.1.set_tracking("one".into(), item(), Some(Tracking { score: Some(8.0), ..at(Reading, "20240131") })).unwrap();
+        assert_eq!(reader.now(), Some(Tracking { score: Some(8.0), ..at(Reading, "12") }), "the rest of a change is kept");
+        let reader = Reader::new().always();
+        reader.read("20240131");
+        assert_eq!(reader.now(), Some(at(Reading, "")), "it is added without a chapter");
+    }
+
+    #[test]
+    fn dates_are_progress_on_this_device() {
+        let reader = Reader::starts(Reading, "12");
+        let on_device = || SeriesItem { id: "d:7:/m".into(), title: "A".into(), ..Default::default() };
+        reader.1.store.link_series(("one", &item()), (BUILT_IN, &on_device())).unwrap();
+        reader.1.store.save_edit(BUILT_IN, on_device(), Some(at(Reading, ""))).unwrap();
+        let progress = || reader.1.store.entry(BUILT_IN, "d:7:/m").unwrap().unwrap().tracking.chapter;
+        reader.read("20240131");
+        assert_eq!((progress().as_deref(), reader.now()), (Some("20240131"), Some(at(Reading, "12"))));
+        reader.1.store.unlink_series("one", "a", BUILT_IN).unwrap();
+        assert!(reader.1.finish_chapter(BUILT_IN.into(), on_device(), chapter("20240930"), false).unwrap().is_saved, "it isn't a jump by 799 chapters");
+        assert_eq!(progress().as_deref(), Some("20240930"));
     }
 
     #[test]

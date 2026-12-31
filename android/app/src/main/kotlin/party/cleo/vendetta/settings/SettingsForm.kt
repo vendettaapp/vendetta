@@ -47,6 +47,7 @@ import party.cleo.vendetta.core.FormControl
 import party.cleo.vendetta.core.FormRow
 import party.cleo.vendetta.core.FormValue
 import party.cleo.vendetta.core.SettingsLink
+import party.cleo.vendetta.core.SettingsScreen
 import party.cleo.vendetta.core.Tracker
 import party.cleo.vendetta.design.BarIconButton
 import party.cleo.vendetta.design.ButtonRow
@@ -122,7 +123,7 @@ private fun SettingsControl(row: FormRow, tracker: Tracker, kind: FormKind, chan
             var asks by remember { mutableStateOf(false) }
             val question = control.question
             SwitchRow(row.label, control.isOn, row.isEnabled, icon = icon, afterName = menu) { isOn -> if (isOn && question != null) asks = true else change(FormValue.Toggle(isOn)) }
-            if (asks && question != null) ConfirmDialog(question.title, question.message, question.button, destructive = false, onClosed = { asks = false }) { change(FormValue.Toggle(true)) }
+            if (asks && question != null) ConfirmDialog(question.title, question.message.ifEmpty { null }, question.button, destructive = false, onClosed = { asks = false }) { change(FormValue.Toggle(true)) }
         }
         is FormControl.Choice -> ChoiceRow(row.label, control.value, control.options.map { it.value to it.label }, row.isEnabled, icon, menu) { change(FormValue.Text(it)) }
         is FormControl.Slider -> SliderRow(row, control, icon, menu) { change(FormValue.Number(it)) }
@@ -139,13 +140,16 @@ private fun SettingsControl(row: FormRow, tracker: Tracker, kind: FormKind, chan
             var asks by remember { mutableStateOf(false) }
             val question = control.question
             ButtonRow(row.label, icon, destructive = control.isDestructive, enabled = row.isEnabled) { if (question == null) change(FormValue.Toggle(true)) else asks = true }
-            if (asks && question != null) ConfirmDialog(question.title, question.message, question.button, control.isDestructive, { asks = false }) { change(FormValue.Toggle(true)) }
+            if (asks && question != null) ConfirmDialog(question.title, question.message.ifEmpty { null }, question.button, control.isDestructive, { asks = false }) { change(FormValue.Toggle(true)) }
         }
         is FormControl.Page -> {
             val perform = LocalActionHandler.current
             LinkRow(row.label, icon = icon, enabled = row.isEnabled) {
+                if (kind !is FormKind.Reader) return@LinkRow
+                // Android may close the app behind others, and only this kind of place opens again.
+                if (kind.isForAll) perform.open(Place.Settings(SettingsScreen.READER, control.part, null))
                 // For the same series.
-                if (kind is FormKind.Reader) perform.open(Place.Own { FormScreen(Texts.observed(control.part.label()), kind.copy(part = control.part), null) })
+                else perform.open(Place.Own { FormScreen(Texts.observed(control.part.label()), kind.copy(part = control.part), null) })
             }
         }
         is FormControl.Link -> {
@@ -168,6 +172,8 @@ private fun SettingsControl(row: FormRow, tracker: Tracker, kind: FormKind, chan
                         SettingsLink.PAGES -> tracker.tabs.singleOrNull()?.let { EditPageScreen(tracker, it.page) } ?: PagesScreen(tracker)
                         SettingsLink.RECENT_CHANGES -> RecentChangesScreen()
                         SettingsLink.ACTIVITY -> ActivityScreen()
+                        SettingsLink.LAST_CHECKS -> LastChecksScreen()
+                        SettingsLink.SILENT_SERIES -> SilentSeriesScreen(tracker)
                         SettingsLink.LOG -> LogScreen()
                         SettingsLink.LOG_SERVER -> LogServerScreen()
                         SettingsLink.IGNORED_SERIES -> HiddenSeriesScreen(tracker)
@@ -186,7 +192,7 @@ fun FormScreen(title: String, kind: FormKind, row: String?, first: LazyListScope
     val model = rememberForm(kind)
     val list = rememberLazyListState()
     var isMarked by kept("marked") { mutableStateOf(row != null) }
-    val mark by animateColorAsState(palette.primary.copy(alpha = if (isMarked) 0.25f else 0f), tween(600))
+    val mark by animateColorAsState(palette.mark.copy(alpha = if (isMarked) 0.25f else 0f), tween(600))
     LaunchedEffect(Unit) {
         if (row == null || !isMarked) return@LaunchedEffect
         list.scrollToItem(CountedRows().apply(first).items + model.position(row), -list.layoutInfo.viewportSize.height / 3)

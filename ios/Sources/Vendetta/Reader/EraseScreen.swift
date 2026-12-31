@@ -21,7 +21,7 @@ struct EraseScreen: View {
 
     var body: some View {
         CropBoxScreen(pages: [(eraseDraft.page, fullPage)], canvas: fullPage.size, hint: T.reader.fitTheBox, box: $box, cancel: cancel) {
-            Button { box = fullPage } label: { CropBoxLabel(text: T.reader.wholePage).pill(prominent: false, palette: palette) }
+            Button { box = fullPage } label: { CropBoxLabel(text: T.reader.wholePage).pill(prominent: false, palette: palette, isOverPage: true) }
             Button {
                 isBusy = true
                 Task {

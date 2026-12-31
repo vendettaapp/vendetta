@@ -18,7 +18,7 @@ struct LanguagesScreen: View {
 
     var body: some View {
         let picked = SourceLanguages.selected
-        ThemedList(all.union(picked).sorted { SourceLanguages.name($0).localizedCompare(SourceLanguages.name($1)) == .orderedAscending }, id: \.self) { code in
+        ThemedList(idsByName(names: Dictionary(uniqueKeysWithValues: all.union(picked).map { ($0, SourceLanguages.name($0)) })), id: \.self) { code in
             Toggle(SourceLanguages.name(code), isOn: Binding(
                 get: { picked.contains(code) },
                 set: { AppSettings.shared.options.sourceLanguages = ($0 ? picked.union([code]) : picked.subtracting([code])).sorted() }

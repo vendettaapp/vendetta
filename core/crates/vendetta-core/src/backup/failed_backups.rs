@@ -9,13 +9,14 @@ use crate::settings::options::BackupInterval;
 use crate::store::now;
 use crate::t;
 
-// Both are only there while something fails.
+// These are only there while something fails.
 const AUTOMATIC_FAILURE_KEY: &str = "backup-failure";
 const COPY_FAILURE_KEY: &str = "backup-copy-failure";
+const SERVER_FAILURE_KEY: &str = "backup-server-failure";
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-enum BackupFailureReason {
+pub(super) enum BackupFailureReason {
     /// The device has no space for the automatic backup.
     DeviceFull,
     /// Any other error with the automatic backup.
@@ -26,15 +27,31 @@ enum BackupFailureReason {
     FolderUnavailable,
     /// The folder has no space for the copy.
     StorageFull,
+    /// The server doesn't answer, or only with an error.
+    ServerUnreachable,
+    ServerFull,
+    LoginRefused,
+    /// The secure storage lost the login of the server, or the library is from another device.
+    LoginMissing,
+    /// The folder isn't on the server and can't be created.
+    ServerFolderMissing,
+    /// Whatever is at the address can't save files.
+    NoWebdav,
 }
 impl BackupFailureReason {
-    fn text(self) -> &'static str {
+    pub fn text(self) -> &'static str {
         match self {
             Self::DeviceFull => t::backup::NO_SPACE_FOR_BACKUPS,
             Self::Unexpected => t::backup::BACKUP_FAILS_UNEXPECTEDLY,
             Self::PasswordMissing => t::backup::COPIES_NEED_PASSWORD,
             Self::FolderUnavailable => t::backup::FOLDER_IS_UNAVAILABLE,
             Self::StorageFull => t::backup::NO_SPACE_FOR_COPIES,
+            Self::ServerUnreachable => t::backup::SERVER_IS_UNREACHABLE,
+            Self::ServerFull => t::backup::SERVER_IS_FULL,
+            Self::LoginRefused => t::backup::SERVER_REFUSES_LOGIN,
+            Self::LoginMissing => t::backup::SERVER_LOGIN_IS_MISSING,
+            Self::ServerFolderMissing => t::backup::SERVER_FOLDER_IS_MISSING,
+            Self::NoWebdav => t::backup::NO_WEBDAV,
         }
         .get()
     }
@@ -72,7 +89,7 @@ impl Vendetta {
             _ if self.is_backup_password_missing()? => BackupFailureReason::PasswordMissing,
             _ => BackupFailureReason::FolderUnavailable,
         };
-        self.record_copy_failure(reason, now())
+        self.record_copy_failure(COPY_FAILURE_KEY, reason, now())
     }
     pub fn backup_copy_failure(&self) -> Result<Option<BackupFailure>> {
         Ok(self.stored_backup_failure(COPY_FAILURE_KEY)?.map(Into::into))
@@ -103,9 +120,16 @@ impl Vendetta {
         let recent = *self.automatic_backup_failure.lock().unwrap();
         if recent.is_some() { Ok(recent) } else { self.stored_backup_failure(AUTOMATIC_FAILURE_KEY) }
     }
-    fn record_copy_failure(&self, reason: BackupFailureReason, at: i64) -> Result<()> {
-        let since = self.stored_backup_failure(COPY_FAILURE_KEY)?.map_or(at, |f| f.since);
-        self.store_backup_failure(COPY_FAILURE_KEY, Some(StoredBackupFailure { since, reason }))
+    /// The same for the copies on the server. Without a reason, the last one worked.
+    pub(super) fn record_server_copy(&self, reason: Option<BackupFailureReason>) -> Result<()> {
+        reason.map_or_else(|| self.store_backup_failure(SERVER_FAILURE_KEY, None), |reason| self.record_copy_failure(SERVER_FAILURE_KEY, reason, now()))
+    }
+    pub(super) fn server_copy_failure(&self) -> Result<Option<BackupFailure>> {
+        Ok(self.stored_backup_failure(SERVER_FAILURE_KEY)?.map(Into::into))
+    }
+    fn record_copy_failure(&self, key: &str, reason: BackupFailureReason, at: i64) -> Result<()> {
+        let since = self.stored_backup_failure(key)?.map_or(at, |f| f.since);
+        self.store_backup_failure(key, Some(StoredBackupFailure { since, reason }))
     }
     fn stored_backup_failure(&self, key: &str) -> Result<Option<StoredBackupFailure>> {
         Ok(self.store.setting(key)?.and_then(|text| serde_json::from_str(&text).ok()))
@@ -130,7 +154,7 @@ mod tests {
         let core = fixture.open();
         let failure = || core.backup_copy_failure().unwrap();
         assert_eq!(failure(), None);
-        core.record_copy_failure(BackupFailureReason::StorageFull, 1000).unwrap();
+        core.record_copy_failure(COPY_FAILURE_KEY, BackupFailureReason::StorageFull, 1000).unwrap();
         assert_eq!(failure(), Some(BackupFailure { since: 1000, reason: t::backup::NO_SPACE_FOR_COPIES.get().into() }));
 
         // The time of the first failure stays, with the reason of the last one.

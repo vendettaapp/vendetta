@@ -33,6 +33,7 @@ import party.cleo.vendetta.design.bold
 import party.cleo.vendetta.design.orBlack
 import party.cleo.vendetta.design.palette
 import party.cleo.vendetta.design.panel
+import party.cleo.vendetta.design.readable
 import party.cleo.vendetta.design.semibold
 import party.cleo.vendetta.design.symbol
 import party.cleo.vendetta.library.Labelled
@@ -43,7 +44,7 @@ fun TextView(set: TextSet) = when (set.layout) {
     TextLayout.PLAIN -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         set.title?.let { Text(it, Modifier.padding(horizontal = Sizes.margin), style = Fonts.subheadline.semibold) }
         ExpandableText(set.text)
-        set.button?.let { Box(Modifier.padding(top = 6.dp)) { ActionRow(listOf(it)) } }
+        set.button?.let { Box(Modifier.padding(top = 6.dp)) { ActionRow(listOf(it), Alignment.Start) } }
     }
     TextLayout.BOX -> NoticeView(set)
     TextLayout.INTRO -> IntroView(set)
@@ -67,7 +68,7 @@ private fun IntroView(set: TextSet) = Column(Modifier.fillMaxWidth().padding(hor
         }
     }
     if (set.text.isNotEmpty()) ExpandableText(set.text)
-    if (set.buttons.isNotEmpty()) ActionRow(set.buttons)
+    if (set.buttons.isNotEmpty()) ActionRow(set.buttons, Alignment.Start)
 }
 
 @Composable
@@ -82,7 +83,7 @@ private fun NoticeView(set: TextSet) {
         symbol(set.icon)?.let { Symbol(it, tint = tint ?: palette.link) }
         Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
             set.title?.let { Text(it, style = Fonts.subheadline.semibold) }
-            Text(set.text, style = Fonts.footnote, color = if (set.title == null) palette.text else palette.muted)
+            Text(set.text, Modifier.readable(), style = Fonts.footnote, color = if (set.title == null) palette.text else palette.muted)
             set.button?.let { button ->
                 ActionLink(button.action) { Box(Modifier.heightIn(min = 32.dp), Alignment.CenterStart) { Text(button.title, style = Fonts.footnote.semibold, color = palette.link) } }
             }

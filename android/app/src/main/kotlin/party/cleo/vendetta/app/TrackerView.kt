@@ -9,12 +9,16 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
@@ -44,6 +48,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,6 +71,7 @@ import party.cleo.vendetta.design.isShortScreen
 import party.cleo.vendetta.design.isWide
 import party.cleo.vendetta.design.palette
 import party.cleo.vendetta.design.semibold
+import party.cleo.vendetta.design.statusBars
 import party.cleo.vendetta.design.symbol
 import party.cleo.vendetta.downloads.DownloadsTab
 import party.cleo.vendetta.library.HistoryScreen
@@ -73,6 +80,7 @@ import party.cleo.vendetta.library.ReleasesScreen
 import party.cleo.vendetta.library.symbol
 import party.cleo.vendetta.series.SeriesScreen
 import party.cleo.vendetta.settings.AppSettings
+import party.cleo.vendetta.settings.SettingsDestination
 
 /** For sentences such as "Your library on AniList". The one that is part of the app is called "Sources", which only works as a title. */
 val Tracker.site get() = if (isBuiltIn) "Vendetta" else name
@@ -174,10 +182,20 @@ fun TrackerView(tracker: Tracker) {
 @Composable
 private fun TabRail(tabs: List<TabBarItem>, current: TabBarItem, enabled: Boolean, open: (TabBarItem) -> Unit, icon: @Composable (TabBarItem) -> Unit, label: @Composable (TabBarItem) -> Unit) {
     val colors = NavigationRailItemDefaults.colors(palette.onPrimary, palette.text, if (enabled) palette.primary else palette.fill, palette.muted, palette.muted)
-    NavigationRail(containerColor = palette.card, windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)) {
-        // In the middle, and scrolling on a phone that is too low for them.
-        Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
-            tabs.forEach { NavigationRailItem(it == current, { open(it) }, { icon(it) }, enabled = enabled, label = { label(it) }, colors = colors) }
+    Box {
+        NavigationRail(containerColor = palette.card, windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical)) {
+            // In the middle, and scrolling on a phone that is too low for them.
+            Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp, Alignment.CenterVertically), Alignment.CenterHorizontally) {
+                tabs.forEach { NavigationRailItem(it == current, { open(it) }, { icon(it) }, enabled = enabled, label = { label(it) }, colors = colors) }
+            }
+        }
+        // The clock stands here, in the color that can be read on the picture or bar of the screen beside it. So that goes on behind it.
+        val back = statusBars.lastOrNull()
+        if (back != null && back.isDark != palette.isDark) Box(Modifier.matchParentSize()) {
+            // A shade ends softly, as the one on the picture does. A bar goes on as it is.
+            val height = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + if (back.isShade) 24.dp else 0.dp
+            val colors = if (back.isShade) Brush.verticalGradient(0.4f to back.color, 1f to back.color.copy(alpha = 0f)) else SolidColor(back.color)
+            Box(Modifier.fillMaxWidth().height(height).background(colors))
         }
     }
 }
@@ -213,5 +231,6 @@ fun TrackerDestination(tracker: Tracker, place: Place, /** The one it is in. */ 
     is Place.Search -> ResultsScreen(tracker, place.query, place.filters)
     is Place.History -> HistoryScreen(tracker)
     is Place.Releases -> ReleasesScreen(tracker)
+    is Place.Settings -> SettingsDestination(place.screen, place.part, place.row, LocalBack.current)
     is Place.Own -> place.content()
 }

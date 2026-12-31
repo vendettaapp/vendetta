@@ -3,6 +3,8 @@ import VendettaCore
 
 struct ActionRow: View {
     let buttons: [ActionButton]
+    /// Where they stand on a wide screen.
+    var alignment = Alignment.center
     @Environment(\.palette) private var palette
     @Environment(\.perform) private var perform
 
@@ -12,7 +14,9 @@ struct ActionRow: View {
                 Button { perform(button.action) } label: { label(button) }.buttonStyle(.plain)
             }
         }
+        .frame(maxWidth: Sizes.readable)
         .padding(.horizontal, Sizes.margin)
+        .frame(maxWidth: .infinity, alignment: alignment)
     }
 
     private func label(_ button: ActionButton) -> some View {

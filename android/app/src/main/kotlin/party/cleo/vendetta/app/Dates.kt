@@ -17,16 +17,18 @@ import java.time.format.FormatStyle
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import party.cleo.vendetta.core.DateStyle
+import party.cleo.vendetta.core.DateParts
+import party.cleo.vendetta.core.DateWriter
 import party.cleo.vendetta.core.UtcOffsetChange
 import party.cleo.vendetta.settings.AppSettings
 
 object Dates {
     private class Formats(val locale: Locale) {
-        val medium: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
         val full: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(locale)
         /** How the user's country writes these parts of a date. Kept, as rows ask for them while they scroll. */
         fun formatFor(parts: String): DateTimeFormatter = localeFormats.getOrPut(parts) { DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, parts), locale) }
         private val localeFormats = ConcurrentHashMap<String, DateTimeFormatter>()
+        val medium get() = formatFor("yMMMd")
         val relative: RelativeDateTimeFormatter = RelativeDateTimeFormatter.getInstance(ULocale.forLocale(locale), null, RelativeDateTimeFormatter.Style.SHORT, android.icu.text.DisplayContext.CAPITALIZATION_NONE)
     }
     private var formatCache = Formats(Texts.locale)
@@ -71,6 +73,14 @@ object Dates {
     /** How the user's country writes these parts of a date. */
     fun pattern(parts: String): String = DateFormat.getBestDateTimePattern(locale, parts)
     fun dayAndMonth(seconds: Long): String = formats.formatFor("dMMM").format(dateTime(seconds))
+    /** For texts of the core. */
+    val writer = object : DateWriter {
+        override fun writeDate(startsAt: Long, parts: DateParts): String = when (parts) {
+            DateParts.DAY_AND_MONTH -> formats.formatFor("dMMM")
+            DateParts.WITH_YEAR -> formats.medium
+            DateParts.NUMBERS -> formats.formatFor("yMMdd")
+        }.format(LocalDate.ofEpochDay(startsAt / 86_400))
+    }
     fun time(seconds: Long): String = formats.formatFor(hours).format(dateTime(seconds))
     fun timeWithSeconds(seconds: Long): String = formats.formatFor(hours + "s").format(dateTime(seconds))
     fun dateAndTime(seconds: Long, isShort: Boolean = false): String = formats.formatFor((if (isShort) "yMMMd" else "yMMMMd") + hours).format(dateTime(seconds))

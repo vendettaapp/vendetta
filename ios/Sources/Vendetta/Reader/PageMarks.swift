@@ -35,6 +35,15 @@ extension ReaderModel {
         for page in chapter.allPages { page.isSkipped = marks?.skipped.contains(UInt32(page.sourceIndex)) ?? false }
         unpairedPages = unpairedPages.filter { $0.chapter != chapter.id }.union(chapter.allPages.filter { marks?.unpaired.contains(UInt32($0.sourceIndex)) ?? false })
     }
+    /// Marks these pages again after the user joined or split others, which changes the numbers of the pages.
+    func restoreMarks(skipped: [ReaderPage], unpaired: [ReaderPage], of chapter: ReaderChapter) {
+        let left = Set(chapter.allPages)
+        let (skipped, unpaired) = (skipped.filter { left.contains($0) && !$0.isSkipped }, unpaired.filter { left.contains($0) && !unpairedPages.contains($0) })
+        if !skipped.isEmpty { setSkipped(true, skipped, of: chapter) }
+        guard !unpaired.isEmpty, setMark(unpaired, of: chapter, .unpaired, isOn: true) else { return }
+        unpairedPages.formUnion(unpaired)
+        viewer?.reload()
+    }
     private func setMark(_ pages: [ReaderPage], of chapter: ReaderChapter, _ mark: PageMark, isOn: Bool) -> Bool {
         let indices = pages.map { UInt32($0.sourceIndex) }
         let isDone: Void? = app.core.showErrors {

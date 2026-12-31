@@ -60,9 +60,15 @@ fn describe_difference(old: &Tracking, new: &Tracking) -> String {
     if old.status != new.status {
         parts.push((old.status.label(), new.status.label()));
     }
-    if old.chapter != new.chapter {
-        let name = |t: &Tracking| t.chapter.as_ref().map_or_else(none, |c| t::library::chapter_short(c));
-        parts.push((name(old), name(new)));
+    if !old.has_same_position(new) {
+        // From one volume to the next, the number can be lower.
+        let has_moved_on = old.volume != new.volume;
+        let name = |t: &Tracking| match (&t.chapter, &t.volume) {
+            (Some(chapter), Some(volume)) if has_moved_on => t::chapters::volume_chapter(chapter, volume),
+            (Some(chapter), _) => t::library::chapter_short(chapter),
+            (None, _) => none(),
+        };
+        parts.extend(Some((name(old), name(new))).filter(|(old, new)| old != new));
     }
     if old.score != new.score {
         let name = |t: &Tracking| t.score.map_or_else(none, |s| s.to_string());
@@ -215,7 +221,7 @@ mod tests {
     use crate::reader::favorites::FavoritePage;
     use crate::sources::SourceLink;
     use crate::tests::Fixture;
-    use crate::{Bookmark, CategoryRule, ChapterProgress, TrackingStatus};
+    use crate::{Bookmark, CategoryRule, ChapterProgress, NamedChapter, TrackingStatus};
 
     #[test]
     fn recent_changes_can_be_undone_one_by_one() {
@@ -226,7 +232,7 @@ mod tests {
         change("4");
         change("5");
         let mark = ChapterProgress { chapter: "c9".into(), name: "9".into(), page: 0, page_offset: 0.0, page_count: 0, is_finished: true, read_at: 0 };
-        core.mark_chapters_read(t(), item.clone(), vec![mark.clone(), ChapterProgress { chapter: "c8".into(), ..mark.clone() }]).unwrap();
+        core.mark_chapters_read(t(), item.clone(), ["c9", "c8"].map(|id| NamedChapter { id: id.into(), name: id[1..].into() }).to_vec()).unwrap();
         core.record_reading(t(), item.clone(), ChapterProgress { chapter: "c1".into(), page_count: 9, ..mark }, 5).unwrap();
         core.add_bookmark(t(), Bookmark { item: item.clone(), chapter: "c1".into(), name: "Chapter 1".into(), added_at: 0 }).unwrap();
         let page = FavoritePage { id: String::new(), item: item.clone(), chapter: "c1".into(), chapter_name: "Chapter 1".into(), page: 3, page_count: 9, center_y: None, image_url: None, added_at: 0 };

@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.launch
 import party.cleo.vendetta.app.AppModel
 import party.cleo.vendetta.app.T
@@ -19,21 +20,32 @@ import party.cleo.vendetta.core.FormValue
 import party.cleo.vendetta.core.ReaderMode
 import party.cleo.vendetta.core.ReaderScope
 import party.cleo.vendetta.core.ReaderSettingsPage
+import party.cleo.vendetta.core.SettingRequirement
 import party.cleo.vendetta.core.SettingsPage
+import party.cleo.vendetta.core.settingRequirement
 import party.cleo.vendetta.core.Tracker
 
 /** Settings as the core describes them, so that both platforms have the same ones in the same order. */
-// parity: settings.general, settings.appearance, settings.library
+// parity: settings.general, settings.appearance, settings.library, library.category-new-chapters
 sealed interface FormKind {
     data class Page(val page: SettingsPage, /** Whose settings they are, unless it is the one in use. */ val tracker: String? = null) : FormKind
     /** `usual` is what Automatic stands for, and `reading` the series on the screen. */
-    data class Reader(val scope: ReaderScope, val usual: ReaderMode, val part: ReaderSettingsPage, val reading: ReaderScope? = null) : FormKind
+    data class Reader(val scope: ReaderScope, val usual: ReaderMode, val part: ReaderSettingsPage, val reading: ReaderScope? = null) : FormKind {
+        /** Opened in the settings and not over a page. */
+        val isForAll get() = scope == ReaderScope.All && reading == null
+    }
+    data class Category(val tracker: String, val name: String) : FormKind
 }
 
-class FormModel(val kind: FormKind, private val app: AppModel) {
+class FormModel(val kind: FormKind, private val app: AppModel, private val cropByHand: (() -> Unit)? = null) {
     var error by mutableStateOf<CoreException?>(null)
 
-    val tracker get() = (kind as? FormKind.Page)?.tracker?.let { id -> app.trackers.firstOrNull { it.id == id } } ?: app.tracker
+    private val chosenTracker = when (kind) {
+        is FormKind.Page -> kind.tracker
+        is FormKind.Category -> kind.tracker
+        is FormKind.Reader -> null
+    }
+    val tracker get() = chosenTracker?.let { id -> app.trackers.firstOrNull { it.id == id } } ?: app.tracker
 
     /** The form comes from the core, which can't say when it changes. */
     private data class LoadedForm(val tracker: Tracker, val settings: Int, val reader: Int, val library: Int?)
@@ -46,6 +58,7 @@ class FormModel(val kind: FormKind, private val app: AppModel) {
                 when (kind) {
                     is FormKind.Page -> settingsForm(kind.page, tracker.id, AppLock.authenticationName)
                     is FormKind.Reader -> readerForm(kind.scope, kind.usual, kind.part, kind.reading)
+                    is FormKind.Category -> categoryForm(kind.tracker, kind.name)
                 }
             }.orEmpty().map { section ->
                 // Older phones have none.
@@ -65,17 +78,21 @@ class FormModel(val kind: FormKind, private val app: AppModel) {
     }
 
     fun change(id: String, value: FormValue) {
-        val isOn = value == FormValue.Toggle(true)
-        when {
-            kind is FormKind.Page && id == "notifiesChapters" && isOn -> app.scope.launch {
+        if (id == "cropByHand") return cropByHand?.invoke() ?: Unit
+        if (kind !is FormKind.Page) return apply(id, value)
+        when (val requirement = settingRequirement(id, value)) {
+            SettingRequirement.Nothing -> apply(id, value)
+            SettingRequirement.Notifications -> app.scope.launch {
                 error = failure {
                     Notifications.requestPermission()
                     apply(id, value)
                 }
             }
-            // Turning it off is what another user would try.
-            kind is FormKind.Page && id == "locks" -> app.scope.launch { if (AppLock.authenticate(if (isOn) T.settings.turnOnTheLock else T.settings.turnOffTheLock)) apply(id, value) }
-            else -> apply(id, value)
+            is SettingRequirement.Authentication -> app.scope.launch {
+                // Without a screen lock there is nothing to ask when the lock is turned off.
+                val isAllowed = if (requirement.needsLock) AppLock.canLock() && AppLock.authenticate(requirement.reason) else !AppLock.hasScreenLock || AppLock.authenticate(requirement.reason)
+                if (isAllowed) apply(id, value)
+            }
         }
     }
 
@@ -85,14 +102,20 @@ class FormModel(val kind: FormKind, private val app: AppModel) {
             when (kind) {
                 is FormKind.Page -> app.applySettingChange(app.core.changeSetting(id, value, tracker.id))
                 is FormKind.Reader -> app.core.changeReader(kind.scope, id, value)
+                is FormKind.Category -> app.library(tracker)?.changeCategory(kind.name, id, value)
             }
         } catch (e: CoreException) { error = e }
         if (kind is FormKind.Reader) ReaderSettings.reload() else AppSettings.reload()
     }
 }
 
+/** Closes the settings and opens the page to crop it. Only the reader has one. */
+// parity: reader.crop-by-hand
+val LocalCropByHand = staticCompositionLocalOf<(() -> Unit)?> { null }
+
 @Composable
 fun rememberForm(kind: FormKind): FormModel {
     val app = app
-    return remember(kind) { FormModel(kind, app) }
+    val cropByHand = LocalCropByHand.current
+    return remember(kind) { FormModel(kind, app, cropByHand) }
 }

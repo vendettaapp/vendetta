@@ -24,10 +24,10 @@ struct LogServerScreen: View {
                 }))
                 .disabled(address.trimmingCharacters(in: .whitespaces).isEmpty)
                 if settings.sendsLog, let status {
-                    Label(status.text, systemImage: status.isConnected ? "checkmark.circle" : "ellipsis.circle").foregroundStyle(.secondary)
+                    Label(status.text, systemImage: status.isConnected ? "checkmark.circle" : "ellipsis.circle").muted()
                 }
             } footer: {
-                Text(T.log.logServerHelp(command: "bun scripts/log-server.ts"))
+                Text(T.log.logServerHelp(command: "bun scripts/log-server.ts")).muted()
             }
         }
         .navigationTitle(T.log.sendToComputer)

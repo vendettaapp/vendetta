@@ -87,8 +87,8 @@ fun LocalFilesScreen() {
     }
     files.report?.let { report ->
         val close = { files.report = null }
-        if (report.series == null) NoticeDialog(report.text, close)
-        else ConfirmDialog(report.text.substringBefore('\n'), report.text.substringAfter('\n', "").ifEmpty { null }, T.downloads.openSeries, destructive = false, onClosed = close, cancel = T.common.ok) {
+        if (report.series == null) NoticeDialog(listOfNotNull(report.text.title, report.text.text).joinToString("\n"), close)
+        else ConfirmDialog(report.text.title, report.text.text, T.downloads.openSeries, destructive = false, onClosed = close, cancel = T.common.ok) {
             app.showSourceSeries(report.series)
         }
     }

@@ -1,25 +1,33 @@
 //! What the reader does with pages.
 
+pub(crate) mod chapter_crop;
 pub(crate) mod chapter_transitions;
 pub(crate) mod crop_windows;
 pub(crate) mod cropping;
 pub(crate) mod downscaling;
+pub(crate) mod erase_area;
+pub(crate) mod erased_copies;
 pub(crate) mod erasing;
 pub(crate) mod favorites;
+pub(crate) mod frames;
 mod grayscale;
 pub(crate) mod hidden_pages;
+pub(crate) mod image_size;
 pub(crate) mod inpainting;
 pub(crate) mod inputs;
 mod keypoints;
 pub(crate) mod long_strips;
 pub(crate) mod notices;
+pub(crate) mod open_chapters;
 pub(crate) mod opening;
 pub(crate) mod page_analysis;
 pub(crate) mod page_edges;
 pub(crate) mod page_marks;
+pub(crate) mod page_rebuilder;
 pub(crate) mod page_retries;
 pub(crate) mod panels;
 mod patterns;
+pub(crate) mod rebuilt_pages;
 mod repeated_parts;
 pub(crate) mod rub_gesture;
 pub(crate) mod session;

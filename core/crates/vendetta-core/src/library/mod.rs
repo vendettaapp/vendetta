@@ -1,14 +1,18 @@
 //! The user's library. It is read from a local copy, and edits are stored there until they are sent to the tracker.
 
 pub(crate) mod agenda;
+pub(crate) mod category_options;
 pub(crate) mod chapter_step;
 pub(crate) mod days;
 pub(crate) mod details;
+pub(crate) mod due_checks;
 pub(crate) mod activity;
 pub(crate) mod filters;
 pub(crate) mod history;
+pub(crate) mod last_activity;
 pub(crate) mod library_prompts;
 pub(crate) mod new_chapters;
+pub(crate) mod notification_status;
 pub(crate) mod order;
 pub(crate) mod organization;
 pub(crate) mod pending_changes;
@@ -20,9 +24,11 @@ pub(crate) mod statistics;
 pub(crate) mod suggestions;
 pub(crate) mod text_search;
 pub(crate) mod tidying;
+pub(crate) mod tracking_input;
 pub(crate) mod undo;
 pub(crate) mod unrefreshed;
 pub(crate) mod view;
+pub(crate) mod volumes;
 pub(crate) mod widgets;
 
 use std::time::Instant;
@@ -34,6 +40,7 @@ use crate::error::{CoreError, Result};
 use crate::jobs::tracker_lane;
 use crate::library::details::Priority;
 use crate::library::text_search::parse_number;
+use crate::library::volumes::VolumeProgress;
 use crate::log::{self, LogArea, LogOption, mark_title};
 use crate::model::SeriesItem;
 use crate::store::{is_within, now};
@@ -169,6 +176,13 @@ pub struct LibraryEntry {
     /// The read part of the released chapters, from 0 to 1. `None` for series that weren't started or whose labels aren't numbers.
     #[serde(skip)]
     pub progress: Option<f64>,
+    /// The highest chapter that was finished on this device, if the chapters have dates as numbers and it is after the chapter of `tracking`.
+    /// Trackers don't store dates.
+    #[serde(skip)]
+    pub last_read_date: Option<String>,
+    /// Only for series whose chapter numbers start again in every volume.
+    #[serde(skip)]
+    pub volumes: Option<VolumeProgress>,
     /// The names of all trackers that have the series, in a library that merges trackers.
     #[serde(skip)]
     pub tracker_names: Vec<String>,
@@ -203,9 +217,9 @@ impl PendingEdit {
         let is_moved = base.is_none_or(|b| !b.has_same_position(desired));
         let goes_back = base.is_some_and(|b| b.is_ahead_of(desired));
         let is_late = is_moved && !goes_back && (remote.is_ahead_of(desired) || remote.has_same_position(desired));
-        // Starting a series sets its status to reading. If the progress is late, this status is as well.
+        // Starting a series sets its status to reading. If the progress is late, this status is as well, unless the tracker still has the old one.
         let starts = matches!(desired.status, TrackingStatus::Reading | TrackingStatus::Planned)
-            && base.is_none_or(|b| matches!(b.status, TrackingStatus::Planned | TrackingStatus::OnHold));
+            && base.is_none_or(|b| matches!(b.status, TrackingStatus::Planned | TrackingStatus::OnHold) && b.status != remote.status);
         let keeps_status = base.is_some_and(|b| b.status == desired.status) || is_late && starts;
         let position = if is_moved && !is_late { desired } else { remote };
         // Some trackers and sources have no volumes. The volume of the tracker is kept then.
@@ -256,6 +270,11 @@ fn describe_tracking(tracking: Option<&Tracking>) -> String {
 const FRESH_SECONDS: i64 = 300;
 
 impl Vendetta {
+    /// Saves who has signed in.
+    pub(crate) fn save_account(&self, tracker: &str, account: &Account) -> Result<()> {
+        self.store.save_account(tracker, account)?;
+        self.record_login(tracker, Some(&account.id))
+    }
     /// Loads the account after a login. `_guard` is the lock on syncing, so that no sync runs until the account is known.
     async fn complete_login(&self, tracker: String, session: &crate::trackers::auth::Session, _guard: async_lock::MutexGuard<'_, ()>) -> Result<Account> {
         let account: Account = match self.call(&tracker, "account", [(); 0]).await {
@@ -263,6 +282,7 @@ impl Vendetta {
             Err(e) => {
                 self.platform.log_problem(LogArea::Trackers, format!("Signed in to {tracker}, but the account couldn't be loaded: {}", e.log_text()));
                 session.logout().await?;
+                self.forget_login(&tracker)?;
                 return Err(e);
             }
         };
@@ -271,7 +291,7 @@ impl Vendetta {
             self.store.clear_library(&tracker)?;
         }
         log::hide_name(&account.name);
-        self.store.save_account(&tracker, &account)?;
+        self.save_account(&tracker, &account)?;
         self.platform.log_note(LogArea::Trackers, format!("Signed in to {tracker}"));
         self.library_fetched_at.lock().unwrap().remove(&tracker);
         // Jobs that waited for the login can run again.
@@ -290,7 +310,7 @@ impl Vendetta {
         let plugin = self.plugin(&tracker).await?;
         let session = plugin.session.clone().ok_or_else(|| CoreError::plugin(t::library::THIS_TRACKER_HAS_NO_LOGIN.get()))?;
         // Waits for a running sync, which belongs to the previous account.
-        let guard = session.login(&self.sync_lock).await.inspect_err(|e| self.log_failed_login(&tracker, e))?;
+        let guard = session.login(&self.sync_lock, &|| self.record_login(&tracker, None)).await.inspect_err(|e| self.log_failed_login(&tracker, e))?;
         self.complete_login(tracker, &session, guard).await
     }
 
@@ -303,7 +323,7 @@ impl Vendetta {
         let session = plugin.session.clone().ok_or_else(|| CoreError::plugin(t::library::THIS_TRACKER_HAS_NO_LOGIN.get()))?;
         log::hide_secret(&secret);
         log::hide_name(name.trim());
-        let guard = session.login_with(name.trim(), &secret, &self.sync_lock).await.inspect_err(|e| self.log_failed_login(&tracker, e))?;
+        let guard = session.login_with(name.trim(), &secret, &self.sync_lock, &|| self.record_login(&tracker, None)).await.inspect_err(|e| self.log_failed_login(&tracker, e))?;
         self.complete_login(tracker, &session, guard).await
     }
 
@@ -312,6 +332,7 @@ impl Vendetta {
         if let Some(session) = self.plugin(&tracker).await?.session.clone() {
             session.logout().await?;
         }
+        self.forget_login(&tracker)?;
         // Waits for a running sync, which would save the library again.
         let _guard = self.sync_lock.lock().await;
         self.store.clear_library(&tracker)?;
@@ -359,11 +380,15 @@ impl Vendetta {
 
     /// Saves an edit in the local copy and on linked trackers. `sync` sends it.
     pub(crate) fn set_tracking(&self, tracker: String, item: SeriesItem, tracking: Option<Tracking>) -> Result<()> {
-        self.save_tracking(tracker, item, tracking, |_| true)
+        if let Some(progress) = &tracking {
+            self.mark_unsupported_progress(&tracker, &item, progress)?;
+        }
+        self.save_tracking(tracker, item, tracking, true, |_| true)
     }
 
-    /// Like `set_tracking`. `should_update` selects the linked trackers that the edit is copied to.
-    pub(crate) fn save_tracking(&self, tracker: String, item: SeriesItem, tracking: Option<Tracking>, should_update: impl Fn(&str) -> bool) -> Result<()> {
+    /// Like `set_tracking`. The chapter comes from the list of a source unless the user edited the entry `is_by_hand`. `should_update` selects the
+    /// linked trackers that the edit is copied to.
+    pub(crate) fn save_tracking(&self, tracker: String, item: SeriesItem, tracking: Option<Tracking>, is_by_hand: bool, should_update: impl Fn(&str) -> bool) -> Result<()> {
         let requested_tracker = tracker.clone();
         let (tracker, item) = self.resolve_item(tracker, item);
         // Linked trackers may support a status that this tracker doesn't have.
@@ -374,11 +399,13 @@ impl Vendetta {
         };
         let item = self.with_original_details(&tracker, item)?;
         let previous = self.tracking_of(&tracker, &item.id)?;
+        if tracking.is_some() || previous.is_some() {
+            self.set_removed(&tracker, &item.id, tracking.is_none())?;
+        }
         let tracking = tracking.map(|t| self.with_status_dates((&tracker, &item.id), previous.as_ref(), t)).transpose()?;
         let (id, updated) = (item.id.clone(), tracking.clone().zip(original_status).map(|(t, status)| Tracking { status, ..t }));
         // The linked trackers get the volume even if this one has none.
-        let moves_on = tracking.as_ref().is_some_and(|t| t.is_in_later_volume(previous.as_ref()));
-        let tracking = tracking.map(|t| self.without_unsupported_volume(&tracker, previous.as_ref(), moves_on, t));
+        let tracking = tracking.map(|t| self.without_unsupported_progress((&tracker, &id), previous.as_ref(), t, is_by_hand)).transpose()?;
         self.clear_unread_if_completed(&tracker, &id, tracking.as_ref())?;
         self.platform.log_note(LogArea::Library, format!("Changed {} on {tracker}: {}", mark_title(&item.title), describe_tracking(tracking.as_ref())));
         if tracker == BUILT_IN { self.save_local_tracking(item, tracking)? } else { self.store.save_edit(&tracker, item, tracking)? }
@@ -427,6 +454,14 @@ impl Vendetta {
         let (mut refused, mut refused_series, mut pending) = (None, vec![], None);
         self.clear_edit_failures(tracker);
         let edits = self.store.pending_edits(tracker)?;
+        if edits.is_empty() && !fetch {
+            return Ok(None);
+        }
+        // The login on this device can belong to another library. The changes stay until the user signs in here. Trackers without accounts have none.
+        if !self.has_own_login(tracker)? && self.plugin(tracker).await?.session.is_some() {
+            self.save_edit_failure(tracker, "", &CoreError::LoginRequired);
+            return Err(CoreError::LoginRequired);
+        }
         let (count, mut sent_count) = (edits.len(), 0);
         for edit in edits {
             match self.send_edit(tracker, &edit).await {
@@ -483,7 +518,8 @@ impl Vendetta {
     /// Sends an edit and returns the tracking that the tracker has afterwards.
     async fn send_edit(&self, tracker: &str, edit: &PendingEdit) -> Result<Option<Tracking>> {
         let remote: Option<Tracking> = self.call(tracker, "library.get", (&edit.series,)).await?;
-        let target = edit.merged_with(remote.as_ref());
+        // Earlier versions could save a date as progress.
+        let target = edit.merged_with(remote.as_ref()).map(|t| t.without_date_number(remote.as_ref()));
         if target == remote {
             return Ok(remote);
         }
@@ -522,6 +558,7 @@ mod tests {
         // The user read to 7 offline here and to 12 on another device.
         assert_eq!(merge(Some(t(Reading, "6", 7.0)), t(Reading, "7", 7.0), t(Reading, "12", 7.0)), t(Reading, "12", 7.0));
         assert_eq!(merge(Some(t(Planned, "0", 7.0)), t(Reading, "3", 7.0), t(Completed, "90", 7.0)), t(Completed, "90", 7.0), "started long ago");
+        assert_eq!(merge(Some(t(OnHold, "6", 7.0)), t(Reading, "7", 7.0), t(OnHold, "9", 7.0)), t(Reading, "9", 7.0), "read on elsewhere, but only continued here");
         assert_eq!(merge(None, t(Reading, "3", 7.0), t(Completed, "90", 9.0)), t(Completed, "90", 7.0), "the entry on the tracker wasn't known here");
         // A score changed in the same edit is still applied.
         assert_eq!(merge(Some(t(Reading, "6", 7.0)), t(Reading, "7", 9.0), t(Reading, "12", 7.0)), t(Reading, "12", 9.0));

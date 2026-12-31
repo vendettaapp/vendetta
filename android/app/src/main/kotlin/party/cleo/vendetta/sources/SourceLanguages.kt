@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import java.util.Locale
 import party.cleo.vendetta.app.T
+import party.cleo.vendetta.core.idsByName
 import party.cleo.vendetta.design.Screen
 import party.cleo.vendetta.design.SwitchRow
 import party.cleo.vendetta.design.group
@@ -24,7 +25,7 @@ object SourceLanguages {
 
 @Composable
 fun LanguagesScreen(all: Set<String>) {
-    val codes = remember { (all + SourceLanguages.selected).sortedBy { SourceLanguages.name(it).lowercase() } }
+    val codes = remember { idsByName((all + SourceLanguages.selected).associateWith(SourceLanguages::name)) }
     Screen(T.sources.languages) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
             group { codes.forEach { code -> row { SwitchRow(SourceLanguages.name(code), code in SourceLanguages.selected) { SourceLanguages.setSelected(code, it) } } } }

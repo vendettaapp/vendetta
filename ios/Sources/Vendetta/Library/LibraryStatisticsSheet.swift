@@ -21,7 +21,7 @@ struct LibraryStatisticsSheet: View {
                     if let others = numbers.scoreComparison { LabeledContent(T.library.againstOthers, value: others.text) }
                     LabeledContent(T.library.scored, value: Texts.number(numbers.scoredCount))
                 } footer: {
-                    Text(Texts.joinSentences(T.library.statisticsText, numbers.isFiltered ? T.library.statisticsPartial : nil))
+                    Text(Texts.joinSentences(T.library.statisticsText, numbers.isFiltered ? T.library.statisticsPartial : nil)).muted()
                 }
                 if let apart = numbers.scoreComparison?.series, !apart.isEmpty {
                     SwiftUI.Section(T.library.furthestFromOthers) {

@@ -9,6 +9,8 @@ use super::{PAGE_CACHE_MAX_AGE_SECONDS, Store, now};
 
 /// Expired rows are also deleted after this many writes, for an app that stays open for days.
 const PRUNE_INTERVAL: u32 = 500;
+/// How long a cached page is recent enough at most to be used without a request.
+pub(crate) const PAGE_FRESH_SECONDS: i64 = 600;
 
 pub(super) fn prune(db: &Connection) -> Result<()> {
     // Those that expire later than any can were saved while the clock was wrong.
@@ -66,6 +68,11 @@ impl Store {
             params![tracker, key, value, now()],
         )?;
         self.prune_periodically()
+    }
+    /// Everything that is cached is loaded again when it is shown the next time. It stays for when there is no connection.
+    pub fn expire_cached_pages(&self) -> Result<()> {
+        self.db().execute("UPDATE page_cache SET stored_at = stored_at - ?1", [PAGE_FRESH_SECONDS])?;
+        Ok(())
     }
     /// Makes cached pages and chapter lists older by this many seconds.
     #[cfg(test)]

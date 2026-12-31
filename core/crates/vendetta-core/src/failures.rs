@@ -3,10 +3,10 @@
 use serde::Deserialize;
 
 use crate::error::{CoreError, SourceFault};
-use crate::sources::SourceBackend;
+use crate::sources::{HiddenSources, SourceBackend};
 use crate::sources::servers::SUWAYOMI;
 use crate::t;
-use crate::texts::Text;
+use crate::texts::{Text, current_language};
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct ErrorDetails {
@@ -15,6 +15,8 @@ pub struct ErrorDetails {
     pub text: String,
     /// The more specific of `title` and `text`, for places with only one line.
     pub summary: String,
+    /// Everything in sentences, for below a form, where there is no place for a title.
+    pub sentences: String,
     /// What the user can do besides trying again.
     pub suggested_action: Option<RecoveryAction>,
     /// Whether something couldn't be reached.
@@ -49,6 +51,8 @@ pub enum RecoveryTarget {
     SystemSettings,
     /// The downloads, which can be read offline.
     Downloads,
+    /// The general settings at the switch for mature content.
+    MatureContentSetting,
 }
 
 /// An error that a source has thrown, as `Failure.kt` writes it.
@@ -111,24 +115,38 @@ pub(crate) fn parse_error_message(reason: &str) -> CoreError {
     CoreError::Source { fault, failed_source: None, reason: Some(reason.trim().to_owned()).filter(|r| !r.is_empty()) }
 }
 
+/// Many reasons are short lines without a full stop, which looks unfinished below a title or next to another sentence.
+fn as_sentence(text: &str) -> String {
+    let stop = if ["ja", "zh"].iter().any(|l| current_language().starts_with(l)) { "。" } else { "." };
+    if text.trim_end().ends_with(char::is_alphanumeric) { format!("{}{stop}", text.trim_end()) } else { text.to_owned() }
+}
+
 #[uniffi::export]
 pub fn describe_error(error: CoreError) -> ErrorDetails {
+    let details = describe(error);
+    let title = as_sentence(&details.title);
+    let has_specific_title = details.title != t::failures::SOMETHING_WENT_WRONG.get() || details.text.is_empty();
+    let space = if title.ends_with('。') { "" } else { " " };
+    let sentences = if !has_specific_title { details.text.clone() } else if details.text.is_empty() { title } else { format!("{title}{space}{}", details.text) };
+    ErrorDetails { sentences, ..details }
+}
+fn describe(error: CoreError) -> ErrorDetails {
     let raw = error.log_text();
     let is_item_specific = match &error {
         CoreError::Http { .. } | CoreError::Plugin { .. } | CoreError::Internal { .. } => true,
-        CoreError::Source { fault, .. } => matches!(fault, SourceFault::NotFound | SourceFault::Outdated | SourceFault::NoPages | SourceFault::TooLarge | SourceFault::Other),
+        CoreError::Source { fault, .. } => matches!(fault, SourceFault::NotFound | SourceFault::Outdated | SourceFault::NoPages | SourceFault::Locked | SourceFault::TooLarge | SourceFault::FileTooLarge | SourceFault::Other),
         _ => false,
     };
     let is_temporary = matches!(error, CoreError::Network { .. } | CoreError::RateLimited { .. });
     let is_source_problem = match &error {
         CoreError::Http { .. } | CoreError::Plugin { .. } | CoreError::Network { is_offline: false, .. } | CoreError::RateLimited { .. } => true,
-        CoreError::Source { fault, .. } => !matches!(fault, SourceFault::LoginRequired | SourceFault::LocalNetworkDenied),
+        CoreError::Source { fault, .. } => !matches!(fault, SourceFault::LoginRequired | SourceFault::Locked | SourceFault::LocalNetworkDenied),
         _ => false,
     };
     let details = |title: Text, text: String| ErrorDetails {
-        title: title.get().to_owned(), summary: title.get().to_owned(), text, suggested_action: None, is_connection_problem: false, is_item_specific, is_temporary, is_source_problem, log_text: raw.clone(),
+        title: title.get().to_owned(), summary: title.get().to_owned(), text, sentences: String::new(), suggested_action: None, is_connection_problem: false, is_item_specific, is_temporary, is_source_problem, log_text: raw.clone(),
     };
-    let generic = |text: String| ErrorDetails { summary: text.clone(), ..details(t::failures::SOMETHING_WENT_WRONG, text) };
+    let generic = |text: String| ErrorDetails { summary: text.clone(), ..details(t::failures::SOMETHING_WENT_WRONG, as_sentence(&text)) };
     match error {
         CoreError::Network { is_offline: true, .. } => ErrorDetails { is_connection_problem: true, suggested_action: Some(RecoveryAction { label: t::failures::GO_TO_DOWNLOADS.into(), target: RecoveryTarget::Downloads }), ..details(t::failures::YOURE_OFFLINE, t::failures::CHECK_YOUR_CONNECTION_AND_TRY.into()) },
         CoreError::Network { .. } => ErrorDetails { is_connection_problem: true, ..details(t::failures::COULDNT_CONNECT, t::failures::NOBODY_ANSWERED.into()) },
@@ -140,7 +158,14 @@ pub fn describe_error(error: CoreError) -> ErrorDetails {
             let action = RecoveryAction { label: t::common::OPEN_CHECK.into(), target: RecoveryTarget::Challenge { url } };
             ErrorDetails { suggested_action: Some(action), ..details(t::failures::THE_SITE_WANTS_TO_CHECK, t::failures::OPEN_THE_CHECK_AND_ANSWER.into()) }
         }
-        CoreError::NoSources => {
+        CoreError::NoSources { hidden: Some(reason) } => {
+            let target = match reason {
+                HiddenSources::NotSelected => RecoveryTarget::Sources,
+                HiddenSources::Mature => RecoveryTarget::MatureContentSetting,
+            };
+            ErrorDetails { suggested_action: Some(RecoveryAction { label: reason.button(), target }), ..details(t::everything::ALL_SOURCES_ARE_HIDDEN, reason.explanation()) }
+        }
+        CoreError::NoSources { hidden: None } => {
             let action = RecoveryAction { label: t::everything::ADD_SOURCES.into(), target: RecoveryTarget::Sources };
             ErrorDetails { suggested_action: Some(action), ..details(t::everything::NO_SOURCES_YET, t::everything::ADD_SOURCES_TO_SEARCH_AND_READ.into()) }
         }
@@ -149,6 +174,11 @@ pub fn describe_error(error: CoreError) -> ErrorDetails {
         CoreError::SeriesNotFound { site } => details(t::failures::NO_SERIES_THERE, t::failures::no_series_there_text(site)),
         CoreError::Cancelled => details(t::failures::CANCELED, String::new()),
         CoreError::StorageFull => details(t::failures::NO_SPACE_LEFT, t::failures::FREE_SOME_SPACE.into()),
+        // The title says everything.
+        CoreError::NameTaken { name } => {
+            let title = t::categories::name_is_used(name);
+            ErrorDetails { title: title.clone(), summary: title, ..details(t::failures::SOMETHING_WENT_WRONG, String::new()) }
+        }
         CoreError::Incompatible { required } => details(t::failures::VENDETTA_NEEDS_AN_UPDATE, t::failures::needs_version(required)),
         CoreError::Plugin { reason } | CoreError::Internal { reason } => generic(reason),
         CoreError::Source { fault, failed_source, reason } => {
@@ -166,9 +196,12 @@ pub fn describe_error(error: CoreError) -> ErrorDetails {
                 SourceFault::NotFound => (t::failures::GONE.into(), t::failures::gone_text(&name), None),
                 SourceFault::Outdated => (t::failures::source_is_outdated(&name), t::failures::SOURCE_IS_OUTDATED_TEXT.into(), to_sources(t::failures::LOOK_FOR_UPDATES)),
                 SourceFault::NoPages => (t::failures::NO_PAGES.into(), t::reader::no_pages(&name), None),
+                SourceFault::Locked => (t::failures::chapter_is_locked(&name), t::failures::CHAPTER_IS_LOCKED_TEXT.into(), site),
                 SourceFault::TooLarge => (t::failures::TOO_LARGE.into(), t::failures::TOO_LARGE_TEXT.into(), None),
+                SourceFault::FileTooLarge => (t::failures::SOMETHING_WENT_WRONG.into(), t::sources::THE_FILE_IS_TOO_LARGE.into(), None),
                 SourceFault::NotInstalled => (t::moving::not_installed(&name).trim_end_matches(['.', '。']).to_owned(), t::failures::NOT_INSTALLED_TEXT.into(), to_sources(t::sources::GET_SOURCES)),
                 SourceFault::ServerUnreachable => (t::failures::SERVER_IS_DOWN.into(), t::failures::SERVER_IS_DOWN_TEXT.into(), to_server()),
+                SourceFault::ServerUntrusted => (t::failures::SERVER_IS_UNTRUSTED.into(), t::failures::SERVER_IS_UNTRUSTED_TEXT.into(), to_server()),
                 SourceFault::LocalNetworkDenied => {
                     let step = RecoveryAction { label: t::failures::SYSTEM_SETTINGS.into(), target: RecoveryTarget::SystemSettings };
                     (t::failures::NETWORK_IS_CLOSED.into(), t::failures::NETWORK_IS_CLOSED_TEXT.into(), Some(step))
@@ -178,9 +211,9 @@ pub fn describe_error(error: CoreError) -> ErrorDetails {
                 SourceFault::Other => (t::failures::source_says(&name), reason.clone().unwrap_or_else(|| t::sources::THE_SOURCE_FAILED_WITHOUT_SAYING_WHY.into()), None),
             };
             let is_connection = matches!(fault, SourceFault::Unreachable | SourceFault::Blocked | SourceFault::ServerUnreachable);
-            // For these, the title only names the source or server.
-            let summary = if matches!(fault, SourceFault::Other | SourceFault::ServerLoginFailed) && !text.is_empty() { text.clone() } else { title.clone() };
-            ErrorDetails { title, text, summary, suggested_action: action, is_connection_problem: is_connection, is_item_specific, is_temporary, is_source_problem, log_text: raw }
+            // For these, the title says less than the text.
+            let summary = if matches!(fault, SourceFault::Other | SourceFault::ServerLoginFailed | SourceFault::FileTooLarge) && !text.is_empty() { text.clone() } else { title.clone() };
+            ErrorDetails { title, text, summary, sentences: String::new(), suggested_action: action, is_connection_problem: is_connection, is_item_specific, is_temporary, is_source_problem, log_text: raw }
         }
     }
 }
@@ -213,6 +246,18 @@ mod tests {
         let check = r#"{"check":"https://site.example/a","status":403,"kind":null,"reason":"x"}"#;
         assert_eq!(parse_source_error(check.into(), false), CoreError::Challenge { url: "https://site.example/a".into() });
         assert!(matches!(parse_error_message("HTTP error 522"), CoreError::Source { fault: SourceFault::Unreachable, .. }), "as servers forward it");
+    }
+
+    #[test]
+    fn errors_below_a_form_are_sentences() {
+        let sentences = |error| describe_error(error).sentences;
+        assert_eq!(sentences(CoreError::plugin("The server is full.")), "The server is full.", "that something went wrong says nothing");
+        assert_eq!(sentences(CoreError::plugin("This backup is too large")), "This backup is too large.");
+        assert_eq!(describe_error(CoreError::plugin("This backup is too large")).summary, "This backup is too large", "for lines and lists");
+        assert_eq!(sentences(CoreError::Cancelled), "Canceled.");
+        assert_eq!(sentences(CoreError::NameTaken { name: "Weekend".into() }), "The name “Weekend” is already used.");
+        let offline = CoreError::Network { reason: String::new(), is_offline: true };
+        assert_eq!(sentences(offline), format!("{}. {}", t::failures::YOURE_OFFLINE.get(), t::failures::CHECK_YOUR_CONNECTION_AND_TRY.get()));
     }
 
     #[test]

@@ -1,15 +1,16 @@
 //! Compares linked series between trackers and copies the progress from one to the others.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::all_sources::BUILT_IN;
-use crate::library::text_search::parse_number;
+use crate::library::text_search::{NameKey, parse_number};
 use crate::library::undo::Undo;
 use crate::model::SeriesItem;
+use crate::series::chapter_numbers::is_date_number;
 use crate::store::begin_action;
 use crate::t;
-use crate::{LibraryEntry, Result, Tracker, Tracking, TrackingOptions, Vendetta};
+use crate::{CoreError, LibraryEntry, Result, Tracker, Tracking, TrackingOptions, Vendetta};
 
 /// A series whose progress differs between its trackers.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -47,7 +48,7 @@ impl Tracking {
 }
 
 /// Whole chapters are equal to parts of them, because some trackers only store whole numbers.
-fn is_same_chapter(a: &Option<String>, b: &Option<String>) -> bool {
+pub(crate) fn is_same_chapter(a: &Option<String>, b: &Option<String>) -> bool {
     let [x, y] = [a, b].map(|label| label.as_deref().map_or(Some(0.0), |l| parse_number(Some(l))));
     match (x, y) {
         (Some(x), Some(y)) => x == y || x.floor() == y.floor() && (x.fract() == 0.0 || y.fract() == 0.0),
@@ -62,22 +63,32 @@ fn with_score_on_ten(tracking: &Tracking, options: &TrackingOptions) -> Tracking
 }
 
 /// `current` with the progress of `source`, whose score goes up to 10. `source_options` and `score_options` belong to the trackers that the
-/// progress and the score come from. Notes, lists and dates of `current` stay.
-fn with_progress_of(source: &Tracking, source_options: &TrackingOptions, score_options: &TrackingOptions, current: Option<&Tracking>, options: &TrackingOptions) -> Tracking {
+/// progress and the score come from. Notes, lists and dates of `current` stay. Only the library on this device `accepts_dates` as chapters.
+/// `counts_on` says whether the numbers of a tracking go on from one volume to the next although those of the sources start again.
+fn with_progress_of(
+    source: &Tracking, source_options: &TrackingOptions, score_options: &TrackingOptions, current: Option<&Tracking>, options: &TrackingOptions, accepts_dates: bool,
+    counts_on: impl Fn(&Tracking) -> Result<bool>,
+) -> Result<Tracking> {
     let target = source.clone().fitted_to(options);
     // Notes and lists of one tracker aren't copied to a new entry on another.
-    let Some(existing) = current.cloned() else { return Tracking { note: None, lists: vec![], ..target } };
+    let Some(existing) = current.cloned() else { return Ok(Tracking { note: None, lists: vec![], ..target.without_date_number(None) }) };
     // Values that a tracker can't store exactly aren't a difference.
     let has_same_status = existing.status == target.status || existing.clone().fitted_to(source_options).status == source.status;
     let has_same_score = target.score.is_none() || existing.score == target.score || existing.score.is_some() && with_score_on_ten(&existing, options).fitted_to(score_options).score == source.clone().fitted_to(score_options).score;
-    // A tracker without volumes keeps its higher chapter where the numbers start again in a later volume.
-    let is_kept = |t: &Tracking, options: &TrackingOptions, other: &Tracking| !options.volumes && other.is_in_later_volume(None) && t.has_higher_chapter(other);
-    let has_same_chapter = is_same_chapter(&source.chapter, &existing.chapter) || is_kept(&existing, options, source) || is_kept(source, source_options, &existing);
+    // A tracker keeps its higher chapter where the numbers start again in a later volume, unless it counts like the sources.
+    let is_kept = |t: &Tracking, options: &TrackingOptions, other: &Tracking| {
+        let is_later = other.is_in_later_volume(Some(t).filter(|_| options.volumes)) && t.has_higher_chapter(other);
+        Ok::<_, CoreError>(is_later && (!options.volumes || counts_on(t)?))
+    };
+    // A date can't be compared with a number, and isn't sent to trackers.
+    let is_date = is_date_number(source.chapter.as_deref());
+    let is_incomparable = is_date != is_date_number(existing.chapter.as_deref()) || is_date && !accepts_dates;
+    let has_same_chapter = is_same_chapter(&source.chapter, &existing.chapter) || is_incomparable || is_kept(&existing, options, source)? || is_kept(source, source_options, &existing)?;
     if has_same_status && has_same_score && has_same_chapter {
-        return existing;
+        return Ok(existing);
     }
     let (chapter, volume) = if has_same_chapter { (existing.chapter, existing.volume) } else { (target.chapter, target.volume) };
-    Tracking {
+    Ok(Tracking {
         status: if has_same_status { existing.status } else { target.status },
         score: if has_same_score { existing.score } else { target.score },
         chapter,
@@ -86,7 +97,7 @@ fn with_progress_of(source: &Tracking, source_options: &TrackingOptions, score_o
         finished_at: existing.finished_at.or(target.finished_at),
         rereads: existing.rereads.max(target.rereads),
         ..existing
-    }
+    })
 }
 
 /// An entry and the chapter offset of its tracker.
@@ -97,6 +108,12 @@ fn most_advanced<'a>(entries: impl Iterator<Item = EntryWithOffset<'a>>) -> Opti
     entries.reduce(|a, b| {
         let progress_there = a.0.tracking.clone().with_offset(b.1 - a.1);
         let is_same = progress_there.as_ref().is_some_and(|t| is_same_chapter(&t.chapter, &b.0.tracking.chapter));
+        // A date says nothing about how far the user is in comparison with a number.
+        let [is_date, is_date_there] = [a, b].map(|(e, _)| is_date_number(e.tracking.chapter.as_deref()));
+        if is_date != is_date_there {
+            let (date, other) = if is_date { (a, b) } else { (b, a) };
+            return if parse_number(other.0.tracking.chapter.as_deref()).is_some_and(|n| n > 0.0) { other } else { date };
+        }
         // There is no chapter if the entry hasn't reached the chapter where the other tracker starts.
         let is_more_advanced = progress_there.map_or(b.0.tracking.chapter.is_some(), |t| b.0.tracking.is_ahead_of(&t));
         if is_more_advanced || is_same && b.0.updated_at > a.0.updated_at { b } else { a }
@@ -125,7 +142,7 @@ impl Vendetta {
             }).collect();
             Some(TrackerDifference { id, title: item.title, cover: item.cover, changes })
         }).collect();
-        differences.sort_by_key(|d| d.title.to_lowercase());
+        differences.sort_by_cached_key(|d| NameKey::of_title(&d.title));
         Ok(differences)
     }
     /// Applies the changes from `tracker_differences` for the series with these ids. Call `sync` for every tracker afterwards.
@@ -155,8 +172,8 @@ impl Vendetta {
 impl Vendetta {
     pub(crate) fn unlinked_entries(&self, tracker: &str, other: &str) -> Result<Vec<LibraryEntry>> {
         let mut groups: HashMap<i64, Vec<(String, String)>> = HashMap::new();
-        for (series, twin) in self.store.all_linked_series()? {
-            groups.entry(series).or_default().push((twin.tracker, twin.item.id));
+        for (series, tracker, id) in self.store.all_linked_ids()? {
+            groups.entry(series).or_default().push((tracker, id));
         }
         let linked: std::collections::HashSet<_> = groups.into_values().filter(|group| group.iter().any(|(t, _)| *t == other)).flatten().collect();
         let is_linked = |id: &String| linked.contains(&self.resolve_series(tracker.to_owned(), id.clone()));
@@ -168,9 +185,14 @@ impl Vendetta {
         // The library on this device has volumes, although they can't be edited there.
         trackers.iter_mut().filter(|t| t.is_built_in).filter_map(|t| t.tracking.as_mut()).for_each(|options| options.volumes = true);
         let options: HashMap<&str, &TrackingOptions> = trackers.iter().filter_map(|t| Some((t.id.as_str(), t.tracking.as_ref()?))).collect();
-        let (mut entries, mut offsets) = (HashMap::new(), HashMap::new());
+        let (mut entries, mut offsets, mut removed) = (HashMap::new(), HashMap::new(), HashSet::new());
         for tracker in options.keys() {
-            offsets.extend(self.store.all_series_options(tracker)?.into_iter().map(|(series, o)| ((*tracker, series), o.chapter_offset)));
+            for (series, o) in self.store.all_series_options(tracker)? {
+                if o.removed_from.iter().any(|t| t == tracker) {
+                    removed.insert((*tracker, series.clone()));
+                }
+                offsets.insert((*tracker, series), o.chapter_offset);
+            }
             entries.extend(self.store.library(tracker)?.into_iter().map(|e| ((*tracker, e.item.id.clone()), e)));
         }
         let mut groups: BTreeMap<i64, Vec<(&str, SeriesItem)>> = BTreeMap::new();
@@ -198,9 +220,9 @@ impl Vendetta {
             for (tracker, item) in linked {
                 let before = entries.get(&(tracker, item.id.clone())).map(|e| e.tracking.clone());
                 let Some(reference) = reference.clone().with_offset(offsets(tracker, &item.id) - source_offset) else { continue };
-                let after = with_progress_of(&reference, options[source_tracker], options[score_tracker], before.as_ref(), options[tracker]);
-                // Series from sources can be linked without being in the library.
-                if before.is_none() && tracker == BUILT_IN {
+                let after = with_progress_of(&reference, options[source_tracker], options[score_tracker], before.as_ref(), options[tracker], tracker == BUILT_IN, |t| self.counts_on(tracker, &item.id, t))?;
+                // Series from sources can be linked without being in the library, and what the user removed from one tracker stays out of it.
+                if before.is_none() && (tracker == BUILT_IN || removed.contains(&(tracker, item.id.clone()))) {
                     continue;
                 }
                 // A private series isn't added to a tracker that can't hide it.
@@ -272,6 +294,45 @@ pub(crate) mod tests {
         }
         link_with(&core, "a", tracking(Rereading, "11.5", Some(7.5)), Some(tracking(Reading, "10", Some(80.0))));
         assert_eq!(listed_differences(&core, None), [row("Series a", "two", "Reading · Chapter 10 · ★\u{a0}80", "Reading · Chapter 11.5 · ★\u{a0}80")]);
+    }
+
+    #[test]
+    fn dates_and_numbers_are_no_difference() {
+        let core = open_signed_in();
+        link_with(&core, "a", tracking(Reading, "20240131", None), Some(tracking(Reading, "10", None)));
+        for main in [None, Some("one"), Some("two")] {
+            assert_eq!(listed_differences(&core, main), [], "{main:?}");
+        }
+        link_with(&core, "a", tracking(Reading, "20240131", None), None);
+        assert_eq!(listed_differences(&core, None), [row("Series a", "two", "Not in the library", "Reading")]);
+    }
+
+    #[test]
+    fn a_date_hides_no_difference_between_other_trackers() {
+        let core = open_signed_in();
+        let set_here = |chapter: &str| {
+            core.store.link_series((BUILT_IN, &item("a")), ("one", &item("a"))).unwrap();
+            core.store.save_edit(BUILT_IN, item("a"), Some(tracking(Reading, chapter, None))).unwrap();
+        };
+        link_with(&core, "a", tracking(Reading, "10", None), Some(tracking(Reading, "15", None)));
+        set_here("20240131");
+        assert_eq!(listed_differences(&core, None), [row("Series a", "one", "Reading · Chapter 10", "Reading · Chapter 15")]);
+        // A series that wasn't started there isn't ahead.
+        link_with(&core, "a", tracking(Planned, "", None), Some(tracking(Planned, "0", None)));
+        assert_eq!(listed_differences(&core, None), [row("Series a", "one", "Plan to Read", "Reading"), row("Series a", "two", "Plan to Read · Chapter 0", "Reading · Chapter 0")]);
+    }
+
+    #[test]
+    fn different_dates_on_trackers_are_no_difference() {
+        let core = open_signed_in();
+        link_with(&core, "a", tracking(Reading, "20240131", None), Some(tracking(Reading, "20240207", None)));
+        for main in [None, Some("one"), Some("two")] {
+            assert_eq!(listed_differences(&core, main), [], "{main:?}");
+        }
+        // The library on this device stores them.
+        core.store.link_series((BUILT_IN, &item("a")), ("one", &item("a"))).unwrap();
+        core.store.save_edit(BUILT_IN, item("a"), Some(tracking(Reading, "20240131", None))).unwrap();
+        assert_eq!(listed_differences(&core, None), [row("Series a", "This Device", "Reading · Chapter 20240131", "Reading · Chapter 20240207")]);
     }
 
     #[test]

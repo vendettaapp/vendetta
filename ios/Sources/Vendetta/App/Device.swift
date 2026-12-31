@@ -51,6 +51,8 @@ nonisolated final class Device: Platform {
             if error.code == .appTransportSecurityRequiresSecureConnection {
                 throw CoreError.Plugin(reason: T.device.withoutHttpsOnlyServersOn)
             }
+            let untrusted: [URLError.Code] = [.serverCertificateUntrusted, .serverCertificateHasUnknownRoot, .serverCertificateHasBadDate, .serverCertificateNotYetValid]
+            if untrusted.contains(error.code) { throw untrustedCertificateError() }
             let offline = [.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff].contains(error.code)
             throw CoreError.Network(reason: error.localizedDescription, isOffline: offline)
         }

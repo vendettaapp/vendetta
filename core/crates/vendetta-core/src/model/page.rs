@@ -155,13 +155,14 @@ pub struct SeriesInfo {
 impl SeriesInfo {
     /// Creates the item for lists and the library. `preview` is the item that the user tapped, whose facts are used where the page has none.
     pub fn item(&self, preview: Option<SeriesItem>) -> SeriesItem {
-        let SeriesItem { subtitle, kind, status, score, facets, .. } = preview.unwrap_or_default();
+        let SeriesItem { subtitle, kind, status, score, facets, authors, .. } = preview.unwrap_or_default();
         SeriesItem {
             id: self.id.clone(),
             title: self.title.clone(),
             other_titles: self.alt_titles.clone(),
             cover: self.cover.clone(),
             genres: self.genres.clone(),
+            authors: if self.authors.is_empty() { authors } else { self.authors.clone() },
             chapter: self.latest_chapter.clone(),
             country: self.country.clone(),
             titles: self.titles.clone(),
@@ -271,9 +272,10 @@ mod tests {
 
     #[test]
     fn an_item_is_created_from_the_page_and_the_preview() {
-        let info: SeriesInfo = serde_json::from_value(json!({ "id": "a", "title": "New", "altTitles": ["Other"], "latestChapter": "9", "country": "kr", "mature": true })).unwrap();
-        let preview = SeriesItem { id: "b".into(), title: "Old".into(), subtitle: Some("By someone".into()), kind: Some("Manhwa".into()), note: Some("In a list".into()), ..Default::default() };
-        let item = info.item(Some(preview));
+        let info: SeriesInfo = serde_json::from_value(json!({ "id": "a", "title": "New", "altTitles": ["Other"], "latestChapter": "9", "country": "kr", "mature": true, "authors": ["Aoi"] })).unwrap();
+        let preview = SeriesItem { id: "b".into(), title: "Old".into(), subtitle: Some("By someone".into()), kind: Some("Manhwa".into()), note: Some("In a list".into()), authors: vec!["Mori".into()], ..Default::default() };
+        let item = info.item(Some(preview.clone()));
+        assert_eq!((&item.authors, SeriesInfo { authors: vec![], ..info.clone() }.item(Some(preview)).authors), (&vec!["Aoi".to_owned()], vec!["Mori".to_owned()]), "statistics need them");
         assert_eq!((item.id.as_str(), item.title.as_str(), item.chapter.as_deref(), item.mature), ("a", "New", Some("9"), true));
         assert_eq!((item.subtitle.as_deref(), item.kind.as_deref(), item.note), (Some("By someone"), Some("Manhwa"), None), "the note only belongs to the list");
         assert_eq!(info.item(None).other_titles, ["Other"]);

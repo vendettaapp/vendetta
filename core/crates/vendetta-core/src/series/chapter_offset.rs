@@ -68,8 +68,7 @@ impl Chapter {
 }
 
 /// Explains a chapter offset with an example.
-#[uniffi::export]
-pub fn chapter_offset_text(ahead: i32) -> String {
+pub(crate) fn chapter_offset_text(ahead: i32) -> String {
     let source_number = 1.max(1 - ahead);
     if ahead == 0 { t::library::ADD_TO_NUMBERS_TEXT.get().to_owned() } else { t::library::counts_as(source_number, source_number + ahead) }
 }
@@ -94,7 +93,9 @@ impl Vendetta {
     /// Stores the latest chapter of the sources, with the tracker's number.
     pub(crate) fn save_latest_source_chapter(&self, tracker: &str, series: &str, lists: &[SourceChapters]) -> Result<()> {
         let offset = self.chapter_offset(tracker, series)?;
-        self.store.save_latest_source_chapter(tracker, series, self.latest_corrected_chapter(tracker, series, lists)?.and_then(|(label, date)| Some((offset_label(&label, offset)?, date))))
+        let (latest, released) = self.released_chapters(tracker, series, lists)?;
+        self.save_released(tracker, series, &released)?;
+        self.store.save_latest_source_chapter(tracker, series, latest.and_then(|(label, date)| Some((offset_label(&label, offset)?, date))))
     }
     /// Converts the progress on one series to the numbers of another tracker.
     pub(crate) fn with_offset(&self, source: (&str, &str), target: (&str, &str), tracking: Tracking) -> Result<Option<Tracking>> {

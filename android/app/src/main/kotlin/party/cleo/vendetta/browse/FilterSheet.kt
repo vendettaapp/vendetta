@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
@@ -35,6 +36,7 @@ import party.cleo.vendetta.core.Filter
 import party.cleo.vendetta.core.FilterOption
 import party.cleo.vendetta.core.FilterOptionState
 import party.cleo.vendetta.core.FilterValue
+import party.cleo.vendetta.core.SavedLibraryFilter
 import party.cleo.vendetta.core.filterOptionState
 import party.cleo.vendetta.core.filterSummary
 import party.cleo.vendetta.core.toggleFilterOption
@@ -69,13 +71,18 @@ fun FilterSheet(
     available: List<Filter>, filters: Filters, apply: (Filters) -> Unit,
     /** The filter that decides which other filters there are. */
     leading: String? = null, load: suspend (Filters) -> Unit = {},
-    /** Saves the filters under a name. */
-    saveFilter: ((Filters, String) -> Unit)? = null,
+    /** The shelf that the filters are saved in. [filters] are others that the user tries on it, or none. */
+    shelf: SavedLibraryFilter? = null,
+    /** Saves the filters as a new shelf of the library, or without a name in [shelf]. Returns whether that worked, as another shelf may have the name. */
+    saveFilter: ((Filters, String?) -> Boolean)? = null,
     /** How many series match the filters, if that is known without a request. */
     count: (suspend (Filters) -> Int?)? = null,
     onClosed: () -> Unit,
 ) {
-    var draft by remember { mutableStateOf(filters) }
+    // What "Reset" goes back to.
+    val start = shelf?.filters.orEmpty()
+    var draft by remember { mutableStateOf(filters.ifEmpty { start }) }
+    val isChanged = draft != start
     var previousLeadingValue by remember { mutableStateOf(leading?.let { filters[it] }) }
     val currentLeadingValue = leading?.let { draft[it] }
     LaunchedEffect(currentLeadingValue) {
@@ -104,8 +111,8 @@ fun FilterSheet(
         } else {
             SheetBar(
                 T.filters.filters,
-                { BarTextButton(T.common.reset, draft.isNotEmpty()) { draft = emptyMap() } },
-                { BarTextButton(matchingCount?.let { T.filters.showCount(it) } ?: T.filters.apply) { apply(draft); close() } },
+                { BarTextButton(T.common.reset, isChanged) { draft = start } },
+                { BarTextButton(matchingCount?.let { T.filters.showCount(it) } ?: T.filters.apply) { apply(if (shelf != null && !isChanged) emptyMap() else draft); close() } },
             )
             LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                 group {
@@ -114,13 +121,17 @@ fun FilterSheet(
                     }
                 }
                 // parity: library.own-shelves
-                if (saveFilter != null) group(footer = T.filters.itStandsNextToYour) {
+                if (saveFilter != null) group(footer = if (shelf == null) T.filters.itStandsNextToYour else T.filters.shelfKeepsFilters) {
+                    if (shelf != null) row {
+                        ButtonRow(T.filters.saveToShelf(shelf.name), enabled = isChanged && draft.isNotEmpty()) {
+                            if (saveFilter(draft, null)) close()
+                        }
+                    }
                     row { ButtonRow(T.filters.saveAsShelf, enabled = draft.isNotEmpty()) { isNaming = true } }
                 }
             }
             if (isNaming && saveFilter != null) TextPromptDialog(T.filters.newShelf, button = T.common.save, placeholder = T.theme.name, onClosed = { isNaming = false }) {
-                saveFilter(draft, it.trim())
-                close()
+                if (saveFilter(draft, it.trim())) close()
             }
         }
     }
@@ -150,7 +161,7 @@ fun OptionChips(filter: Filter.MultiSelect, value: FilterValue?, change: (Filter
         filter.options.forEach { option ->
             val mark = filterOptionState(value, option.id)
             ChipBox(mark != FilterOptionState.OFF, if (mark == FilterOptionState.EXCLUDE) palette.destructive else null, onClick = { change(toggleFilterOption(value, option.id, filter.canExclude)) }) {
-                Text(option.title, Modifier.semantics { stateDescription = mark.label }, textDecoration = if (mark == FilterOptionState.EXCLUDE) TextDecoration.LineThrough else null)
+                Text(option.title, Modifier.semantics { stateDescription = mark.label }, textDecoration = if (mark == FilterOptionState.EXCLUDE) TextDecoration.LineThrough else null, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -212,7 +223,7 @@ private fun OptionList(filter: Filter.MultiSelect, value: FilterValue?, change: 
                             Text(option.title, Modifier.weight(1f))
                             when (mark) {
                                 FilterOptionState.OFF -> Symbol(R.drawable.ic_circle, tint = palette.muted.faded(0.5f))
-                                FilterOptionState.INCLUDE -> Symbol(R.drawable.ic_check_circle_fill, tint = palette.primary)
+                                FilterOptionState.INCLUDE -> Symbol(R.drawable.ic_check_circle_fill, tint = palette.mark)
                                 FilterOptionState.EXCLUDE -> Symbol(R.drawable.ic_do_not_disturb_on_fill, tint = palette.destructive)
                             }
                         }

@@ -31,7 +31,8 @@ struct LibraryRow: View {
                         .labelStyle(TightLabel())
                         .font(.footnote)
                         .lines(1)
-                        Text(progress).font(.caption).foregroundStyle(palette.muted).monospacedDigit()
+                        Text(Texts.observed(libraryProgressText(lastRead: entry.lastRead, volumes: entry.volumes, latest: entry.item.chapter, unreadCount: entry.unreadCount)))
+                            .font(.caption).foregroundStyle(palette.muted).monospacedDigit()
                     }
                     Spacer(minLength: 0)
                 }
@@ -41,13 +42,10 @@ struct LibraryRow: View {
         }
         .padding(Sizes.rowPadding)
     }
+}
 
-    private var progress: String {
-        guard let latest = entry.item.chapter else { return entry.tracking.chapter.map { T.library.chapter(number: $0) } ?? T.library.notStarted }
-        guard let read = entry.tracking.chapter else { return T.library.notStartedLatest(number: latest) }
-        let unread = entry.unreadCount ?? 0
-        return T.library.chapterOf(number: read, total: latest) + (unread > 0 ? " · " + T.library.unread(unread) : "")
-    }
+extension LibraryEntry {
+    var lastRead: String? { lastReadDate ?? tracking.chapter }
 }
 
 // parity: library.unread
@@ -61,7 +59,7 @@ struct LibraryCell: View {
     var body: some View {
         let (mark, unread) = (settings.unreadMark, entry.unreadCount ?? 0)
         SeriesButton(item: entry.item, section: "library", hasMenu: isSelected == nil, continuesOnTap: isSelected == nil && settings.options.libraryTap == .reading) {
-            SeriesCard(item: entry.item, caption: entry.tracking.chapter.map { T.library.chapterShort(chapter: $0) } ?? Texts.observed(entry.tracking.status.label()), zoom: "library/\(entry.item.id)") {
+            SeriesCard(item: entry.item, caption: Texts.observed(libraryCaption(lastRead: entry.lastRead, volumes: entry.volumes) ?? entry.tracking.status.label()), zoom: "library/\(entry.item.id)") {
                 Color.clear
                     .overlay(alignment: .topTrailing) {
                         HStack(spacing: 0) {

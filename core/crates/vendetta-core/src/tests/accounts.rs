@@ -246,11 +246,15 @@ fn start_with(auth_changes: Value) -> (tempfile::TempDir, Arc<MockTracker>, Arc<
         extra["auth"][key] = value.clone();
     }
     publish(&dir.path().join("repo"), "1.0.0", &package_with("1.0.0", PLUGIN, extra));
+    let core = open(&dir, &mock);
+    (dir, mock, core)
+}
+fn open(dir: &tempfile::TempDir, mock: &Arc<MockTracker>) -> Arc<Vendetta> {
     let path = |p: &str| dir.path().join(p).to_string_lossy().into_owned();
     let config = Config { data_dir: path("data"), bundled_repository: Some(path("repo")), locale: "en".into(), demo: false };
     let core = Vendetta::new(mock.clone(), config, None).unwrap();
     block_on(core.install_tracker("test".into(), None)).unwrap();
-    (dir, mock, core)
+    core
 }
 
 fn tracker() -> String {
@@ -677,6 +681,23 @@ fn new_chapters_are_reported_once() {
     });
 }
 
+/// Earlier versions saved the date of a chapter as progress. It can still wait to be sent.
+#[test]
+fn a_date_is_never_sent_as_progress() {
+    let (_dir, mock, core) = start();
+    block_on(async {
+        mock.set("a", json!(reading_at("7")));
+        core.login(tracker()).await.unwrap();
+        core.sync(tracker(), true).await.unwrap();
+        for series in ["a", "b"] {
+            core.store.save_edit(&tracker(), item(series), Some(Tracking { score: Some(8.0), ..reading_at("20240131") })).unwrap();
+        }
+        core.sync(tracker(), true).await.unwrap();
+        assert_eq!((&mock.get("a")["chapter"], &mock.get("a")["score"]), (&json!("7"), &json!(8)));
+        assert_eq!((&mock.get("b")["chapter"], &mock.get("b")["score"]), (&Value::Null, &json!(8)));
+    });
+}
+
 #[test]
 fn a_change_that_is_reverted_during_a_sync_is_sent_again() {
     let (_dir, mock, core) = start();
@@ -800,5 +821,75 @@ fn pending_changes_are_never_sent_with_the_token_of_another_account() {
         assert_eq!(account.id, "u2");
         let authorizations = mock.write_authorizations.lock().unwrap().clone();
         assert!(!authorizations.contains(&"Bearer access2".to_owned()), "{authorizations:?}");
+    });
+}
+
+/// The library was signed out because the login on the device is for somebody else.
+#[test]
+fn changes_wait_without_an_account_even_if_nobody_knows_whose_login_it_is() {
+    let (dir, mock, core) = start();
+    block_on(core.login(tracker())).unwrap();
+    core.set_tracking(tracker(), item("a"), Some(reading_at("5"))).unwrap();
+    drop(core);
+    // The phone crashed while it was written.
+    std::fs::write(dir.path().join("data/device.json"), "").unwrap();
+    let core = open(&dir, &mock);
+    assert!(core.trackers().unwrap()[0].account.is_none(), "the login could be anybody's");
+    core.set_tracking(tracker(), item("b"), Some(reading_at("6"))).unwrap();
+    assert_eq!(block_on(core.sync(tracker(), false)), Err(CoreError::LoginRequired));
+    assert!(mock.library.lock().unwrap().is_empty());
+    assert_eq!(core.store.pending_edits("test").unwrap().len(), 2);
+    block_on(core.login(tracker())).unwrap();
+    block_on(core.sync(tracker(), false)).unwrap();
+    assert_eq!((mock.get("a")["chapter"].as_str(), mock.get("b")["chapter"].as_str()), (Some("5"), Some("6")));
+}
+
+#[test]
+fn a_new_library_never_uses_the_login_of_the_one_before() {
+    let (dir, mock, core) = start();
+    block_on(core.login(tracker())).unwrap();
+    let login = mock.secrets.lock().unwrap().clone();
+    drop(core);
+    crate::backup::set_aside::move_library_aside(dir.path().join("data").to_string_lossy().into_owned()).unwrap();
+    let core = open(&dir, &mock);
+    // Installing the tracker again deletes the login, but one that comes with the app can still have it.
+    *mock.secrets.lock().unwrap() = login;
+    core.set_tracking(tracker(), item("a"), Some(reading_at("5"))).unwrap();
+    assert_eq!(block_on(core.sync(tracker(), false)), Err(CoreError::LoginRequired));
+    assert!(mock.library.lock().unwrap().is_empty() && core.library(tracker()).unwrap()[0].is_pending);
+}
+
+#[test]
+fn a_login_is_only_saved_if_its_owner_can_be_recorded() {
+    let (dir, mock, core) = start();
+    block_on(core.login(tracker())).unwrap();
+    core.set_tracking(tracker(), item("a"), Some(reading_at("5"))).unwrap();
+    let login = mock.secrets.lock().unwrap().clone();
+    // Writing the file fails, as on a full device.
+    std::fs::create_dir(dir.path().join("data/device.json.draft")).unwrap();
+    *mock.user.lock().unwrap() = "u2".into();
+    assert!(block_on(core.login(tracker())).is_err());
+    assert_eq!(*mock.secrets.lock().unwrap(), login, "the library still has the account of before");
+}
+
+#[test]
+fn categories_turn_notifications_off() {
+    let (_dir, mock, core) = start();
+    let set_latest = |latest: &str| ["free", "muted", "own", "unchecked"].iter().for_each(|id| mock.set(id, json!({ "status": "reading", "chapter": "10", "latest": latest })));
+    block_on(async {
+        set_latest("10");
+        core.login(tracker()).await.unwrap();
+        core.sync(tracker(), true).await.unwrap();
+        core.mark_new_chapters_notified(tracker()).unwrap();
+        for (name, series) in [("Quiet", &["muted", "own"][..]), ("Finished", &["unchecked"])] {
+            core.add_category(tracker(), name.into()).unwrap();
+            core.set_category_membership(tracker(), name.into(), series.iter().map(|s| (*s).to_owned()).collect(), true).unwrap();
+        }
+        core.change_category(tracker(), "Quiet".into(), "notifies".into(), FormValue::Toggle { is_on: false }).unwrap();
+        core.change_category(tracker(), "Finished".into(), "checksChapters".into(), FormValue::Toggle { is_on: false }).unwrap();
+        core.set_series_options(tracker(), "own".into(), SeriesOptions::default().with_notification_rule(NotificationRule::Each)).unwrap();
+        set_latest("11");
+        let news = core.fetch_new_chapters(tracker(), vec![]).await.unwrap().chapters.into_iter().map(|n| n.item.id).collect::<Vec<_>>();
+        assert_eq!(news, ["free", "own"]);
     });
 }

@@ -27,9 +27,12 @@ import androidx.compose.ui.unit.dp
 import party.cleo.vendetta.R
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.Texts
+import party.cleo.vendetta.core.LibraryEntry
 import party.cleo.vendetta.core.SeriesItem
 import party.cleo.vendetta.core.Tracking
 import party.cleo.vendetta.core.TrackingOptions
+import party.cleo.vendetta.core.chapterNumberText
+import party.cleo.vendetta.core.chapterTotal
 import party.cleo.vendetta.design.Fonts
 import party.cleo.vendetta.design.Menu
 import party.cleo.vendetta.design.StatCells
@@ -42,7 +45,8 @@ import party.cleo.vendetta.design.semibold
 /** Status, progress and score of one series. */
 // parity: series.tracking
 @Composable
-fun TrackingCard(tracker: String, options: TrackingOptions, item: SeriesItem, tracking: Tracking, save: (Tracking?) -> Unit) {
+fun TrackingCard(tracker: String, options: TrackingOptions, item: SeriesItem, entry: LibraryEntry, save: (Tracking?) -> Unit) {
+    val tracking = entry.tracking
     var isEditing by remember { mutableStateOf(false) }
     val shape = palette.panel
     val value = Fonts.subheadline.semibold
@@ -54,14 +58,14 @@ fun TrackingCard(tracker: String, options: TrackingOptions, item: SeriesItem, tr
         Box {
             ValueCell(T.library.chapter2, Modifier.clickable { isEditing = true }) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(tracking.chapter ?: "–", style = value.digits, maxLines = 1)
-                    item.chapter?.let { Text("/ $it", style = value.digits, color = palette.muted, maxLines = 1) }
+                    Text(chapterNumberText(entry.lastRead, entry.volumes), style = value.digits, maxLines = 1)
+                    chapterTotal(item.chapter, entry.volumes)?.let { Text("/ $it", style = value.digits, color = palette.muted, maxLines = 1) }
                 }
             }
         }
         if (scale != null) {
             Menu({
-                Choices(listOf<Pair<Double?, String>>(null to T.library.noScore) + scale.options(tracking.score).map { it to score(it) }, tracking.score) { save(tracking.copy(score = it)) }
+                Choices(listOf<Pair<Double?, String>>(null to T.library.noScore) + scale.choices(tracking.score).map { it to score(it) }, tracking.score) { save(tracking.copy(score = it)) }
             }) { open ->
                 ValueCell(T.library.score, Modifier.clickable(onClick = open)) { tracking.score?.let { Labelled(R.drawable.ic_star_fill, score(it), palette.star, value) } ?: Text("–", style = value) }
             }

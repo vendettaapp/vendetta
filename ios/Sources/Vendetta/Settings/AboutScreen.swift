@@ -60,7 +60,7 @@ struct AboutScreen: View {
                 Button(T.settings.reportAProblem) { isReporting = true }
                 NavigationLink(T.settings.licenses) { LicensesScreen() }
             } footer: {
-                Text(T.settings.reportNeedsAccount)
+                Text(T.settings.reportNeedsAccount).muted()
             }
             SwiftUI.Section {
                 Button(T.settings.resetAllSettings, role: .destructive) { isResetting = true }
@@ -110,7 +110,7 @@ private struct LicensesScreen: View {
                     NavigationLink {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 16) {
-                                if entry.names.count > 1 { Text(entry.names.joined(separator: ", ")).font(.footnote).foregroundStyle(.secondary) }
+                                if entry.names.count > 1 { Text(entry.names.joined(separator: ", ")).font(.footnote).muted() }
                                 Text(entry.text).font(.caption.monospaced()).textSelection(.enabled)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading).padding(20)
@@ -121,12 +121,12 @@ private struct LicensesScreen: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(entry.names.joined(separator: ", ")).lineLimit(2)
-                            Text(entry.license).font(.footnote).foregroundStyle(.secondary)
+                            Text(entry.license).font(.footnote).muted()
                         }
                     }
                 }
             } footer: {
-                Text(T.settings.vendettaIsBuiltWithThese)
+                Text(T.settings.vendettaIsBuiltWithThese).muted()
             }
         }
         .navigationTitle(T.settings.licenses)

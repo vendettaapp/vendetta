@@ -24,6 +24,7 @@ import party.cleo.vendetta.R
 import party.cleo.vendetta.app.LocalActionHandler
 import party.cleo.vendetta.app.Place
 import party.cleo.vendetta.app.T
+import party.cleo.vendetta.app.Texts
 import party.cleo.vendetta.app.app
 import party.cleo.vendetta.app.failure
 import party.cleo.vendetta.core.SeriesInfo
@@ -62,7 +63,7 @@ fun SourcesButton(model: SourceLinks, tracker: String, info: SeriesInfo) {
         Item(T.linking.linkAnotherSource, R.drawable.ic_add, onClick = link)
         Submenu(T.linking.unlink, R.drawable.ic_do_not_disturb_on) { links.forEach { Item(it.sourceName, destructive = true) { model.unlink(it) } } }
     }) { open ->
-        Box(Modifier.size(48.dp + LOGO_OFFSET * (minOf(links.size, 3) - 1), 48.dp).pressable(onClick = open).named(T.linking.readsWith(links.joinToString { it.sourceName })), Alignment.Center) {
+        Box(Modifier.size(48.dp + LOGO_OFFSET * (minOf(links.size, 3) - 1), 48.dp).pressable(onClick = open).named(T.linking.readsWith(Texts.list(links.map { it.sourceName }))), Alignment.Center) {
             Logos(links.take(3).map { it to icons[it.backend to it.source] })
         }
     }

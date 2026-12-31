@@ -33,11 +33,22 @@ struct LibraryScreen: View {
     @Environment(AppModel.self) private var app
     @Environment(\.palette) private var palette
     @Environment(\.scenePhase) private var phase
+    @Environment(\.verticalBarEdge) private var verticalBarEdge
+
+    /// Filters that the user tries on a shelf with saved ones, until another shelf opens.
+    @State private var shelfFilters: [String: FilterValue] = [:]
+    /// The open shelf, if it has filters of its own.
+    private var savedFilter: SavedLibraryFilter? {
+        guard case .savedFilter(let name) = shelf else { return nil }
+        return settings.savedLibraryFilters[tracker.id]?.first { $0.name == name }
+    }
 
     /// By their id in the filter sheet. Kept until they are changed.
-    private var filters: [String: FilterValue] { settings.libraryFilters[tracker.id] ?? [:] }
+    private var filters: [String: FilterValue] { savedFilter == nil ? settings.libraryFilters[tracker.id] ?? [:] : shelfFilters }
     private var filterBinding: Binding<[String: FilterValue]> {
-        Binding(get: { filters }, set: { settings.options.libraryFilters[tracker.id] = $0.isEmpty ? nil : $0 })
+        Binding(get: { filters }, set: {
+            if savedFilter == nil { settings.options.libraryFilters[tracker.id] = $0.isEmpty ? nil : $0 } else { shelfFilters = $0 }
+        })
     }
 
     /// What the core's answer depends on.
@@ -47,6 +58,25 @@ struct LibraryScreen: View {
         let shelf: LibraryShelf
         let query: String
         let filters: [String: FilterValue]
+    }
+
+    /// The entries of the view, which don't have to be looked up again for every letter that is typed and every series that is picked.
+    private struct Shown {
+        var all: [LibraryEntry] = []
+        var groups: [[LibraryEntry]] = []
+    }
+    private struct ShownKey: Equatable {
+        let entries: Int
+        let ids: [String]
+        let groups: [LibraryGroup]
+    }
+    @State private var cachedEntries = Memoized<ShownKey, Shown>()
+    private func entries(_ library: LibraryModel) -> Shown {
+        guard let view else { return Shown() }
+        let entries = library.entries
+        return cachedEntries.value(for: ShownKey(entries: library.entriesVersion, ids: view.seriesIds, groups: view.groups)) {
+            Shown(all: view.seriesIds.compactMap { entries[$0] }, groups: view.groups.map { $0.isCollapsed ? [] : $0.seriesIds.compactMap { entries[$0] } })
+        }
     }
 
     var body: some View {
@@ -64,6 +94,7 @@ struct LibraryScreen: View {
                 } actions: {
                     SignInButton(tracker: tracker) { Text(T.library.signIn).foregroundStyle(palette.onPrimary) }.buttonStyle(.borderedProminent).tint(palette.primary).buttonBorderShape(.capsule).controlSize(.large)
                 }
+                .frame(maxWidth: Sizes.readable)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(palette.background.ignoresSafeArea())
             }
@@ -83,7 +114,8 @@ struct LibraryScreen: View {
         let isEmpty = library.entries.isEmpty
         // An empty library would say that everything is gone.
         let problem = (isEmpty ? library.loadError : nil) ?? (view == nil ? failure : nil)
-        let shown = (view?.seriesIds ?? []).compactMap { library.entries[$0] }
+        let found = entries(library)
+        let shown = found.all
         return RefreshingScroll {
             await library.refresh(force: true)
             visit = await library.startVisit()
@@ -91,60 +123,17 @@ struct LibraryScreen: View {
             if !isEmpty { SearchField(hint: T.library.searchYourLibrary, text: $query).padding(.top, 8).padding(.bottom, 6) }
             LazyVStack(alignment: .leading, spacing: 0) {
                 if !isEmpty { shelves(view?.shelves ?? []).padding(.bottom, 12) }
-                if tracker.account == nil {
-                    HStack {
-                        Text(T.library.youreSignedOutChangesStay).font(.footnote).foregroundStyle(palette.muted)
-                        Spacer()
-                        SignInButton(tracker: tracker) { Text(T.library.signIn) }.font(.footnote.bold())
-                    }
-                    .padding(.horizontal, Sizes.margin).padding(.bottom, 8)
-                } else if library.pendingChangeCount > 0 {
-                    Button { showsPendingChanges = true } label: {
-                        VStack(alignment: .leading, spacing: 8) {
-                            if let progress = library.sendProgress { SendProgressBar(progress: progress) }
-                            HStack(spacing: 6) {
-                                Label(T.library.changesWaiting(library.pendingChangeCount), systemImage: "arrow.triangle.2.circlepath").monospacedDigit()
-                                Image(systemName: "chevron.right").imageScale(.small).accessibilityHidden(true)
-                            }
-                        }
-                        .contentShape(.rect)
-                    }
-                        .buttonStyle(.plain)
-                        .font(.footnote).foregroundStyle(palette.muted)
-                        .padding(.horizontal, Sizes.margin).padding(.bottom, 8)
-                        .task { await library.watchPendingChanges() }
-                }
-                if !library.refreshProblems.isEmpty, selected == nil {
-                    Button { showsProblems = true } label: {
-                        HStack(spacing: 6) {
-                            Label(T.library.notRefreshed(library.refreshProblems.reduce(0) { $0 + $1.series.count }), systemImage: "exclamationmark.circle")
-                            Image(systemName: "chevron.right").imageScale(.small).accessibilityHidden(true)
-                        }
-                        .font(.footnote).foregroundStyle(palette.muted).contentShape(.rect)
-                    }
-                    .buttonStyle(.plain).padding(.horizontal, Sizes.margin).padding(.bottom, 8)
-                }
-                // parity: library.gone
-                if !library.removedSeries.isEmpty, selected == nil {
-                    Button { showsRemovedSeries = true } label: {
-                        HStack(spacing: 6) {
-                            Label(T.library.gone(library.removedSeries.count), systemImage: "questionmark.circle")
-                            Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
-                        }
-                        .font(.footnote).foregroundStyle(palette.muted).contentShape(.rect)
-                    }
-                    .buttonStyle(.plain).padding(.horizontal, Sizes.margin).padding(.bottom, 8)
-                }
+                LibraryNotices(tracker: tracker, library: library, isSelecting: selected != nil, showsPendingChanges: $showsPendingChanges, showsProblems: $showsProblems, showsRemovedSeries: $showsRemovedSeries)
                 if let going = view?.continueReading, !going.isEmpty, selected == nil {
                     ContinueRow(items: going).padding(.top, 8).padding(.bottom, 24)
                     if view?.groups.isEmpty == true { ListHeading(title: T.reader.allSeries).padding(.bottom, settings.showsLibraryCovers ? 10 : 2) }
                 }
                 Group {
                     if let groups = view?.groups, !groups.isEmpty {
-                        ForEach(groups, id: \.title) { group in
+                        ForEach(Array(groups.enumerated()), id: \.element.title) { index, group in
                             ListHeading(title: group.title, count: group.seriesIds.count, isCollapsed: group.isCollapsed) { settings.options.collapsedGroups.toggle(group.title) }
                                 .padding(.top, group.title == groups.first?.title ? 4 : 24).padding(.bottom, settings.showsLibraryCovers && !group.isCollapsed ? 10 : 2)
-                            if !group.isCollapsed { series(group.seriesIds.compactMap { library.entries[$0] }, view) }
+                            if !group.isCollapsed { series(found.groups[index], view) }
                         }
                     } else {
                         series(shown, view)
@@ -158,32 +147,10 @@ struct LibraryScreen: View {
                     if library.isSyncing, isEmpty {
                         PlaceholderView(shape: .placeholderShape(.compact))
                     } else {
-                        let isFiltered = !isEmpty && (!query.isEmpty || !filters.isEmpty)
-                        ContentUnavailableView {
-                            Label(isFiltered ? T.library.noMatches : T.library.nothingHereYet, systemImage: "tray")
-                        } description: {
-                            Text(isFiltered ? T.library.tryAnotherTitleOrFilter : T.library.seriesYouTrackAppearHere)
-                        } actions: {
-                            if isEmpty {
-                                PillButton(title: T.search.search, systemImage: "magnifyingglass") { (app.requestedTab, app.requestedQuery) = (.search, "") }
-                            } else if !filters.isEmpty, query.isEmpty {
-                                PillButton(title: T.search.removeFilters) { filterBinding.wrappedValue = [:] }
-                            }
-                        }
-                        .padding(.top, 60)
+                        emptyShelf(isLibraryEmpty: isEmpty)
                     }
                 }
-                if !query.isEmpty, !isEmpty, selected == nil {
-                    if let more = view?.otherMatchCount, more > 0 {
-                        PillButton(title: T.library.moreElsewhere(more), systemImage: "books.vertical") {
-                            shelf = .all
-                            settings.options.libraryFilters[tracker.id] = nil
-                        }
-                        .frame(maxWidth: .infinity).padding(.top, 20)
-                    }
-                    PillButton(title: T.library.searchAll(tracker: tracker.site), systemImage: "magnifyingglass") { perform.open(.search(query: query, filters: [:])) }
-                        .frame(maxWidth: .infinity).padding(.top, view?.otherMatchCount == 0 ? 20 : 10)
-                }
+                if !query.isEmpty, !isEmpty, selected == nil { searchElsewhere(view?.otherMatchCount ?? 0) }
             }
             .padding(.vertical, 8)
         }
@@ -207,11 +174,13 @@ struct LibraryScreen: View {
             } else if !isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(T.library.filter, systemImage: filters.isEmpty ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill") { isFiltering = true }
+                        .accessibilityValue(filters.isEmpty ? "" : T.library.filtersAreOn)
                 }
                 ToolbarItem(placement: .topBarTrailing) { options(shown, view) }
             }
         }
         .onAppear { visit = library.startVisit() }
+        .onChange(of: shelf) { shelfFilters = [:] }
         .task(id: key) {
             if !hasStarted {
                 hasStarted = true
@@ -255,20 +224,21 @@ struct LibraryScreen: View {
             NavigationStack {
                 CategoriesScreen(library: library).toolbar { ToolbarItem(placement: .confirmationAction) { Button(T.common.done) { editsShelves = false } } }
             }
+            .modifier(UndoBar(bottom: 8))
             .environment(\.palette, palette).tint(palette.link)
         }
         .namePrompt(T.library.renameThisShelf, isPresented: Binding(get: { renamed != nil }, set: { if !$0 { renamed = nil } }), name: $name) { [renamed] new in
             guard let renamed else { return }
-            app.core.showErrors { try $0.renameLibraryFilter(tracker: tracker.id, name: renamed, to: new) }
+            let isRenamed = app.core.showErrors { try $0.renameLibraryFilter(tracker: tracker.id, name: renamed, to: new) } != nil
             settings.reload()
-            if shelf == .savedFilter(name: renamed) { shelf = .savedFilter(name: new) }
+            if isRenamed, shelf == .savedFilter(name: renamed) { shelf = .savedFilter(name: new) }
         }
         .sheet(isPresented: $isComparing) { CompareTrackersScreen(tracker: tracker).environment(\.palette, palette) }
         .sheet(isPresented: $isSuggesting) {
             SuggestionSheet(tracker: tracker.id, shown: shown.map(\.item.id)) { perform.series($0, from: "library/\($0.id)") }.environment(\.palette, palette)
         }
         .sheet(isPresented: $isFiltering) {
-            FilterSheet(available: view?.filters ?? [], filters: filterBinding, saveFilter: saveFilter, count: count).environment(\.palette, palette).tint(palette.link)
+            FilterSheet(available: view?.filters ?? [], filters: filterBinding, shelf: savedFilter, saveFilter: saveFilter, count: count).environment(\.palette, palette).tint(palette.link)
         }
     }
 
@@ -276,6 +246,37 @@ struct LibraryScreen: View {
     private func isFolding(_ new: LibraryView) -> Bool {
         guard let old = view?.groups, old.map(\.title) == new.groups.map(\.title) else { return false }
         return old.map(\.isCollapsed) != new.groups.map(\.isCollapsed)
+    }
+
+    /// In place of the series, while none are shown.
+    private func emptyShelf(isLibraryEmpty: Bool) -> some View {
+        let isFiltered = !isLibraryEmpty && (!query.isEmpty || !filters.isEmpty || savedFilter != nil)
+        return ContentUnavailableView {
+            Label(isFiltered ? T.library.noMatches : T.library.nothingHereYet, systemImage: "tray")
+        } description: {
+            Text(isFiltered ? T.library.tryAnotherTitleOrFilter : T.library.seriesYouTrackAppearHere)
+        } actions: {
+            if isLibraryEmpty {
+                PillButton(title: T.search.search, systemImage: "magnifyingglass") { (app.requestedTab, app.requestedQuery) = (.search, "") }
+            } else if !filters.isEmpty, query.isEmpty {
+                PillButton(title: T.search.removeFilters) { filterBinding.wrappedValue = [:] }
+            }
+        }
+        .readableInCenter()
+        .padding(.top, 60)
+    }
+
+    /// Below what a search found on this shelf. `count` is how many more there are on others.
+    @ViewBuilder private func searchElsewhere(_ count: UInt32) -> some View {
+        if count > 0 {
+            PillButton(title: T.library.moreElsewhere(count), systemImage: "books.vertical") {
+                shelf = .all
+                settings.options.libraryFilters[tracker.id] = nil
+            }
+            .frame(maxWidth: .infinity).padding(.top, 20)
+        }
+        PillButton(title: T.library.searchAll(tracker: tracker.site), systemImage: "magnifyingglass") { perform.open(.search(query: query, filters: [:])) }
+            .frame(maxWidth: .infinity).padding(.top, count == 0 ? 20 : 10)
     }
 
     @ViewBuilder private func series(_ entries: [LibraryEntry], _ view: LibraryView?) -> some View {
@@ -290,10 +291,17 @@ struct LibraryScreen: View {
         }
     }
 
-    private func saveFilter(_ filters: [String: FilterValue], as name: String) {
-        guard app.core.showErrors({ try $0.saveLibraryFilter(tracker: tracker.id, name: name, filters: filters) }) != nil else { return }
+    /// As a new shelf, or without a name in the open one.
+    private func saveFilter(_ filters: [String: FilterValue], as newName: String?) -> Bool {
+        guard let name = newName ?? savedFilter?.name else { return false }
+        let isSaved = app.core.showErrors {
+            if newName == nil { try $0.changeLibraryFilter(tracker: tracker.id, name: name, filters: filters) } else { try $0.saveLibraryFilter(tracker: tracker.id, name: name, filters: filters, from: shelf) }
+        } != nil
+        guard isSaved else { return false }
         settings.reload()
+        shelfFilters = [:]
         shelf = .savedFilter(name: name)
+        return true
     }
 
     private func count(_ filters: [String: FilterValue]) async -> Int? {
@@ -368,7 +376,7 @@ struct LibraryScreen: View {
                     }
                 }
             }
-            .scrollClipDisabled()
+            .scrollClipDisabled(verticalBarEdge == nil)
             .onChange(of: shelf) { withAnimation(.snappy) { row.scrollTo(shelf, anchor: .center) } }
             // A shelf that was just saved is chosen before it is here.
             .onChange(of: all.map(\.shelf)) { withAnimation(.snappy) { row.scrollTo(shelf, anchor: .center) } }
@@ -392,7 +400,7 @@ struct LibraryScreen: View {
         let on = shelf == item.shelf
         return Button { open(item) } label: {
             HStack(spacing: 5) {
-                Text(item.title)
+                WidthLimit(220) { Text(item.title) }
                 Group {
                     // parity: library.hidden-categories
                     if item.isLocked, !on { Image(systemName: "lock.fill").imageScale(.small) } else { Text("\(item.count)").monospacedDigit() }

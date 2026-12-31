@@ -1,5 +1,8 @@
 package party.cleo.vendetta.library
 
+import android.icu.text.DateIntervalFormat
+import android.icu.util.DateInterval
+import android.icu.util.TimeZone
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -114,17 +117,27 @@ fun ReadingStatisticsScreen(tracker: Tracker) {
     val app = app
     val perform = LocalActionHandler.current
     var period by remember { mutableStateOf(StatisticsPeriod.MONTH) }
-    val numbers = rememberFromCore(period, app.historyRevision) { readingStatistics(tracker.id, period, Dates.clock) }
+    var periodsBack by remember { mutableIntStateOf(0) }
+    val numbers = rememberFromCore(period, periodsBack, app.historyRevision) { readingStatistics(tracker.id, period, periodsBack.toUInt(), Dates.clock) }
     Screen(T.statistics.statistics) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding + PaddingValues(bottom = 24.dp)) {
-            item { Segments(StatisticsPeriod.entries.map { it to Texts.observed(it.label()) }, period, Modifier.padding(horizontal = Sizes.margin).padding(top = 8.dp)) { period = it } }
+            item { Segments(StatisticsPeriod.entries.map { it to Texts.observed(it.label()) }, period, Modifier.padding(horizontal = Sizes.margin).padding(top = 8.dp)) { period = it; periodsBack = 0 } }
             if (numbers == null) return@LazyColumn
-            group { row { ReadingChart(numbers) } }
+            group {
+                // parity: history.earlier-statistics
+                if (period != StatisticsPeriod.ALL) row {
+                    PeriodHeader(numbers.dates, numbers.change, numbers.hasEarlier, periodsBack, Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) { periodsBack = it }
+                }
+                row { ReadingChart(numbers) }
+            }
             group {
                 row { ValueRow(T.statistics.series, Texts.number(numbers.seriesCount.toInt())) }
                 row { ValueRow(T.statistics.daysWithReading, Texts.number(numbers.activeDayCount.toInt())) }
-                row { ValueRow(T.statistics.daysInARow, Texts.number(numbers.streak.toInt())) }
-                row { ValueRow(T.statistics.mostDaysInARow, Texts.number(numbers.longestStreak.toInt())) }
+                // These two are about today and about all time, not about a period of the past.
+                if (periodsBack == 0) {
+                    row { ValueRow(T.statistics.daysInARow, Texts.number(numbers.streak.toInt())) }
+                    row { ValueRow(T.statistics.mostDaysInARow, Texts.number(numbers.longestStreak.toInt())) }
+                }
                 row { LinkRow(T.statistics.calendar) { perform.open(Place.Own { ReadingCalendarScreen(tracker) }) } }
                 if (numbers.hasYearInReview) row { LinkRow(T.statistics.yearInReview) { perform.open(Place.Own { YearInReviewScreen(tracker) }) } }
             }
@@ -138,7 +151,29 @@ fun ReadingStatisticsScreen(tracker: Tracker) {
     }
 }
 
-/** What was read at a time of day, or of a genre. */
+private val ReadingStatistics.dates: String get() {
+    val format = DateIntervalFormat.getInstance(if (span == BarSpan.DAY) "yMMMd" else "yMMM", Texts.locale)
+    format.timeZone = TimeZone.GMT_ZONE
+    return format.format(DateInterval(startsAt * 1000, endsAt * 1000))
+}
+/** Less than a minute isn't worth a line. */
+private val ReadingStatistics.change: String? get() {
+    val change = changeSeconds?.takeIf { abs(it) >= 60 } ?: return null
+    return if (change > 0) T.statistics.moreThanBefore(Dates.durationText(change)) else T.statistics.lessThanBefore(Dates.durationText(-change))
+}
+
+/** The dates of a month or another period, between arrows to the one before and the one after. */
+@Composable
+private fun PeriodHeader(title: String, note: String?, hasEarlier: Boolean, back: Int, modifier: Modifier = Modifier, go: (Int) -> Unit) = Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    BarIconButton(T.statistics.earlier, R.drawable.ic_chevron_right, hasEarlier, Modifier.rotate(180f)) { go(back + 1) }
+    Column(Modifier.weight(1f), Arrangement.spacedBy(Sizes.lines), Alignment.CenterHorizontally) {
+        Text(title, style = Fonts.headline, textAlign = TextAlign.Center)
+        if (note != null) Text(note, style = Fonts.footnote.digits, color = palette.muted, textAlign = TextAlign.Center)
+    }
+    BarIconButton(T.statistics.later, R.drawable.ic_chevron_right, enabled = back > 0) { go(back - 1) }
+}
+
+/** What was read at a time of day, of a genre or by an author. */
 @Composable
 private fun ReadingShareScreen(share: ReadingShare) = Screen(share.name) { padding ->
     LazyColumn(Modifier.fillMaxSize(), contentPadding = padding + PaddingValues(bottom = 24.dp)) { group { share.series.forEach { row { MostRead(it) } } } }
@@ -196,14 +231,7 @@ private fun ReadingCalendarScreen(tracker: Tracker) {
 @Composable
 private fun MonthView(month: ReadingMonth, first: DayOfWeek, back: Int, go: (Int) -> Unit, picked: Long?, pick: (Long) -> Unit) =
     Column(Modifier.fillMaxWidth().padding(Sizes.margin, 10.dp), Arrangement.spacedBy(Sizes.gap)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BarIconButton(T.statistics.earlier, R.drawable.ic_chevron_right, month.hasEarlierMonths, Modifier.rotate(180f)) { go(back + 1) }
-            Column(Modifier.weight(1f), Arrangement.spacedBy(Sizes.lines), Alignment.CenterHorizontally) {
-                Text(dayName(month.startsAt, "yMMMM"), style = Fonts.headline)
-                Text("${Dates.durationText(month.seconds)} · ${chapters(month.chapterCount)}", style = Fonts.footnote.digits, color = palette.muted)
-            }
-            BarIconButton(T.statistics.later, R.drawable.ic_chevron_right, enabled = back > 0) { go(back - 1) }
-        }
+        PeriodHeader(dayName(month.startsAt, "yMMMM"), "${Dates.durationText(month.seconds)} · ${chapters(month.chapterCount)}", month.hasEarlierMonths, back, go = go)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(Modifier.clearAndSetSemantics {}, Arrangement.spacedBy(6.dp)) {
                 for (index in 0L..6L) Text(first.plus(index).getDisplayName(TextStyle.NARROW_STANDALONE, Texts.locale), Modifier.weight(1f), style = Fonts.caption2.semibold, color = palette.muted, textAlign = TextAlign.Center)
@@ -221,7 +249,7 @@ private fun DayCell(day: CalendarDay, isPicked: Boolean, pick: () -> Unit) {
     val strength = day.intensity.toInt()
     val shape = RoundedCornerShape(8.dp)
     // Grays would be dots there. A bar rises with the time instead.
-    val back = if (isEink) Color.Transparent else if (strength == 0) palette.fill.copy(alpha = 0.4f) else palette.primary.copy(alpha = 0.1f + 0.225f * strength)
+    val back = if (isEink) Color.Transparent else if (strength == 0) palette.fill.copy(alpha = 0.4f) else palette.mark.copy(alpha = 0.1f + 0.225f * strength)
     val bar = palette.text
     val label = dayName(day.startsAt, "dMMMM")
     Box(
@@ -232,7 +260,7 @@ private fun DayCell(day: CalendarDay, isPicked: Boolean, pick: () -> Unit) {
             },
         Alignment.Center,
     ) {
-        val front = if (strength > 2 && !isEink) palette.onPrimary else if (strength > 0) palette.text else palette.muted
+        val front = if (strength > 2 && !isEink) palette.onMark else if (strength > 0) palette.text else palette.muted
         Text(Texts.number(LocalDate.ofEpochDay(day.startsAt / 86_400).dayOfMonth), style = Fonts.footnote.semibold.digits, color = front)
     }
 }
@@ -260,7 +288,7 @@ private fun ReadingChart(numbers: ReadingStatistics) {
     val shown = picked?.let(bars::getOrNull)
     val measurer = rememberTextMeasurer()
     val label = Fonts.caption2.digits.copy(color = palette.muted)
-    val primary = palette.primary
+    val primary = palette.mark
     val muted = palette.muted
 
     // Hours or minutes, whichever makes round lines.

@@ -84,19 +84,47 @@ class VendettaApp : Application(), SingletonImageLoader.Factory {
         }.join()
     }
 
-    fun switchDemo() {
+    /** Buttons can still be tapped while the settings fade away. */
+    private var isExchangingLibrary = false
+
+    /** Exchanges the open library with one that was set aside. If that doesn't work, the same one opens again. */
+    // parity: backup.earlier-libraries
+    fun openSetAsideLibrary(setAsideAt: Long) {
         val old = model?.getOrNull() ?: return
+        if (isExchangingLibrary) return
+        isExchangingLibrary = true
         old.closeSheet()
         scope.launch {
             // The settings fade away first.
             delay(400)
             old.scope.cancel()
-            val showsTouches = AppSettings.options.showsTouches
+            model = null
+            var error: CoreException? = null
+            // Whatever else needs the library meanwhile waits for the new one.
+            val opening = open { error = failure { withContext(Dispatchers.IO) { old.core.openSetAsideLibrary(setAsideAt) } } }
+            starting = opening
+            opening.await()
+            isExchangingLibrary = false
+            error?.tell()
+        }
+    }
+
+    fun switchDemo() {
+        val old = model?.getOrNull() ?: return
+        if (isExchangingLibrary) return
+        isExchangingLibrary = true
+        old.closeSheet()
+        scope.launch {
+            // The settings fade away first.
+            delay(400)
+            old.scope.cancel()
+            val old = AppSettings.options
             Demo.setEnabled(!Demo.isOn)
             starting = open()
             starting?.await()
+            isExchangingLibrary = false
             // Screen recordings need it in both.
-            AppSettings.update { it.copy(showsTouches = showsTouches) }
+            AppSettings.update { it.copy(showsTouches = old.showsTouches, showsFrames = old.showsFrames) }
         }
     }
 

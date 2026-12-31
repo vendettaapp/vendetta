@@ -25,13 +25,13 @@ struct GroupsScreen: View {
                             load()
                         }
                         .onDelete { remove(preferred, $0) }
-                } header: { Text(T.chapterOptions.preferred) } footer: { Text(T.chapterOptions.preferredOrder) }
+                } header: { Text(T.chapterOptions.preferred).muted() } footer: { Text(T.chapterOptions.preferredOrder).muted() }
             }
             SwiftUI.Section {
                 ForEach(others, id: \.group, content: row).onDelete { remove(others, $0) }
                 Button(T.chapterOptions.addGroup, systemImage: "plus") { isNaming = true }
             } footer: {
-                Text(T.chapterOptions.countsForEverySeriesA)
+                Text(T.chapterOptions.countsForEverySeriesA).muted()
             }
         }
         .navigationTitle(T.chapterOptions.groups)

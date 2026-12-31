@@ -9,6 +9,8 @@ final class AppLock {
     static let shared = AppLock()
     private(set) var isLocked = false
     private(set) var isAsking = false
+    /// Whether the app is locked, but the passcode was removed.
+    private(set) var isUnprotected = false
     /// Above sheets and the reader, which a view in the app's own window couldn't cover.
     @ObservationIgnored private var window: UIWindow?
     /// When the app was left. The clock on the wall could be turned back.
@@ -26,6 +28,11 @@ final class AppLock {
         case .touchID: T.lock.touchId
         default: T.lock.passcode
         }
+    }
+
+    static var hasPasscode: Bool {
+        var error: NSError?
+        return LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) || error?.code != LAError.passcodeNotSet.rawValue
     }
 
     /// Before anything can open.
@@ -74,18 +81,42 @@ final class AppLock {
 
     func unlock() async {
         guard isLocked, !isAsking else { return }
-        if await authenticate(T.lock.unlockVendetta) {
-            isLocked = false
-            if phase == .active || !settings.hidesInAppSwitcher { hideWindow() }
-            resumeWaiters()
+        // The view then says so. The user can change it in the system settings and come back.
+        isUnprotected = !Self.hasPasscode
+        if !isUnprotected, await authenticate(T.lock.unlockVendetta) { open() }
+    }
+    func openWithoutPasscode() { if !Self.hasPasscode { open() } }
+    private func open() {
+        isLocked = false
+        if phase == .active || !settings.hidesInAppSwitcher { hideWindow() }
+        resumeWaiters()
+    }
+
+    /// Whether something can be locked. If not, says why.
+    func canLock() -> Bool {
+        if Self.hasPasscode { return true }
+        Task { await sayPasscodeIsMissing(T.lock.needsDeviceLock, mayContinue: false) }
+        return false
+    }
+    /// Returns whether the user continues anyway.
+    @discardableResult private func sayPasscodeIsMissing(_ text: String, mayContinue: Bool) async -> Bool {
+        // The menu or question that this came from has to be gone.
+        try? await Task.sleep(for: .seconds(0.4))
+        guard let top = UIApplication.shared.topScreen, !(top is UIAlertController) else { return false }
+        return await withCheckedContinuation { answer in
+            let alert = UIAlertController(title: T.lock.noPasscode, message: text, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: mayContinue ? T.common.cancel : T.common.ok, style: .cancel) { _ in answer.resume(returning: false) })
+            if mayContinue { alert.addAction(UIAlertAction(title: T.lock.continueAnyway, style: .default) { _ in answer.resume(returning: true) }) }
+            top.present(alert, animated: true)
         }
     }
 
-    /// Asks for the device's passcode, face or fingerprint. Without a passcode there is nothing to ask. Asks again if the user left meanwhile.
+    /// Asks for the device's passcode, face or fingerprint. If the passcode was removed, says that nothing is protected, and lets the user decide.
+    /// Asks again if the user left meanwhile.
     func authenticate(_ reason: String) async -> Bool {
+        guard Self.hasPasscode else { return await sayPasscodeIsMissing(T.lock.nothingIsProtected, mayContinue: true) }
         let context = LAContext()
-        var error: NSError?
-        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else { return error?.code == LAError.passcodeNotSet.rawValue }
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else { return false }
         isAsking = true
         let isOwner = (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) ?? false
         // The app only becomes active again after this returns.
@@ -116,8 +147,16 @@ private struct LockView: View {
 
     var body: some View {
         VStack(spacing: 20) {
-            Image(systemName: lock.isLocked ? "lock.fill" : "books.vertical.fill").font(.system(size: 44)).foregroundStyle(.secondary)
-            if lock.isLocked, !lock.isAsking {
+            Image(systemName: lock.isLocked ? "lock.fill" : "books.vertical.fill").font(.system(size: 44)).muted()
+            if lock.isLocked, lock.isUnprotected {
+                VStack(spacing: 8) {
+                    Text(T.lock.noPasscode).font(.headline)
+                    Text(T.lock.nothingIsProtected).font(.subheadline).muted()
+                }
+                .multilineTextAlignment(.center).frame(maxWidth: 420).padding(.horizontal, 32)
+                Button(T.lock.continueAnyway) { lock.openWithoutPasscode() }
+                    .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
+            } else if lock.isLocked, !lock.isAsking {
                 Button(T.lock.unlock) { Task { await lock.unlock() } }
                     .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
             }

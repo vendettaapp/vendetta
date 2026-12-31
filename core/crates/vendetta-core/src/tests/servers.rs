@@ -29,6 +29,12 @@ struct MockServers {
     secrets: Mutex<HashMap<String, String>>,
     /// The access token that is currently valid.
     token: Mutex<&'static str>,
+    /// How much the number of the volume has gone up since it was added.
+    renumbered: Mutex<f64>,
+    /// Whether Komga has ended the session since the last request.
+    has_ended_session: Mutex<bool>,
+    /// Whether the chapter has a number and no volume.
+    has_number: Mutex<bool>,
     /// The number of pages read of the chapter, and when.
     read: Mutex<(u64, String)>,
 }
@@ -46,13 +52,19 @@ impl MockServers {
         let path = r.url.split_once("/api/").unwrap().1;
         let series = json!({ "id": 7, "name": "The Lamp", "libraryId": 2, "format": 1 });
         (200, match path.split('?').next().unwrap() {
-            "Series/v2" => json!([series, { "id": 8, "name": "A Book", "libraryId": 3, "format": 3 }]),
+            "Series/v2" => {
+                let body: Value = serde_json::from_slice(r.body.as_deref().unwrap()).unwrap();
+                let has_books = !body["statements"].as_array().unwrap().contains(&json!({ "field": 21, "comparison": 8, "value": "3" }));
+                if has_books { json!([series, { "id": 8, "name": "A Book", "libraryId": 3, "format": 3 }]) } else { json!([series]) }
+            }
             "Series/7" => series,
             "Series/metadata" => json!({
                 "summary": "Text", "genres": [{ "id": 4, "title": "Drama" }], "publicationStatus": 0, "webLinks": "https://www.site.example/comic/3,",
                 "writers": [{ "id": 1, "name": "X" }], "pencillers": [{ "id": 1, "name": "X" }, { "id": 2, "name": "Y" }],
             }),
-            "Series/volumes" => json!([{ "minNumber": 1.0, "chapters": [{ "id": 31, "range": "1", "minNumber": -100_000.0, "isSpecial": false, "title": "Volume 1", "files": [{ "format": 4 }],
+            "Series/volumes" if *self.has_number.lock().unwrap() => json!([{ "minNumber": -100_000.0, "chapters": [{ "id": 31, "range": "1", "minNumber": 1.0, "isSpecial": false, "title": "1", "files": [{ "format": 4 }],
+                "volumeId": 5, "pages": 2, "pagesRead": self.read.lock().unwrap().0, "lastReadingProgressUtc": self.read.lock().unwrap().1 }] }]),
+            "Series/volumes" => json!([{ "minNumber": 1.0 + *self.renumbered.lock().unwrap(), "chapters": [{ "id": 31, "range": "1", "minNumber": -100_000.0, "isSpecial": false, "title": "Volume 1", "files": [{ "format": 4 }],
                 "volumeId": 5, "pages": 2, "pagesRead": self.read.lock().unwrap().0, "lastReadingProgressUtc": self.read.lock().unwrap().1 }] }]),
             "Reader/progress" => {
                 let body: Value = serde_json::from_slice(r.body.as_deref().unwrap()).unwrap();
@@ -60,7 +72,18 @@ impl MockServers {
                 *self.read.lock().unwrap() = (body["pageNum"].as_u64().unwrap(), "2021-01-01T00:00:00".into());
                 json!(true)
             }
-            "Reader/chapter-info" => json!({ "pages": 2 }),
+            "Series/chapter" => {
+                let (pages_read, at) = self.read.lock().unwrap().clone();
+                json!({ "id": 31, "range": "1", "minNumber": -100_000.0, "title": "Volume 1", "pages": 2, "pagesRead": pages_read, "lastReadingProgressUtc": at })
+            }
+            "Reader/mark-multiple-read" | "Reader/mark-multiple-unread" => {
+                let body: Value = serde_json::from_slice(r.body.as_deref().unwrap()).unwrap();
+                assert_eq!(body, json!({ "seriesId": 7, "volumeIds": [], "chapterIds": [31] }));
+                *self.read.lock().unwrap() = (if path.ends_with("unread") { 0 } else { 2 }, "2021-01-01T00:00:00".into());
+                return (200, Value::Null);
+            }
+            // Chapter 32 has more pages than there can be.
+            "Reader/chapter-info" => json!({ "pages": if path.contains("chapterId=32") { u32::MAX } else { 2 } }),
             "Library/libraries" => json!([{ "id": 2, "name": "Comics" }]),
             "Metadata/genres" => json!([{ "id": 4, "title": "Drama" }]),
             "Reader/image" => json!("a picture"),
@@ -96,6 +119,9 @@ impl MockServers {
 impl Platform for MockServers {
     async fn http(&self, r: HttpRequest) -> Result<HttpResponse> {
         self.requests.lock().unwrap().push(r.clone());
+        if r.url.contains("self-signed.example") {
+            return Err(net::untrusted_certificate_error());
+        }
         if self.unreachable.lock().unwrap().iter().any(|a| r.url.starts_with(a)) {
             return Err(CoreError::Network { reason: "nobody".into(), is_offline: false });
         }
@@ -111,6 +137,15 @@ impl Platform for MockServers {
         }
         if *self.requires_challenge.lock().unwrap() {
             return Ok(HttpResponse { status: 403, headers: HashMap::from([("cf-mitigated".into(), "challenge".into())]), body: vec![] });
+        }
+        if r.url.contains(":25600") {
+            let (is_right, is_claim) = (r.headers.get("authorization").map(String::as_str) == Some("Basic bWU6c2VjcmV0"), r.url.ends_with("/claim"));
+            if is_right && std::mem::take(&mut *self.has_ended_session.lock().unwrap()) {
+                return Ok(HttpResponse { status: 200, headers: HashMap::from([("x-auth-token".into(), String::new())]), body: b"This session has been expired".to_vec() });
+            }
+            let headers = if is_right && r.headers["x-auth-token"] != "a session" { HashMap::from([("x-auth-token".into(), "a session".into())]) } else { HashMap::new() };
+            let body = json!({ "isClaimed": true, "content": [], "last": true });
+            return Ok(HttpResponse { status: if is_right || is_claim { 200 } else { 401 }, headers, body: body.to_string().into_bytes() });
         }
         let (status, body) = if r.url.contains(":4567") { self.suwayomi(&r) } else { self.kavita(&r) };
         Ok(HttpResponse { status, headers: HashMap::new(), body: body.to_string().into_bytes() })
@@ -149,6 +184,8 @@ fn kavita_series_and_pages_load() {
     let (core, mock) = open(&dir);
     let refused = block_on(core.connect_server(entry(ServerKind::Kavita, LOCAL_URL, "", "wrong"), None)).unwrap_err();
     assert!(matches!(refused, CoreError::Source { fault: SourceFault::ServerLoginFailed, .. }));
+    let untrusted = block_on(core.connect_server(entry(ServerKind::Kavita, "self-signed.example", "", "a key"), None)).unwrap_err();
+    assert!(matches!(untrusted, CoreError::Source { fault: SourceFault::ServerUntrusted, .. }));
     assert!(core.servers().unwrap().is_empty() && core.source_backends().unwrap().is_empty());
     let server = block_on(core.connect_server(entry(ServerKind::Kavita, LOCAL_URL, "", "a key"), None)).unwrap();
     assert_eq!((server.id.as_str(), server.name.as_str()), ("kavita", "Kavita"));
@@ -157,7 +194,7 @@ fn kavita_series_and_pages_load() {
         let found = core.search_source(source.backend, source.id.clone(), "lamp".into(), 1).await.unwrap();
         assert_eq!(found.items.iter().map(|m| m.title.as_str()).collect::<Vec<_>>(), ["The Lamp"], "text can't be shown");
         let sent: Value = serde_json::from_slice(&mock.last_request().body.unwrap()).unwrap();
-        assert_eq!(sent["statements"], json!([{ "field": 1, "comparison": 7, "value": "lamp" }]));
+        assert_eq!(sent["statements"], json!([{ "field": 1, "comparison": 7, "value": "lamp" }, { "field": 21, "comparison": 8, "value": "3" }]));
 
         let m = found.items.into_iter().next().unwrap();
         let cover = m.cover.clone().unwrap();
@@ -170,6 +207,8 @@ fn kavita_series_and_pages_load() {
         let chapter = core.fetch_source_chapters(link.clone(), false).await.unwrap().remove(0);
         assert_eq!((chapter.name.as_str(), chapter.volume.as_deref(), chapter.number.as_deref()), ("Vol.1", Some("1"), None));
         assert_eq!(provider.chapter_url(&link, &chapter).await.unwrap(), Some(format!("{LOCAL_URL}/library/2/series/7/chapter/31")));
+        let endless = SourceChapter { id: "32".into(), ..chapter.clone() };
+        assert_eq!(core.fetch_chapter_pages(link.clone(), endless).await.unwrap().len(), 20_000);
         let pages = core.fetch_chapter_pages(link, chapter).await.unwrap();
         assert_eq!(pages.len(), 2);
         assert_eq!(core.fetch_extension_image(pages[1].clone(), true).await.unwrap(), br#""a picture""#);
@@ -218,6 +257,11 @@ fn progress_syncs_with_the_server() {
     *mock.read.lock().unwrap() = (0, String::new());
     assert_eq!(elsewhere(), None);
     assert!(kept().is_some());
+    for number in [1.0, 0.0] {
+        *mock.renumbered.lock().unwrap() = number;
+        block_on(core.chapters_with_max_age(link.clone(), 0)).unwrap();
+        assert_eq!(kept().is_some(), number == 0.0, "the file is another volume now");
+    }
     // Another device has read further while this one was offline. The server's progress isn't reduced, regardless of the dates.
     for when in ["2020-01-01T00:00:00", "2100-01-01T00:00:00", ""] {
         *mock.read.lock().unwrap() = (1, when.into());
@@ -229,6 +273,25 @@ fn progress_syncs_with_the_server() {
     *mock.read.lock().unwrap() = (1, "2020-01-01T00:00:00.123".into());
     assert_eq!((elsewhere(), here()), (Some((1, 2, false)), vec![(1, false)]));
     assert_eq!(elsewhere(), None, "the progress is already saved");
+
+    // The server doesn't know about pages that were separated here.
+    let pages = core.page_rebuilder(t(), id(), "v1".into(), vec!["x".into(), "y".into()], false).unwrap();
+    pages.set_height(0, 1000);
+    assert!(pages.split(0, 0.5, vec![500]));
+    core.save_rebuilt_pages(t(), id(), "v1".into(), pages).unwrap();
+    let separated = ChapterProgress { chapter: "v1".into(), name: String::new(), page: 2, page_offset: 0.0, page_count: 3, is_finished: false, read_at: 0 };
+    *mock.read.lock().unwrap() = (0, String::new());
+    core.record_reading(t(), item.clone(), separated, 1).unwrap();
+    step();
+    assert_eq!(there(), 1);
+    *mock.read.lock().unwrap() = (1, "2100-01-01T00:00:00".into());
+    assert!(!learns(), "the same place");
+    let mark = core.mark_chapters_read(t(), item.clone(), vec![NamedChapter { id: "v1".into(), name: "Volume 1".into() }]).unwrap();
+    step();
+    assert_eq!(there(), 2);
+    core.undo(mark).unwrap();
+    step();
+    assert_eq!(there(), 1, "undoing it also returns to the image");
 
     // Only the latest progress is reported.
     *mock.read.lock().unwrap() = (0, String::new());
@@ -247,18 +310,164 @@ fn progress_syncs_with_the_server() {
     assert_eq!((there(), mock.requests.lock().unwrap().len()), (2, 3), "one request each to probe, load and save");
     assert!(core.store.jobs(None).unwrap().is_empty());
 
-    // Reading the chapter again doesn't change the server's progress.
+    // The server answers again, so nothing has to wait for it anymore.
     read(0, true);
+    mock.unreachable.lock().unwrap().push(LOCAL_URL);
+    step();
+    mock.unreachable.lock().unwrap().clear();
+    step();
+    assert_eq!(core.store.jobs(None).unwrap().len(), 1, "it still waits");
+    learns();
+    // Reading the chapter again doesn't change the server's progress.
     step();
     assert_eq!((there(), core.store.jobs(None).unwrap().len()), (2, 0));
     assert!(!learns());
-    // The history is empty, as on a new device.
+    // The history is empty, as on a new device. The server was slow a moment ago.
+    core.job_state.unresponsive_servers.lock().unwrap().insert(jobs::source_lane(&link), i64::MAX);
     core.store.db().execute("DELETE FROM marks", []).unwrap();
     assert!(learns() && !learns());
     assert_eq!(here(), [(1, true)]);
     core.mark_chapters_unread(t(), id(), vec!["v1".into()]).unwrap();
     *mock.read.lock().unwrap() = (2, "2022-01-01T00:00:00".into());
     assert!(!learns() && here().is_empty(), "the reader knows better");
+}
+
+#[test]
+fn komga_checks_the_password_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let (core, mock) = open(&dir);
+    let session = || mock.last_request().headers["x-auth-token"].clone();
+    block_on(core.connect_server(entry(ServerKind::Komga, "http://192.168.1.10:25600", "me", "secret"), None)).unwrap();
+    assert_eq!(session(), "new");
+    let provider = core.provider(SourceBackend::MediaServer).unwrap();
+    block_on(provider.fetch_listing("komga", SourceListing::Latest, 1)).unwrap();
+    assert_eq!((session().as_str(), mock.last_request().headers["authorization"].as_str()), ("a session", "Basic bWU6c2VjcmV0"));
+    // The administrator has changed something about the user.
+    *mock.has_ended_session.lock().unwrap() = true;
+    block_on(provider.fetch_listing("komga", SourceListing::Latest, 1)).unwrap();
+    assert_eq!(session(), "new");
+}
+
+#[test]
+fn marks_are_sent_to_the_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let (core, mock) = open(&dir);
+    block_on(core.connect_server(entry(ServerKind::Kavita, LOCAL_URL, "", "a key"), None)).unwrap();
+    let t = || "app.sources".to_owned();
+    let item = block_on(core.search(t(), "lamp".into(), HashMap::new(), None)).unwrap().items.remove(0);
+    let chapter = block_on(core.fetch_chapters(t(), item.id.clone(), "en".into())).unwrap().remove(0);
+    let named = || vec![NamedChapter { id: chapter.id.clone(), name: chapter.name.clone() }];
+    let there = || mock.read.lock().unwrap().0;
+    let sends = || {
+        while block_on(core.run_pending_work(IDEAL_CONDITIONS)).unwrap().did_work {}
+        assert!(core.store.jobs(None).unwrap().is_empty());
+        there()
+    };
+    let undo = core.mark_chapters_read(t(), item.clone(), named()).unwrap();
+    assert_eq!((there(), sends()), (0, 2));
+    core.undo(undo).unwrap();
+    assert_eq!(sends(), 0);
+    core.mark_chapters_read(t(), item.clone(), named()).unwrap();
+    assert_eq!(sends(), 2);
+    let undo = core.mark_chapters_unread(t(), item.id.clone(), vec![chapter.id.clone()]).unwrap();
+    assert_eq!(sends(), 0);
+    core.undo(undo).unwrap();
+    assert_eq!(sends(), 2);
+    // Read further on another device since then, while this one was offline.
+    core.mark_chapters_unread(t(), item.id.clone(), vec![chapter.id.clone()]).unwrap();
+    core.store.db().execute("UPDATE jobs SET data = json_set(data, '$.place.at', ?1)", [store::now() - 3600]).unwrap();
+    *mock.read.lock().unwrap() = (2, "2100-01-01T00:00:00".into());
+    assert_eq!(sends(), 2);
+
+    // Begun again before the server learned that it is unread.
+    *mock.read.lock().unwrap() = (2, "2021-01-01T00:00:00".into());
+    core.mark_chapters_unread(t(), item.id.clone(), vec![chapter.id.clone()]).unwrap();
+    let link = core.source_links(t(), item.id.clone()).unwrap().remove(0);
+    let source = block_on(core.chapters_with_max_age(link.clone(), 0)).unwrap().remove(0);
+    assert!(block_on(core.start_chapter(t(), item.id.clone(), chapter.clone(), link, source, false)).is_none());
+    for _ in 0..2 {
+        let begun = ChapterProgress { chapter: chapter.id.clone(), name: chapter.name.clone(), page: 1, page_offset: 0.0, page_count: 2, is_finished: false, read_at: 0 };
+        core.record_reading(t(), item.clone(), begun, 1).unwrap();
+    }
+    assert_eq!(sends(), 1);
+}
+
+#[test]
+fn undoing_read_up_to_here_is_sent_to_the_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let (core, mock) = open(&dir);
+    block_on(core.connect_server(entry(ServerKind::Kavita, LOCAL_URL, "", "a key"), None)).unwrap();
+    *mock.has_number.lock().unwrap() = true;
+    let t = || "app.sources".to_owned();
+    let item = block_on(core.search(t(), "lamp".into(), HashMap::new(), None)).unwrap().items.remove(0);
+    let chapter = block_on(core.fetch_chapters(t(), item.id.clone(), "en".into())).unwrap().remove(0);
+    core.set_tracking(t(), item.clone(), Some(Tracking::default())).unwrap();
+    let sends = || {
+        while block_on(core.run_pending_work(IDEAL_CONDITIONS)).unwrap().did_work {}
+        mock.read.lock().unwrap().0
+    };
+    let undo_last = || core.undo_action(core.store.actions(1).unwrap()[0].0).unwrap();
+    core.mark_read_up_to(t(), item.clone(), chapter.clone()).unwrap();
+    assert_eq!(sends(), 2);
+    undo_last();
+    assert_eq!((sends(), core.library(t()).unwrap()[0].tracking.chapter.clone()), (0, None));
+    // Both before the server was asked.
+    core.mark_read_up_to(t(), item.clone(), chapter.clone()).unwrap();
+    undo_last();
+    assert_eq!(sends(), 0);
+    // A number that the user typed was never sent, so undoing it isn't either.
+    *mock.read.lock().unwrap() = (2, "2021-01-01T00:00:00".into());
+    core.change_tracking(t(), vec![TrackingChange { item: item.clone(), tracking: Some(Tracking { chapter: Some("1".into()), ..Default::default() }) }]).unwrap();
+    undo_last();
+    assert_eq!(sends(), 2);
+    // Read to the end since then.
+    core.mark_read_up_to(t(), item.clone(), chapter.clone()).unwrap();
+    core.mark_chapters_read(t(), item, vec![NamedChapter { id: chapter.id, name: chapter.name }]).unwrap();
+    core.undo_action(core.store.actions(2).unwrap()[1].0).unwrap();
+    assert_eq!(sends(), 2);
+}
+
+#[test]
+fn the_library_counts_what_was_read_on_the_server() {
+    let dir = tempfile::tempdir().unwrap();
+    let (core, mock) = open(&dir);
+    block_on(core.connect_server(entry(ServerKind::Kavita, LOCAL_URL, "", "a key"), None)).unwrap();
+    *mock.has_number.lock().unwrap() = true;
+    let t = || "app.sources".to_owned();
+    let item = block_on(core.search(t(), "lamp".into(), HashMap::new(), None)).unwrap().items.remove(0);
+    let chapters = block_on(core.fetch_chapters(t(), item.id.clone(), "en".into())).unwrap();
+    assert_eq!(chapters[0].number.as_deref(), Some("1"));
+    let learns = || block_on(core.fetch_remote_progress(t(), item.id.clone(), chapters.clone())).unwrap();
+    let change = |tracking| core.change_tracking(t(), vec![TrackingChange { item: item.clone(), tracking }]).unwrap().unwrap();
+    let planned = || Some(Tracking { status: TrackingStatus::Planned, ..Default::default() });
+    let there = || core.library(t()).unwrap().remove(0).tracking;
+    // Read there while the series is in the library.
+    change(planned());
+    *mock.read.lock().unwrap() = (1, "2021-01-01T00:00:00".into());
+    assert!(learns());
+    assert_eq!(there().chapter, None);
+    *mock.read.lock().unwrap() = (2, "2021-01-02T00:00:00".into());
+    assert!(learns());
+    assert_eq!((there().status, there().chapter.as_deref()), (TrackingStatus::Planned, Some("1")));
+    // Another number that the user picked later stays.
+    change(planned());
+    assert!(!learns());
+    assert_eq!(there().chapter, None);
+    // Read there before the series is added.
+    change(None);
+    change(planned());
+    assert_eq!(there().chapter.as_deref(), Some("1"));
+    // Chapter 1 has no mark any more, only the number in the library says that it was read.
+    let numbered = |n: &str| Chapter { id: format!("c{n}"), number: Some(n.into()), name: n.into(), ..Default::default() };
+    let list = ["3", "2", "1"].map(numbered);
+    core.store.db().execute("DELETE FROM marks", []).unwrap();
+    core.mark_chapters_read(t(), item.clone(), vec![NamedChapter { id: "c2".into(), name: String::new() }]).unwrap();
+    core.count_read_chapters("app.sources", &item.id, &list).unwrap();
+    assert_eq!(there().chapter.as_deref(), Some("2"));
+    core.mark_chapters_unread(t(), item.id.clone(), vec!["c1".into()]).unwrap();
+    core.mark_chapters_read(t(), item.clone(), vec![NamedChapter { id: "c3".into(), name: String::new() }]).unwrap();
+    core.count_read_chapters("app.sources", &item.id, &list).unwrap();
+    assert_eq!(there().chapter.as_deref(), Some("2"), "the user wants to read chapter 1 again");
 }
 
 #[test]
@@ -269,6 +478,9 @@ fn servers_keep_their_ids_when_they_move() {
     connect(entry(ServerKind::Kavita, LOCAL_URL, "", "a key"), None).unwrap();
     let second = connect(entry(ServerKind::Kavita, "http://192.168.1.11:5000", "", "a key"), None).unwrap();
     assert_eq!((second.id.as_str(), second.name.as_str()), ("kavita-192-168-1-11-5000", "Kavita · 192.168.1.11"));
+    let same_host = connect(entry(ServerKind::Kavita, "http://192.168.1.11:5001/comics", "", "a key"), None).unwrap();
+    assert_eq!(same_host.name, "Kavita · 192.168.1.11:5001/comics");
+    core.disconnect_server(same_host.id).unwrap();
     core.disconnect_server("kavita".into()).unwrap();
     assert_eq!(core.servers().unwrap().iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["Kavita"]);
     assert!(!mock.secrets.lock().unwrap().contains_key("server-kavita"));
@@ -327,7 +539,7 @@ fn logins_are_only_sent_to_their_server() {
     assert!(describe_error(again(ServerKind::Kavita, "kavita")).text.contains("There is no Kavita"));
     assert!(describe_error(again(ServerKind::Suwayomi, "suwayomi")).text.contains("isn't yours"));
     assert!(mock.requests.lock().unwrap().iter().all(|r| !r.headers.contains_key("authorization") && !r.headers.contains_key("x-api-key")));
-    assert_eq!(connect(entry(ServerKind::Komga, "192.168.1.10:25600", "me", "typed")).unwrap_err().to_string(), "The server refused the user name or password");
+    assert_eq!(connect(entry(ServerKind::Komga, "192.168.1.10:25600", "me", "typed")).unwrap_err().to_string(), "The server refused the username or password");
 
     // Addresses like those of Tailscale can also belong to other networks.
     *mock.foreign.lock().unwrap() = vec!["http://100.64"];
@@ -382,7 +594,7 @@ fn servers_behind_a_proxy_login_connect() {
     *mock.proxy_realm.lock().unwrap() = Some(r#"Basic realm="House""#);
     assert!(sources().is_err());
     assert!(describe_error(connect("me", "", Some("suwayomi")).unwrap_err()).text.contains("password again"));
-    assert_eq!(connect("", "", None).unwrap_err().to_string(), "The server wants a user name and password");
+    assert_eq!(connect("", "", None).unwrap_err().to_string(), "The server wants a username and password");
     assert!(connect("me", "wrong", None).is_err() && sources().is_err());
     connect("me", "secret", None).unwrap();
     assert!(sources().is_ok());

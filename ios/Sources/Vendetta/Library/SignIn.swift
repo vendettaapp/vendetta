@@ -69,7 +69,7 @@ private struct SignInSheet: View {
                     SecureField(isToken ? T.library.token : T.library.password, text: $secret).textContentType(isToken ? nil : .password).focused($focus, equals: .secret)
                         .submitLabel(.go).onSubmit { submit() }
                 } footer: {
-                    Text(isToken ? T.signIn.tokenExplained(tracker: tracker.name) : T.signIn.passwordExplained(tracker: tracker.name))
+                    Text(isToken ? T.signIn.tokenExplained(tracker: tracker.name) : T.signIn.passwordExplained(tracker: tracker.name)).muted()
                 }
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 if let page { SwiftUI.Section { Button(isToken ? T.library.getAToken : T.library.createAnAccount) { openURL(page) } } }

@@ -37,6 +37,7 @@ import party.cleo.vendetta.design.Arranged
 import party.cleo.vendetta.design.ButtonRow
 import party.cleo.vendetta.design.ConfirmDialog
 import party.cleo.vendetta.design.ErrorDialog
+import party.cleo.vendetta.design.ErrorView
 import party.cleo.vendetta.design.Fonts
 import party.cleo.vendetta.design.FormRowLayout
 import party.cleo.vendetta.design.RoundAction
@@ -89,6 +90,8 @@ fun EditPageScreen(tracker: Tracker, ref: PageRef) {
     val perform = LocalActionHandler.current
     var error by remember { mutableStateOf<CoreException?>(null) }
     var asks by remember { mutableStateOf(false) }
+    /** Why there are no sections to edit. */
+    var loadError by remember { mutableStateOf<CoreException?>(null) }
     var isLoading by remember { mutableStateOf(true) }
     val editableSections = remember(app.pageRevision) { app.editableSections(tracker, ref) }
     val (shown, hidden) = editableSections.partition { it.isVisible }
@@ -97,14 +100,20 @@ fun EditPageScreen(tracker: Tracker, ref: PageRef) {
         app.pageChanged()
     }
     fun set(sections: List<EditableSection>) = change { app.core.setVisibleSections(tracker.id, ref, sections.map { it.id }) }
+    suspend fun load() {
+        loadError = failure { app.runInBackground { fetchPage(tracker.id, ref) } }
+        if (loadError == null) app.pageChanged()
+    }
     LaunchedEffect(Unit) {
         // It may never have been opened.
-        if (editableSections.isEmpty() && failure { app.runInBackground { fetchPage(tracker.id, ref) } } == null) app.pageChanged()
+        if (editableSections.isEmpty()) load()
         isLoading = false
     }
-    Screen(T.pageEditor.editNamed(ref.title ?: T.reader.page2)) { padding ->
+    Screen(ref.title?.let { T.pageEditor.editNamed(it) } ?: T.pageEditor.editPage2) { padding ->
         // The list stays where it is when a row moves up to the others.
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding + PaddingValues(bottom = 24.dp)) {
+            val problem = loadError
+            if (editableSections.isEmpty() && problem != null) return@LazyColumn item { ErrorView(problem, compact = true) { load() } }
             if (editableSections.isEmpty()) item { if (isLoading) Spinner(Modifier.padding(top = 60.dp)) }
             else group(T.pageEditor.onThePage, T.pageEditor.whatGoesOnWithoutEnd.takeIf { shown.any { it.isEndless } }) {
                 row {

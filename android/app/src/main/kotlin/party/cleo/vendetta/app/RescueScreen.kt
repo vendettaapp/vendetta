@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import party.cleo.vendetta.R
 import party.cleo.vendetta.core.LogSharing
-import party.cleo.vendetta.core.localBackupsIn
+import party.cleo.vendetta.core.latestBackupIn
 import party.cleo.vendetta.core.preUpdateLibraryDate
 import party.cleo.vendetta.design.ConfirmDialog
 import party.cleo.vendetta.design.EmptyView
@@ -39,7 +39,7 @@ import party.cleo.vendetta.design.Themed
 fun RecoveryScreen(reason: String) = Themed(Palette.plain(isDark = isSystemInDarkTheme())) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val copy = remember { localBackupsIn(Demo.folder.path).firstOrNull() }
+    val copy = remember { latestBackupIn(Demo.folder.path) }
     val before = remember { preUpdateLibraryDate(Demo.folder.path) }
     var isBusy by remember { mutableStateOf(false) }
     var isRestoring by remember { mutableStateOf(false) }

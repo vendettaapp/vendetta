@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
@@ -125,7 +126,10 @@ fun ThumbnailStrip(model: ReaderModel, currentPage: Int) = BoxWithConstraints(Mo
                     isUserScrolling = false
                     model.scrubTo(page.index)
                     scope.launch { list.animateScrollToItem(page.index) }
-                }.semantics(mergeDescendants = true) { contentDescription = T.reader.page(page.index + 1) },
+                }.semantics(mergeDescendants = true) {
+                    contentDescription = T.reader.page(page.index + 1)
+                    if (isCurrent) selected = true
+                },
                 Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally,
             ) {
                 Thumbnail(model, page, isCurrent, Modifier.requiredWidth(width), isSmall = true)
@@ -181,7 +185,10 @@ fun PageGridSheet(model: ReaderModel, onClosed: () -> Unit) = Sheet(onClosed, is
                             close()
                             model.scrubTo(page.index)
                         } else hold?.invoke()
-                    }.semantics(mergeDescendants = true) { contentDescription = if (isShown) T.reader.page(page.index + 1) else T.reader.hiddenPage },
+                    }.semantics(mergeDescendants = true) {
+                        contentDescription = if (isShown) T.reader.page(page.index + 1) else T.reader.hiddenPage
+                        if (isCurrent && selectedPages == null) selected = true
+                    },
                     Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally,
                 ) {
                     Box {

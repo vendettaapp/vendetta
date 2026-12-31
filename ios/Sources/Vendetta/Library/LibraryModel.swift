@@ -6,7 +6,9 @@ import VendettaCore
 // parity: library.offline-edits
 @Observable
 final class LibraryModel {
-    private(set) var entries: [String: LibraryEntry] = [:]
+    private(set) var entries: [String: LibraryEntry] = [:] { didSet { entriesVersion += 1 } }
+    /// Goes up with every change of the entries, which are too many to compare.
+    @ObservationIgnored private(set) var entriesVersion = 0
     /// The categories that the user has created, in their order. Trackers don't know about them.
     private(set) var categories: [SeriesCategory] = []
     /// What the tracker doesn't have in the library anymore, although something was done with it here.
@@ -77,9 +79,10 @@ final class LibraryModel {
         var failed: CoreError?
         do {
             let (found, rails, removed, pending, problems) = try await core.runInBackground { [tracker] core in
+                let found = Entries(try core.library(tracker: tracker))
                 var rails: [LibraryRailKind: [SeriesItem]] = [:]
                 for kind in LibraryRailKind.allCases { rails[kind] = try core.libraryRail(tracker: tracker, kind: kind) }
-                return (try core.library(tracker: tracker), rails, try core.removedSeries(tracker: tracker), try core.pendingChanges(tracker: tracker).count,
+                return (found, rails, try core.removedSeries(tracker: tracker), try core.pendingChanges(tracker: tracker).count,
                         try core.refreshProblems(tracker: tracker))
             }
             if mine == loadNumber {
@@ -91,10 +94,9 @@ final class LibraryModel {
         failed?.log()
         (loadError, isLoaded) = (failed, true)
     }
-    private func show(_ found: [LibraryEntry], _ rails: [LibraryRailKind: [SeriesItem]]) {
+    private func show(_ found: Entries, _ rails: [LibraryRailKind: [SeriesItem]]) {
         self.rails = rails
-        entries = Dictionary(found.map { ($0.item.id, $0) }) { a, _ in a }
-        primaryIds = Dictionary(found.flatMap { entry in entry.otherIds.map { ($0, entry.item.id) } }) { a, _ in a }
+        (entries, primaryIds) = (found.byId, found.primaryIds)
         reloadCategories()
     }
     private func reloadCategories() {
@@ -102,10 +104,21 @@ final class LibraryModel {
         revision += 1
     }
 
-    func addCategory(_ name: String) { editCategories { try core.addCategory(tracker: tracker, name: name) } }
-    func renameCategory(_ name: String, to new: String) { editCategories { try core.renameCategory(tracker: tracker, name: name, to: new) } }
+    // These two say so on top of the open sheet if the name is used.
+    func addCategory(_ name: String) {
+        core.showErrors { try $0.addCategory(tracker: tracker, name: name) }
+        categoriesChanged()
+    }
+    func renameCategory(_ name: String, to new: String) -> Bool {
+        defer { categoriesChanged() }
+        return core.showErrors { try $0.renameCategory(tracker: tracker, name: name, to: new) } != nil
+    }
     func removeCategory(_ name: String) { editCategories { app?.offerUndo(try core.removeCategory(tracker: tracker, name: name)) } }
     func setRule(_ rule: CategoryRule, of name: String) { editCategories { try core.setCategoryRule(tracker: tracker, name: name, rule: rule) } }
+    func changeCategory(_ name: String, id: String, value: FormValue) {
+        editCategories { try core.changeCategory(tracker: tracker, name: name, id: id, value: value) }
+        app?.downloads.queueAutoDownloads(tracker)
+    }
     func reorderCategories(_ names: [String]) { editCategories { try core.reorderCategories(tracker: tracker, names: names) } }
     func setCategoryMembership(_ series: [String], _ category: String, member: Bool) {
         editCategories { try core.setCategoryMembership(tracker: tracker, category: category, series: series, member: member) }
@@ -124,6 +137,9 @@ final class LibraryModel {
     }
     private func editCategories(_ work: () throws -> Void) {
         do { try work() } catch { actionError = error.core }
+        categoriesChanged()
+    }
+    private func categoriesChanged() {
         // Filters and the place of new series go by their names.
         AppSettings.shared.reload()
         reloadCategories()
@@ -199,8 +215,19 @@ final class LibraryModel {
             }
         }
         await loadEntries()
-        // There may be chapters out that should be here already.
+        // Also after an error: there may be chapters out that should be here already.
         if fetch { app?.downloads.queueAutoDownloads(tracker) }
+    }
+}
+
+/// Made in the background, because it takes a while for thousands of series.
+private nonisolated struct Entries: Sendable {
+    let byId: [String: LibraryEntry]
+    let primaryIds: [String: String]
+
+    init(_ found: [LibraryEntry]) {
+        byId = Dictionary(found.map { ($0.item.id, $0) }) { a, _ in a }
+        primaryIds = Dictionary(found.flatMap { entry in entry.otherIds.map { ($0, entry.item.id) } }) { a, _ in a }
     }
 }
 

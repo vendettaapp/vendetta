@@ -14,9 +14,11 @@ import party.cleo.vendetta.core.PageProcessing
 /** How a page is decoded and processed. */
 data class RenderOptions(
     val region: PageRegion = PageRegion.WHOLE,
-    val processing: PageProcessing = PageProcessing(crops = false, cropsSidesOnly = false, cropStrength = CropStrength.MEDIUM, shortensGaps = false, whitensPaper = false, darkensPaper = false, detectsPaperColor = false, detectsGaps = false, detectsPanels = false, isRightToLeft = false),
+    val processing: PageProcessing = PageProcessing(crops = false, cropsSidesOnly = false, cropStrength = CropStrength.MEDIUM, margins = null, matchesChapter = false, shortensGaps = false, whitensPaper = false, darkensPaper = false, detectsPaperColor = false, detectsGaps = false, detectsPanels = false, isRightToLeft = false),
     val sharpensImage: Boolean = false,
     val fullSize: Boolean = false,
+    /** The index of the page next to it, if both are cropped alike. */
+    val neighbor: UInt? = null,
 )
 
 class DecodedPage(

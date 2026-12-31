@@ -88,7 +88,11 @@ private fun ReaderButton.state(model: ReaderModel, open: (ReaderSheet) -> Unit):
             Choices(ReaderRotation.entries.map { it to Texts.observed(it.label()) }, options.rotation, model::setRotation)
         })
         ReaderButton.SOURCE -> ReaderButtonState(label(), icon, value = model.current.link?.sourceName, choices = {
-            if (model.links.size > 1) Choices(model.links.map { it to it.sourceName }, model.current.link, model::switchSource)
+            if (model.links.size > 1) {
+                Choices(model.links.map { it to it.sourceName }, model.current.link) { model.switchSource(it) }
+                Gap()
+                Item(T.reader.compareSources, enabled = model.canCompareSources) { model.compareSources() }
+            }
             // parity: reader.releases
             val releases = model.current.releases
             if (releases.isNotEmpty()) {

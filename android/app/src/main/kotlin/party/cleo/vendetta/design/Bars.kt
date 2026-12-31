@@ -26,7 +26,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -42,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -73,7 +77,7 @@ fun Screen(
     val back = bar ?: if (palette.style.hasGlow) Color.Transparent else palette.background
     val foreground = if (bar == null) palette.text else palette.onBar
     val colors = TopAppBarDefaults.topAppBarColors(back, back, foreground, foreground, foreground)
-    if (bar != null) StatusBar(isDark = bar.luminance() < 0.5f)
+    if (bar != null) StatusBar(bar, isDark = palette.onBar.luminance() > 0.5f)
     val margin = if (isFull) 0.dp else ((contentWidth - Sizes.readable) / 2).coerceAtLeast(0.dp)
     Scaffold(
         // Said when the screen opens, and when its title changes, as while picking.
@@ -93,11 +97,11 @@ fun Screen(
     }
 }
 
-/** Titles of tabs shrink in languages where they are long, or with a large font size, before they are cut off next to the buttons. */
+/** Titles shrink in languages where they are long, or with a large font size, before they are cut off next to the buttons. */
 @Composable
 private fun BarTitle(title: String, isRoot: Boolean) = LimitTextScale {
     Text(
-        title, Modifier.semantics { heading() }, autoSize = if (isRoot) TextAutoSize.StepBased(10.sp, Fonts.title3.fontSize) else null, style = Fonts.title3.semibold,
+        title, Modifier.semantics { heading() }, autoSize = TextAutoSize.StepBased(if (isRoot) 10.sp else 14.sp, Fonts.title3.fontSize), style = Fonts.title3.semibold,
         maxLines = 1, overflow = TextOverflow.Ellipsis,
     )
 }
@@ -129,14 +133,32 @@ val horizontalInsets @Composable get() = WindowInsets.safeDrawing.only(if (Local
 /** A phone on its side, where bars should leave some room. */
 val isShortScreen @Composable get() = LocalConfiguration.current.screenHeightDp < 480
 
-/** Screens on which something of its own is behind the status bar, and whether that is dark. The last one counts. */
-val statusBars = mutableStateListOf<Pair<Any, Boolean>>()
+/** What a screen has behind the status bar where that isn't the color of the page, and whether its symbols are light there. */
+class StatusBarBack(val color: Color, val isDark: Boolean, /** A shade over a picture instead of a bar. */ val isShade: Boolean)
+/** The last one counts. */
+val statusBars = mutableStateListOf<StatusBarBack>()
+/** Whether the symbols of the status bar are light, for what opens above and leaves them in view. */
+var isStatusBarDark by mutableStateOf(false)
+    private set
 
 @Composable
-fun StatusBar(isDark: Boolean) = DisposableEffect(isDark) {
-    val own = Any() to isDark
+fun StatusBar(color: Color, isDark: Boolean, isShade: Boolean = false) = DisposableEffect(color, isDark, isShade) {
+    val own = StatusBarBack(color, isDark, isShade)
     statusBars += own
     onDispose { statusBars -= own }
+}
+
+/** The same inside a dialog that fills the screen. It has a window of its own, which knows nothing of the theme. */
+@Composable
+fun DialogSystemBars(isDark: Boolean) {
+    val view = LocalView.current
+    LaunchedEffect(isDark) {
+        val window = (view.parent as? DialogWindowProvider)?.window ?: return@LaunchedEffect
+        WindowCompat.getInsetsController(window, view).run {
+            isAppearanceLightStatusBars = !isDark
+            isAppearanceLightNavigationBars = !isDark
+        }
+    }
 }
 
 /** How the system's bars look for as long as this is on screen. */
@@ -150,6 +172,7 @@ fun SystemBars(isDark: Boolean, isHidden: Boolean = false, statusIsDark: Boolean
         val statusBefore = bars.isAppearanceLightStatusBars
         val navigationBefore = bars.isAppearanceLightNavigationBars
         bars.isAppearanceLightStatusBars = !statusIsDark
+        isStatusBarDark = statusIsDark
         bars.isAppearanceLightNavigationBars = !isDark
         // Android 10 and later choose what is behind the buttons by themselves. Before that, `enableEdgeToEdge` follows the system instead of the theme.
         @Suppress("DEPRECATION")
@@ -158,6 +181,7 @@ fun SystemBars(isDark: Boolean, isHidden: Boolean = false, statusIsDark: Boolean
         if (isHidden) bars.hide(WindowInsetsCompat.Type.systemBars()) else bars.show(WindowInsetsCompat.Type.systemBars())
         onDispose {
             bars.isAppearanceLightStatusBars = statusBefore
+            isStatusBarDark = !statusBefore
             bars.isAppearanceLightNavigationBars = navigationBefore
             bars.show(WindowInsetsCompat.Type.systemBars())
         }

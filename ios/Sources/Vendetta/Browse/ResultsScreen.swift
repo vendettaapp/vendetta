@@ -45,7 +45,7 @@ struct ResultsView: View {
     /// What decides which filters there are.
     private var leadingFilterValue: FilterValue? { tracker.leadingFilter.flatMap { filters[$0] } }
     /// Without any there is nothing to filter. An address can still be pasted.
-    private var hasSources: Bool { model.error != .NoSources }
+    private var hasSources: Bool { if case .NoSources = model.error { false } else { true } }
     /// What the user changes by hand. The other filters belong to what was chosen before. The sheet sees to that itself.
     private var chosen: Binding<[String: FilterValue]> {
         Binding(get: { filters }, set: { new in
@@ -87,6 +87,7 @@ struct ResultsView: View {
                             PillButton(title: T.search.removeFilters) { filters = filters.filter { $0.key == tracker.leadingFilter } }
                         }
                     }
+                    .readableInCenter()
                     .padding(.top, 60)
                 } else if model.items.isEmpty {
                     PlaceholderView(shape: .placeholderShape(.rows)).padding(.top, 8)

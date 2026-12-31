@@ -20,6 +20,7 @@ struct ReaderScreen: View {
         layers(options)
         // Otherwise VoiceOver would stay on the pages under a sheet of half the height.
         .accessibilityHidden(hasSheet)
+        .accessibilityAction(.escape) { model.hasOverlay ? model.closeOverlay() : dismiss() }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.showsControls)
         .animation(reduceMotion ? nil : .snappy, value: scrubbedPage == nil)
         .onChange(of: scrubbedPage) { _, page in
@@ -43,15 +44,20 @@ struct ReaderScreen: View {
             try? await Task.sleep(for: .seconds(3))
             if !Task.isCancelled { zones = nil }
         }
+        .onChange(of: model.app.undoCount) {
+            model.updateHistory()
+            model.updateHiddenParts()
+        }
         // The download of the inpainting model can end after the settings are closed.
         .onChange(of: Inpainting.isReady) { model.updateHiddenParts() }
         .onChange(of: model.showsControls) { if !model.showsControls { scrubbedPage = nil } }
         .preferredColorScheme(options.background == .system ? nil : .dark)
         .environment(\.palette, Palette())
-        .statusBarHidden(isReading && !model.showsControls || model.eraseDraft != nil || model.pageCrop != nil)
+        .statusBarHidden(isReading && !model.showsControls || model.eraseDraft != nil || model.pageCrop != nil || model.comparison != nil)
         .persistentSystemOverlays(isReading && !model.showsControls ? .hidden : .automatic)
         .onChange(of: options, initial: true) { old, new in
             if old.rotation != new.rotation || new.rotation != .free { Orientation.allow(new.rotation) }
+            model.updateRebuilding()
             // Colors are filters over the pages, so they need no reload.
             if old.pageLayoutOptions() != new.pageLayoutOptions() || (old.preloadPageCount, old.preloadsOnMobileData) != (new.preloadPageCount, new.preloadsOnMobileData) { model.viewer?.reload() }
         }
@@ -113,15 +119,14 @@ struct ReaderScreen: View {
             case .failed(let error): ChapterErrorView(model: model, chapter: model.current, error: error)
             case .unmatched: UnmatchedChapterView(model: model, chapter: model.current)
             case .ready:
-                // parity: reader.camera
-                pages(options).ignoresSafeArea(edges: options.showsBehindCamera || !Orientation.screenHasCutout ? .all : .bottom)
+                pages(options).ignoresSafeArea()
             }
             if options.dimming > 0 { Color.black.opacity(options.dimming).ignoresSafeArea().allowsHitTesting(false) }
             if isReading, options.showsProgress, !model.showsControls { progressLine }
             if isReading, options.hasStatusLine(), !model.showsControls { statusLine(options) }
             if model.isAutomatic, !model.showsControls { AutomaticBar(model: model) }
             // A tap outside only closes the thumbnails.
-            if scrubbedPage != nil { Color.clear.contentShape(.rect).ignoresSafeArea().onTapGesture { scrubbedPage = nil }.accessibilityLabel(T.reader.closePages) }
+            if scrubbedPage != nil { Color.clear.contentShape(.rect).ignoresSafeArea().onTapGesture { scrubbedPage = nil }.accessibilityLabel(T.reader.closePages).accessibilityAddTraits(.isButton) }
             // Never removed, as there would be no fade during a drag.
             let showsControls = model.showsControls || !isReading
             controls.opacity(showsControls ? 1 : 0).allowsHitTesting(showsControls).accessibilityHidden(!showsControls)
@@ -134,9 +139,11 @@ struct ReaderScreen: View {
             if let picture = model.tapZonesTutorial { TapZonesTutorial(picture: picture) { model.tapZonesTutorial = nil }.transition(.opacity) }
             if let eraseDraft = model.eraseDraft { EraseScreen(model: model, eraseDraft: eraseDraft).transition(.opacity) }
             if let pageCrop = model.pageCrop { CropScreen(model: model, pageCrop: pageCrop).transition(.opacity) }
+            if let comparison = model.comparison { SourceComparisonScreen(model: model, comparison: comparison).transition(.opacity) }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.eraseDraft?.id ?? model.pageCrop?.id)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.tapZonesTutorial == nil)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.comparison == nil)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: zones == nil)
     }
 
@@ -160,7 +167,7 @@ struct ReaderScreen: View {
         Group {
             if model.mode.isLongStrip() { LongStripReader(model: model) } else { PagedReader(model: model) }
         }
-        .id("\(model.reloadToken) \(model.mode)")
+        .id("\(model.reloadToken) \(model.mode) \(options.showsBehindCamera)")
         .modifier(Magnifier(model: model))
         .modifier(ColorFilters(options: options))
     }
@@ -172,7 +179,7 @@ struct ReaderScreen: View {
             let text = options.statusLine(info: StatusLineInfo(page: UInt32(model.page), lastPage: UInt32(model.lastPage), pageCount: model.isAtTransition ? 0 : UInt32(model.current.pages.count),
                                                    chapter: model.current.chapter.name, secondsPerPage: options.showsTimeLeft ? model.secondsPerPage : nil, time: time.date.text(date: .omitted, time: .shortened),
                                                    batteryPercent: level < 0 ? nil : UInt32((level * 100).rounded())))
-            if !text.isEmpty { statusPill(text) }
+            if !text.isEmpty { statusPill(text, options) }
         }
     }
     // parity: reader.progress-line
@@ -188,17 +195,31 @@ struct ReaderScreen: View {
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
-    private func statusPill(_ text: String) -> some View {
-        Text(text)
-            .font(.caption2.monospacedDigit().weight(.semibold))
+    private func statusPill(_ text: String, _ options: ReaderOptions) -> some View {
+        let font: Font = switch options.statusLineSize {
+        case .small: .caption2
+        case .medium: .footnote
+        case .large: .subheadline
+        }
+        let (alignment, isAtEdge): (Alignment, Bool) = switch options.statusLinePosition {
+        // The corners of the screen are round, so there the line stays further away from the edge.
+        case .bottom: (.bottom, true)
+        case .bottomLeft: (.bottomLeading, false)
+        case .bottomRight: (.bottomTrailing, false)
+        case .top: (.top, false)
+        case .topLeft: (.topLeading, false)
+        case .topRight: (.topTrailing, false)
+        }
+        return Text(text)
+            .font(font.monospacedDigit().weight(.semibold))
             .foregroundStyle(.white)
             .lineLimit(1).minimumScaleFactor(0.7)
             .padding(.horizontal, 8).padding(.vertical, 3)
             .background(.black.opacity(0.45), in: .capsule)
             .padding(.horizontal, Sizes.margin)
-            .frame(maxHeight: .infinity, alignment: .bottom)
-            .padding(.bottom, 4)
-            .ignoresSafeArea(edges: .bottom)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
+            .padding(.vertical, 4)
+            .ignoresSafeArea(edges: isAtEdge ? .bottom : [])
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -304,7 +325,7 @@ struct ReaderScreen: View {
         return VStack(spacing: 12) {
             if let position = model.returnPosition, !model.isAtReturnPosition {
                 Button { scrubbedPage = nil; model.goBack() } label: {
-                    Label(position.chapter.id == model.current.id ? T.reader.backToPage(number: position.page + 1) : T.reader.backTo(chapter: position.chapter.name), systemImage: "arrow.uturn.backward")
+                    Label(position.chapter.id == model.current.id ? T.reader.backToPage(number: Int(position.page) + 1) : T.reader.backTo(chapter: position.chapter.name), systemImage: "arrow.uturn.backward")
                         .font(.footnote.weight(.semibold)).padding(.horizontal, 14).frame(minHeight: Sizes.chip).pillOverPage()
                 }
                 .buttonStyle(.plain)
@@ -377,6 +398,8 @@ private struct TapZonesTutorial: View {
                 Button(action: close) { Text(T.common.ok).fontWeight(.semibold).frame(maxWidth: .infinity, minHeight: 44).pill(prominent: true, palette: palette) }.buttonStyle(.plain)
             }
             .padding(24).frame(maxWidth: 320).background(.regularMaterial, in: .rect(cornerRadius: 28, style: .continuous)).padding(24)
+            // Without an element around them, each button would be modal by itself, and hide the others from VoiceOver.
+            .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isModal)
         }
     }

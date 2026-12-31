@@ -15,7 +15,8 @@ struct ExtensionsScreen: View {
     var body: some View {
         ThemedList {
             if let extensions {
-                let found = extensions.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
+                let name = query.trimmingCharacters(in: .whitespaces)
+                let found = extensions.filter { name.isEmpty || $0.name.localizedCaseInsensitiveContains(name) }
                 let updates = found.filter { $0.isInstalled && $0.hasUpdate }
                 let installed = found.filter { $0.isInstalled && !$0.hasUpdate }
                 let offered = found.filter { !$0.isInstalled && !$0.isObsolete && SourceLanguages.shows($0.language) }
@@ -26,7 +27,7 @@ struct ExtensionsScreen: View {
                         ForEach(updates, id: \.id, content: row)
                     } header: {
                         HStack {
-                            Text(T.sources.updates)
+                            Text(T.sources.updates).muted()
                             Spacer()
                             if updates.count > 1 {
                                 Button(T.sources.updateAll) { updates.filter { !busyPackages.contains($0.id) }.forEach { change($0, .update) } }.font(.footnote.bold()).textCase(nil)
@@ -39,16 +40,16 @@ struct ExtensionsScreen: View {
                 if others.count < offered.count {
                     let hidden = offered.count - others.count
                     Text(T.sources.adultsOnly(hidden))
-                        .font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.clear)
+                        .font(.footnote).muted().listRowBackground(Color.clear)
                 }
                 if extensions.isEmpty {
                     SwiftUI.Section {
                         NavigationLink(T.sources.addASourceRepository) { ExtensionRepositoriesScreen(place: place, opensAddPrompt: true) }
                     } footer: {
-                        Text(T.sources.vendettaComesWithoutAnySources)
+                        Text(T.sources.vendettaComesWithoutAnySources).muted()
                     }
                 } else if found.isEmpty || others.count + updates.count + installed.count == 0 && offered.isEmpty {
-                    if query.isEmpty {
+                    if name.isEmpty {
                         // All are in other languages.
                         NavigationLink { LanguagesScreen(all: Set(extensions.map(\.language)).subtracting(["all"])) } label: { LabeledContent(T.sources.languages, value: T.sources.hiddenCount(extensions.count)) }
                     } else { ContentUnavailableView.search(text: query) }
@@ -78,19 +79,19 @@ struct ExtensionsScreen: View {
     }
 
     private func row(_ item: VendettaCore.Extension) -> some View {
-        HStack(spacing: 12) {
+        LabelValueLayout(spacing: Sizes.gap, below: Sizes.gap) {
             RemoteImage(item.icon, size: 38).frame(width: 38, height: 38).clipShape(.rect(cornerRadius: 9, style: .continuous))
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.name)
-                HStack(spacing: 6) {
+                LabelValueLayout {
                     Text(SourceLanguages.name(item.language))
                     Text(item.version)
                     if item.isMature { Text("18+").foregroundStyle(.red) }
                     if item.isObsolete { Text(T.sources.noLongerOffered).foregroundStyle(.orange) }
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).muted()
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
             if busyPackages.contains(item.id) {
                 ProgressView()
             } else if item.hasUpdate {

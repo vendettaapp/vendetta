@@ -67,9 +67,10 @@ struct ReaderButtonView: View {
     /// Lets the user pick another source or another version of the chapter.
     @ViewBuilder private var sources: some View {
         if model.links.count > 1 {
-            Picker(Texts.observed(button.label()), systemImage: button.symbol(), selection: Binding(get: { model.current.link }, set: { $0.map(model.switchSource) })) {
+            Picker(Texts.observed(button.label()), systemImage: button.symbol(), selection: Binding(get: { model.current.link }, set: { $0.map { model.switchSource(to: $0) } })) {
                 ForEach(model.links, id: \.self) { Text($0.sourceName).tag(SourceLink?.some($0)) }
             }
+            Button(T.reader.compareSources, systemImage: "rectangle.on.rectangle") { model.compareSources() }.disabled(!model.canCompareSources)
         }
         // parity: reader.releases
         if !model.current.releases.isEmpty {

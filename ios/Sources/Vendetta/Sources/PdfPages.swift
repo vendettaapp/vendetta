@@ -5,10 +5,6 @@ import VendettaCore
 
 /// Draws the pages of a PDF, which the core can't read, as pictures in a folder.
 nonisolated enum PdfPages {
-    private static let maxWidth: CGFloat = 1600
-    /// Some are one long strip.
-    private static let maxHeight: CGFloat = 10_000
-
     static func draw(_ file: URL) throws -> URL {
         guard let book = PDFDocument(url: file) else { throw CoreError.Plugin(reason: T.files.damaged(reason: file.lastPathComponent)) }
         guard !book.isLocked else { throw CoreError.Plugin(reason: T.files.locked) }
@@ -37,16 +33,15 @@ nonisolated enum PdfPages {
     private static func render(of page: PDFPage) -> Data? {
         let box = page.bounds(for: .cropBox).size
         let size = page.rotation % 180 == 0 ? box : CGSize(width: box.height, height: box.width)
-        guard size.width > 0, size.height > 0 else { return nil }
-        let scale = min(maxWidth / size.width, maxHeight / size.height)
+        guard let drawn = pdfPageSize(width: size.width, height: size.height) else { return nil }
         let format = UIGraphicsImageRendererFormat()
         (format.scale, format.opaque) = (1, true)
-        let whole = CGRect(x: 0, y: 0, width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
+        let whole = CGRect(x: 0, y: 0, width: Int(drawn.width), height: Int(drawn.height))
         return UIGraphicsImageRenderer(size: whole.size, format: format).jpegData(withCompressionQuality: 0.85) { context in
             UIColor.white.setFill()
             context.fill(whole)
             context.cgContext.translateBy(x: 0, y: whole.height)
-            context.cgContext.scaleBy(x: scale, y: -scale)
+            context.cgContext.scaleBy(x: whole.width / size.width, y: -whole.height / size.height)
             page.draw(with: .cropBox, to: context.cgContext)
         }
     }

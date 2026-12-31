@@ -21,12 +21,14 @@ import party.cleo.vendetta.browse.OptionChips
 import party.cleo.vendetta.app.logErrors
 import party.cleo.vendetta.app.showErrors
 import party.cleo.vendetta.core.ChapterListContent
+import party.cleo.vendetta.core.ChapterLayout
 import party.cleo.vendetta.core.ChapterSort
 import party.cleo.vendetta.core.Filter
 import party.cleo.vendetta.core.GroupSetting
 import party.cleo.vendetta.core.chapterFilter
 import party.cleo.vendetta.core.findChapter
 import party.cleo.vendetta.core.groupSetting
+import party.cleo.vendetta.core.idsByName
 import party.cleo.vendetta.design.BarTextButton
 import party.cleo.vendetta.design.ButtonRow
 import party.cleo.vendetta.design.ChoiceRow
@@ -64,7 +66,7 @@ fun ChapterOptionsSheet(model: ChapterListModel, view: ChapterListContent?, onCl
     // The groups that made most of it come first.
     val groups = remember(model.chapters) {
         model.chapters.orEmpty().flatMap { chapter -> chapter.uploads.flatMap { it.groups }.map { it.name }.distinct() }.groupingBy { it }.eachCount()
-            .toList().sortedWith(compareBy({ -it.second }, { it.first }))
+            .let { counts -> idsByName(counts.mapValues { it.key }).map { it to counts.getValue(it) } }.sortedByDescending { it.second }
     }
     fun set(standing: GroupSetting, group: String) {
         core.showErrors { setGroupSetting(tracker, series, group, standing) }
@@ -80,14 +82,14 @@ fun ChapterOptionsSheet(model: ChapterListModel, view: ChapterListContent?, onCl
         }
         SheetBar(T.chapterOptions.chapters, trailing = { BarTextButton(T.common.done, onClick = close) })
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-            group {
+            group(footer = found.note) {
                 row {
                     FormRowLayout {
                         Field(
                             text, { text = it }, T.chapterOptions.goToChapterByNumber, Modifier.weight(1f), keyboard = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Go),
-                            onSubmit = { found?.let(::go) },
+                            onSubmit = { found.id?.let(::go) },
                         )
-                        if (text.isNotEmpty()) BarTextButton(T.chapterOptions.go, found != null) { found?.let(::go) }
+                        if (text.isNotEmpty()) BarTextButton(T.chapterOptions.go, found.id != null) { found.id?.let(::go) }
                     }
                 }
                 view?.resume?.let { next -> row { ButtonRow(T.chapterOptions.goToWhereYouAre) { go(next.id) } } }
@@ -96,7 +98,8 @@ fun ChapterOptionsSheet(model: ChapterListModel, view: ChapterListContent?, onCl
             group(T.chapterOptions.thisSeries, T.chapterOptions.filterText) {
                 (chapterFilter() as? Filter.MultiSelect)?.let { filter -> row { OptionChips(filter, options.chapterFilter) { model.change(options.copy(chapterFilter = it)) } } }
                 row { ChoiceRow(T.library.sortBy2, options.chapterSort, ChapterSort.entries.map { it to Texts.observed(it.label()) }) { model.change(options.copy(chapterSort = it)) } }
-                if (view?.hasVolumes == true && options.chapterSort == ChapterSort.NUMBER) row { SwitchRow(T.chapterOptions.groupByVolume, options.groupsByVolume) { model.change(options.copy(groupsByVolume = it)) } }
+                row { ChoiceRow(T.lists.layout, options.layout, ChapterLayout.entries.map { it to Texts.observed(it.label()) }) { model.change(options.copy(layout = it)) } }
+                if (view?.hasVolumes == true && options.chapterSort != ChapterSort.DATE) row { SwitchRow(T.chapterOptions.groupByVolume, options.groupsByVolume) { model.change(options.copy(groupsByVolume = it)) } }
                 if (view?.hasIgnoredGaps == true) row { ButtonRow(T.chapterOptions.showIgnoredGaps) { model.resetIgnoredGaps() } }
                 if (options != AppSettings.options.chapterList) row {
                     ButtonRow(T.chapterOptions.useForAll) {

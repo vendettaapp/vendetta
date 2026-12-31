@@ -21,7 +21,7 @@ object Sizes {
     /** The widest that lines of text and forms get, on tablets. */
     val readable = 640.dp
     /** From this on, a second row of a list stands beside the first. */
-    val rowMinimum = 380.dp
+    val rowMinimum = 340.dp
 
     /** Where a row's text starts, and with it the line below. */
     fun text(cover: Dp = Sizes.cover) = margin + cover + gap

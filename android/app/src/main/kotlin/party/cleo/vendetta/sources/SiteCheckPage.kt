@@ -25,7 +25,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -38,6 +37,7 @@ import party.cleo.vendetta.app.TouchIndicators
 import party.cleo.vendetta.app.WebCookies
 import party.cleo.vendetta.design.BarIconButton
 import party.cleo.vendetta.design.BarTextButton
+import party.cleo.vendetta.design.DialogSystemBars
 import party.cleo.vendetta.design.Fonts
 import party.cleo.vendetta.design.SheetBar
 import party.cleo.vendetta.design.Text
@@ -112,14 +112,10 @@ internal fun WebDialog(close: () -> Unit, content: @Composable ColumnScope.() ->
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, decorFitsSystemWindows = false)) {
         TouchIndicators.ShowInDialog()
         val view = LocalView.current
-        val isDark = palette.isDark
-        LaunchedEffect(isDark) {
+        DialogSystemBars(palette.isDark)
+        LaunchedEffect(view) {
             val window = (view.parent as DialogWindowProvider).window
             window.setDimAmount(0f)
-            WindowCompat.getInsetsController(window, view).run {
-                isAppearanceLightStatusBars = !isDark
-                isAppearanceLightNavigationBars = !isDark
-            }
         }
         Column(Modifier.fillMaxSize().background(palette.background).systemBarsPadding(), content = content)
     }

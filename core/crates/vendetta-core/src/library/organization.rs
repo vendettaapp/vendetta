@@ -7,8 +7,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::all_sources::{BUILT_IN, listed_item};
 use crate::library::order::category_key;
+use crate::library::text_search::NameKey;
 use crate::library::undo::Undo;
+use crate::library::view::LibraryShelf;
 use crate::model::{FilterValue, SeriesItem};
+use crate::series::chapters::NamedChapter;
 use crate::series::custom_covers::ApplyDetails;
 use crate::settings::app::NewSeriesPlacement;
 use crate::settings::options::choices;
@@ -82,7 +85,7 @@ pub struct Bookmark {
     /// The id of the chapter on the tracker.
     pub chapter: String,
     pub name: String,
-    /// Seconds since 1970. `add_bookmark` sets it.
+    /// Seconds since 1970. `set_bookmarks` sets it.
     pub added_at: i64,
 }
 
@@ -105,20 +108,24 @@ impl Vendetta {
     pub fn categories(&self, tracker: String) -> Result<Vec<SeriesCategory>> {
         self.store.categories(&tracker)
     }
-    /// Adds the category at the end. Does nothing if the name exists.
+    /// Adds the category at the end. Fails if another shelf has this name. Case and spaces don't count.
     pub fn add_category(&self, tracker: String, name: String) -> Result<()> {
         let (name, _action) = (name.trim(), begin_action()?);
         // The setting for new series can still name a removed category, because undo can restore it. This new category is another one.
-        let exists = self.store.categories(&tracker)?.iter().any(|c| c.name == name);
-        if !exists && matches!(self.new_series_placement(&tracker)?, Some(NewSeriesPlacement::Category { name: chosen }) if chosen == name) {
+        self.require_unused_shelf_name(&tracker, name, None)?;
+        if matches!(self.new_series_placement(&tracker)?, Some(NewSeriesPlacement::Category { name: chosen }) if chosen == name) {
             self.update_tracker_options(&tracker, |o| o.new_series = None)?;
         }
         self.store.add_category(&tracker, name)
     }
-    /// Does nothing if another category has the new name.
+    /// Fails if another shelf has the new name.
     pub fn rename_category(&self, tracker: String, name: String, to: String) -> Result<()> {
         let to = to.trim();
+        if to == name {
+            return Ok(());
+        }
         let _action = begin_action()?;
+        self.require_unused_shelf_name(&tracker, to, Some(&LibraryShelf::Category { name: name.clone() }))?;
         self.rename_category_everywhere(&tracker, &name, to)
     }
     pub fn remove_category(&self, tracker: String, name: String) -> Result<Arc<Undo>> {
@@ -157,7 +164,7 @@ impl Vendetta {
         let order = self.app_options()?.group_order;
         let mut rules = self.store.group_rules(&tracker, series.as_deref())?;
         // Groups that are preferred for this series come before globally preferred ones.
-        rules.sort_by_key(|r| (r.choice != GroupChoice::Prefer, r.is_global, order.iter().position(|g| *g == r.group).unwrap_or(usize::MAX)));
+        rules.sort_by_cached_key(|r| (r.choice != GroupChoice::Prefer, r.is_global, order.iter().position(|g| *g == r.group).unwrap_or(usize::MAX), NameKey::new(&r.group)));
         Ok(rules)
     }
     /// `groups` are preferred groups, best first.
@@ -219,16 +226,28 @@ impl Vendetta {
         }
         Ok(bookmarks)
     }
-    pub fn add_bookmark(&self, tracker: String, bookmark: Bookmark) -> Result<()> {
-        let (tracker, item) = self.resolve_item(tracker, bookmark.item);
+    /// Adds or removes the bookmarks of chapters.
+    pub fn set_bookmarks(&self, tracker: String, item: SeriesItem, chapters: Vec<NamedChapter>, is_on: bool) -> Result<()> {
+        let (tracker, item) = self.resolve_item(tracker, item);
         let _action = begin_action()?;
-        self.store.add_bookmark(&tracker, &Bookmark { item: self.with_original_details(&tracker, item)?, added_at: now(), ..bookmark })
+        if !is_on {
+            return chapters.iter().try_for_each(|c| self.store.remove_bookmark(&tracker, &item.id, &c.id));
+        }
+        let item = self.with_original_details(&tracker, item)?;
+        chapters.into_iter().try_for_each(|c| self.store.add_bookmark(&tracker, &Bookmark { item: item.clone(), chapter: c.id, name: c.name, added_at: now() }))
     }
     pub fn remove_bookmark(&self, tracker: String, series: String, chapter: String) -> Result<Arc<Undo>> {
         let (tracker, series) = self.resolve_series(tracker, series);
         let action = begin_action()?;
         self.store.remove_bookmark(&tracker, &series, &chapter)?;
         Ok(Undo::for_action(&action, t::undo::BOOKMARK_REMOVED.get()))
+    }
+}
+
+#[cfg(test)]
+impl Vendetta {
+    pub fn add_bookmark(&self, tracker: String, bookmark: Bookmark) -> Result<()> {
+        self.set_bookmarks(tracker, bookmark.item, vec![NamedChapter { id: bookmark.chapter, name: bookmark.name }], true)
     }
 }
 
@@ -259,6 +278,7 @@ fn add_linked_series(numbers: &HashMap<(String, String), i64>, set: &mut HashSet
 }
 
 impl Vendetta {
+    /// `renamed` is the category that gets the name, which may only change its own case.
     /// Renames the category, also in the settings that refer to it by name: filters, orders and the category for new series.
     pub(crate) fn rename_category_everywhere(&self, tracker: &str, name: &str, to: &str) -> Result<()> {
         if !self.store.rename_category(tracker, name, to)? {
@@ -410,9 +430,15 @@ mod tests {
         // This series is in the library already.
         add("a");
         assert_eq!(shelf(), [("Soon".to_owned(), vec!["b".to_owned(), "c".to_owned()])]);
-        // Renaming to a used or an empty name changes nothing.
         core.add_category(t(), "Other".into()).unwrap();
-        core.rename_category(t(), "Soon".into(), "Other".into()).unwrap();
+        let is_used = |result: Result<()>, name: &str| assert_eq!(result.unwrap_err().to_string(), format!("The name “{name}” is already used"));
+        is_used(core.rename_category(t(), "Soon".into(), " Other ".into()), "Other");
+        is_used(core.add_category(t(), " Soon ".into()), "Soon");
+        is_used(core.add_category(t(), "so on".into()), "Soon");
+        is_used(core.rename_category(t(), "Other".into(), "SOON".into()), "Soon");
+        core.rename_category(t(), "Other".into(), "other".into()).unwrap();
+        core.rename_category(t(), "other".into(), "Other".into()).unwrap();
+        core.rename_category(t(), "Soon".into(), "Soon ".into()).unwrap();
         core.rename_category(t(), "Soon".into(), " ".into()).unwrap();
         core.undo(add("d").unwrap()).unwrap();
         assert_eq!(shelf()[0].1, ["b", "c"], "undo removes it from the category, too");

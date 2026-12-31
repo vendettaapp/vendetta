@@ -4,7 +4,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::all_sources::BUILT_IN;
 use crate::library::text_search::parse_number;
-use crate::library::{Tracking, TrackingStatus, changed_value};
+use crate::library::{LibraryEntry, Tracking, TrackingStatus, changed_value};
+use crate::series::chapter_numbers::is_date_number;
+use crate::series::chapter_tiles::number_as_date;
 use crate::t;
 use crate::{Result, TrackingOptions, Vendetta};
 
@@ -53,6 +55,8 @@ pub struct TrackingDetails {
     pub first_chapter: u32,
     /// The difference between the tracker's and the source's chapter numbers. `None` in the built-in library, where the source is the tracker.
     pub chapter_offset: Option<i32>,
+    /// The last read date, or "None", if the numbers of the chapters are dates. The tracker doesn't get them, and nobody can count on from one.
+    pub last_read_date: Option<String>,
 }
 
 impl Tracking {
@@ -148,8 +152,16 @@ impl Vendetta {
         let owner_options = options(&owner).unwrap_or_default();
         // Status and score use the format of the displayed library, and the other fields those that the owning tracker supports.
         let shown = options(&tracker).unwrap_or_default();
+        // A number that the tracker does have can be changed.
+        let has_dates = |e: &LibraryEntry| match &e.tracking.chapter {
+            Some(chapter) => is_date_number(Some(chapter)),
+            None => e.last_read_date.is_some() || is_date_number(e.item.chapter.as_deref()),
+        };
+        let last_read_date = self.store.entry(&owner, &series)?.filter(has_dates)
+            .map(|e| e.last_read_chapter().and_then(|read| number_as_date(read)).unwrap_or_else(|| t::library::NONE.get().to_owned()));
         Ok(TrackingDetails {
             options: TrackingOptions { statuses: shown.statuses, score: shown.score, volumes: shown.volumes, ..owner_options },
+            last_read_date,
             first_chapter: series_options.first_chapter,
             chapter_offset: (owner != BUILT_IN).then_some(series_options.chapter_offset),
             tracker_name: trackers.iter().find(|t| t.id == owner).map(|t| t.display_name().to_owned()).unwrap_or_default(),
@@ -177,15 +189,27 @@ impl Vendetta {
         }
         Ok(lists)
     }
-    /// Removes the volume if the tracker has none. If the user `moves_on` to a later volume where the numbers start again, the tracker keeps the higher
-    /// chapter of `existing` until a number is higher, because progress must never go down by itself.
-    pub(crate) fn without_unsupported_volume(&self, tracker: &str, existing: Option<&Tracking>, moves_on: bool, tracking: Tracking) -> Tracking {
-        // The library on this device has volumes, although they can't be edited there.
-        if tracker == BUILT_IN || self.manifest(tracker).ok().and_then(|m| m.tracking).is_none_or(|options| options.volumes) {
-            return tracking;
+    /// Whether the tracker stores the volume. The library on this device only does so for itself, and other trackers can be linked to it.
+    pub(crate) fn has_volumes(&self, tracker: &str) -> bool {
+        tracker != BUILT_IN && self.manifest(tracker).ok().and_then(|m| m.tracking).is_none_or(|options| options.volumes)
+    }
+    /// Keeps the progress of `existing` if the new one is a date, and removes the volume if the tracker has none. In a later volume where the
+    /// numbers start again, the tracker keeps the higher chapter of `existing` until a number is higher, because progress must never go down by
+    /// itself. A tracker with volumes only does so if its numbers count on. Nothing is kept there if the user edited it (`is_by_hand`).
+    pub(crate) fn without_unsupported_progress(&self, (tracker, series): (&str, &str), existing: Option<&Tracking>, tracking: Tracking, is_by_hand: bool) -> Result<Tracking> {
+        // The library on this device has volumes, although they can't be edited there. It only compares numbers, so dates work as well.
+        if tracker == BUILT_IN {
+            return Ok(tracking);
         }
-        let kept = existing.filter(|e| moves_on && e.has_higher_chapter(&tracking));
-        Tracking { volume: None, chapter: kept.map_or(tracking.chapter, |e| e.chapter.clone()), ..tracking }
+        let tracking = tracking.without_date_number(existing);
+        let higher = existing.filter(|e| tracking.is_in_later_volume(None) && e.has_higher_chapter(&tracking));
+        if !self.has_volumes(tracker) {
+            return Ok(Tracking { volume: None, chapter: higher.map_or(tracking.chapter, |e| e.chapter.clone()), ..tracking });
+        }
+        Ok(match higher {
+            Some(e) if !is_by_hand && self.counts_on(tracker, series, e)? => Tracking { chapter: e.chapter.clone(), volume: e.volume.clone(), ..tracking },
+            _ => tracking,
+        })
     }
     /// Adds the dates that follow from a status change, and removes fields that the tracker doesn't support.
     pub(crate) fn with_status_dates(&self, (tracker, series): (&str, &str), before: Option<&Tracking>, tracking: Tracking) -> Result<Tracking> {

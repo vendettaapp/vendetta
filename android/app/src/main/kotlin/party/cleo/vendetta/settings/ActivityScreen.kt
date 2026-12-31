@@ -30,6 +30,7 @@ import party.cleo.vendetta.components.SeriesLine
 import party.cleo.vendetta.core.RefusedChange
 import party.cleo.vendetta.core.SilentSeries
 import party.cleo.vendetta.core.SyncActivity
+import party.cleo.vendetta.core.Tracker
 import party.cleo.vendetta.design.ConfirmDialog
 import party.cleo.vendetta.design.Fonts
 import party.cleo.vendetta.design.FormRowLayout
@@ -41,7 +42,7 @@ import party.cleo.vendetta.design.group
 import party.cleo.vendetta.design.palette
 import party.cleo.vendetta.design.semibold
 
-/** When trackers were reached, which changes they refused, and what checks in the background found. */
+/** When trackers were reached, and which changes they refused. */
 // parity: settings.activity
 @Composable
 fun ActivityScreen() {
@@ -74,10 +75,7 @@ fun ActivityScreen() {
                     row { FormRowLayout(onClick = { selected = change }) { SeriesLine(change.cover, change.title, "${change.text}\n${change.trackerName}: ${change.reason}", Modifier.weight(1f), lines = 4) } }
                 }
             }
-            group(T.activity.checks, T.activity.noChecks.takeIf { shown.checks.isEmpty() }) {
-                shown.checks.forEach { check -> row { Lines(check.trackerName, Dates.age(check.checkedAt * 1000), check.problem?.let(::listOf) ?: check.found.ifEmpty { listOf(T.activity.nothingNew) }) } }
-                if (AppSettings.options.notifiesNewChapters) row { LinkRow(T.activity.silent) { perform.open(Place.Own { SilentSeriesScreen() }) } }
-            }
+            group { row { LinkRow(T.activity.lastChecks) { perform.open(Place.Own { LastChecksScreen() }) } } }
         }
     }
     selected?.let { change ->
@@ -100,6 +98,28 @@ fun ActivityScreen() {
     }
 }
 
+/** What checks in the background found, and when the next one can come. */
+// parity: settings.last-checks
+@Composable
+fun LastChecksScreen() {
+    val app = app
+    /** Null while it loads. */
+    var activity by remember { mutableStateOf<SyncActivity?>(null) }
+    var nextCheck by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(Unit) {
+        nextCheck = Notifications.nextCheck()
+        failure { activity = app.runInBackground { syncActivity() } }?.tell()
+    }
+    Screen(T.activity.lastChecks) { padding ->
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = padding + PaddingValues(bottom = 24.dp)) {
+            val shown = activity ?: return@LazyColumn
+            val next = nextCheck?.let { T.activity.nextCheck(Dates.time(it)) }
+            val note = if (shown.needsChecks) listOfNotNull(T.activity.noChecks.takeIf { shown.checks.isEmpty() }, next).joinToString("\n\n") else T.activity.checksOff
+            group(footer = note) { shown.checks.forEach { check -> row { Lines(check.trackerName, Dates.age(check.checkedAt * 1000), check.lines) } } }
+        }
+    }
+}
+
 @Composable
 private fun Lines(title: String, time: String?, lines: List<String>) = FormRowLayout {
     Column(Modifier.weight(1f), Arrangement.spacedBy(Sizes.lines)) {
@@ -112,19 +132,20 @@ private fun Lines(title: String, time: String?, lines: List<String>) = FormRowLa
 }
 
 /** Those of which no notification comes, by the reason. */
+// parity: settings.silent-series
 @Composable
-private fun SilentSeriesScreen() {
+fun SilentSeriesScreen(tracker: Tracker) {
     val app = app
     val perform = LocalActionHandler.current
     var groups by remember { mutableStateOf<List<SilentSeries>?>(null) }
-    LaunchedEffect(Unit) { failure { groups = app.runInBackground { silentSeries(app.tracker.id) } }?.tell() }
+    LaunchedEffect(Unit) { failure { groups = app.runInBackground { silentSeries(tracker.id) } }?.tell() }
     Screen(T.activity.silent) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding + PaddingValues(bottom = 24.dp)) {
             val shown = groups ?: return@LazyColumn
             shown.forEach { same ->
                 group(same.reason) { same.items.forEach { item -> row { FormRowLayout(onClick = { perform.series(item) }) { SeriesLine(item.cover, item.title, "", Modifier.weight(1f), item.mature) } } } }
             }
-            group(footer = T.activity.silentText) {}
+            group(footer = if (shown.isEmpty()) T.activity.silentNone else T.activity.silentText) {}
         }
     }
 }

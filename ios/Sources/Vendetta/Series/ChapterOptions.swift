@@ -15,21 +15,25 @@ struct ChapterOptionsSheet: View {
     var body: some View {
         @Bindable var settings = settings
         let groups = Dictionary(grouping: (model.chapters ?? []).flatMap { Set($0.uploads.flatMap(\.groups).map(\.name)) }, by: \.self).mapValues(\.count)
+        let found = findChapter(chapters: model.chapters ?? [], text: wanted)
         NavigationStack {
             ThemedList {
                 SwiftUI.Section {
                     HStack {
-                        TextField(T.chapterOptions.goToChapter, text: $wanted, prompt: Text(T.chapterOptions.goToChapterByNumber)).submitLabel(.go).onSubmit { found.map(open) }.autocorrectionDisabled()
-                        if !wanted.isEmpty { Button(T.chapterOptions.go) { found.map(open) }.fontWeight(.semibold).buttonStyle(.borderless).disabled(found == nil) }
+                        TextField(T.chapterOptions.goToChapter, text: $wanted, prompt: Text(T.chapterOptions.goToChapterByNumber)).submitLabel(.go).onSubmit { found.id.map(open) }.autocorrectionDisabled()
+                        if !wanted.isEmpty { Button(T.chapterOptions.go) { found.id.map(open) }.fontWeight(.semibold).buttonStyle(.borderless).disabled(found.id == nil) }
                     }
                     if let next = model.listed?.content.resume { Button(T.chapterOptions.goToWhereYouAre) { open(next.id) } }
+                } footer: {
+                    if let note = found.note { Text(note).muted() }
                 }
                 SwiftUI.Section {
                     if case .multiSelect(_, let title, let options, let canExclude) = chapterFilter() {
                         OptionChips(title: title, options: options, canExclude: canExclude, value: $model.options.chapterFilter)
                     }
                     Picker(T.library.sortBy2, selection: $model.options.chapterSort) { ForEach(ChapterSort.allCases, id: \.self) { Text(Texts.observed($0.label())).tag($0) } }
-                    if model.listed?.content.hasVolumes == true, model.options.chapterSort == .number { Toggle(T.chapterOptions.groupByVolume, isOn: $model.options.groupsByVolume) }
+                    Picker(T.lists.layout, selection: $model.options.layout) { ForEach(ChapterLayout.allCases, id: \.self) { Text(Texts.observed($0.label())).tag($0) } }
+                    if model.listed?.content.hasVolumes == true, model.options.chapterSort != .date { Toggle(T.chapterOptions.groupByVolume, isOn: $model.options.groupsByVolume) }
                     if model.listed?.content.hasIgnoredGaps == true { Button(T.chapterOptions.showIgnoredGaps, action: model.resetIgnoredGaps) }
                     if model.options != settings.options.chapterList {
                         Button(T.chapterOptions.useForAll) {
@@ -40,9 +44,9 @@ struct ChapterOptionsSheet: View {
                         }
                     }
                 } header: {
-                    Text(T.chapterOptions.thisSeries)
+                    Text(T.chapterOptions.thisSeries).muted()
                 } footer: {
-                    Text(T.chapterOptions.filterText)
+                    Text(T.chapterOptions.filterText).muted()
                 }
                 SwiftUI.Section(T.chapterOptions.allSeries) {
                     Toggle(T.chapterOptions.markMissingChapters, isOn: $settings.options.showsMissingChapters)
@@ -50,7 +54,7 @@ struct ChapterOptionsSheet: View {
                 }
                 if !groups.isEmpty {
                     SwiftUI.Section {
-                        ForEach(groups.keys.sorted { (groups[$0]!, $1) > (groups[$1]!, $0) }, id: \.self) { group in
+                        ForEach(idsByName(names: groups.keys.reduce(into: [:]) { $0[$1] = $1 }).sorted { groups[$0]! > groups[$1]! }, id: \.self) { group in
                             Picker(selection: Binding(get: { groupSetting(rules: rules, group: group) }, set: { set($0, for: group) })) {
                                 Text(T.chapterOptions.show).tag(GroupSetting.show)
                                 SwiftUI.Section(T.chapterOptions.thisSeries) {
@@ -67,9 +71,9 @@ struct ChapterOptionsSheet: View {
                             }
                         }
                     } header: {
-                        Text(T.chapterOptions.groups)
+                        Text(T.chapterOptions.groups).muted()
                     } footer: {
-                        Text(T.chapterOptions.chaptersThatOnlyHiddenGroups)
+                        Text(T.chapterOptions.chaptersThatOnlyHiddenGroups).muted()
                     }
                 }
             }
@@ -82,7 +86,6 @@ struct ChapterOptionsSheet: View {
         .onAppear(perform: load)
     }
 
-    private var found: String? { findChapter(chapters: model.chapters ?? [], text: wanted) }
     private func open(_ chapter: String) {
         dismiss()
         Task {

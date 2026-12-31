@@ -102,7 +102,7 @@ actor ImageLoader {
                 kCGImageSourceShouldCacheImmediately: true,
                 kCGImageSourceThumbnailMaxPixelSize: pixels,
             ]
-            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil), (try? source.checkSize()) != nil,
                   let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
             else { throw URLError(.cannotDecodeContentData) }
             return UIImage(cgImage: image)

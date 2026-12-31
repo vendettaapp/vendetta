@@ -26,10 +26,11 @@ pub struct PageMarks {
 #[uniffi::export]
 impl Vendetta {
     /// `page_count` is the page count of the chapter. Marks for another page count belong to another version and are ignored.
+    /// It is 0 while the pages are still being found. Such marks count for the chapter with all of its pages, too.
     pub fn page_marks(&self, tracker: String, series: String, chapter: String, page_count: u32) -> Result<PageMarks> {
         let (tracker, series) = self.resolve_series(tracker, series);
         let mut marks = PageMarks::default();
-        for row in self.store.page_marks(&tracker, &series, &chapter)?.into_iter().filter(|r| r.pages == page_count) {
+        for row in self.store.page_marks(&tracker, &series, &chapter)?.into_iter().filter(|r| [0, page_count].contains(&r.pages)) {
             match row.mark {
                 PageMark::Skipped => marks.skipped.push(row.page),
                 PageMark::Unpaired => marks.unpaired.push(row.page),
@@ -68,5 +69,7 @@ mod tests {
         assert_eq!(marks(&to, "c1", 20), PageMarks { skipped: vec![19], unpaired: vec![0, 3] });
         mark(&to, 21, &[3], PageMark::Skipped, true);
         assert_eq!((marks(&to, "c1", 20), marks(&to, "c1", 21).skipped), (PageMarks::default(), vec![3]), "only the marks of the last version are stored");
+        mark(&to, 0, &[5, 6], PageMark::Skipped, true);
+        assert_eq!((marks(&to, "c1", 0).skipped, marks(&to, "c1", 21).skipped), (vec![5, 6], vec![3, 5, 6]), "from before all pages were found");
     }
 }

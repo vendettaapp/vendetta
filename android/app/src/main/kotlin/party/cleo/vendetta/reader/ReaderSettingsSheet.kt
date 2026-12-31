@@ -12,11 +12,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import party.cleo.vendetta.app.Place
 import party.cleo.vendetta.app.Route
 import party.cleo.vendetta.app.Stack
 import party.cleo.vendetta.app.T
 import party.cleo.vendetta.app.Texts
+import party.cleo.vendetta.app.failure
+import party.cleo.vendetta.app.tell
 import party.cleo.vendetta.components.rememberChoice
 import party.cleo.vendetta.core.ReaderScope
 import party.cleo.vendetta.core.ReaderSettingsPage
@@ -28,6 +31,7 @@ import party.cleo.vendetta.design.SheetBar
 import party.cleo.vendetta.design.Sizes
 import party.cleo.vendetta.settings.FadingForSlider
 import party.cleo.vendetta.settings.FormKind
+import party.cleo.vendetta.settings.LocalCropByHand
 import party.cleo.vendetta.settings.LocalSliderPreview
 import party.cleo.vendetta.settings.SliderPreview
 import party.cleo.vendetta.settings.form
@@ -41,7 +45,13 @@ fun ReaderSettingsSheet(model: ReaderModel, onClosed: () -> Unit) {
     val opacity by preview.opacity()
     Sheet(onClosed, isHalf = true, opacity = { opacity }) { close ->
         val routes = remember { mutableStateListOf(Route(Place.Own { SettingsList(model, close) })) }
-        CompositionLocalProvider(LocalSliderPreview provides preview) {
+        val cropByHand: () -> Unit = remember {
+            {
+                close()
+                model.app.scope.launch { failure { model.startSeriesCrop() }?.tell() }
+            }
+        }
+        CompositionLocalProvider(LocalSliderPreview provides preview, LocalCropByHand provides cropByHand) {
             FadingForSlider(preview, { opacity }) { Stack(routes, close) { place -> (place as? Place.Own)?.content() } }
         }
     }
@@ -61,7 +71,7 @@ private fun SettingsList(model: ReaderModel, close: () -> Unit) = Column {
     }
     val allForm = FormKind.Reader(ReaderScope.All, model.mode, ReaderSettingsPage.QUICK, model.scope)
     val kindForm = model.seriesKind?.let { FormKind.Reader(ReaderScope.Kind(it), model.mode, ReaderSettingsPage.QUICK, model.scope) to Texts.observed(it.label()) }
-    val seriesForm = FormKind.Reader(model.scope, model.defaultMode, ReaderSettingsPage.QUICK)
+    val seriesForm = FormKind.Reader(model.scope, model.defaultMode, ReaderSettingsPage.QUICK, model.scope)
     val selectedForm = if (showsAll) allForm else kindForm?.first?.takeIf { showsKind } ?: seriesForm
     val form = rememberForm(selectedForm)
     SheetBar(T.reader.reader, trailing = { BarTextButton(T.common.done, onClick = close) })

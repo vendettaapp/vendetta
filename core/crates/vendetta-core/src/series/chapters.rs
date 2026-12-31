@@ -11,6 +11,7 @@ use crate::demo::nameless;
 use crate::all_sources::listed_ids::{ListedIds, with_listed_ids};
 use crate::library::text_search::parse_number;
 use crate::series::chapter_numbers::{correct_numbers, mark_ignored_gaps};
+use crate::series::chapter_tiles::number_as_date;
 use crate::model::{ChapterSet, Choice, Component, Page, PageRef, Section, SeriesPage, Stat, TextLayout, TextSet};
 use crate::sources::file_names::{split_marked_number, trim_separators};
 use crate::t;
@@ -92,6 +93,13 @@ pub(crate) struct Uploads {
     pub implausible_number: Option<f64>,
 }
 
+/// A chapter of a list, for actions that need no more of it.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct NamedChapter {
+    pub id: String,
+    pub name: String,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, uniffi::Record)]
 pub struct Chapter {
     /// Created from the number, volume or title, so that it stays the same when other groups upload the chapter.
@@ -123,6 +131,10 @@ pub struct Chapter {
     #[serde(default)]
     #[uniffi(default = false)]
     pub follows_ignored_gap: bool,
+    /// Every linked source that has the chapter only opens it for money or later, and it isn't downloaded.
+    #[serde(default)]
+    #[uniffi(default = false)]
+    pub is_locked: bool,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -205,7 +217,7 @@ impl Vendetta {
     }
     /// Groups the uploads into chapters. If chapter ids were created differently before, the data stored under the old ids is moved to the
     /// new ones.
-    fn group_and_migrate(&self, tracker: &str, series: &str, list: Uploads) -> Result<Vec<Chapter>> {
+    pub(crate) fn group_and_migrate(&self, tracker: &str, series: &str, list: Uploads) -> Result<Vec<Chapter>> {
         let (restarts, is_from_source, implausible_number) = (list.volumes_restart, list.of_source, list.implausible_number);
         let mut chapters = group_uploads(list);
         let old_ids = |c: &Chapter| {
@@ -226,13 +238,18 @@ impl Vendetta {
         if !changed_ids.is_empty() {
             self.move_download_folders(self.store.rename_chapters(tracker, series, &changed_ids)?);
         }
+        self.number_chapters(tracker, series, &mut chapters, (implausible_number, restarts, is_from_source))?;
+        Ok(chapters)
+    }
+    /// Applies what the user has set for the numbers of a series. The rest of the arguments are those of the list.
+    pub(crate) fn number_chapters(&self, tracker: &str, series: &str, chapters: &mut Vec<Chapter>, (implausible_number, restarts, is_from_source): (Option<f64>, bool, bool)) -> Result<()> {
         let options = self.store.series_options(tracker, series)?;
-        correct_numbers(&mut chapters, &options, implausible_number, restarts);
+        correct_numbers(chapters, &options, implausible_number, restarts);
         if is_from_source {
             chapters.iter_mut().for_each(|c| c.apply_offset(options.chapter_offset));
         }
-        mark_ignored_gaps(&mut chapters, &options);
-        Ok(chapters)
+        mark_ignored_gaps(chapters, &options);
+        Ok(())
     }
 
     /// Adds the chapter list of the linked source to a series page of a tracker without chapter lists. `requested` is the tracker and id that
@@ -334,7 +351,7 @@ impl Chapter {
     pub(crate) fn set_name(&mut self) {
         (self.name, self.subtitle) = match (&self.volume, &self.number) {
             (Some(volume), Some(number)) => (t::chapters::volume_chapter(number, volume), self.title.clone()),
-            (None, Some(number)) => (t::chapters::chapter(number), self.title.clone()),
+            (None, Some(number)) => (number_as_date(number).unwrap_or_else(|| t::chapters::chapter(number)), self.title.clone()),
             (Some(volume), None) => (t::chapters::volume(volume), self.title.clone()),
             (None, None) => (self.title.clone().unwrap_or_else(|| t::chapters::ONESHOT.get().to_owned()), None),
         };
@@ -390,6 +407,16 @@ mod tests {
         let chapter_7 = group_uploads(serde_json::from_value(list).unwrap()).remove(1);
         assert_eq!((chapter_7.id.as_str(), chapter_7.title.as_deref()), ("c7", Some("Rain")));
         assert_eq!(chapter_7.released_at.as_deref(), Some("2025-03-01T00:00:00Z"));
+    }
+
+    #[test]
+    fn numbers_that_are_dates_are_named_as_dates() {
+        let names = |numbers: &[&str]| numbers.iter().map(|n| {
+            let mut chapter = Chapter { number: Some((*n).into()), ..Default::default() };
+            chapter.set_name();
+            chapter.name
+        }).collect::<Vec<_>>();
+        assert_eq!(names(&["20261029", "20261340", "12"]), ["2026-10-29", "Chapter 20261340", "Chapter 12"]);
     }
 
     #[test]

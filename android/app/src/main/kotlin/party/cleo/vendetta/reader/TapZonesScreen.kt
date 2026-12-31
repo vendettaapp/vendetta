@@ -31,6 +31,7 @@ import party.cleo.vendetta.core.CoreException
 import party.cleo.vendetta.core.InputAction
 import party.cleo.vendetta.core.TapZoneGrid
 import party.cleo.vendetta.design.ButtonRow
+import party.cleo.vendetta.design.ConfirmDialog
 import party.cleo.vendetta.design.ErrorDialog
 import party.cleo.vendetta.design.Fonts
 import party.cleo.vendetta.design.Menu
@@ -52,6 +53,7 @@ private val HEIGHT = 440.dp
 fun TapZonesScreen(isStrip: Boolean) {
     val app = app
     var error by remember { mutableStateOf<CoreException?>(null) }
+    var isResetting by remember { mutableStateOf(false) }
     val grid = remember(AppSettings.revision) { app.core.logErrors { tapZoneGrid(isStrip) } }
     fun set(zones: List<InputAction>?) {
         try { app.core.setTapZoneGrid(isStrip, zones) } catch (e: CoreException) { error = e }
@@ -62,9 +64,10 @@ fun TapZonesScreen(isStrip: Boolean) {
             if (grid != null) group(footer = T.settings.eachPartOfTheScreen) {
                 row { Box(Modifier.fillMaxWidth().padding(vertical = 18.dp), Alignment.Center) { ScreenWithZones(grid, ::set) } }
             }
-            group { row { ButtonRow(T.settings.resetZones, destructive = true) { set(null) } } }
+            group { row { ButtonRow(T.settings.resetZones, destructive = true) { isResetting = true } } }
         }
     }
+    if (isResetting) ConfirmDialog(T.settings.resetZones, button = T.common.reset, onClosed = { isResetting = false }) { set(null) }
     ErrorDialog(error) { error = null }
 }
 

@@ -6,6 +6,8 @@ struct ReaderChapterList: View {
     let model: ReaderModel
     @State private var text = ""
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.palette) private var palette
+    @Environment(\.verticalBarEdge) private var verticalBarEdge
 
     var body: some View {
         NavigationStack {
@@ -30,9 +32,11 @@ struct ReaderChapterList: View {
                         .contentShape(.rect)
                     }
                     .foregroundStyle(.primary)
+                    // The box of a row would end before the sheet does.
+                    .listRowBackground(verticalBarEdge == nil ? palette.group : .clear)
                 }
                 .listStyle(.plain)
-                .onAppear { proxy.scrollTo(model.current.id, anchor: .center) }
+                .opens(at: model.current.id, proxy)
             }
             .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: T.reader.findAChapter)
             .autocorrectionDisabled()

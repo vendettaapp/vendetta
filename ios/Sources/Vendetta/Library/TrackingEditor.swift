@@ -81,13 +81,17 @@ struct TrackingEditor: View {
             ThemedForm {
                 SwiftUI.Section {
                     Picker(T.library.status, selection: Binding(get: { edited.status }, set: choose)) { ForEach(options.statuses, id: \.self) { Text(Texts.observed($0.label())) } }
-                    field(T.library.lastChapterRead, text: $chapter, hint: item.chapter)
-                    chapterStepper
+                    if let date = sheet?.lastReadDate {
+                        LabeledContent(T.library.lastChapterRead, value: date)
+                    } else {
+                        field(T.library.lastChapterRead, text: $chapter, hint: chapterTotal(latest: item.chapter, volumes: nil))
+                        chapterStepper
+                    }
                     if options.volumes { field(T.library.volume, text: $volume, hint: nil) }
                     if let scale = options.score {
                         Picker(T.library.score, selection: $edited.score) {
                             Text(T.library.noScore).tag(Double?.none)
-                            ForEach(scale.options(including: original.score), id: \.self) { Text(score($0)).tag(Double?.some($0)) }
+                            ForEach(scale.choices(current: original.score), id: \.self) { Text(score($0)).tag(Double?.some($0)) }
                         }
                     }
                 }
@@ -156,7 +160,7 @@ struct TrackingEditor: View {
                 if keeps.contains(.private) { Toggle(T.library.private, isOn: $edited.isPrivate) }
                 if keeps.contains(.note) { TextField(T.library.noteOn(tracker: sheet.trackerName), text: $note, axis: .vertical).lineLimit(3...) }
             } footer: {
-                if keeps.contains(.note), sheet.options.openNotes { Text(T.library.notesAreOpen(tracker: sheet.trackerName)) }
+                if keeps.contains(.note), sheet.options.openNotes { Text(T.library.notesAreOpen(tracker: sheet.trackerName)).muted() }
             }
         }
     }
@@ -167,7 +171,7 @@ struct TrackingEditor: View {
             field(T.library.startedAtChapter, text: $firstChapter, hint: nil, keyboard: .numberPad)
             if sheet.chapterOffset != nil { field(T.library.addToNumbers, text: $chapterOffsetText, hint: nil, keyboard: .numbersAndPunctuation) }
         } footer: {
-            Text(Texts.joinSentences(T.library.earlierChaptersDontCount, sheet.chapterOffset == nil ? nil : VendettaCore.chapterOffsetText(ahead: parsedChapterOffset)))
+            Text(Texts.joinSentences(T.library.earlierChaptersDontCount, sheet.chapterOffset == nil ? nil : chapterOffsetInputText(offset: chapterOffsetText))).muted()
         }
     }
 
@@ -175,10 +179,10 @@ struct TrackingEditor: View {
     // parity: library.steps
     private var chapterStepper: some View {
         HStack(spacing: 10) {
-            step("minus", T.library.oneLess, -1).disabled(label(chapter) == nil)
+            step("minus", T.library.oneLess, -1).disabled(parseChapterInput(text: chapter) == nil)
             step("plus", T.library.oneMore, 1)
             Spacer(minLength: 0)
-            if let newest = item.chapter { Button(T.library.newest(number: newest)) { chapter = newest }.buttonStyle(.bordered).disabled(label(chapter) == newest) }
+            if let newest = item.chapter { Button(T.library.newest(number: chapterNumberText(number: newest, volumes: nil))) { chapter = newest }.buttonStyle(.bordered).disabled(parseChapterInput(text: chapter) == newest) }
         }
         .font(.subheadline.weight(.medium)).monospacedDigit()
         // Otherwise the line below begins under the last button.
@@ -202,27 +206,11 @@ struct TrackingEditor: View {
         }
     }
 
-    /// Keyboards in many regions type a comma.
-    private func label(_ text: String) -> String? {
-        let text = text.trimmingCharacters(in: .whitespaces).replacing(",", with: ".")
-        return text.isEmpty ? nil : text
-    }
-
-    private var parsedChapterOffset: Int32 { Int32(chapterOffsetText.trimmingCharacters(in: .whitespaces)) ?? 0 }
-    private var editedTracking: Tracking {
-        var result = edited
-        result.chapter = label(chapter)
-        result.volume = result.chapter == nil ? nil : label(volume)
-        result.rereads = UInt32(rereads.trimmingCharacters(in: .whitespaces)).flatMap { $0 > 0 ? $0 : nil }
-        // One that wasn't touched stays as it is, with the empty lines that it may have.
-        if note != original.note ?? "" { result.note = Optional(note.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 } }
-        return result
-    }
+    private var editedTracking: Tracking { edited.withInput(input: TrackingInput(chapter: chapter, volume: volume, rereads: rereads, note: note)) }
 
     private func finish(_ tracking: Tracking?) {
-        let (first, by) = (UInt32(firstChapter.trimmingCharacters(in: .whitespaces)) ?? 0, parsedChapterOffset)
-        if tracking != nil, let sheet, first != sheet.firstChapter || by != sheet.chapterOffset ?? 0 {
-            app.core.showErrors { try $0.setChapterOffset(tracker: tracker, series: item.id, first: first, ahead: by) }
+        if tracking != nil, let new = sheet?.changedCounting(firstChapter: firstChapter, offset: chapterOffsetText) {
+            app.core.showErrors { try $0.setChapterOffset(tracker: tracker, series: item.id, first: new.firstChapter, ahead: new.offset) }
             app.linksChanged()
             // What counts as read and as new goes by it.
             app.librariesChanged()
@@ -274,7 +262,7 @@ private struct TrackerListsSheet: View {
                         HStack {
                             Text(list).foregroundStyle(palette.text)
                             Spacer()
-                            Image(systemName: isIn ? "checkmark.circle.fill" : "circle").foregroundStyle(isIn ? palette.primary : palette.muted.opacity(0.5))
+                            Image(systemName: isIn ? "checkmark.circle.fill" : "circle").foregroundStyle(isIn ? palette.mark : palette.muted.opacity(0.5))
                         }
                         .contentShape(.rect)
                     }
@@ -282,7 +270,7 @@ private struct TrackerListsSheet: View {
                     .accessibilityAddTraits(isIn ? .isSelected : [])
                 }
                 Button(T.library.newList, systemImage: "plus") { isNaming = true }
-            } footer: { Text(T.library.listsText(tracker: sheet.trackerName)) }
+            } footer: { Text(T.library.listsText(tracker: sheet.trackerName)).muted() }
         }
         .navigationTitle(T.library.lists)
         .navigationBarTitleDisplayMode(.inline)

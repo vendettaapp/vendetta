@@ -11,6 +11,7 @@ import android.graphics.PixelFormat
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -82,6 +83,7 @@ object TouchIndicators {
         LaunchedEffect(view) {
             val window = generateSequence(view.parent) { it.parent }.filterIsInstance<DialogWindowProvider>().firstOrNull()?.window ?: return@LaunchedEffect
             // Otherwise Android 11 paints the bar of the system black above it.
+            FrameMeter.add(window.decorView)
             window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
             @Suppress("DEPRECATION") window.statusBarColor = Color.TRANSPARENT
             // The page behind it would turn into dots.
@@ -107,14 +109,28 @@ object TouchLog {
     }
     private val touches = mutableMapOf<Pair<View, Int>, Touch>()
 
-    fun screenOpened(title: String) = writeLogDetail(LogOption.INTERFACE, LogArea.APP, "Screen", " “$title”")
+    /** The title of the last one that opened. */
+    var screen: String? = null
+        private set
+    /** What was last touched, and when in uptime. */
+    var lastTouch: Pair<String?, Long>? = null
+        private set
+
+    fun screenOpened(title: String) {
+        screen = title
+        writeLogDetail(LogOption.INTERFACE, LogArea.APP, "Screen", " “$title”")
+    }
 
     fun down(root: View, finger: Int, x: Float, y: Float) {
         // What is tapped can be gone once the finger is.
-        if (isRecording(LogOption.INTERFACE)) touches[root to finger] = Touch(x, y, label(root, Offset(x, y)))
+        if (!isRecording(LogOption.INTERFACE) && !isRecording(LogOption.FRAMES)) return
+        val label = label(root, Offset(x, y))
+        lastTouch = label to SystemClock.uptimeMillis()
+        touches[root to finger] = Touch(x, y, label)
     }
     fun move(root: View, finger: Int, x: Float, y: Float) {
         val touch = touches[root to finger] ?: return
+        lastTouch = touch.label to SystemClock.uptimeMillis()
         touch.x = x
         touch.y = y
     }

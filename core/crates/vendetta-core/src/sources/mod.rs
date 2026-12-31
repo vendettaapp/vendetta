@@ -5,15 +5,19 @@ pub(crate) mod catalog;
 mod chapter_export;
 pub(crate) mod chapter_lists;
 pub(crate) mod chapter_matching;
+mod chapter_order;
+mod comic_archives;
 pub(crate) mod extension_updates;
 pub(crate) mod extensions;
 pub(crate) mod file_names;
 pub(crate) mod kavita;
 pub(crate) mod komga;
 pub(crate) mod local_files;
+pub(crate) mod locked_chapters;
 pub(crate) mod migration;
 pub(crate) mod moved_pages;
 pub(crate) mod problems;
+pub(crate) mod health;
 pub(crate) mod progress;
 pub(crate) mod search;
 pub(crate) mod servers;
@@ -94,13 +98,46 @@ pub trait SourceProvider: Send + Sync {
     async fn fetch_progress(&self, _link: &SourceLink) -> Result<HashMap<String, RemoteProgress>> {
         Ok(HashMap::new())
     }
+    /// The progress of one chapter, if it was ever opened.
+    async fn fetch_chapter_progress(&self, link: &SourceLink, chapter: &SourceChapter) -> Result<Option<RemoteProgress>> {
+        Ok(self.fetch_progress(link).await?.remove(&chapter.id))
+    }
     async fn save_progress(&self, _link: &SourceLink, _chapter: &SourceChapter, _progress: &RemoteProgress) -> Result<()> {
+        Ok(())
+    }
+    /// Marks whole chapters as read or unread. Those that the server no longer has are skipped.
+    async fn mark_chapters(&self, _link: &SourceLink, _chapters: &[&SourceChapter], _is_read: bool) -> Result<()> {
         Ok(())
     }
 }
 
 fn extensions_unsupported() -> CoreError {
     CoreError::internal("this backend can't run extensions")
+}
+
+/// Why the user's settings hide all installed sources.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+#[serde(rename_all = "camelCase")]
+pub enum HiddenSources {
+    /// They are turned off, or their language isn't selected.
+    NotSelected,
+    /// They are for adults only.
+    Mature,
+}
+impl HiddenSources {
+    pub(crate) fn explanation(self) -> String {
+        match self {
+            Self::NotSelected => t::everything::SOURCES_ARE_NOT_SELECTED,
+            Self::Mature => t::everything::SOURCES_ARE_MATURE,
+        }.into()
+    }
+    /// The title of the button that opens the page where the user can change it.
+    pub(crate) fn button(self) -> String {
+        match self {
+            Self::NotSelected => t::sources::READING_SOURCES,
+            Self::Mature => t::settings::SETTINGS,
+        }.into()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, uniffi::Enum)]
@@ -265,7 +302,7 @@ impl Vendetta {
         let mut backends = vec![];
         for backend in SourceBackend::ALL {
             let is_available = match backend {
-                SourceBackend::Device => self.can_run_extensions(),
+                SourceBackend::Device => self.has_device_sources(),
                 SourceBackend::Server | SourceBackend::MediaServer => self.has_server(backend)?,
                 SourceBackend::LocalFiles => !self.store.local_series()?.is_empty(),
             };
@@ -342,9 +379,6 @@ impl Vendetta {
     /// The preferred one comes first.
     pub fn source_links(&self, tracker: String, series: String) -> Result<Vec<SourceLink>> {
         let (owner, owner_series) = self.resolve_series(tracker.clone(), series.clone());
-        if self.demo {
-            return Ok(vec![self.demo_link(&owner, &owner_series)?]);
-        }
         let mut links = self.store.source_links(&owner, &owner_series)?;
         if links.is_empty() && owner == BUILT_IN {
             links.push(self.original_link(&owner_series)?);
@@ -356,6 +390,9 @@ impl Vendetta {
                 let (owner, owner_series) = self.resolve_series(tracker.clone(), id);
                 links.extend(self.store.source_links(&owner, &owner_series)?);
             }
+        }
+        if links.is_empty() && self.demo {
+            links.push(self.demo_link(&owner, &owner_series)?);
         }
         Ok(links)
     }
@@ -372,11 +409,6 @@ impl Vendetta {
         self.store.retry_jobs(Some((&tracker, &series)))
     }
 
-    /// Newest first.
-    pub async fn fetch_source_chapters(&self, link: SourceLink, refresh: bool) -> Result<Vec<SourceChapter>> {
-        self.chapters_with_max_age(link, if refresh { chapter_lists::PREFERRED_SOURCE_MAX_AGE_SECONDS } else { CHAPTERS_MAX_AGE_SECONDS }).await
-    }
-
     /// Saves which chapter of the source the user has picked.
     pub fn choose_source_chapter(
         &self,
@@ -389,16 +421,6 @@ impl Vendetta {
         let (tracker, series) = self.resolve_series(tracker, series);
         let numbers = chapter.number.zip(picked.number).map(|(tracker, source)| ChapterChoice { tracker_chapter: tracker, source_chapter: source });
         self.store.save_chapter_match(&tracker, &series, &link, &chapter.id, &picked.id, numbers, now())
-    }
-
-    /// The urls of the page images: `http(s)`, or for `fetch_extension_image`.
-    pub async fn fetch_chapter_pages(&self, link: SourceLink, chapter: SourceChapter) -> Result<Vec<String>> {
-        let pages = self.provider(link.backend)?.fetch_pages(&link.source, &chapter).await?;
-        if pages.is_empty() {
-            let failed_source = FailedSource { backend: link.backend, id: link.source, name: link.source_name, site: None };
-            return Err(CoreError::Source { fault: SourceFault::NoPages, failed_source: Some(failed_source), reason: None });
-        }
-        Ok(pages)
     }
 
     /// The website of a chapter that is open in the reader: that of the source, or that of the tracker if the source has none. `found` is the
@@ -424,6 +446,9 @@ impl Vendetta {
                 return image;
             }
         }
+        if self.demo {
+            return Err(demo::sources::image_error(&address));
+        }
         let source = url::Url::parse(&address).ok().and_then(|u| u.host_str().map(str::to_owned)).unwrap_or_default();
         let sources = self.device_extensions()?;
         match run_awaited(is_awaited, sources.fetch_image(&address)).await {
@@ -434,9 +459,26 @@ impl Vendetta {
 }
 
 impl Vendetta {
+    /// Newest first.
+    pub async fn fetch_source_chapters(&self, link: SourceLink, refresh: bool) -> Result<Vec<SourceChapter>> {
+        self.chapters_with_max_age(link, if refresh { chapter_lists::PREFERRED_SOURCE_MAX_AGE_SECONDS } else { CHAPTERS_MAX_AGE_SECONDS }).await
+    }
+    /// The urls of the page images: `http(s)`, or for `fetch_extension_image`.
+    pub async fn fetch_chapter_pages(&self, link: SourceLink, chapter: SourceChapter) -> Result<Vec<String>> {
+        let pages = self.provider(link.backend)?.fetch_pages(&link.source, &chapter).await?;
+        if pages.is_empty() {
+            let failed_source = FailedSource { backend: link.backend, id: link.source, name: link.source_name, site: None };
+            return Err(CoreError::Source { fault: SourceFault::NoPages, failed_source: Some(failed_source), reason: None });
+        }
+        Ok(pages)
+    }
     /// Whether this app can run extensions itself.
     pub(crate) fn can_run_extensions(&self) -> bool {
         self.runtime.is_some()
+    }
+    /// Whether there are sources on this device. Those of the demo need no runtime.
+    pub(crate) fn has_device_sources(&self) -> bool {
+        self.demo || self.can_run_extensions()
     }
     /// Saves a link without an entry in the list of recent changes, for links that the app adds automatically.
     pub(crate) fn save_source_link(&self, tracker: String, series: String, link: &SourceLink) -> Result<()> {
@@ -452,8 +494,8 @@ impl Vendetta {
     }
     /// Finds the chapter of the source that matches a tracker's chapter. `previous_group` is the group of the previously read chapter.
     pub(crate) async fn match_source_chapter(&self, tracker: String, series: String, link: SourceLink, chapter: Chapter, previous_group: Option<&str>) -> Result<ChapterLookup> {
-        if self.demo {
-            return Ok(demo::lookup(chapter));
+        if self.demo && demo::sources::has_every_chapter(&link) {
+            return Ok(demo::sources::lookup(chapter));
         }
         let (tracker, series) = self.resolve_series(tracker, series);
         let result = self.match_chapter_at(&tracker, &series, link.clone(), &chapter, previous_group).await;
@@ -506,8 +548,8 @@ impl Vendetta {
         Ok(Arc::new(problems::MonitoredProvider { provider, backend, store: self.store.clone(), platform: self.platform.clone() }))
     }
     fn unmonitored_provider(&self, backend: SourceBackend) -> Result<Arc<dyn SourceProvider>> {
-        if self.demo && backend == SourceBackend::default() {
-            return Ok(Arc::new(demo::SampleSource));
+        if self.demo && matches!(backend, SourceBackend::Server | SourceBackend::Device) {
+            return Ok(Arc::new(demo::sources::DemoSources(self.store.clone())));
         }
         match backend {
             SourceBackend::Device => Ok(Arc::new(self.device_extensions()?)),

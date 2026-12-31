@@ -1,6 +1,8 @@
 //! Changing the progress by whole chapters, for users who also read on paper or elsewhere.
 
 use crate::library::text_search::parse_number;
+use crate::library::volumes::counts_on;
+use crate::series::chapter_numbers::is_date_number;
 use crate::t;
 use crate::{LibraryEntry, Tracking, TrackingStatus};
 
@@ -37,8 +39,20 @@ impl LibraryEntry {
     /// The step to the chapter after the last read one, or `None` if there is no further chapter.
     pub fn next_chapter_step(&self) -> Option<NextChapterStep> {
         let current = &self.tracking;
-        // With a volume, the next chapter could be the first one of the next volume.
-        if matches!(current.status, TrackingStatus::Completed | TrackingStatus::Dropped) || current.volume.is_some() {
+        // After a date, nobody knows the next one.
+        let has_dates = self.last_read_date.is_some() || is_date_number(current.chapter.as_deref()) || is_date_number(self.item.chapter.as_deref());
+        if matches!(current.status, TrackingStatus::Completed | TrackingStatus::Dropped) || has_dates {
+            return None;
+        }
+        let status = if current.status == TrackingStatus::Rereading { current.status } else { TrackingStatus::Reading };
+        if let Some(volumes) = &self.volumes {
+            // A tracker whose numbers count on would go back to a lower one.
+            let next = volumes.next_chapter().filter(|_| !counts_on(&volumes.released, current))?;
+            let tracking = Tracking { status, chapter: Some(next.chapter.to_string()), volume: Some(next.volume.to_string()), ..current.clone() };
+            return Some(NextChapterStep { label: t::library::volume_chapter_was_read(next.chapter, next.volume), tracking });
+        }
+        // The next chapter could be the first one of the next volume.
+        if current.volume.is_some() {
             return None;
         }
         let read = current.chapter.as_deref().unwrap_or_default();
@@ -49,7 +63,6 @@ impl LibraryEntry {
             Some(latest) if parse_number(Some(&next)).is_some_and(|n| n > latest) => self.item.chapter.clone()?,
             _ => next,
         };
-        let status = if current.status == TrackingStatus::Rereading { current.status } else { TrackingStatus::Reading };
         Some(NextChapterStep { label: t::library::chapter_was_read(&next), tracking: Tracking { status, chapter: Some(next), ..current.clone() } }).filter(|n| n.tracking.chapter != current.chapter)
     }
 }
@@ -77,5 +90,6 @@ mod tests {
         assert_eq!(next("reading", Some("12"), Some("12.5")).unwrap().1.chapter.as_deref(), Some("12.5"));
         assert_eq!(next("reading", None, None).unwrap().1.chapter.as_deref(), Some("1"));
         assert_eq!([next("reading", Some("20"), Some("20")), next("completed", Some("3"), Some("9")), next("reading", Some("Extra"), None)], [None, None, None]);
+        assert_eq!([next("reading", Some("20240131"), None), next("reading", None, Some("20240131"))], [None, None], "nobody knows the next date");
     }
 }

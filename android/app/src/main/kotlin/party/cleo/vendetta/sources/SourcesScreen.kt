@@ -104,7 +104,7 @@ fun SourcesScreen(/** Of the server that has them, which is behind the one for t
                 // Sources as a tracker see the series of all.
                 val all = app.trackers.firstOrNull { it.isBuiltIn }
                 sourceProblems(place, problems, load, if (targets.isEmpty() || all == null) null else ({ problem -> perform.open(Place.Own { MigrateSeriesScreen(targets, all, problem.source) }) }))
-                sources(sources) { error = it }
+                sources(place, sources) { error = it }
                 val tracker = app.tracker
                 if (place == app.defaultBackend && !known.isNullOrEmpty()) group(footer = T.settings.linkSourcesAutomaticallyText) {
                     row { SwitchRow(T.settings.linkSourcesAutomatically, AppSettings.options.linksSourcesAutomatically) { on -> AppSettings.update { it.copy(linksSourcesAutomatically = on) } } }
@@ -136,7 +136,7 @@ fun SourcesScreen(/** Of the server that has them, which is behind the one for t
     ErrorDialog(error) { error = null }
 }
 
-private fun LazyListScope.sources(sources: List<ReadingSource>?, failed: (CoreException?) -> Unit) {
+private fun LazyListScope.sources(place: SourceBackend, sources: List<ReadingSource>?, failed: (CoreException?) -> Unit) {
     if (sources == null) return item { Spinner() }
     if (sources.isEmpty()) return
     val shown = sources.filter { SourceLanguages.shows(it.language) }
@@ -148,6 +148,10 @@ private fun LazyListScope.sources(sources: List<ReadingSource>?, failed: (CoreEx
             LinkRow(T.sources.languages, Tile.languages, detail = if (hidden > 0) T.sources.hiddenCount(hidden) else null) {
                 perform.open(Place.Own { LanguagesScreen(sources.map { it.language }.toSet() - "all") })
             }
+        }
+        row(hasTile = true) {
+            val perform = LocalActionHandler.current
+            LinkRow(T.health.testSources, Tile.test) { perform.open(Place.Own { SourceTestScreen(place) }) }
         }
         if (shown.any { it.id in AppSettings.options.pinnedSources }) row {
             SwitchRow(T.sources.searchOnlyPinned, AppSettings.options.searchesPinnedOnly) { on -> AppSettings.update { it.copy(searchesPinnedOnly = on) } }

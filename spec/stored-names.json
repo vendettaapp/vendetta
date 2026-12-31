@@ -9,6 +9,7 @@
     "chooseCommentSeries",
     "chooseCommentSeries.provider",
     "chooseCommentSeries.series",
+    "openMatureContentSetting",
     "openPage",
     "openPage.page",
     "openSearch",
@@ -55,6 +56,7 @@
     "chapterTitles",
     "checksEvery",
     "checksExtensions",
+    "checksOnlyWhenDue",
     "checksReleases",
     "columns",
     "columnsSideways",
@@ -124,6 +126,7 @@
     "sendsLog",
     "sendsLogUntil",
     "showsBadge",
+    "showsFrames",
     "showsGenreColors",
     "showsGroups",
     "showsMissing",
@@ -174,6 +177,7 @@
   ],
   "Backup": [
     "(tables)",
+    "extension_origins",
     "extension_repositories",
     "extensions",
     "format",
@@ -187,9 +191,19 @@
   "BackupFailureReason": [
     "deviceFull",
     "folderUnavailable",
+    "loginMissing",
+    "loginRefused",
+    "noWebdav",
     "passwordMissing",
+    "serverFolderMissing",
+    "serverFull",
+    "serverUnreachable",
     "storageFull",
     "unexpected"
+  ],
+  "BackupHeader": [
+    "format",
+    "version"
   ],
   "BackupInterval": [
     "day",
@@ -214,6 +228,7 @@
     "own_settings",
     "page_marks",
     "readings",
+    "rebuilt_pages",
     "series_options",
     "times",
     "twins",
@@ -229,10 +244,13 @@
     "id",
     "media",
     "metadata",
-    "name"
+    "name",
+    "number",
+    "seriesTitle"
   ],
   "BookData": [
     "number",
+    "numberLock",
     "releaseDate",
     "title"
   ],
@@ -269,6 +287,7 @@
   ],
   "CachedRecommendations": [
     "from",
+    "language",
     "value"
   ],
   "CardLook": [
@@ -276,8 +295,14 @@
     "Boxed",
     "OnCover"
   ],
+  "CategoryOptions": [
+    "autoDownload",
+    "isMuted",
+    "skipsChecks"
+  ],
   "CategoryRow": [
     "name",
+    "options",
     "rule",
     "series",
     "tracker"
@@ -298,6 +323,7 @@
     "id",
     "isSpecial",
     "is_gone",
+    "is_locked",
     "language",
     "lastReadingProgressUtc",
     "minNumber",
@@ -326,8 +352,13 @@
   "ChapterInfo": [
     "pages"
   ],
+  "ChapterLayout": [
+    "grid",
+    "list"
+  ],
   "ChapterListOptions": [
     "chapterFilter",
+    "chapterLayout",
     "chapterSort",
     "groupsByVolume",
     "oldestFirst"
@@ -386,6 +417,7 @@
     "series"
   ],
   "ChapterSort": [
+    "byNumber",
     "date",
     "number"
   ],
@@ -581,12 +613,15 @@
     "loginRequired",
     "missingPermission",
     "missingPermission.names",
+    "nameTaken",
+    "nameTaken.name",
     "network",
     "network.offline",
     "network.reason",
     "noSeriesThere",
     "noSeriesThere.site",
     "noSources",
+    "noSources.hidden",
     "noSpace",
     "plugin",
     "plugin.reason",
@@ -613,9 +648,16 @@
     "medium",
     "small"
   ],
+  "CropMargins": [
+    "bottom",
+    "left",
+    "right",
+    "top"
+  ],
   "CropStrength": [
     "light",
     "medium",
+    "own",
     "strong"
   ],
   "CustomCover": [
@@ -662,6 +704,13 @@
     "site",
     "status"
   ],
+  "DeviceState": [
+    "library",
+    "logins",
+    "sealsBackups",
+    "servers",
+    "unnamedCopies"
+  ],
   "DimmingSchedule": [
     "always",
     "darkMode",
@@ -689,6 +738,10 @@
   ],
   "ExtensionList": [
     "extensions"
+  ],
+  "ExtensionOrigin": [
+    "key",
+    "repository"
   ],
   "ExtensionStore": [
     "indexUrl",
@@ -819,6 +872,12 @@
     "parts",
     "title"
   ],
+  "Friend": [
+    "address",
+    "avatar",
+    "name",
+    "tracking"
+  ],
   "GalleryItem": [
     "caption",
     "flag",
@@ -884,6 +943,10 @@
     "picture",
     "piece"
   ],
+  "HiddenSources": [
+    "mature",
+    "notSelected"
+  ],
   "HistoryFilter": [
     "all",
     "notInLibrary",
@@ -931,6 +994,14 @@
     "items",
     "layout"
   ],
+  "ImportMatch": [
+    "candidates",
+    "is_certain"
+  ],
+  "ImportedProgress": [
+    "chapter",
+    "readAt"
+  ],
   "InputAction": [
     "automatic",
     "back",
@@ -957,6 +1028,7 @@
     "language",
     "mature",
     "name",
+    "origin",
     "package",
     "sources",
     "version"
@@ -972,6 +1044,10 @@
     "chapter",
     "item",
     "tracker"
+  ],
+  "KnownChapter": [
+    "InVolume",
+    "Number"
   ],
   "LandscapeFit": [
     "height",
@@ -1033,8 +1109,12 @@
   ],
   "LibrarySort": [
     "added",
+    "averageScore",
+    "chapterCount",
     "own",
+    "random",
     "read",
+    "readFraction",
     "released",
     "score",
     "title",
@@ -1116,6 +1196,7 @@
     "background",
     "database",
     "downloads",
+    "frames",
     "interface",
     "networkContents",
     "networkRequests",
@@ -1123,11 +1204,27 @@
     "sources",
     "trackers"
   ],
+  "Login": [
+    "access",
+    "expires_at",
+    "renewal"
+  ],
   "LongStripWidePages": [
     "leftFirst",
     "rightFirst",
     "rotate",
+    "rotateLeft",
     "whole"
+  ],
+  "Manga": [
+    "id",
+    "is_oneshot",
+    "titles",
+    "urls"
+  ],
+  "MangaList": [
+    "name",
+    "series"
   ],
   "Manifest": [
     "auth",
@@ -1175,6 +1272,9 @@
   "MoreLook": [
     "Arrow",
     "Link"
+  ],
+  "Multistatus": [
+    "response"
   ],
   "Named": [
     "name",
@@ -1257,10 +1357,12 @@
   "Page": [
     "content",
     "follow",
+    "items",
     "last",
     "sections",
     "tabs",
-    "title"
+    "title",
+    "total"
   ],
   "PageChanges": [
     "code",
@@ -1367,9 +1469,18 @@
     "chapters"
   ],
   "ProgressReport": [
+    "is_mark",
     "link",
     "place",
     "source"
+  ],
+  "Props": [
+    "getcontentlength",
+    "getlastmodified",
+    "resourcetype"
+  ],
+  "Propstat": [
+    "prop"
   ],
   "Publication": [
     "cancelled",
@@ -1448,6 +1559,11 @@
     "name",
     "supportsLatest"
   ],
+  "ReadChapter": [
+    "id",
+    "number",
+    "out_at"
+  ],
   "ReadThreshold": [
     "lastPage",
     "mostOfIt",
@@ -1494,6 +1610,7 @@
     "cleansScans",
     "contrast",
     "coverAlone",
+    "cropsAlike",
     "cropsPages",
     "cropsStrips",
     "cutsGaps",
@@ -1511,10 +1628,13 @@
     "keepsDrawings",
     "keepsZoom",
     "landscapeFit",
+    "linePlace",
+    "lineSize",
     "mode",
     "nightFrom",
     "nightTo",
     "ownBrightness",
+    "ownCrop",
     "padding",
     "paddingUse",
     "pageCropStrength",
@@ -1526,6 +1646,7 @@
     "pageZones",
     "readPoint",
     "readsPanels",
+    "rebuildsPages",
     "rotation",
     "rubsErase",
     "scrollSpeed",
@@ -1538,6 +1659,7 @@
     "showsProgress",
     "showsTimeLeft",
     "showsTurns",
+    "skipsFiltered",
     "skipsRead",
     "splitsBackwards",
     "spread",
@@ -1594,6 +1716,12 @@
     "started_at",
     "tracker"
   ],
+  "RebuiltPagesRow": [
+    "chapter",
+    "pages",
+    "series",
+    "tracker"
+  ],
   "RecentSearch": [
     "detail",
     "filters",
@@ -1620,11 +1748,21 @@
     "name",
     "page"
   ],
+  "ReleasedVolume": [
+    "chapter_count",
+    "last_chapter",
+    "volume"
+  ],
   "RemoteProgress": [
     "at",
     "finished",
     "page",
     "pages"
+  ],
+  "Renewal": [
+    "client_id",
+    "client_secret",
+    "refresh_token"
   ],
   "RepositoriesData": [
     "extensionStores"
@@ -1654,6 +1792,13 @@
     "url",
     "version"
   ],
+  "ResourceType": [
+    "collection"
+  ],
+  "Response": [
+    "href",
+    "propstat"
+  ],
   "ResultsResponse": [
     "items",
     "more"
@@ -1676,19 +1821,41 @@
   ],
   "SavedCheck": [
     "at",
+    "failures",
     "found",
     "problem",
+    "series_count",
     "tracker"
   ],
   "SavedLibraryFilter": [
     "filters",
     "name"
   ],
+  "SavedLogin": [
+    "password",
+    "url",
+    "user"
+  ],
+  "SavedPages": [
+    "heights",
+    "images",
+    "is_by_hand",
+    "is_searched",
+    "next",
+    "pages"
+  ],
   "SavedSearch": [
     "filters",
     "name",
     "notifiesNew",
     "query"
+  ],
+  "SavedServer": [
+    "copied",
+    "failed",
+    "realm",
+    "url",
+    "user"
   ],
   "Scope": [
     "id",
@@ -1793,7 +1960,6 @@
   ],
   "Series": [
     "booksMetadata",
-    "format",
     "id",
     "libraryId",
     "metadata",
@@ -1955,13 +2121,16 @@
     "correctedNumbers",
     "firstChapter",
     "ignoredGaps",
+    "importedProgress",
     "isPinned",
     "isPrivate",
     "isQuiet",
     "knownGap",
     "note",
     "notifiesAfter",
+    "notifiesEach",
     "ready",
+    "removedFrom",
     "setAsideAt",
     "staysOff",
     "staysOut",
@@ -2058,7 +2227,9 @@
   "SourceFault": [
     "blocked",
     "down",
+    "fileTooLarge",
     "gone",
+    "locked",
     "networkClosed",
     "noPages",
     "noServer",
@@ -2068,6 +2239,7 @@
     "refused",
     "serverDown",
     "serverLogin",
+    "serverUntrusted",
     "signIn",
     "tooLarge"
   ],
@@ -2103,6 +2275,9 @@
     "source",
     "source_name",
     "title"
+  ],
+  "SourceName": [
+    "source_name"
   ],
   "SourceSearchJob": [
     "item",
@@ -2148,6 +2323,19 @@
     "month",
     "week",
     "year"
+  ],
+  "StatusLinePosition": [
+    "bottom",
+    "bottomLeft",
+    "bottomRight",
+    "top",
+    "topLeft",
+    "topRight"
+  ],
+  "StatusLineSize": [
+    "large",
+    "medium",
+    "small"
   ],
   "StoredBackupFailure": [
     "reason",
@@ -2332,6 +2520,7 @@
     "startedAt"
   ],
   "TrackingOptions": [
+    "friends",
     "keeps",
     "oneList",
     "openNotes",
@@ -2350,7 +2539,8 @@
   "TwoPageMode": [
     "always",
     "landscape",
-    "never"
+    "never",
+    "unfolded"
   ],
   "UnreadMark": [
     "dot",
@@ -2411,6 +2601,7 @@
   "WidePages": [
     "halves",
     "rotate",
+    "rotateLeft",
     "split",
     "whole",
     "zoom"

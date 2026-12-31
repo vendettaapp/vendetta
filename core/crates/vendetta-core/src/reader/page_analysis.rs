@@ -1,5 +1,6 @@
 //! Analyzes a small copy of a page in one pass: how to crop and adjust it, and where its gaps and panels are. The apps apply the result.
 
+use crate::reader::chapter_crop::CropMargins;
 use crate::reader::page_edges::{GrayscaleImage, PixelRect, RowRange, find_crop_rect, rows_without_gaps, paper_color};
 use crate::reader::panels::{PagePanel, find_panels};
 use crate::settings::options::{ColorInversion, CropStrength, ReaderBackground};
@@ -13,6 +14,10 @@ pub struct PageProcessing {
     /// Crops only the left and right border.
     pub crops_sides_only: bool,
     pub crop_strength: CropStrength,
+    /// What to cut off, instead of the border that is found on the page. For a page that `matches_chapter`, the app gets it from `ChapterCrop`.
+    pub margins: Option<CropMargins>,
+    /// Crops all pages of a chapter alike.
+    pub matches_chapter: bool,
     /// Shortens long empty areas.
     pub shortens_gaps: bool,
     /// Makes gray paper white and faded ink black.
@@ -77,7 +82,13 @@ impl PageProcessing {
     /// The rect to crop the page to. None if nothing is cropped.
     pub(crate) fn crop_rect(&self, copy: &GrayscaleImage) -> Option<PixelRect> {
         let (width, height) = (copy.original_width, copy.original_height);
-        let rect = find_crop_rect(copy, self.crop_strength).filter(|_| self.crops)?;
+        if !self.crops {
+            return None;
+        }
+        let rect = match self.margins {
+            Some(margins) => (if self.crop_strength == CropStrength::Custom && width > height { margins.for_double_page() } else { margins }).rect(width, height),
+            None => find_crop_rect(copy, self.crop_strength)?,
+        };
         let rect = if self.crops_sides_only { PixelRect { y: 0, height, ..rect } } else { rect };
         (rect != PixelRect { x: 0, y: 0, width, height }).then_some(rect)
     }
@@ -88,8 +99,11 @@ impl ReaderOptions {
     pub fn page_processing(&self, mode: ReaderMode) -> PageProcessing {
         let is_strip = mode.is_long_strip();
         let (crops, strength) = if is_strip { (self.crops_long_strips, self.long_strip_crop_strength) } else { (self.crops_pages, self.page_crop_strength) };
+        let is_by_hand = crops && !is_strip && strength == CropStrength::Custom;
         PageProcessing {
             crops,
+            margins: self.custom_crop.filter(|_| is_by_hand),
+            matches_chapter: crops && !is_strip && !is_by_hand && self.crops_alike,
             crop_strength: if crops { strength } else { CropStrength::default() },
             crops_sides_only: mode == ReaderMode::LongStrip && self.crops_long_strips,
             shortens_gaps: is_strip && self.shortens_gaps,
@@ -308,6 +322,17 @@ mod tests {
     }
 
     #[test]
+    fn a_crop_by_hand_counts_for_every_page() {
+        // An empty page, on which no border would be found.
+        let copy = |width, height| GrayscaleImage { pixels: vec![255; 60 * 90], width: 60, original_width: width, original_height: height };
+        let margins = Some(CropMargins { left: 100, top: 50, right: 0, bottom: 0 });
+        let crop = |crop_strength, width, height| analyze_page(copy(width, height), vec![], PageProcessing { crops: true, crop_strength, margins, ..Default::default() }).crop_rect.unwrap();
+        assert_eq!(crop(CropStrength::Custom, 600, 900), PixelRect { x: 60, y: 45, width: 540, height: 855 });
+        assert_eq!(crop(CropStrength::Custom, 1200, 900).x, 60, "the left border of the left page");
+        assert_eq!(crop(CropStrength::Medium, 1200, 900).x, 120, "measured on this page");
+    }
+
+    #[test]
     fn the_settings_determine_the_processing() {
         let o = ReaderOptions { crops_pages: true, shortens_gaps: true, ..Default::default() };
         let (page, long_strip) = (o.page_processing(ReaderMode::LeftToRight), o.page_processing(ReaderMode::LongStrip));
@@ -326,6 +351,12 @@ mod tests {
             [ReaderMode::LeftToRight, ReaderMode::LongStrip].map(|mode| o.page_processing(mode).crop_strength)
         };
         assert_eq!((strengths(true), strengths(false)), ([CropStrength::Strong, CropStrength::Light], [CropStrength::Medium; 2]));
+        let by_hand = ReaderOptions { page_crop_strength: CropStrength::Custom, custom_crop: Some(CropMargins { left: 100, ..Default::default() }), crops_alike: true, ..o };
+        let (page, long_strip) = (by_hand.page_processing(ReaderMode::LeftToRight), by_hand.page_processing(ReaderMode::LongStrip));
+        assert_eq!((page.margins, page.matches_chapter, long_strip.margins, long_strip.matches_chapter), (by_hand.custom_crop, false, None, false));
+        let alike = ReaderOptions { page_crop_strength: CropStrength::Light, ..by_hand };
+        assert_eq!([true, false].map(|crops| ReaderOptions { crops_pages: crops, ..alike.clone() }.page_processing(ReaderMode::LeftToRight).matches_chapter), [true, false]);
+        assert_eq!(alike.page_processing(ReaderMode::LeftToRight).margins, None);
         assert!(ReaderOptions::default().page_processing(ReaderMode::LeftToRight).is_empty(), "pages aren't processed by default");
     }
 }

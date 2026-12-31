@@ -10,7 +10,10 @@ import androidx.compose.ui.unit.IntSize
 import kotlin.math.max
 import party.cleo.vendetta.core.CoreException
 import party.cleo.vendetta.core.PartialMatch
+import party.cleo.vendetta.core.PageLoadStage
+import party.cleo.vendetta.core.PagePiece
 import party.cleo.vendetta.core.PageRegion
+import party.cleo.vendetta.core.WidePageChoice
 import party.cleo.vendetta.core.PageImage
 import party.cleo.vendetta.core.PageGap
 import party.cleo.vendetta.core.ImageHash
@@ -22,17 +25,25 @@ import party.cleo.vendetta.core.defaultHeightRatio
 @Stable
 class ReaderPage(
     val chapter: String,
-    /** The index among all pages from the source. Saved positions and marks use it. */
-    val sourceIndex: Int,
+    /** The index among all pages of the chapter. Saved positions and marks use it. It is final once the page is decided. */
+    var sourceIndex: Int,
     /** The file name in the page cache, or the path of a downloaded page. */
     val cacheName: String,
     /** Null for downloaded pages. */
     var url: String? = null,
     /** The app loads the image itself, without the source's code. */
     val isDirect: Boolean = false,
+    /** The parts of images that the page is joined from. Empty for a page that is an image of its own. */
+    val pieces: List<Pair<ReaderPage, PagePiece>> = emptyList(),
 ) {
     constructor(chapter: String, sourceIndex: Int, page: PageImage) : this(chapter, sourceIndex, page.cacheName, page.url, page.isDirect)
 
+    /** The same page without the state of the reader. */
+    fun copy(): ReaderPage = ReaderPage(chapter, sourceIndex, cacheName, url, isDirect, pieces.map { (image, piece) -> image.copy() to piece })
+    /** Whether the page comes from a source and not from a download. */
+    val isFromSource get() = url != null || pieces.any { (image, _) -> image.url != null }
+    /** It isn't known yet whether the image is a page, so it isn't shown. */
+    var isUndecided = false
     /** The index among the visible pages. */
     var index by mutableIntStateOf(sourceIndex)
     /** The `eraserRevision` that this page was last checked with. */
@@ -60,8 +71,16 @@ class ReaderPage(
     var isLoaded by mutableStateOf(false)
     /** The share of the image that is downloaded. 0 if the server doesn't tell the size. */
     var progress by mutableFloatStateOf(0f)
+    /** What the page is waiting for, as long as it isn't visible. */
+    var stage by mutableStateOf(PageLoadStage.QUEUED)
+    /** How the user wants to see this wide page. Null if it follows the setting for all of them. */
+    var widePageChoice by mutableStateOf<WidePageChoice?>(null)
     /** The error to show, once some retries have failed. */
     var error by mutableStateOf<CoreException?>(null)
+    /** Only this page can't be had, so reading goes on without it. */
+    var isMissing by mutableStateOf(false)
+    /** Nothing more is expected of the page. */
+    val isSettled get() = isLoaded || isMissing && error != null
     /** The chapter was closed, so pending work for this page is pointless. */
     var isDiscarded = false
     /** Changes when the page is loaded again. */

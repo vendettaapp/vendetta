@@ -57,6 +57,7 @@ import party.cleo.vendetta.design.BarMenuButton
 import party.cleo.vendetta.design.BehindPicture
 import party.cleo.vendetta.design.BottomBar
 import party.cleo.vendetta.design.BottomBarButton
+import party.cleo.vendetta.design.DialogSystemBars
 import party.cleo.vendetta.design.EmptyView
 import party.cleo.vendetta.design.Fonts
 import party.cleo.vendetta.design.LongPressMenu
@@ -73,6 +74,7 @@ import party.cleo.vendetta.design.Symbol
 import party.cleo.vendetta.design.Text
 import party.cleo.vendetta.design.Themed
 import party.cleo.vendetta.design.download
+import party.cleo.vendetta.design.isEink
 import party.cleo.vendetta.design.palette
 import party.cleo.vendetta.design.pressable
 import party.cleo.vendetta.design.rememberSharing
@@ -191,6 +193,7 @@ private fun FavoritePagesViewer(state: FavoritePagesState, first: FavoritePage) 
     val close = { state.viewedPage = null }
     Dialog(close, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         TouchIndicators.ShowInDialog()
+        DialogSystemBars(isDark = !isEink)
         val pager = rememberPagerState(pages.indexOfFirst { it.id == first.id }.coerceAtLeast(0)) { pages.size }
         val shown = pages.getOrNull(pager.currentPage)
         Themed(Palette.plain(isDark = true)) {
@@ -198,8 +201,8 @@ private fun FavoritePagesViewer(state: FavoritePagesState, first: FavoritePage) 
                 Column(Modifier.fillMaxSize().systemBarsPadding()) {
                     SheetBar(shown?.label.orEmpty(), leading = { BarIconButton(T.common.close, R.drawable.ic_close, onClick = close) }, trailing = {
                         if (shown != null) Row {
-                            BarIconButton(T.common.remove, R.drawable.ic_delete) { state.remove(listOf(shown)) }
                             BarIconButton(T.readerButton.share, R.drawable.ic_share) { state.share(listOf(shown)) }
+                            BarIconButton(T.common.remove, R.drawable.ic_delete) { state.remove(listOf(shown)) }
                         }
                     })
                     HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, key = { pages[it].id }) { index ->

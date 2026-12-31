@@ -10,7 +10,7 @@ extension View {
             .frame(minHeight: Sizes.chip)
             .foregroundStyle(on ? palette.onSelected : palette.text)
             .background(on ? palette.selected : palette.style.isOutlined ? palette.card : palette.fill.opacity(0.6), in: palette.control)
-            .overlay { if on ? palette.style.isTinted : palette.style.isOutlined { palette.control.stroke(on ? palette.primary.opacity(0.4) : palette.border, lineWidth: 1) } }
+            .overlay { if on ? palette.style.isTinted : palette.style.isOutlined { palette.control.stroke(on ? palette.mark.opacity(0.4) : palette.border, lineWidth: 1) } }
             .expandHitArea(Sizes.chip)
     }
 
@@ -21,7 +21,7 @@ extension View {
 
     /// A row of a `List` that looks like the rows of pages. Lists are for what can be swiped away.
     func pageRow(_ index: Int = 0, _ palette: Palette) -> some View {
-        listRowInsets(Sizes.rowPadding).listRowSeparatorTint(palette.border)
+        listRowInsets(Sizes.rowPadding).listRowSeparatorTint(palette.separator)
             .listRowSeparator(palette.style.isStriped ? .hidden : .automatic).listRowSeparator(.hidden, edges: .top)
             .listRowBackground(palette.style.isStriped && !index.isMultiple(of: 2) ? palette.card : .clear)
     }
@@ -42,15 +42,16 @@ extension View {
     }
 
     /// Liquid Glass where it exists, a tinted capsule before that. Square buttons are plain boxes.
+    /// `isOverPage` is for white text over a page, as with `pillOverPage`.
     @ViewBuilder
-    func pill(prominent: Bool, palette: Palette) -> some View {
+    func pill(prominent: Bool, palette: Palette, isOverPage: Bool = false) -> some View {
         if palette.style.controls == .square {
             background(prominent ? palette.primary : palette.fill, in: palette.control)
                 .overlay { if palette.style.isOutlined, !prominent { palette.control.stroke(palette.border, lineWidth: 1) } }
         } else if #available(iOS 26, *) {
-            glassEffect(prominent ? .regular.tint(palette.primary).interactive() : .regular.interactive(), in: .capsule)
+            glassEffect(prominent ? .regular.tint(palette.primary).interactive() : .regular.tint(isOverPage ? .black.opacity(0.5) : nil).interactive(), in: .capsule)
         } else {
-            background(prominent ? AnyShapeStyle(palette.primary) : AnyShapeStyle(palette.fill), in: .capsule)
+            background(prominent ? AnyShapeStyle(palette.primary) : isOverPage ? AnyShapeStyle(.black.opacity(0.55)) : AnyShapeStyle(palette.fill), in: .capsule)
         }
     }
 
@@ -70,6 +71,7 @@ extension View {
         environment(\.isInSheet, true).presentationDetents(heights).modifier(SheetColor())
             // Scrolling first makes the sheet as tall as it gets.
             .presentationContentInteraction(.resizes)
+            .modifier(HorizontalBar())
     }
 
     /// Something that stays below the title bar. The page fades out under both, or ends there on older systems.
@@ -104,7 +106,27 @@ private struct PageColor: ViewModifier {
 }
 private struct SheetColor: ViewModifier {
     @Environment(\.palette) private var palette
-    func body(content: Content) -> some View { content.presentationBackground(palette.background) }
+    func body(content: Content) -> some View { content.presentationBackground(palette.background).withLessMotion() }
+}
+
+/// Where the system stacks buttons in a column, it would keep room for one beside the rows, although these sheets have buttons with words, which stay above.
+/// In landscape that room is needed: the camera is at the bottom then, over the rows.
+private struct HorizontalBar: ViewModifier {
+    @Environment(\.verticalSizeClass) private var height
+    func body(content: Content) -> some View {
+        if #available(iOS 27.1, *) { content.toolbarVerticalBehavior(height == .compact ? .automatic : .disabled) } else { content }
+    }
+}
+
+extension View {
+    /// Whatever would unfold or move is there at once while the system reduces motion.
+    // parity: app.reduced-motion
+    func withLessMotion() -> some View { modifier(LessMotion()) }
+}
+
+private struct LessMotion: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func body(content: Content) -> some View { content.transaction { if reduceMotion { $0.animation = nil } } }
 }
 
 // parity: app.vibrations

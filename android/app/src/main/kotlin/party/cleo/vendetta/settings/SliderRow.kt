@@ -77,8 +77,7 @@ val LocalSliderPreview = staticCompositionLocalOf<SliderPreview?> { null }
 
 @Composable
 fun SliderRow(row: FormRow, control: FormControl.Slider, @DrawableRes icon: Int?, afterName: @Composable () -> Unit, change: (Double) -> Unit) {
-    // Scrolling by a tap looks the same on the page.
-    val preview = LocalSliderPreview.current.takeIf { row.id != "tapScroll" }
+    val preview = LocalSliderPreview.current
     val touches = remember { MutableInteractionSource() }
     val isMoving by touches.collectIsDraggedAsState()
     if (preview != null) {

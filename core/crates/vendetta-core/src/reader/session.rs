@@ -3,13 +3,15 @@
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::ReaderMode;
 use crate::library::Tracking;
 use crate::log::{LogArea, LogOption, write_log_detail};
 use crate::library::history::ChapterProgress;
 use crate::model::ReadingDirection;
+use crate::reader::opening::matching_position;
+use crate::reader::page_rebuilder::PageRebuilder;
 use crate::reader::spreads::{default_mode, is_long_strip};
 use crate::reader::notices::ReaderNotice;
 use crate::series::chapters::Chapter;
@@ -64,15 +66,17 @@ impl SessionConditions {
 }
 
 /// The pages of an open chapter.
-#[derive(Debug, Clone, uniffi::Record)]
+#[derive(Clone, uniffi::Record)]
 pub struct SessionChapter {
     pub id: String,
     /// The visible pages, as indices among all pages from the source.
     pub visible_pages: Vec<u32>,
-    /// The number of pages from the source, including hidden ones.
+    /// The number of all pages, including hidden ones. 0 while more of them may be found, see `PageRebuilder`.
     pub page_count: u32,
     /// The user came back into the chapter through its last page, so seeing its end doesn't mean it was read.
     pub was_entered_from_end: bool,
+    /// What the pages come from. Until all are found, progress is saved as a place in the images, whose number is known.
+    pub rebuilder: Option<Arc<PageRebuilder>>,
 }
 
 /// A position in a chapter.
@@ -100,6 +104,10 @@ pub struct SessionUpdate {
     pub progress_updates: Vec<ProgressUpdate>,
     /// A chapter that was just finished, for the tracker.
     pub finished_chapter: Option<String>,
+    /// Whether nothing follows `finished_chapter` in the chapter list, apart from chapters that the settings skip.
+    pub has_finished_newest: bool,
+    /// Whether the user read on into another chapter. Whoever does that after a jump has stayed there, so there is no way back anymore.
+    pub ends_way_back: bool,
     /// The end of the current chapter is near, so the next one should be opened.
     pub should_open_next: bool,
     /// The chapters after the current one should be downloaded.
@@ -140,7 +148,7 @@ pub enum AutomaticStep {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
-enum Navigation {
+pub(super) enum Navigation {
     /// The chapter was only opened, which isn't reading.
     #[default]
     None,
@@ -149,7 +157,6 @@ enum Navigation {
     Scrubbing,
 }
 
-#[derive(Debug)]
 struct LoadedChapter {
     chapter: SessionChapter,
     is_finished: bool,
@@ -165,20 +172,22 @@ impl LoadedChapter {
 }
 
 #[derive(Default)]
-struct State {
-    conditions: SessionConditions,
+pub(super) struct State {
+    pub(super) conditions: SessionConditions,
     /// Newest first.
-    chapters: Vec<Chapter>,
+    pub(super) chapters: Vec<Chapter>,
     history: HashMap<String, ChapterProgress>,
     unread: HashSet<String>,
+    /// The chapters that the filter of the chapter list leaves out.
+    filtered: HashSet<String>,
     open_chapters: HashMap<String, LoadedChapter>,
-    current: String,
-    page: usize,
+    pub(super) current: String,
+    pub(super) page: usize,
     page_offset: f64,
     /// The offset in the page at which the user began to scroll.
     scroll_start: f64,
     is_at_transition: bool,
-    navigation: Navigation,
+    pub(super) navigation: Navigation,
     /// The pages turned since the user began to read.
     turn_count: usize,
     last_update: f64,
@@ -210,11 +219,31 @@ fn by_chapter(history: Vec<ChapterProgress>) -> HashMap<String, ChapterProgress>
 }
 
 impl State {
-    fn chapter_index(&self, chapter: &str) -> Option<usize> {
+    pub(super) fn chapter_index(&self, chapter: &str) -> Option<usize> {
         self.chapters.iter().position(|c| c.id == chapter)
+    }
+    /// Like `chapter_index`, but looks at the chapters from `near` on in reading order first. A list can have thousands.
+    pub(super) fn chapter_index_near(&self, chapter: &str, near: Option<usize>) -> Option<usize> {
+        near.and_then(|near| self.chapters[..=near].iter().rposition(|c| c.id == chapter)).or_else(|| self.chapter_index(chapter))
     }
     fn is_read(&self, chapter: &Chapter, tracking: Option<&Tracking>) -> bool {
         self.history.get(&chapter.id).is_some_and(|r| r.is_finished) || !self.unread.contains(&chapter.id) && chapter.is_read_with(tracking)
+    }
+    /// Whether the chapter at `index` is passed over on the way from the one at `from`.
+    fn is_skipped(&self, index: usize, from: usize, skips_read: bool, skips_filtered: bool, tracking: Option<&Tracking>) -> bool {
+        let is_filtered = |index: usize| self.filtered.contains(&self.chapters[index].id);
+        let is_locked = |index: usize| self.chapters[index].is_locked;
+        skips_read && self.is_read(&self.chapters[index], tracking) || skips_filtered && is_filtered(index) && !is_filtered(from) || is_locked(index) && !is_locked(from)
+    }
+    /// The chapter that follows the one at `from`, or that comes before it. Newer chapters have a lower index.
+    pub(super) fn neighbor(&self, from: usize, is_next: bool, skips_read: bool, skips_filtered: bool, tracking: Option<&Tracking>) -> Option<usize> {
+        let is_open = |index: &usize| !self.is_skipped(*index, from, skips_read, skips_filtered, tracking);
+        if is_next { (0..from).rev().find(is_open) } else { (from + 1..self.chapters.len()).find(is_open) }
+    }
+    /// The number of whole chapters that are missing between two in the chapter list, by their indexes.
+    pub(super) fn missing_count(&self, from: Option<usize>, to: Option<usize>) -> u32 {
+        let (Some(first), Some(last)) = (from, to) else { return 0 };
+        (last..first).map(|i| self.chapters[i + 1].missing_until(&self.chapters[i])).sum()
     }
     /// Whether saving the progress of a chapter would move the user's place back, because it or a later one was read before.
     fn is_before_place(&self, chapter: &str) -> bool {
@@ -229,21 +258,22 @@ impl State {
         let page_count = self.open_chapters.get(chapter).map_or(0, |o| o.chapter.visible_pages.len());
         self.turn_count >= TURNS_TO_GO_BACK.min(page_count.saturating_sub(1)) || !self.is_before_place(chapter)
     }
-    fn starting_position(&self, chapter: &str, visible_pages: &[u32], total: u32, requested: Option<ReadingPosition>) -> ReadingPosition {
+    fn starting_position(&self, chapter: &str, visible_pages: &[u32], total: u32, requested: Option<ReadingPosition>, rebuilder: Option<&PageRebuilder>) -> ReadingPosition {
         let count = visible_pages.len();
         let start = ReadingPosition { page: 0, page_count: count as u32, page_offset: 0.0 };
         let saved = self.history.get(chapter);
         let position = requested.or(saved.map(|r| ReadingPosition { page: r.page, page_count: r.page_count, page_offset: r.page_offset }));
         let Some(position) = position.filter(|l| (l.page_count > 0 || l.page > 0) && count > 0) else { return start };
-        // Another source may split the chapter into other pages. Backups of other apps don't contain the page count.
-        let is_same = position.page_count == 0 || position.page_count == total;
-        let page = if is_same { position.page } else { (u64::from(position.page) * u64::from(total) / u64::from(position.page_count)) as u32 };
+        let was_at_end = position.page_count > 0 && position.page + 1 >= position.page_count;
+        let position = rebuilder.and_then(|rebuilder| rebuilder.from_images(&position)).unwrap_or(position);
+        // Another source may have other pages.
+        let ReadingPosition { page, page_offset, .. } = matching_position(&position, total.max(count as u32));
         // A finished chapter starts from its first page.
-        if requested.is_none() && page + 1 >= total && saved.is_some_and(|r| r.is_finished) {
+        if requested.is_none() && (was_at_end || total > 0 && page + 1 >= total) && saved.is_some_and(|r| r.is_finished) {
             return start;
         }
-        let index = visible_pages.iter().position(|p| *p >= page);
-        ReadingPosition { page: index.unwrap_or(count - 1) as u32, page_offset: if is_same && index.is_some() { position.page_offset } else { 0.0 }, ..start }
+        let is_hidden_end = visible_pages.last().is_some_and(|last| *last < page);
+        ReadingPosition { page: visible_index(visible_pages, page) as u32, page_offset: if is_hidden_end { 0.0 } else { page_offset }, ..start }
     }
     fn add_progress(&mut self, id: &str, is_finished: bool, now: f64, update: &mut SessionUpdate) {
         let seconds = if self.conditions.is_locked { 0 } else { (now - self.last_update).clamp(0.0, MAX_SECONDS_PER_PAGE) as u32 };
@@ -253,13 +283,21 @@ impl State {
         let Some(chapter) = self.chapters.iter().find(|c| c.id == id) else { return };
         // The chapter may count as read long before its end, see `ReadThreshold`.
         let has_reached_end = !is_current || opened.end_seen_at.is_some_and(|end| self.page >= end);
-        let page = if has_reached_end { opened.chapter.page_count.saturating_sub(1) } else { opened.chapter.visible_pages.get(self.page).copied().unwrap_or_default() };
+        let page_offset = if is_current { self.page_offset } else { 0.0 };
+        let page = opened.chapter.visible_pages.get(self.page).filter(|_| is_current).copied().unwrap_or_default();
+        let mut position = ReadingPosition { page, page_count: opened.chapter.page_count, page_offset };
+        if position.page_count == 0 && let Some(rebuilder) = &opened.chapter.rebuilder {
+            position = rebuilder.in_images(position);
+        }
+        if has_reached_end {
+            position.page = position.page_count.saturating_sub(1);
+        }
         let progress = ChapterProgress {
             chapter: id.to_owned(),
             name: chapter.name.clone(),
-            page,
-            page_offset: if is_current { self.page_offset } else { 0.0 },
-            page_count: opened.chapter.page_count,
+            page: position.page,
+            page_offset: position.page_offset,
+            page_count: position.page_count,
             is_finished: is_finished || self.history.get(id).is_some_and(|r| r.is_finished),
             read_at: 0,
         };
@@ -285,6 +323,8 @@ impl State {
         if !self.conditions.is_private {
             self.add_progress(id, true, now, update);
             update.finished_chapter = Some(id.to_owned());
+            let (options, tracking) = (&self.conditions.options, self.conditions.tracking.as_ref());
+            update.has_finished_newest = self.chapter_index(id).is_none_or(|index| self.neighbor(index, true, options.skips_read, options.skips_filtered, tracking).is_none());
         }
     }
     /// Asks for the next chapter near the end of the current one.
@@ -293,7 +333,7 @@ impl State {
         update.has_counted_progress = opened.has_progress;
         let remaining_pages = opened.chapter.visible_pages.len().saturating_sub(self.page);
         let conditions = &self.conditions;
-        update.should_open_next = !conditions.saves_data() && remaining_pages <= PRELOAD_DISTANCE.max(conditions.options.preload_page_count as usize);
+        update.should_open_next = opened.chapter.page_count > 0 && !conditions.saves_data() && remaining_pages <= PRELOAD_DISTANCE.max(conditions.options.preload_page_count as usize);
         update.should_download_next = conditions.downloads_next_chapters && !conditions.is_private && opened.has_progress && self.downloads_requested_for.as_ref() != Some(&self.current);
         if update.should_download_next {
             self.downloads_requested_for = Some(self.current.clone());
@@ -309,11 +349,13 @@ impl State {
 
 #[uniffi::export]
 impl ReadingSession {
-    /// `chapters` are newest first, `history` and `unread` belong to the series, and `direction` comes from the tracker.
+    /// `chapters` are newest first, `history` and `unread` belong to the series, `filtered` are the chapters that the filter of the chapter
+    /// list leaves out, and `direction` comes from the tracker.
     /// `was_long_strip` is whether the last chapter was a long strip.
     #[uniffi::constructor]
-    pub fn new(chapters: Vec<Chapter>, history: Vec<ChapterProgress>, unread: Vec<String>, direction: Option<ReadingDirection>, was_long_strip: bool) -> Self {
-        Self { state: Mutex::new(State { chapters, history: by_chapter(history), unread: unread.into_iter().collect(), direction, is_long_strip: was_long_strip, ..Default::default() }) }
+    pub fn new(chapters: Vec<Chapter>, history: Vec<ChapterProgress>, unread: Vec<String>, filtered: Vec<String>, direction: Option<ReadingDirection>, was_long_strip: bool) -> Self {
+        let (history, unread, filtered) = (by_chapter(history), unread.into_iter().collect(), filtered.into_iter().collect());
+        Self { state: Mutex::new(State { chapters, history, unread, filtered, direction, is_long_strip: was_long_strip, ..Default::default() }) }
     }
     /// Replaces the chapter list after an update of the series.
     pub fn update_chapters(&self, chapters: Vec<Chapter>) {
@@ -355,6 +397,12 @@ impl ReadingSession {
         }
         before != default_mode(state.direction, state.is_long_strip)
     }
+    /// Has to be called when the pages become others, so that their shapes choose the mode anew.
+    pub fn forget_page_shapes(&self) {
+        let mut state = self.state();
+        state.height_ratios.clear();
+        (state.measured_chapter, state.is_long_strip, state.has_moved) = (None, false, false);
+    }
     /// Whether only the shapes of the first pages can tell if the chapter is a long strip.
     pub fn needs_page_shapes(&self) -> bool {
         let state = self.state();
@@ -373,35 +421,42 @@ impl ReadingSession {
         let state = self.state();
         state.chapter_index(&chapter).is_some_and(|i| state.is_read(&state.chapters[i], tracking.as_ref()))
     }
-    /// The index in the chapter list. `skips_read` ignores chapters that were read.
-    pub fn next_chapter(&self, chapter: String, skips_read: bool, tracking: Option<Tracking>) -> Option<u32> {
+    /// The index in the chapter list. `skips_read` ignores chapters that were read, and `skips_filtered` those that the filter leaves out,
+    /// unless `chapter` is one of them. The same goes for locked chapters.
+    pub fn next_chapter(&self, chapter: String, skips_read: bool, skips_filtered: bool, tracking: Option<Tracking>) -> Option<u32> {
         let state = self.state();
-        let index = state.chapter_index(&chapter)?;
-        (0..index).rev().find(|i| !skips_read || !state.is_read(&state.chapters[*i], tracking.as_ref())).map(|i| i as u32)
+        state.neighbor(state.chapter_index(&chapter)?, true, skips_read, skips_filtered, tracking.as_ref()).map(|i| i as u32)
     }
-    pub fn previous_chapter(&self, chapter: String, skips_read: bool, tracking: Option<Tracking>) -> Option<u32> {
+    pub fn previous_chapter(&self, chapter: String, skips_read: bool, skips_filtered: bool, tracking: Option<Tracking>) -> Option<u32> {
         let state = self.state();
-        let index = state.chapter_index(&chapter)?;
-        (index + 1..state.chapters.len()).find(|i| !skips_read || !state.is_read(&state.chapters[*i], tracking.as_ref())).map(|i| i as u32)
+        state.neighbor(state.chapter_index(&chapter)?, false, skips_read, skips_filtered, tracking.as_ref()).map(|i| i as u32)
     }
     /// How many whole chapters between the two are missing in the chapter list.
     pub fn missing_chapter_count(&self, from: String, to: String) -> u32 {
         let state = self.state();
-        let (Some(first), Some(last)) = (state.chapter_index(&from), state.chapter_index(&to)) else { return 0 };
-        (last..first).map(|i| state.chapters[i + 1].missing_until(&state.chapters[i])).sum()
+        state.missing_count(state.chapter_index(&from), state.chapter_index(&to))
     }
 
     // Pages
 
-    /// Where a chapter with `page_count` pages starts. `position` overrides the saved one.
-    pub fn starting_position(&self, chapter: String, page_count: u32, position: Option<ReadingPosition>) -> ReadingPosition {
-        self.state().starting_position(&chapter, &(0..page_count).collect::<Vec<_>>(), page_count, position)
+    /// The page that a chapter with `page_count` pages will show first, from 0. `position` overrides the saved one.
+    /// `is_entered_from_end` is true if the user scrolls back into the chapter.
+    pub fn first_page(&self, chapter: String, page_count: u32, position: Option<ReadingPosition>, is_entered_from_end: bool) -> u32 {
+        if is_entered_from_end {
+            return page_count.saturating_sub(1);
+        }
+        self.state().starting_position(&chapter, &(0..page_count).collect::<Vec<_>>(), page_count, position, None).page
+    }
+    /// Whether a chapter will show another page than its first, for when the number of its pages isn't known yet.
+    pub fn starts_elsewhere(&self, chapter: String, position: Option<ReadingPosition>, is_entered_from_end: bool) -> bool {
+        // With this many pages, even the second page of a long chapter is another one.
+        self.first_page(chapter, 10_000, position, is_entered_from_end) > 0
     }
     /// Opens a chapter and closes all others.
     pub fn start(&self, chapter: SessionChapter, position: Option<ReadingPosition>, now: f64) -> SessionStart {
         let mut state = self.state();
         write_log_detail(LogOption::Reader, LogArea::Reader, format!("Chapter opened with {} pages", chapter.page_count), None);
-        let position = state.starting_position(&chapter.id, &chapter.visible_pages, chapter.page_count, position);
+        let position = state.starting_position(&chapter.id, &chapter.visible_pages, chapter.page_count, position, chapter.rebuilder.as_deref());
         (state.page, state.page_offset, state.scroll_start) = (position.page as usize, position.page_offset, position.page_offset);
         (state.is_at_transition, state.navigation, state.last_update) = (false, Navigation::None, now);
         state.current = chapter.id.clone();
@@ -412,20 +467,23 @@ impl ReadingSession {
         state.request_next_chapter(&mut update);
         SessionStart { position, update }
     }
-    /// Adds an open chapter, or updates its visible pages.
-    pub fn add_chapter(&self, chapter: SessionChapter) {
+    /// Adds an open chapter, or updates its visible pages. Returns the new number of the current page, from 0, if it is in this chapter.
+    pub fn add_chapter(&self, chapter: SessionChapter) -> Option<u32> {
         let mut state = self.state();
+        let mut page = None;
         if let Some(old_pages) = state.open_chapters.get(&chapter.id).map(|o| o.chapter.visible_pages.clone())
             && state.current == chapter.id
         {
             // Pages were hidden or shown again, and the current page stays the same.
             let source_index = old_pages.get(state.page).copied().unwrap_or_default();
-            state.page = chapter.visible_pages.iter().position(|p| *p >= source_index).unwrap_or(chapter.visible_pages.len().saturating_sub(1));
+            state.page = visible_index(&chapter.visible_pages, source_index);
+            page = Some(state.page as u32);
         }
         match state.open_chapters.get_mut(&chapter.id) {
             Some(opened) => opened.chapter = SessionChapter { was_entered_from_end: opened.chapter.was_entered_from_end, ..chapter },
             None => drop(state.open_chapters.insert(chapter.id.clone(), LoadedChapter::new(chapter))),
         }
+        page
     }
     /// Goes to an open chapter from the chapter list or with a button.
     pub fn return_to_chapter(&self, chapter: String) {
@@ -481,6 +539,7 @@ impl ReadingSession {
             if update.progress_updates.is_empty() {
                 state.add_progress(&previous, false, now, &mut update);
             }
+            update.ends_way_back = state.navigation == Navigation::Reading;
             state.current = location.chapter.clone();
         }
         state.page_offset = offset;
@@ -499,7 +558,7 @@ impl ReadingSession {
         if has_changed {
             (state.page, state.is_at_transition) = (page, false);
             state.add_progress(&location.chapter, false, now, &mut update);
-            let is_read = state.open_chapters.get(&location.chapter).is_some_and(|o| o.has_progress && state.conditions.options.read_threshold.is_read_at(page, o.chapter.visible_pages.len()));
+            let is_read = state.open_chapters.get(&location.chapter).is_some_and(|o| o.has_progress && o.chapter.page_count > 0 && state.conditions.options.read_threshold.is_read_at(page, o.chapter.visible_pages.len()));
             if is_read {
                 state.finish_chapter(&location.chapter, now, &mut update);
             }
@@ -601,8 +660,13 @@ impl ReadingSession {
     }
 }
 
+/// The index of a page of the source among the visible ones. If it is hidden, the next one takes its place, or the last one.
+pub(super) fn visible_index(visible_pages: &[u32], page: u32) -> usize {
+    visible_pages.iter().position(|p| *p >= page).unwrap_or(visible_pages.len().saturating_sub(1))
+}
+
 impl ReadingSession {
-    fn state(&self) -> MutexGuard<'_, State> {
+    pub(super) fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
@@ -617,7 +681,7 @@ pub fn is_end_visible(is_right_to_left: bool, left: f64, right: f64, bottom: f64
 #[uniffi::export]
 impl ReaderOptions {
     /// What automatic reading does at the current page. Has to be called again when the page has loaded or changed, and after a pause.
-    /// `more_comes` is true while the next chapter is still loading.
+    /// `is_loaded` is also true for a page that is missing for good. `has_more` is true while the next chapter is still loading.
     pub fn next_automatic_step(&self, is_loaded: bool, is_last: bool, has_more: bool) -> AutomaticStep {
         match (is_last, is_loaded) {
             (true, _) if !has_more => AutomaticStep::Stop,
@@ -639,7 +703,7 @@ mod tests {
         ChapterProgress { chapter: chapter.into(), name: String::new(), page, page_offset: 0.4, page_count: 10, is_finished: finished, read_at: 1 }
     }
     fn pages(id: &str) -> SessionChapter {
-        SessionChapter { id: id.into(), visible_pages: (0..10).collect(), page_count: 10, was_entered_from_end: false }
+        SessionChapter { id: id.into(), visible_pages: (0..10).collect(), page_count: 10, was_entered_from_end: false, rebuilder: None }
     }
     fn conditions() -> SessionConditions {
         SessionConditions { options: ReaderOptions::default(), is_private: false, is_metered: false, downloads_next_chapters: true, is_locked: false, tracking: None }
@@ -648,7 +712,7 @@ mod tests {
         PageLocation { chapter: chapter.into(), page }
     }
     fn session(history: Vec<ChapterProgress>) -> ReadingSession {
-        let session = ReadingSession::new(chapters(), history, vec![], None, false);
+        let session = ReadingSession::new(chapters(), history, vec![], vec![], None, false);
         session.set_conditions(conditions());
         session
     }
@@ -660,12 +724,17 @@ mod tests {
     #[test]
     fn chapters_start_at_the_saved_position() {
         let place = |history: Vec<ChapterProgress>, pages: u32, at| {
-            let p = session(history).starting_position("c1".into(), pages, at);
+            let p = session(history).state().starting_position("c1", &(0..pages).collect::<Vec<_>>(), pages, at, None);
             (p.page, p.page_offset)
         };
         assert_eq!(place(vec![], 10, None), (0, 0.0));
         assert_eq!(place(vec![progress("c1", 4, false)], 10, None), (4, 0.4));
-        assert_eq!(place(vec![progress("c1", 4, false)], 20, None), (8, 0.0), "another source has other pages");
+        // Another source has other pages. Its strip is cut into smaller pieces, or it adds a page or two at the end.
+        let (page, offset) = place(vec![progress("c1", 4, false)], 20, None);
+        assert_eq!((page, (offset * 10.0).round()), (8, 8.0));
+        assert_eq!(place(vec![progress("c1", 8, false)], 12, None), (8, 0.4), "the same page as before");
+        assert_eq!(place(vec![progress("c1", 8, false)], 7, None).0, 6, "the last page there is");
+        assert_eq!(place(vec![progress("c1", 9, true)], 12, None), (0, 0.0), "it was read to its end, wherever that is now");
         assert_eq!(place(vec![progress("c1", 9, true)], 10, None), (0, 0.0), "a finished chapter starts over");
         assert_eq!(place(vec![progress("c1", 3, true)], 10, None), (3, 0.4), "a chapter that is read again continues");
         assert_eq!(place(vec![progress("c1", 9, false)], 10, None), (9, 0.4));
@@ -676,20 +745,22 @@ mod tests {
 
         let s = session(vec![progress("c1", 4, false)]);
         s.set_remote_progress(progress("c1", 7, false));
-        assert_eq!((s.starting_position("c1".into(), 10, None).page, s.starting_position("c2".into(), 10, None).page), (7, 0), "from another device");
+        assert_eq!((s.first_page("c1".into(), 10, None, false), s.first_page("c2".into(), 10, None, false)), (7, 0), "from another device");
+        assert_eq!((s.first_page("c1".into(), 10, None, true), s.first_page("c1".into(), 0, None, true)), (9, 0), "scrolling back into it");
+        assert!(s.starts_elsewhere("c1".into(), None, false) && !s.starts_elsewhere("c2".into(), None, false) && s.starts_elsewhere("c2".into(), None, true));
     }
 
     #[test]
     fn updated_history_changes_what_is_read() {
         let s = session(vec![progress("c1", 9, true), progress("c2", 9, true)]);
-        assert_eq!((s.is_read("c2".into(), None), s.next_chapter("c1".into(), true, None)), (true, Some(1)));
+        assert_eq!((s.is_read("c2".into(), None), s.next_chapter("c1".into(), true, false, None)), (true, Some(1)));
         s.update_history(vec![progress("c1", 9, true), progress("c2", 9, false)], vec!["c2".into()]);
-        assert_eq!((s.is_read("c1".into(), None), s.is_read("c2".into(), None), s.next_chapter("c1".into(), true, None)), (true, false, Some(2)));
+        assert_eq!((s.is_read("c1".into(), None), s.is_read("c2".into(), None), s.next_chapter("c1".into(), true, false, None)), (true, false, Some(2)));
     }
 
     /// The modes that "Automatic" goes through while pages with these shapes load, and the notice about the last one.
     fn detected_modes(was_long_strip: bool, direction: Option<ReadingDirection>, pages: u32, shapes: &[f64]) -> (Vec<ReaderMode>, Option<ReaderNotice>) {
-        let s = ReadingSession::new(chapters(), vec![], vec![], direction, was_long_strip);
+        let s = ReadingSession::new(chapters(), vec![], vec![], vec![], direction, was_long_strip);
         let mut all = vec![s.default_mode()];
         for (page, shape) in shapes.iter().enumerate() {
             let changed = s.record_page_size("c1".into(), page as u32, pages, *shape);
@@ -720,7 +791,7 @@ mod tests {
         assert_eq!(detected_modes(true, None, 20, &[1.4, 6.0, 6.0]).0, [LongStrip], "a cover doesn't change the mode");
         assert_eq!(detected_modes(true, None, 20, &[1.4, 1.4, 1.4]).0, [LongStrip, RightToLeft], "three pages of normal shape");
         assert_eq!(detected_modes(true, None, 1, &[1.4]).0, [LongStrip, RightToLeft], "a chapter with one page");
-        let needs_page_shapes = |history, direction, was_long_strip| ReadingSession::new(chapters(), history, vec![], direction, was_long_strip).needs_page_shapes();
+        let needs_page_shapes = |history, direction, was_long_strip| ReadingSession::new(chapters(), history, vec![], vec![], direction, was_long_strip).needs_page_shapes();
         assert!(needs_page_shapes(vec![], None, false), "a new series without a direction");
         assert!(!needs_page_shapes(vec![progress("c1", 1, false)], None, false) && !needs_page_shapes(vec![], Some(ReadingDirection::RightToLeft), false) && !needs_page_shapes(vec![], None, true));
     }
@@ -819,6 +890,7 @@ mod tests {
         assert_eq!(s.mark_end_seen("c1".into(), 10.0), SessionUpdate { has_counted_progress: true, ..Default::default() });
         let on = s.page_reached(location("c2", 0), 0.1, None, 12.0);
         assert_eq!(saved(&on), [("c1", 9, true, 3), ("c2", 0, false, 0)], "continuing counts as reading");
+        assert!(!end.has_finished_newest);
         assert!(on.should_download_next && !on.should_open_next);
 
         // Into the next chapter without ever seeing the end.
@@ -845,6 +917,22 @@ mod tests {
         s.page_reached(location("c1", 3), 0.5, None, 7.0);
         s.page_reached(location("c1", 9), 0.5, None, 8.0);
         assert_eq!(s.mark_end_seen("c1".into(), 9.0).finished_chapter.as_deref(), Some("c1"), "after going back to its middle");
+    }
+
+    #[test]
+    fn the_newest_chapter_is_the_last_that_the_settings_do_not_skip() {
+        let finishes_newest = |chapter: &str, options: ReaderOptions| {
+            let s = ReadingSession::new(chapters(), vec![progress("c4", 9, true)], vec![], vec!["c4".into()], None, false);
+            s.set_conditions(SessionConditions { options, ..conditions() });
+            s.start(SessionChapter { visible_pages: vec![0], page_count: 1, ..pages(chapter) }, None, 0.0);
+            s.stop_skimming();
+            let update = s.mark_end_seen(chapter.into(), 1.0);
+            (update.finished_chapter.is_some(), update.has_finished_newest)
+        };
+        assert_eq!(finishes_newest("c4", ReaderOptions::default()), (true, true));
+        assert_eq!(finishes_newest("c3", ReaderOptions { skips_read: false, skips_filtered: false, ..Default::default() }), (true, false));
+        assert_eq!(finishes_newest("c3", ReaderOptions { skips_filtered: true, ..Default::default() }), (true, true));
+        assert_eq!(finishes_newest("c2", ReaderOptions { skips_read: true, ..Default::default() }), (true, false));
     }
 
     #[test]
@@ -910,7 +998,7 @@ mod tests {
 
     #[test]
     fn changed_conditions_count_from_the_next_call_on() {
-        let s = ReadingSession::new(chapters(), vec![], vec![], None, false);
+        let s = ReadingSession::new(chapters(), vec![], vec![], vec![], None, false);
         assert!(!s.start(pages("c1"), None, 0.0).update.should_download_next);
         s.stop_skimming();
         let page_reached = |page, now| s.page_reached(location("c1", page), 0.5, None, now);
@@ -936,23 +1024,52 @@ mod tests {
         let shown = SessionChapter { visible_pages: vec![1, 2, 3, 6, 7, 8, 9], ..pages("c1") };
         assert_eq!(s.start(shown, None, 0.0).position, ReadingPosition { page: 3, page_count: 7, page_offset: 0.4 }, "the next visible page");
         s.stop_skimming();
-        s.add_chapter(pages("c1"));
+        assert_eq!(s.add_chapter(pages("c1")), Some(6));
+        assert_eq!(s.add_chapter(pages("c2")), None, "the current page is in another chapter");
         assert_eq!(saved(&s.page_reached(location("c1", 7), 0.5, None, 1.0)), [("c1", 7, false, 1)]);
-        s.add_chapter(SessionChapter { visible_pages: vec![0, 1, 7, 8, 9], ..pages("c1") });
+        assert_eq!(s.add_chapter(SessionChapter { visible_pages: vec![0, 1, 7, 8, 9], ..pages("c1") }), Some(2));
         assert_eq!(saved(&s.pause(0.5, 2.0)), [("c1", 7, false, 1)]);
     }
 
     #[test]
+    fn a_chapter_whose_pages_are_still_found_does_not_end() {
+        let s = session(vec![]);
+        s.set_conditions(SessionConditions { options: ReaderOptions { read_threshold: ReadThreshold::ThreePagesBeforeEnd, ..Default::default() }, ..conditions() });
+        let found = |count, page_count| SessionChapter { visible_pages: (0..count).collect(), page_count, ..pages("c1") };
+        assert!(!s.start(found(5, 0), None, 0.0).update.should_open_next);
+        s.stop_skimming();
+        let update = s.page_reached(location("c1", 4), 0.0, None, 1.0);
+        assert_eq!((update.finished_chapter, update.should_open_next), (None, false), "it isn't the last page");
+        // Ordinary images are the pages, so only their number is new.
+        let ordinary = session(vec![]);
+        ordinary.start(found(5, 0), None, 0.0);
+        assert_eq!(ordinary.add_chapter(found(5, 5)), Some(0));
+        assert!(ordinary.page_reached(location("c1", 3), 0.0, None, 1.0).should_open_next);
+        assert_eq!(s.add_chapter(found(26, 26)), Some(4));
+        (0..4).for_each(|page| _ = s.record_page_size("c1".into(), page, 7, 5.0));
+        assert_eq!(s.default_mode(), ReaderMode::LongStrip);
+        s.forget_page_shapes();
+        (0..4).for_each(|page| _ = s.record_page_size("c1".into(), page, 26, 1.4));
+        assert_ne!(s.default_mode(), ReaderMode::LongStrip, "the images were a strip, but not the pages");
+        assert_eq!(s.page_reached(location("c1", 5), 0.0, None, 2.0).finished_chapter, None);
+        assert_eq!(s.page_reached(location("c1", 22), 0.0, None, 3.0).finished_chapter.as_deref(), Some("c1"));
+    }
+
+    #[test]
     fn next_and_previous_chapters_skip_read_ones() {
-        let s = ReadingSession::new(chapters(), vec![progress("c3", 9, true)], vec!["c2".into()], None, false);
+        let s = ReadingSession::new(chapters(), vec![progress("c3", 9, true)], vec!["c2".into()], vec!["c2".into(), "c3".into()], None, false);
         let tracking: Tracking = serde_json::from_value(serde_json::json!({ "status": "reading", "chapter": "2" })).unwrap();
-        assert_eq!((s.next_chapter("c1".into(), false, None), s.previous_chapter("c1".into(), false, None)), (Some(2), None));
-        assert_eq!(s.next_chapter("c2".into(), true, None), Some(0), "without the read one");
-        assert_eq!(s.previous_chapter("c4".into(), true, Some(tracking.clone())), Some(2), "marked as unread, even against the tracker");
+        assert_eq!((s.next_chapter("c1".into(), false, false, None), s.previous_chapter("c1".into(), false, false, None)), (Some(2), None));
+        assert_eq!(s.next_chapter("c2".into(), true, false, None), Some(0), "without the read one");
+        assert_eq!(s.previous_chapter("c4".into(), true, false, Some(tracking.clone())), Some(2), "marked as unread, even against the tracker");
+        assert_eq!((s.next_chapter("c1".into(), false, true, None), s.previous_chapter("c4".into(), false, true, None)), (Some(0), Some(3)), "without the filtered ones");
+        assert_eq!(s.next_chapter("c2".into(), false, true, None), Some(1), "opened although the filter leaves it out");
         assert!(s.is_read("c1".into(), Some(tracking)) && !s.is_read("c1".into(), None));
-        assert_eq!(s.next_chapter("c4".into(), false, None), None);
+        assert_eq!(s.next_chapter("c4".into(), false, false, None), None);
         s.update_chapters([vec![serde_json::from_value(serde_json::json!({ "id": "c8", "number": "8", "name": "Chapter 8", "uploads": [] })).unwrap()], chapters()].concat());
-        assert_eq!((s.next_chapter("c4".into(), false, None), s.missing_chapter_count("c4".into(), "c8".into())), (Some(0), 3));
+        assert_eq!((s.next_chapter("c4".into(), false, false, None), s.missing_chapter_count("c4".into(), "c8".into())), (Some(0), 3));
+        s.update_chapters(chapters().into_iter().map(|c| Chapter { is_locked: c.id == "c3" || c.id == "c4", ..c }).collect());
+        assert_eq!((s.next_chapter("c2".into(), false, false, None), s.next_chapter("c3".into(), false, false, None)), (None, Some(0)), "locked chapters only follow locked ones");
     }
 
     #[test]

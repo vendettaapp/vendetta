@@ -111,16 +111,23 @@ impl Store {
     }
     /// Adds a quick job at the start of the queue and replaces an existing one with the same key.
     pub fn replace_job(&self, kind: JobKind, job: &NewJob) -> Result<()> {
-        self.db().execute(
-            "INSERT OR REPLACE INTO jobs (kind, tracker, series, key, position, data) SELECT ?1, ?2, ?3, ?4, coalesce(min(position), 0) - 1, ?5 FROM jobs",
-            params![kind.stored_name(), job.tracker, job.series, job.key, job.data],
-        )?;
-        Ok(())
+        self.replace_jobs(kind, std::slice::from_ref(job))
+    }
+    pub fn replace_jobs(&self, kind: JobKind, jobs: &[NewJob]) -> Result<()> {
+        self.write_transaction(|tx| {
+            let mut replace = tx.prepare_cached(
+                "INSERT OR REPLACE INTO jobs (kind, tracker, series, key, position, data) SELECT ?1, ?2, ?3, ?4, coalesce(min(position), 0) - 1, ?5 FROM jobs",
+            )?;
+            jobs.iter().try_for_each(|job| replace.execute(params![kind.stored_name(), job.tracker, job.series, job.key, job.data]).map(drop))?;
+            Ok(())
+        })
     }
     /// The jobs of one series or all jobs, in the order of the queue.
     pub fn jobs(&self, series: Option<(&str, &str)>) -> Result<Vec<Job>> {
         let db = self.db();
-        let mut q = db.prepare_cached(&format!("SELECT {COLUMNS} FROM jobs WHERE ?1 IS NULL OR (tracker = ?1 AND series = ?2) ORDER BY position"))?;
+        // The index starts with the kind.
+        let condition = if series.is_some() { "kind IN ('download', 'link', 'ready', 'tell') AND tracker = ?1 AND series = ?2" } else { "?1 IS NULL AND ?2 IS NULL" };
+        let mut q = db.prepare_cached(&format!("SELECT {COLUMNS} FROM jobs WHERE {condition} ORDER BY position"))?;
         let rows = q.query_map(params![series.map(|s| s.0), series.map(|s| s.1)], parse_row)?;
         rows.map(|r| r.map_err(Into::into).and_then(|(job, failure)| Ok(Job { failure: failure.as_deref().map(from_json).transpose()?, ..job }))).collect()
     }

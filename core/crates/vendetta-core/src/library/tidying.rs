@@ -5,7 +5,6 @@ use std::collections::{HashMap, HashSet};
 use crate::all_sources::BUILT_IN;
 use crate::backup::import::merge_tracking;
 use crate::backup::local_backups::WayBack;
-use crate::dates::format_iso;
 use crate::error::CoreError;
 use crate::library::text_search::parse_number;
 use crate::library::undo::TrackingChange;
@@ -58,11 +57,8 @@ impl Vendetta {
         let entries = self.unrestricted_library(&tracker)?;
         let duplicates = if tracker == BUILT_IN { self.likely_duplicates(&entries)? } else { vec![] };
         let statuses = self.trackers()?.into_iter().find(|t| t.id == tracker).and_then(|t| t.tracking).map(|t| t.statuses).unwrap_or_default();
-        let read = self.last_read_times(&tracker)?;
-        let is_unread_for_long = |e: &LibraryEntry| {
-            let here = std::iter::once(&e.item.id).chain(&e.other_ids).filter_map(|id| read.get(id)).max().map(|at| format_iso(*at));
-            here.max(e.read_at.clone()).or_else(|| e.updated_at.clone()).is_some_and(|date| date < format_iso(now() - YEAR))
-        };
+        let last_activities = self.last_activities(&tracker, &entries)?;
+        let is_unread_for_long = |e: &LibraryEntry| last_activities.get(&e.item.id).is_some_and(|at| *at < now() - YEAR);
         let group = |status: TrackingStatus, [title, text, button, button_for_all]: [Text; 4], fits: &dyn Fn(&LibraryEntry) -> bool| {
             let change = |e: &LibraryEntry| TrackingChange {
                 item: SeriesItem { subtitle: Some(e.tracking.summary()), ..e.item.clone() },
@@ -183,9 +179,9 @@ impl Vendetta {
     fn likely_duplicates(&self, entries: &[LibraryEntry]) -> Result<Vec<LikelyDuplicate>> {
         let distinct: Vec<[String; 2]> = self.load_json(&distinct_key(BUILT_IN))?;
         let ids = |e: &LibraryEntry| std::iter::once(e.item.id.clone()).chain(e.other_ids.clone()).collect::<Vec<_>>();
-        let mut linked: HashMap<i64, Vec<TrackerSeries>> = HashMap::new();
-        for (number, member) in self.store.all_linked_series()? {
-            linked.entry(number).or_default().push(member);
+        let mut linked: HashMap<i64, Vec<(String, String)>> = HashMap::new();
+        for (number, tracker, id) in self.store.all_linked_ids()? {
+            linked.entry(number).or_default().push((tracker, id));
         }
         let series_numbers = self.store.series_numbers()?;
         let mut by_name: HashMap<String, Vec<usize>> = HashMap::new();
@@ -208,7 +204,7 @@ impl Vendetta {
             let is_distinct = distinct.iter().any(|[x, y]| ours.contains(x) && theirs.contains(y) || ours.contains(y) && theirs.contains(x));
             // A tracker that has both means two series, also if one of them is only linked. Sources often have the same one.
             let resolved: Vec<_> = self.resolved_ids(a).into_iter().chain(self.resolved_ids(b)).collect();
-            let also_linked = resolved.iter().filter_map(|id| linked.get(series_numbers.get(id)?)).flatten().map(|m| (&m.tracker, &m.item.id));
+            let also_linked = resolved.iter().filter_map(|id| linked.get(series_numbers.get(id)?)).flatten().map(|(tracker, id)| (tracker, id));
             if is_distinct || tracker_with_two_series(resolved.iter().map(|(tracker, id)| (tracker, id)).chain(also_linked)).is_some() {
                 continue;
             }
@@ -262,6 +258,7 @@ fn bare_name(title: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dates::format_iso;
     use crate::all_sources::series_id;
     use crate::library::history::ChapterProgress;
     use crate::sources::SourceBackend;

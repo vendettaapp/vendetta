@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -34,11 +35,15 @@ import party.cleo.vendetta.comments.CommentSeriesScreen
 import party.cleo.vendetta.core.Action
 import party.cleo.vendetta.core.FilterValue
 import party.cleo.vendetta.core.PageRef
+import party.cleo.vendetta.core.ReaderSettingsPage
 import party.cleo.vendetta.core.SeriesItem
+import party.cleo.vendetta.core.SettingsScreen
 import party.cleo.vendetta.core.TabBarItem
 import party.cleo.vendetta.core.TabContent
 import party.cleo.vendetta.design.palette
+import party.cleo.vendetta.settings.MatureContentSettingScreen
 import party.cleo.vendetta.settings.MoreTrackersScreen
+import party.cleo.vendetta.settings.SettingsDestination
 import party.cleo.vendetta.settings.SettingsMenu
 import party.cleo.vendetta.sources.SourcesScreen
 
@@ -47,6 +52,11 @@ sealed interface AppSheet {
     data object Trackers : AppSheet
     data object Sources : AppSheet
     class Own(val content: @Composable () -> Unit) : AppSheet
+
+    companion object {
+        /** Those that open again after Android closed the app behind others. */
+        val restorable = listOf(Settings, Trackers, Sources)
+    }
 }
 
 sealed interface Place {
@@ -58,6 +68,7 @@ sealed interface Place {
     data class Search(val query: String, val filters: Map<String, FilterValue>) : Place
     data object History : Place
     data object Releases : Place
+    data class Settings(val screen: SettingsScreen, val part: ReaderSettingsPage?, /** To show right away. */ val row: String?) : Place
     /** Something of the app's own. */
     class Own(val content: @Composable () -> Unit) : Place
 }
@@ -115,6 +126,7 @@ class ActionHandler(private val app: AppModel, private val context: Context, val
         is Action.OpenUrl -> Browser.open(context, action.url)
         is Action.AddTracker -> app.sheet = AppSheet.Trackers
         is Action.OpenSources -> app.sheet = AppSheet.Sources
+        is Action.OpenMatureContentSetting -> app.sheet = AppSheet.Own { MatureContentSettingScreen() }
         // Opens where it was asked for, which can be the sheet over the reader.
         is Action.ChooseCommentSeries -> open(Place.Own { CommentSeriesScreen(action.provider, action.series) })
         is Action.Share -> Browser.share(context, action.url)
@@ -171,7 +183,7 @@ fun stackSaver(tabs: List<TabBarItem>) = Saver<SnapshotStateMap<String, Snapshot
 // parity: app.welcome
 @Composable
 fun SheetView(sheet: AppSheet, close: () -> Unit) {
-    val routes = remember {
+    val first = {
         mutableStateListOf(Route(Place.Own {
             when (sheet) {
                 AppSheet.Settings -> SettingsMenu(close)
@@ -181,5 +193,27 @@ fun SheetView(sheet: AppSheet, close: () -> Unit) {
             }
         }))
     }
-    Surface(Modifier.fillMaxSize()) { Stack(routes, close) { place -> (place as? Place.Own)?.content() } }
+    val routes = rememberSaveable(saver = settingsSaver(first), init = first)
+    Surface(Modifier.fillMaxSize()) {
+        Stack(routes, close) { place ->
+            when (place) {
+                is Place.Settings -> SettingsDestination(place.screen, place.part, place.row, close)
+                is Place.Own -> place.content()
+                is Place.Tab, is Place.Series, is Place.Page, is Place.Search, is Place.History, is Place.Releases -> {}
+            }
+        }
+    }
 }
+
+/** Android may close the app behind others. Then the settings open at the same screen again. */
+private fun settingsSaver(first: () -> SnapshotStateList<Route>) = Saver<SnapshotStateList<Route>, ArrayList<String>>(
+    save = { routes -> routes.mapNotNullTo(ArrayList()) { route -> (route.place as? Place.Settings)?.let { "${it.screen.name} ${it.part?.name.orEmpty()}" } } },
+    restore = { kept ->
+        first().apply {
+            for (names in kept) {
+                val (screen, part) = names.split(' ')
+                add(Route(Place.Settings(SettingsScreen.entries.firstOrNull { it.name == screen } ?: continue, ReaderSettingsPage.entries.firstOrNull { it.name == part }, null)))
+            }
+        }
+    },
+)

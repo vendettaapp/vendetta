@@ -25,6 +25,8 @@ struct ChapterRow: View {
                     Text(details).font(.caption).foregroundStyle(palette.muted).lines(1)
                 }
                 Spacer(minLength: 0)
+                // parity: chapters.locked
+                if row.isLocked { Image(systemName: "lock.fill").font(.caption).foregroundStyle(palette.muted).accessibilityLabel(T.chapters.isLocked) }
                 if let download { DownloadMark(state: download) }
                 if row.isBookmarked { Image(systemName: "bookmark.fill").font(.caption).foregroundStyle(palette.link).accessibilityLabel(T.chapters.bookmarked) }
                 if row.isNext {
@@ -57,14 +59,17 @@ struct ChapterMenu: View {
 
     var body: some View {
         if let selection = model.selection {
-            if selection.anchor != row.id { Button(T.chapters.selectUpToHere, systemImage: "checkmark.circle") { selection.selectRange(to: row.id) } }
+            if selection.state.anchor != row.id { Button(T.chapters.selectUpToHere, systemImage: "checkmark.circle") { selection.selectRange(to: row.id) } }
         } else {
             actions
         }
     }
     @ViewBuilder private var actions: some View {
+        let actions = chapterActions(rows: [row])
         if !model.links.isEmpty {
             Button(T.chapters.readIt, systemImage: "book.pages") { model.open(chapter) }
+            // parity: chapters.from-first-page
+            if row.progressText != nil { Button(T.chapters.readFromFirstPage, systemImage: "arrow.counterclockwise") { model.open(chapter, fromFirstPage: true) } }
             // parity: chapters.private
             if !AppSettings.shared.isPrivate { Button(T.chapters.readPrivately, systemImage: "eye.slash") { model.open(chapter, isPrivate: true) } }
         }
@@ -79,9 +84,9 @@ struct ChapterMenu: View {
             if chapter.number != nil { Button(T.chapters.doesntCount) { model.setNumber(nil, of: chapter) } }
             if let original = chapter.originalNumber { Button(T.chapters.useNumber(number: original)) { model.setNumber(original, of: chapter) } }
         }
-        if !row.isRead { Button(T.chapters.markAsRead, systemImage: "checkmark") { model.markRead([chapter]) } }
+        if actions.canMarkRead { Button(T.chapters.markAsRead, systemImage: "checkmark") { model.markRead([chapter]) } }
         if row.olderUnreadCount > 0 { Button(T.chapters.markOlderAsRead, systemImage: "checkmark.rectangle.stack") { model.markRead(listed.olderUnread(than: row)) } }
-        if row.isRead || row.hasHistory { Button(T.chapters.markAsUnread, systemImage: "arrow.uturn.backward") { model.markUnread([chapter]) } }
+        if actions.canMarkUnread { Button(T.chapters.markAsUnread, systemImage: "arrow.uturn.backward") { model.markUnread([chapter]) } }
         if model.downloads[row.id] != nil {
             RemoveButton(T.chapters.removeDownload) { model.removeDownload(chapter) }
         } else if !model.links.isEmpty {
@@ -112,9 +117,10 @@ struct VolumeRow: View {
 
     @ViewBuilder private var actions: some View {
         let ids = Set(volume.chapterIds)
-        let (rows, chapters) = (listed.content.items.filter { ids.contains($0.id) }, volume.chapterIds.compactMap { listed.chaptersById[$0] })
-        if rows.contains(where: { !$0.isRead }) { Button(T.chapters.markAsRead, systemImage: "checkmark") { model.markRead(chapters) } }
-        if rows.contains(where: { $0.isRead || $0.hasHistory }) { Button(T.chapters.markAsUnread, systemImage: "arrow.uturn.backward") { model.markUnread(chapters) } }
+        let actions = chapterActions(rows: listed.content.items.filter { ids.contains($0.id) })
+        let chapters = volume.chapterIds.compactMap { listed.chaptersById[$0] }
+        if actions.canMarkRead { Button(T.chapters.markAsRead, systemImage: "checkmark") { model.markRead(chapters) } }
+        if actions.canMarkUnread { Button(T.chapters.markAsUnread, systemImage: "arrow.uturn.backward") { model.markUnread(chapters) } }
         if !model.links.isEmpty { Button(T.chapters.downloadIt, systemImage: "arrow.down.circle") { model.download(chapters) } }
         Button(T.chapters.select, systemImage: "checkmark.circle") { withAnimation(.snappy) { model.selection = ChapterSelection(rows: listed.content.items, ids: volume.chapterIds) } }
     }
@@ -139,7 +145,7 @@ private struct SelectionCircle: View {
     let isSelected: Bool
     @Environment(\.palette) private var palette
 
-    var body: some View { Image(systemName: isSelected ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(isSelected ? palette.primary : palette.muted) }
+    var body: some View { Image(systemName: isSelected ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(isSelected ? palette.mark : palette.muted) }
 }
 
 /// What else is by the group that made a chapter.
@@ -185,26 +191,26 @@ struct ChapterSheet: View {
                             }
                         }
                     } footer: {
-                        Text(T.chapters.thenChaptersOpenHere)
+                        Text(T.chapters.thenChaptersOpenHere).muted()
                     }
                 }
-                if let library = app.library, let tracker = app.tracker, let number = chapter.number {
+                if let library = app.library, let tracker = app.tracker {
                     let entry = library.entry(model.item.id)
-                    if entry != nil || tracker.account != nil {
+                    if entry != nil || tracker.account != nil, let option = chapter.readUpToOption(tracking: entry?.tracking) {
                         SwiftUI.Section {
-                            if let entry, entry.tracking.chapter == number, chapter.volume == nil || (entry.tracking.volume ?? "1") == chapter.volume {
-                                Label(T.chapters.lastChapterYouRead, systemImage: "checkmark").foregroundStyle(palette.muted)
-                            } else {
+                            switch option {
+                            case .isLastRead: Label(T.chapters.lastChapterYouRead, systemImage: "checkmark").foregroundStyle(palette.muted)
+                            case .markRead:
                                 Button(T.chapters.markAsReadUpTo, systemImage: "checkmark") {
                                     library.readUpTo(chapter, of: entry?.item ?? model.item)
                                     dismiss()
                                 }
                             }
                         } footer: {
-                            if let entry, chapter.isRead(tracking: entry.tracking), let read = entry.tracking.chapter, read != number {
-                                Text(T.chapters.goesBack(from: read, to: number))
-                            } else if entry == nil {
-                                Text(T.chapters.thisAlsoAddsTheSeries)
+                            if entry == nil {
+                                Text(T.chapters.thisAlsoAddsTheSeries).muted()
+                            } else if case .markRead(let read?) = option, let number = chapter.number {
+                                Text(T.chapters.goesBack(from: read, to: number)).muted()
                             }
                         }
                     }
@@ -244,6 +250,7 @@ struct ChapterSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(T.common.done) { dismiss() } } }
         }
         .tint(palette.link)
+        .modifier(UndoBar(bottom: 8))
         .opaqueSheet()
         .sheet(item: $commented) { CommentsSheet(page: $0.page) }
     }

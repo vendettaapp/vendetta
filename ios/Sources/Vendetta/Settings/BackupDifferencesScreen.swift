@@ -23,7 +23,7 @@ struct BackupDifferencesScreen: View {
                     ContentUnavailableView(T.backup.nothingChanged, systemImage: "checkmark.circle")
                 } else if let series {
                     ThemedList {
-                        SwiftUI.Section { ForEach(series, id: \.self, content: row) } footer: { Text(T.backup.whatChangedText) }
+                        SwiftUI.Section { ForEach(series, id: \.self, content: row) } footer: { Text(T.backup.whatChangedText).muted() }
                     }
                 } else if let error {
                     ErrorView(error: error) { await load() }
@@ -54,7 +54,7 @@ struct BackupDifferencesScreen: View {
                     Text([series.backupText, series.currentText, app.trackers.count > 2 ? series.trackerName : nil].compactMap(\.self).joined(separator: "\n")).font(.footnote).foregroundStyle(palette.muted)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: isOn ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(isOn ? palette.primary : palette.muted.opacity(0.5))
+                Image(systemName: isOn ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(isOn ? palette.mark : palette.muted.opacity(0.5))
             }
             .contentShape(.rect)
         }

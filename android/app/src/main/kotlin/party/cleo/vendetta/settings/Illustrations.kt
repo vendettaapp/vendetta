@@ -126,6 +126,8 @@ fun IllustrationShapes(picture: Drawing, modifier: Modifier) {
 @Composable
 fun IllustrationPicker(value: String, options: List<FormOption>, enabled: Boolean, pick: (String) -> Unit) {
     val list = rememberLazyListState((options.indexOfFirst { it.value == value } - 1).coerceAtLeast(0))
+    // The same for all, or the marks would stand at different heights. "Automatic (Right to Left)" needs three in some languages.
+    val lines = if (options.any { it.label.length > 25 }) 3 else 2
     LazyRow(Modifier.fillMaxWidth(), list, PaddingValues(start = 12.dp, end = 12.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         items(options, { it.value }) { option ->
             val isChosen = option.value == value
@@ -137,7 +139,7 @@ fun IllustrationPicker(value: String, options: List<FormOption>, enabled: Boolea
                 Arrangement.spacedBy(7.dp), Alignment.CenterHorizontally,
             ) {
                 Box(Modifier.height(108.dp), Alignment.BottomCenter) { option.illustration?.let { IllustrationView(it, isChosen = isChosen) } }
-                Text(option.label, style = Fonts.caption, textAlign = TextAlign.Center, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(option.label, style = Fonts.caption, textAlign = TextAlign.Center, minLines = lines, maxLines = lines, overflow = TextOverflow.Ellipsis)
                 Symbol(if (isChosen) R.drawable.ic_check_circle_fill else R.drawable.ic_circle, size = 22.dp, tint = if (isChosen) palette.link else palette.muted.faded(0.5f))
             }
         }

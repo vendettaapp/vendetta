@@ -41,7 +41,7 @@ struct NoteEditor: View {
             ThemedForm {
                 SwiftUI.Section {
                     TextField(T.notes.note, text: $text, axis: .vertical).lineLimit(6...).focused($isFocused)
-                } footer: { Text(T.notes.onlyForYouItStays) }
+                } footer: { Text(T.notes.onlyForYouItStays).muted() }
                 if !note.isEmpty { Button(T.notes.deleteNote, role: .destructive) { save("") } }
             }
             .navigationTitle(T.notes.note)

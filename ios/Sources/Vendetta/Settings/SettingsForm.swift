@@ -2,7 +2,7 @@ import SwiftUI
 import VendettaCore
 
 /// Settings as the core describes them, so that both platforms have the same ones in the same order.
-// parity: settings.general, settings.appearance, settings.library
+// parity: settings.general, settings.appearance, settings.library, library.category-new-chapters
 struct SettingsForm<First: View, More: View>: View {
     let kind: SettingsKind
     /// Whose settings they are, unless it is the one in use.
@@ -18,6 +18,7 @@ struct SettingsForm<First: View, More: View>: View {
     @State private var error: CoreError?
     @State private var cachedForm = Memoized<FormKey, [FormSection]>()
     @Environment(AppModel.self) private var app
+    @Environment(\.cropByHand) private var cropByHand
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -43,9 +44,9 @@ struct SettingsForm<First: View, More: View>: View {
                             .id(row.id)
                     }
                 } header: {
-                    if let title = section.title { Text(title) }
+                    if let title = section.title { Text(title).muted() }
                 } footer: {
-                    if let footer = section.footer { Text(footer) }
+                    if let footer = section.footer { Text(footer).muted() }
                 }
             }
             more
@@ -59,24 +60,32 @@ struct SettingsForm<First: View, More: View>: View {
             switch kind {
             case .page(let page): app.core.logErrors { try $0.settingsForm(page: page, tracker: effectiveTracker?.id, lock: AppLock.authenticationName) } ?? []
             case .reader(let scope, let usual, let part, let reading): app.core.logErrors { try $0.readerForm(scope: scope, usual: usual, part: part, reading: reading) } ?? []
+            case .category(let name): effectiveTracker.flatMap { tracker in app.core.logErrors { try $0.categoryForm(tracker: tracker.id, name: name) } } ?? []
             }
         }
     }
 
     private func change(_ id: String, _ value: FormValue) {
+        if id == "cropByHand" {
+            cropByHand?()
+            return
+        }
         guard case .page = kind else { return apply(id, value) }
-        if id == "notifiesChapters" || id == "showsBadge", value == .toggle(isOn: true) {
+        switch settingRequirement(id: id, value: value) {
+        case .nothing: apply(id, value)
+        case .notifications:
             Task {
                 do {
                     try await Notifications.shared.requestPermission()
                     apply(id, value)
                 } catch { self.error = error.core }
             }
-            return
+        case .authentication(let reason, let needsLock):
+            // Without a passcode there is nothing to ask when the lock is turned off.
+            if !AppLock.hasPasscode, !needsLock { return apply(id, value) }
+            if needsLock, !AppLock.shared.canLock() { return }
+            Task { if await AppLock.shared.authenticate(reason) { apply(id, value) } }
         }
-        guard id == "locks" else { return apply(id, value) }
-        // Turning it off is what another user would try.
-        Task { if await AppLock.shared.authenticate(value == .toggle(isOn: true) ? T.settings.turnOnTheLock : T.settings.turnOffTheLock) { apply(id, value) } }
     }
     private func apply(_ id: String, _ value: FormValue) {
         do {
@@ -88,6 +97,9 @@ struct SettingsForm<First: View, More: View>: View {
             case (.reader(let scope, _, _, _), _):
                 try app.core.changeReader(scope: scope, id: id, value: value)
                 ReaderSettings.shared.reload()
+            case (.category(let name), _):
+                effectiveTracker.flatMap(app.library(of:))?.changeCategory(name, id: id, value: value)
+                settings.reload()
             }
         } catch { self.error = error.core }
     }
@@ -104,6 +116,8 @@ enum SettingsKind: Equatable {
     case page(SettingsPage)
     /// `usual` is what Automatic stands for, or the mode being read in, and `reading` the series on the screen.
     case reader(ReaderScope, usual: ReaderMode, part: ReaderSettingsPage, reading: ReaderScope? = nil)
+    /// The name of a category.
+    case category(String)
 
     /// Another page of the reader's settings, for the same series.
     func at(_ part: ReaderSettingsPage) -> SettingsKind {
@@ -147,7 +161,7 @@ private struct SettingsRow: View {
         if let note = row.note {
             VStack(alignment: .leading, spacing: 6) {
                 setting
-                Text(note).font(.footnote).foregroundStyle(.secondary)
+                Text(note).font(.footnote).muted()
             }
         } else {
             setting
@@ -163,7 +177,8 @@ private struct SettingsRow: View {
                 .padding(.vertical, 6)
             }
         } else {
-            control
+            // The menu behind the name is part of the switch or slider for VoiceOver, which can't open it there.
+            control.accessibilityActions { if row.isOverridden { Button(T.settings.useTheSettingForAll) { change(.default) } } }
         }
     }
 
@@ -208,7 +223,7 @@ private struct SettingsRow: View {
         case .choice(let value, let options):
             ChoiceRow(value: value, options: options.map { ($0.value, $0.label) }, name: row.label, change: { change(.text(text: $0)) }) { label }
         case .slider(let value, let min, let max, let step, let text):
-            SliderRow(name: row.label, symbol: row.symbol, hasMenu: row.canOverride && row.isOverridden, text: text, value: value, range: min...max, step: step, showsPage: row.id != "tapScroll", change: { change(.number(number: $0)) }) { label }
+            SliderRow(name: row.label, symbol: row.symbol, hasMenu: row.canOverride && row.isOverridden, text: text, value: value, range: min...max, step: step, change: { change(.number(number: $0)) }) { label }
         case .stepper(let value, let min, let max):
             Stepper(value: Binding(get: { Int(value) }, set: { change(.number(number: Double($0))) }), in: Int(min)...Int(max)) { label }
         case .color(let value):
@@ -218,7 +233,7 @@ private struct SettingsRow: View {
                 .confirmationDialog(question?.title ?? "", isPresented: $confirmsAction, titleVisibility: .visible) {
                     Button(question?.button ?? "", role: destructive ? .destructive : nil) { change(.toggle(isOn: true)) }
                 } message: {
-                    Text(question?.message ?? "")
+                    if let message = question?.message, !message.isEmpty { Text(message) }
                 }
         case .page(let part):
             NavigationLink {
@@ -254,6 +269,8 @@ private struct SettingsRow: View {
         case .customLinks: CustomLinksScreen()
         case .recentChanges: RecentChangesScreen()
         case .activity: ActivityScreen()
+        case .lastChecks: LastChecksScreen()
+        case .silentSeries: if let tracker { SilentSeriesScreen(tracker: tracker) }
         case .log: LogScreen()
         case .logServer: LogServerScreen()
         case .ignoredSeries: if let tracker { HiddenSeriesScreen(tracker: tracker) }

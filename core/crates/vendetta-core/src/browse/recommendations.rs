@@ -9,11 +9,12 @@ use serde::{Deserialize, Serialize};
 
 use super::hidden_series::{ListContext, genre_key};
 use super::is_fresh;
-use crate::all_sources::{BUILT_IN, empty_section, listed_id, listed_item};
+use crate::all_sources::{BUILT_IN, empty_section, listed_item};
 use crate::model::*;
 use crate::series::form::SeriesAnswer;
 use crate::sources::chapter_matching::comparison_key;
 use crate::t;
+use crate::texts::current_language;
 use crate::{CachedPage, CachedSection, LibraryEntry, Result, TrackingStatus, Vendetta};
 
 /// The id of the section on a tracker's first page, and of the page that it opens.
@@ -63,6 +64,9 @@ struct CachedRecommendations<T> {
     value: T,
     #[serde(rename = "from")]
     origins: Vec<(String, String)>,
+    /// The one that the reasons are in.
+    #[serde(default)]
+    language: String,
 }
 
 #[derive(Default)]
@@ -298,13 +302,16 @@ impl Vendetta {
         Some(CachedPage { value: self.prepare_for_display(tracker, ListContext::OnPage, value).ok()?, age_seconds })
     }
     fn cache_recommendations<T: Serialize>(&self, tracker: &str, key: &str, value: T, origins: Vec<(String, String)>) -> Result<T> {
-        let recommendations = CachedRecommendations { value, origins };
+        let recommendations = CachedRecommendations { value, origins, language: current_language() };
         self.cache_response(tracker, key, (), &recommendations)?;
         Ok(recommendations.value)
     }
-    /// `None` if one of the series that may be named was locked, hidden or made private since.
+    /// `None` if one of the series that may be named was locked, hidden or made private since, or if the app has another language now.
     fn cached_recommendations<T: DeserializeOwned>(&self, tracker: &str, key: &str) -> Option<(T, i64)> {
         let (recommendations, age) = self.cached::<CachedRecommendations<T>>(tracker, key, ())?;
+        if recommendations.language != current_language() {
+            return None;
+        }
         let (restricted, private) = (self.restricted_series().ok()?, self.private_series().ok()?);
         recommendations.origins.iter().all(|s| !restricted.contains(s) && !private.contains(s)).then_some((recommendations.value, age))
     }
@@ -352,7 +359,7 @@ impl Vendetta {
         if liked.len() < MIN_LIKED_SERIES {
             let unscored = latest.iter().filter(|e| score(e).is_none()).filter_map(|e| match e.tracking.status {
                 TrackingStatus::Completed => Some((*e, COMPLETED_WEIGHT)),
-                TrackingStatus::Reading | TrackingStatus::Rereading if e.tracking.chapter.is_some() => Some((*e, READING_WEIGHT)),
+                TrackingStatus::Reading | TrackingStatus::Rereading if e.last_read_chapter().is_some() => Some((*e, READING_WEIGHT)),
                 _ => None,
             });
             liked.extend(self.origins(tracker, unscored, MAX_LIKED_SERIES - liked.len())?);
@@ -372,8 +379,8 @@ impl Vendetta {
         // The linked series of the built-in tracker, read all at once because there can be thousands.
         let (mut link_by_series, mut linked_series) = (HashMap::new(), HashMap::new());
         if tracker == BUILT_IN {
-            for (link, twin) in self.store.all_linked_series()? {
-                if twin.tracker == BUILT_IN { link_by_series.insert(twin.item.id, link); } else { linked_series.entry(link).or_insert((twin.tracker, twin.item.id)); }
+            for (link, tracker, id) in self.store.all_linked_ids()? {
+                if tracker == BUILT_IN { link_by_series.insert(id, link); } else { linked_series.entry(link).or_insert((tracker, id)); }
             }
         }
         let mut origins = vec![];
@@ -460,12 +467,7 @@ impl Vendetta {
     /// The completed series whose sequels the user hears of. The latest come first.
     pub(super) fn series_with_sequels(&self, tracker: &str) -> Result<Vec<CompletedSeries>> {
         let mut library = self.library(tracker.to_owned())?;
-        // The library of the built-in tracker also has the series of the others.
-        let trackers = if tracker == BUILT_IN { self.library_tracker_ids()? } else { vec![tracker.to_owned()] };
-        let mut muted = HashSet::new();
-        for owner in trackers {
-            muted.extend(self.muted_series(&owner)?.iter().map(|id| if owner == tracker { id.clone() } else { listed_id(&owner, id) }));
-        }
+        let muted = self.collect_listed_ids(tracker, |owner| self.muted_series(owner))?;
         library.retain(|e| !e.all_ids().any(|id| muted.contains(id)));
         let mut series = vec![];
         for origin in self.completed_series(tracker, &library)? {
@@ -652,6 +654,7 @@ mod tests {
         assert!(names_private_series());
         library.page_lists();
         assert_eq!(is_cached(), (true, true));
+        assert_eq!(crate::texts::with_language(Some("de"), is_cached), (false, false), "the reasons are in the old language");
         set_private(true);
         assert_eq!(is_cached(), (false, false), "the cached recommendations could name it");
         assert!(!names_private_series());

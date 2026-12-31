@@ -14,7 +14,6 @@ import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -39,17 +38,22 @@ import party.cleo.vendetta.app.failure
 import party.cleo.vendetta.core.ErasedPage
 import party.cleo.vendetta.core.CoreException
 import party.cleo.vendetta.core.PartialMatch
+import party.cleo.vendetta.core.SourceFault
+import party.cleo.vendetta.core.ChapterCrop
 import party.cleo.vendetta.core.CropPage
 import party.cleo.vendetta.core.CropPlan
+import party.cleo.vendetta.core.CropStrength
 import party.cleo.vendetta.core.PageImage
+import party.cleo.vendetta.core.PageLoadStage
 import party.cleo.vendetta.core.GrayscaleImage
 import party.cleo.vendetta.core.PageEraser
 import party.cleo.vendetta.core.PixelRect
 import party.cleo.vendetta.core.PageRetryTracker
 import party.cleo.vendetta.core.isDoubleSpread
+import party.cleo.vendetta.core.planJoinedPage
+import party.cleo.vendetta.core.partThumbnail
 import party.cleo.vendetta.core.PageCropPurpose
 import party.cleo.vendetta.design.download
-import party.cleo.vendetta.downloads.progress
 
 /** Downloads, caches and decodes pages. Visible pages come first. */
 // parity: reader.loading
@@ -84,12 +88,14 @@ class PageLoader(/** Whether a reader is open that shows the pages. */ private v
     private val retryTracker = PageRetryTracker()
     /** Called when the image URLs of this chapter have expired. */
     var onUrlsExpired: (String) -> Unit = {}
-    /** Pages whose thumbnails are visible. Their downloads continue even if the pages aren't in `pagesToLoad`. */
-    private val thumbnailRequests = mutableSetOf<String>()
+    /** Pages whose thumbnails are visible, and images that are measured. Their downloads continue even if the pages aren't in `pagesToLoad`. */
+    private val pinnedDownloads = mutableListOf<String>()
     private val downloads = mutableMapOf<String, Job>()
     private var queue = emptyList<ReaderPage>()
     /** Pages to decode before they are visible. */
-    private var pagesToDecode = emptyList<ReaderPage>() to RenderOptions()
+    private var pagesToDecode = emptyMap<ReaderPage, RenderOptions>()
+    /** The borders of the pages, by chapter and crop strength. */
+    private val chapterCrops = mutableMapOf<Pair<String, CropStrength>, ChapterCrop>()
     private val decodeAheadTasks = mutableMapOf<String, Job>()
     private val decodeTasks = mutableMapOf<String, Deferred<DecodedPage?>>()
     private val decodedPages = object : LruCache<String, DecodedPage>(MemoryLimits.DECODED_PAGE_CACHE_BYTES) {
@@ -115,7 +121,7 @@ class PageLoader(/** Whether a reader is open that shows the pages. */ private v
 
     private fun cacheKey(page: ReaderPage, options: RenderOptions) = "${page.cacheName} ${page.erasedCopyName.orEmpty()} $options"
     /** Downloaded pages have a path instead of a name in the cache. */
-    private fun file(page: ReaderPage) = if (page.url == null) File(page.cacheName) else PageFiles.path(page.cacheName)
+    private fun file(page: ReaderPage) = if (page.url == null && page.pieces.isEmpty()) File(page.cacheName) else PageFiles.path(page.cacheName)
     /** The original file, or the copy without hidden parts. */
     private fun visibleFile(page: ReaderPage) = page.erasedCopyName?.let { PageFiles.erasedCopyPath(page.cacheName, it) } ?: file(page)
     fun isCached(page: ReaderPage) = file(page).exists()
@@ -134,15 +140,17 @@ class PageLoader(/** Whether a reader is open that shows the pages. */ private v
     }
     /** Measures the first cached pages before a chapter shows, to choose its mode. [waitsForDownload] gives two pages up to 0.9 seconds to load. */
     suspend fun measureFirstPages(pages: List<ReaderPage>, waitsForDownload: Boolean) {
-        val awaited = if (waitsForDownload) pages.take(2) else emptyList()
+        val decided = pages.filter { !it.isUndecided }
+        val awaited = if (waitsForDownload) decided.take(2) else emptyList()
         awaited.filter { !isCached(it) && it.cacheName !in downloads }.forEach(::startDownload)
         for (step in 1..30) if (awaited.all(::isCached)) break else delay(30)
-        val first = pages.take(5)
+        val first = decided.take(5)
         val sizes = withContext(Dispatchers.IO) { first.map { imageSize(file(it)) } }
         first.zip(sizes).forEach { (page, size) -> if (size != null && page.size == null) setSize(page, size) }
     }
     /** Reads the size of a page before it is visible, so that a long strip doesn't jump while scrolling. */
     private suspend fun measure(page: ReaderPage) {
+        if (page.isUndecided) return
         val size = if (page.size == null) withContext(Dispatchers.IO) { imageSize(visibleFile(page)) } else null
         if (size != null && page.size == null) setSize(page, size)
         // parity: reader.whole-drawings
@@ -171,7 +179,7 @@ class PageLoader(/** Whether a reader is open that shows the pages. */ private v
     private suspend fun eraseHiddenParts(page: ReaderPage) {
         // The system may have deleted the copy.
         if (page.erasedCopyName != null && !visibleFile(page).exists()) page.checkedRevision = -1
-        while (page.checkedRevision != eraserRevision && isCached(page) && !page.isDiscarded) eraseTasks.getOrPut(page.cacheName) {
+        while (page.checkedRevision != eraserRevision && isCached(page) && !page.isDiscarded && !page.isUndecided) eraseTasks.getOrPut(page.cacheName) {
             val revision = eraserRevision
             val eraser = eraser
             val neighborPartialMatches = page.neighborPartialMatches
@@ -228,7 +236,9 @@ class PageLoader(/** Whether a reader is open that shows the pages. */ private v
 
     /** Makes sure that the file is cached and its hidden parts are erased. */
     private suspend fun prepareFile(page: ReaderPage, waitsForRetry: Boolean = false) {
+        while (page.isUndecided) delay(50)
         fetch(page, waitsForRetry)
+        page.stage = PageLoadStage.OPENING
         eraseHiddenParts(page)
     }
 
@@ -236,6 +246,22 @@ class PageLoader(/** Whether a reader is open that shows the pages. */ private v
     suspend fun grayscaleCopy(page: ReaderPage): GrayscaleImage {
         prepareFile(page)
         return decodeInBackground { grayscaleCopy(visibleFile(page)) ?: throw notAnImageError }
+    }
+
+    /** Downloads of these images continue, wherever the user is in the chapter. */
+    fun pin(images: List<ReaderPage>) { pinnedDownloads += images.map { it.cacheName } }
+    fun unpin(images: List<ReaderPage>) = images.forEach { pinnedDownloads.remove(it.cacheName) }
+    /** A small grayscale copy of an image from the source, before it is known which pages it has. Null for animated images. Meanwhile, [next] are downloaded, too. */
+    suspend fun imageCopy(image: ReaderPage, next: List<ReaderPage>): GrayscaleImage? {
+        next.filter { !isCached(it) && it.cacheName !in downloads && it.cacheName !in failedPages }.forEach(::startDownload)
+        fetch(image, waitsForRetry = false)
+        return decodeInBackground { grayscaleCopy(file(image)) }
+    }
+
+    /** The size of an image from the source. */
+    suspend fun imageSize(image: ReaderPage): IntSize {
+        fetch(image, waitsForRetry = false)
+        return withContext(Dispatchers.IO) { imageSize(file(image)) } ?: throw notAnImageError
     }
 
     /** The uncropped page, a grayscale copy to find edges in, and the file of both. */
@@ -248,13 +274,9 @@ class PageLoader(/** Whether a reader is open that shows the pages. */ private v
     suspend fun croppedThumbnail(file: File, area: PixelRect): ByteArray = decodeInBackground {
         val size = imageSize(file) ?: throw notAnImageError
         val page = decode(file, size, size.fittingWidth(size.width)).replacingWith { onWhiteBackground() }
-        val scale = page.width.toDouble() / size.width
-        fun at(value: UInt, limit: Int) = (value.toInt() * scale).roundToInt().coerceIn(0, limit)
-        val left = at(area.x, page.width - 1)
-        val top = at(area.y, page.height - 1)
-        val croppedPage = page.replacingWith { cropped(left, top, max(at(area.x + area.width, width) - left, 1), max(at(area.y + area.height, height) - top, 1)) }
-        val shrink = min(480f / max(croppedPage.width, croppedPage.height), 1f)
-        croppedPage.replacingWith { Bitmap.createScaledBitmap(this, max((width * shrink).toInt(), 1), max((height * shrink).toInt(), 1), true) }.run { jpegData(70).also { recycle() } }
+        val thumbnail = partThumbnail(area, page.width.toUInt(), page.height.toUInt(), size.width.toUInt())
+        page.replacingWith { thumbnail.area.run { cropped(x.toInt(), y.toInt(), width.toInt(), height.toInt()) } }
+            .replacingWith { Bitmap.createScaledBitmap(this, thumbnail.width.toInt(), thumbnail.height.toInt(), true) }.run { jpegData(70).also { recycle() } }
     }
 
     /** Retries until it succeeds or is canceled. Meanwhile, `page.error` has the error. */
@@ -275,10 +297,12 @@ class PageLoader(/** Whether a reader is open that shows the pages. */ private v
     private suspend fun decode(page: ReaderPage, options: RenderOptions, file: File, key: String): DecodedPage? {
         val revision = loadRevision
         try {
+            waitForNeighbor(page, options)
+            val croppedOptions = withChapterCrop(page, options)
             val decodedPage = withContext(decodeDispatcher) {
                 // Other pages may have become more important. A visible page requests it again.
                 if (revision != loadRevision && pagesToLoad.isNotEmpty() && page !in pagesToLoad) throw CancellationException()
-                decodeWithinMemory(file, options)
+                decodeWithinMemory(file, croppedOptions)
             }
             decodedPages.put(key, decodedPage)
             retryTracker.recordSuccess(page.cacheName)
@@ -286,7 +310,11 @@ class PageLoader(/** Whether a reader is open that shows the pages. */ private v
             return decodedPage
         } catch (_: OutOfMemoryError) {
             handleFailure(page, outOfMemoryError)
-        } catch (_: CoreException) {
+        } catch (e: CoreException) {
+            if (e is CoreException.Source && e.fault == SourceFault.FILE_TOO_LARGE) {
+                if (!page.isDiscarded) handleFailure(page, e)
+                return null
+            }
             // The file isn't an image, so it has to be downloaded again. Not if just the copy without hidden parts was deleted.
             if (!page.isDiscarded && file == visibleFile(page) && file.exists()) {
                 deleteFile(page)
@@ -305,11 +333,37 @@ class PageLoader(/** Whether a reader is open that shows the pages. */ private v
         return decodePage(file, options, maxWidth, MemoryLimits.MAX_PAGE_PIXELS / 4)
     }
 
+    // parity: reader.crop-alike
+    /** The border can only be the same on both pages of a pair if both are here. A page never waits long for the other one. */
+    private suspend fun waitForNeighbor(page: ReaderPage, options: RenderOptions) {
+        val neighbor = pagesToLoad.firstOrNull { it.chapter == page.chapter && it.sourceIndex == options.neighbor?.toInt() } ?: return
+        withTimeoutOrNull(3000) { while (!isCached(neighbor) && neighbor.cacheName !in failedPages) delay(50) }
+    }
+    /** Adds how much to cut off this page so that it matches its chapter. Before a page that nobody waits for, the next ones are measured, too. */
+    suspend fun withChapterCrop(page: ReaderPage, options: RenderOptions): RenderOptions {
+        val processing = options.processing
+        if (!processing.matchesChapter) return options
+        val crop = chapterCrops.getOrPut(page.chapter to processing.cropStrength) { ChapterCrop(processing.cropStrength) }
+        val nextPages = pagesToLoad.filter { it.chapter == page.chapter && it !== page && !it.isUndecided && isCached(it) }
+        val neighbor = nextPages.filter { options.neighbor == it.sourceIndex.toUInt() }
+        val isVisible = pagesToLoad.firstOrNull().let { it == null || it === page || it in neighbor }
+        for (measuredPage in listOf(page) + neighbor + if (isVisible) emptyList() else nextPages.take(8)) {
+            val index = measuredPage.sourceIndex.toUInt()
+            if (crop.isMeasured(index)) continue
+            val file = visibleFile(measuredPage)
+            decodeInBackground { grayscaleCopy(file) }?.let { crop.measure(index, it) }
+        }
+        return options.copy(processing = processing.copy(margins = crop.margins(page.sourceIndex.toUInt(), options.neighbor)))
+    }
+
     // parity: reader.zoom
     /** For zooming in. Not cached, as it takes as much memory as several pages. Null if the file has no higher resolution. */
-    suspend fun fullResolutionPage(page: ReaderPage, options: RenderOptions, current: DecodedPage): DecodedPage? = withContext(decodeDispatcher) {
-        try { decodePage(visibleFile(page), options, maxWidth * 5 / 2, MemoryLimits.MAX_PAGE_PIXELS / 2) } catch (_: OutOfMemoryError) { null } catch (_: CoreException) { null }
-    }?.takeIf { it.size.width > current.size.width }
+    suspend fun fullResolutionPage(page: ReaderPage, options: RenderOptions, current: DecodedPage): DecodedPage? {
+        val croppedOptions = withChapterCrop(page, options)
+        return withContext(decodeDispatcher) {
+            try { decodePage(visibleFile(page), croppedOptions, maxWidth * 5 / 2, MemoryLimits.MAX_PAGE_PIXELS / 2) } catch (_: OutOfMemoryError) { null } catch (_: CoreException) { null }
+        }?.takeIf { it.size.width > current.size.width }
+    }
 
     /** The image file, without the hidden parts. */
     suspend fun originalData(page: ReaderPage): ByteArray {
@@ -347,12 +401,13 @@ class PageLoader(/** Whether a reader is open that shows the pages. */ private v
     /** [pixels] is the maximum length of the longer side. */
     suspend fun thumbnail(page: ReaderPage, pixels: Int): ImageBitmap {
         cachedThumbnail(page, pixels)?.let { return it }
-        thumbnailRequests += page.cacheName
+        val names = listOf(page.cacheName) + page.pieces.map { (image, _) -> image.cacheName }
+        pinnedDownloads += names
         try {
             // Pages to read have priority.
             while (!isCached(page) && downloads.size >= 4) delay(150)
             prepareFile(page, waitsForRetry = true)
-        } finally { thumbnailRequests -= page.cacheName }
+        } finally { names.forEach { pinnedDownloads.remove(it) } }
         return decodeInBackground {
             val size = imageSize(visibleFile(page)) ?: throw notAnImageError
             decode(visibleFile(page), size, size.width * pixels / max(size.width, size.height)).asImageBitmap()
@@ -360,22 +415,24 @@ class PageLoader(/** Whether a reader is open that shows the pages. */ private v
     }
 
     /** Loads these pages in this order and cancels other downloads. [pagesToDecode] are also decoded before they are visible. */
-    fun load(pages: List<ReaderPage>, pagesToDecode: List<ReaderPage>, options: RenderOptions) {
+    fun load(pages: List<ReaderPage>, pagesToDecode: Map<ReaderPage, RenderOptions>) {
         pagesToLoad = pages
         loadRevision++
-        this.pagesToDecode = pagesToDecode to options
-        decodeAheadTasks.filterKeys { file -> pagesToDecode.none { it.cacheName == file } }.forEach { (file, job) ->
+        this.pagesToDecode = pagesToDecode
+        decodeAheadTasks.filterKeys { file -> pagesToDecode.keys.none { it.cacheName == file } }.forEach { (file, job) ->
             decodeAheadTasks.remove(file)
             job.cancel()
         }
-        val files = pages.mapTo(mutableSetOf()) { it.cacheName }
-        downloads.filterKeys { it !in files && it !in thumbnailRequests }.forEach { (file, task) ->
+        val files = pages.flatMapTo(mutableSetOf()) { page -> listOf(page.cacheName) + page.pieces.map { (image, _) -> image.cacheName } }
+        downloads.filterKeys { it !in files && it !in pinnedDownloads }.forEach { (file, task) ->
             downloads.remove(file)
             task.cancel()
         }
-        val (cached, missing) = pages.filter { it.cacheName !in downloads }.partition(::isCached)
+        // The end of an image that waits for the next one is left out.
+        val (cached, missing) = pages.filter { it.cacheName !in downloads && !(it.isUndecided && it.pieces.isNotEmpty()) }.partition(::isCached)
         // Failed downloads are retried separately.
         queue = missing.filter { it.cacheName !in failedPages }
+        queue.forEach { it.stage = PageLoadStage.QUEUED }
         cached.filter { it.size == null || it.checkedRevision != eraserRevision || needsSpreadDetection(it) }.forEach {
             scope.launch {
                 eraseHiddenParts(it)
@@ -383,12 +440,14 @@ class PageLoader(/** Whether a reader is open that shows the pages. */ private v
             }
         }
         startNextDownloads()
-        pagesToDecode.forEach(::decodeAhead)
+        pagesToDecode.keys.forEach(::decodeAhead)
     }
+    /** Has to be called when pages are decided that may be in use. */
+    fun pagesDecided() = load(pagesToLoad, pagesToDecode)
     /** Does nothing until the page is downloaded. */
     private fun decodeAhead(page: ReaderPage) {
-        val (pages, options) = pagesToDecode
-        if (page !in pages || page.cacheName in decodeAheadTasks || !isCached(page) || cachedPage(page, options) != null) return
+        val options = pagesToDecode[page] ?: return
+        if (page.cacheName in decodeAheadTasks || !isCached(page) || cachedPage(page, options) != null) return
         val job = scope.launch(start = CoroutineStart.LAZY) {
             // The visible page has to be decoded first. Otherwise it would wait for this one.
             val visible = pagesToLoad.firstOrNull() ?: page
@@ -402,9 +461,11 @@ class PageLoader(/** Whether a reader is open that shows the pages. */ private v
 
     /** Deletes the files of a page, so that it is downloaded again. */
     fun reload(page: ReaderPage) {
+        page.pieces.forEach { (image, _) -> reload(image) }
         downloads.remove(page.cacheName)?.cancel()
         decodeTasks.keys.filter { it.startsWith("${page.cacheName} ") }.forEach { decodeTasks.remove(it)?.cancel() }
         deleteFile(page)
+        chapterCrops.clear()
         for (cache in listOf(decodedPages, thumbnails)) cache.snapshot().keys.filter { it.startsWith("${page.cacheName} ") }.forEach { cache.remove(it) }
         page.size = null
         page.isLoaded = false
@@ -417,7 +478,7 @@ class PageLoader(/** Whether a reader is open that shows the pages. */ private v
     /** Keeps downloaded pages, but not their copies without hidden parts. */
     private fun deleteFile(page: ReaderPage) {
         page.erasedCopyName?.let { PageFiles.erasedCopyPath(page.cacheName, it).delete() }
-        if (page.url != null) file(page).delete()
+        if (page.url != null || page.pieces.isNotEmpty()) file(page).delete()
         page.erasedCopyName = null
         page.checkedRevision = if (eraser == null) eraserRevision else -1
     }
@@ -427,7 +488,8 @@ class PageLoader(/** Whether a reader is open that shows the pages. */ private v
         pages.forEach { it.isDiscarded = true }
         queue = emptyList()
         pagesToLoad = emptyList()
-        pagesToDecode = emptyList<ReaderPage>() to pagesToDecode.second
+        pagesToDecode = emptyMap()
+        chapterCrops.clear()
         pendingInpaints.clear()
         eraseAllTask?.cancel()
         val jobs = downloads.values + eraseTasks.values + decodeTasks.values + decodeAheadTasks.values + failedPages.values.map { it.retryTask }
@@ -468,8 +530,9 @@ class PageLoader(/** Whether a reader is open that shows the pages. */ private v
     }
 
     private fun startDownload(page: ReaderPage): Job {
+        page.stage = PageLoadStage.DOWNLOADING
         val job = scope.launch(start = CoroutineStart.LAZY) {
-            val error = failure { loadFile(page) }
+            val error = failure { if (page.pieces.isEmpty()) loadFile(page) else join(page) }
             downloads.remove(page.cacheName)
             if (error != null) handleFailure(page, error)
             // The next download can start, even if nothing awaits this task.
@@ -498,14 +561,35 @@ class PageLoader(/** Whether a reader is open that shows the pages. */ private v
         withContext(Dispatchers.IO) { PageFiles.write(body, file(page)) }
     }
 
+    // parity: reader.separate-pages
+    /** Writes a page that is joined from parts of images into a file of its own. After that, it is like any other page. */
+    private suspend fun join(page: ReaderPage) {
+        val images = page.pieces.map { (image, _) -> image }
+        for (image in images) while (!isCached(image)) try { fetch(image, waitsForRetry = false) } catch (e: CancellationException) {
+            // Only the download of the image was canceled.
+            currentCoroutineContext().ensureActive()
+            if (image.isDiscarded) throw e
+        }
+        val files = images.map(::file)
+        val sizes = withContext(Dispatchers.IO) { files.map(::imageSize) }.mapIndexed { index, size ->
+            // It has to be downloaded again.
+            if (size == null) deleteFile(images[index])
+            CropPage((size ?: throw notAnImageError).width.toUInt(), size.height.toUInt())
+        }
+        val data = crop(files, sizes, planJoinedPage(page.pieces.map { (_, piece) -> piece }, sizes))
+        withContext(Dispatchers.IO) { PageFiles.write(data, file(page)) }
+    }
+
     // Failures
 
     // parity: reader.retries
     /** Schedules the next attempt. [error] is null if the file isn't an image. */
     private fun handleFailure(page: ReaderPage, error: CoreException?) {
-        val failure = retryTracker.recordFailure(page.chapter, page.cacheName, error, isDownloaded = page.url == null)
+        val failure = retryTracker.recordFailure(page.chapter, page.cacheName, error, isDownloaded = !page.isFromSource)
         val pageError = error ?: notAnImageError
+        page.stage = PageLoadStage.RETRYING
         if (failure.showsError) page.error = pageError
+        page.isMissing = failure.isMissing
         failedPages[page.cacheName]?.retryTask?.cancel()
         val retryTask = scope.launch(start = CoroutineStart.LAZY) {
             failure.retryAfterSeconds?.let { delay((it * 1000).toLong()) } ?: awaitCancellation()
@@ -519,6 +603,7 @@ class PageLoader(/** Whether a reader is open that shows the pages. */ private v
         failedPages.remove(page.cacheName)?.retryTask?.cancel()
         // Pages that aren't needed anymore aren't loaded again.
         if (page in pagesToLoad && !isCached(page)) {
+            page.stage = PageLoadStage.QUEUED
             queue = listOf(page) + queue
             startNextDownloads()
         }

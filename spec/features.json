@@ -73,6 +73,7 @@
      "details": [
       "Face ID, Touch ID or the passcode",
       "Required again before the settings are reset",
+      "Says when the device has no lock of its own, which the app needs",
       "Hides series names in notifications, widgets, downloads and the menu of the app icon"
      ]
     },
@@ -101,7 +102,11 @@
      "id": "app.contrast",
      "what": "All built-in themes meet the contrast requirements of the accessibility guidelines",
      "ios": "done",
-     "android": "done"
+     "android": "done",
+     "details": [
+      "Links, text buttons and checkmarks get a readable shade of a custom accent. Behind buttons, it stays as picked",
+      "Help texts have enough contrast as well"
+     ]
     },
     {
      "id": "app.screen-readers",
@@ -110,7 +115,18 @@
      "android": "done",
      "details": [
       "Every button has a label, and each row is read as one element",
-      "Swipe and hold gestures are also available as accessibility actions"
+      "Swipe and hold gestures are also available as accessibility actions",
+      "Activating a page in the reader shows or hides the controls, whatever the tap zones do"
+     ]
+    },
+    {
+     "id": "app.reduced-motion",
+     "what": "Less motion if the system is set to that",
+     "ios": "done",
+     "android": "native",
+     "note": "Android turns off the animations of all apps by itself",
+     "details": [
+      "Lists and parts of a page unfold without an animation"
      ]
     },
     {
@@ -119,10 +135,11 @@
      "ios": "done",
      "android": "done",
      "details": [
-      "On Android, the tabs move to the side. On iPad, the system places them",
+      "On Android, the tabs move to the side. On iPad and foldable iPhones, the system places them",
       "Lists have two columns if there is enough space",
       "Forms and texts have a maximum width",
-      "Folding or rotating the device keeps the current screen"
+      "Folding or rotating the device keeps the current screen",
+      "On Android, open settings come back after the system has closed the app"
      ]
     },
     {
@@ -172,7 +189,8 @@
      "ios": "done",
      "android": "done",
      "details": [
-      "Works without an account"
+      "Works without an account",
+      "If sources are installed but all are hidden, it says why, with a button to the setting"
      ]
     },
     {
@@ -302,7 +320,8 @@
      "android": "done",
      "details": [
       "No data is lost if the app is closed. The conversion starts again at the next start",
-      "Widgets and background tasks wait until it is complete"
+      "Widgets and background tasks wait until it is complete",
+      "After two seconds, anything else that delays the start says \"Opening Library…\", such as a library that is in use"
      ]
     },
     {
@@ -311,7 +330,8 @@
      "ios": "done",
      "android": "done",
      "details": [
-      "The damaged file stays on the device",
+      "The damaged file stays on the device, and can be opened again or deleted under Settings › Backup",
+      "Says whether the file is damaged or empty, from a newer version of the app, or in use",
       "Before an update changes the database, the app keeps a copy for 30 days, which can be restored"
      ]
     }
@@ -724,7 +744,8 @@
      "details": [
       "Chapter with plus, minus or by typing",
       "Score in the steps of the tracker",
-      "Remove from the library, with a confirmation"
+      "Remove from the library, with a confirmation",
+      "Shows the volume where the numbers restart, and the day where they are dates"
      ]
     },
     {
@@ -759,6 +780,16 @@
      "details": [
       "Characters open a page with their image, other names, description and other series, if the tracker provides it",
       "The series of an author can be sorted by popularity, date and rating, if the tracker supports it"
+     ]
+    },
+    {
+     "id": "series.friends",
+     "what": "People you follow on a tracker, with their status, chapter and score, on the page of a series",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "On trackers that support it: AniList and Hikka",
+      "Only shown when you are signed in and someone you follow has the series. Can be moved or hidden like the other parts"
      ]
     },
     {
@@ -872,6 +903,12 @@
      "android": "done"
     },
     {
+     "id": "series.why-silent",
+     "what": "One sentence says why no notification came for a series, with when it was last checked",
+     "ios": "done",
+     "android": "done"
+    },
+    {
      "id": "series.note",
      "what": "A private note for a series, shown on its page",
      "ios": "done",
@@ -960,7 +997,9 @@
      "ios": "done",
      "android": "done",
      "details": [
-      "Chapters stay in the list if a source suddenly returns an empty list"
+      "Chapters stay in the list if a source suddenly returns an empty list",
+      "A slow source holds up the list for a few seconds at most, and its known chapters are used",
+      "Sources that start with the oldest chapter, or list one group after another, are put in order"
      ]
     },
     {
@@ -993,8 +1032,35 @@
      "details": [
       "Show only unread, downloaded, bookmarked or extra chapters, or hide them",
       "Filters can be combined",
-      "By chapter number or upload date, newest or oldest first",
-      "Separate settings for this series and for all series"
+      "In the order of the source, by chapter number or by upload date, newest or oldest first",
+      "Separate settings for this series and for all series",
+      "Says if no chapter has the number that was typed, and which one is the nearest"
+     ]
+    },
+    {
+     "id": "chapters.grid",
+     "what": "Chapters as a grid of small tiles with only their numbers",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Chosen in the options of the chapter list, for one series or for all",
+      "Read, next, bookmarked, downloaded and locked chapters look different",
+      "A tap opens a chapter, holding shows the same menu as in the list",
+      "Volume titles stand between the tiles where the numbers restart",
+      "Chapters numbered by date show the day, with the year if there are several. Long numbers get wider tiles"
+     ]
+    },
+    {
+     "id": "chapters.locked",
+     "what": "Chapters that a source only opens for money or later have a lock",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Next, previous, Continue, download ahead and automatic downloads pass them over, unless another linked source has them for free or they are downloaded",
+      "They don't count as unread and cause no notification until they open",
+      "Opened by hand they are tried, and the reader says that the chapter is locked instead of showing a loading error",
+      "Recognized by the lock that sources put into the names of such chapters",
+      "From there, a button opens the chapter on the website of the source"
      ]
     },
     {
@@ -1111,6 +1177,12 @@
      ]
     },
     {
+     "id": "chapters.from-first-page",
+     "what": "Begin a partly read chapter again from its first page, from its menu",
+     "ios": "done",
+     "android": "done"
+    },
+    {
      "id": "chapters.private",
      "what": "Read a chapter privately, from its menu",
      "ios": "done",
@@ -1198,7 +1270,10 @@
       "By when a series was read, added or released: within the last days, months or year, or longer ago",
       "By length: up to 25, 50 or 100 chapters, or over 100 or 200",
       "Only mature series, or none",
-      "Status as a filter, so that an own shelf can be \"On hold for over 90 days\""
+      "Status as a filter, so that an own shelf can be \"On hold for over 90 days\"",
+      "By author, on trackers that include authors in their lists",
+      "Match all of the filters or any of them",
+      "Show only the first 10, 20, 50 or 100 series"
      ]
     },
     {
@@ -1207,8 +1282,9 @@
      "ios": "done",
      "android": "done",
      "details": [
-      "Last changed, last read, date added, latest chapter, most unread, title and score",
-      "An edited series keeps its position until the library is opened again"
+      "Last changed, last read, date added, latest chapter, most unread, title, score, average score and number of chapters",
+      "An edited series keeps its position until the library is opened again",
+      "By reading progress, or in a random order that is new every day"
      ]
     },
     {
@@ -1245,7 +1321,7 @@
      "ios": "done",
      "android": "done",
      "details": [
-      "Includes your notes",
+      "Includes your notes, and authors on trackers that include them in their lists",
       "The numbers on the tabs count the results",
       "Ignores differences between curly and straight quotes, dashes and spaces"
      ]
@@ -1287,13 +1363,19 @@
      "id": "library.steps",
      "what": "Plus, minus and the latest chapter next to the last read chapter",
      "ios": "done",
-     "android": "done"
+     "android": "done",
+     "details": [
+      "If the numbers are dates, the last read one is shown instead, as nobody can count on from it"
+     ]
     },
     {
      "id": "library.unread",
      "what": "Unread counts",
      "ios": "done",
-     "android": "done"
+     "android": "done",
+     "details": [
+      "Counted from the chapter list where the numbers restart in every volume or are dates"
+     ]
     },
     {
      "id": "library.progress",
@@ -1312,6 +1394,21 @@
      "android": "done",
      "details": [
       "A series can be in several categories"
+     ]
+    },
+    {
+     "id": "library.category-new-chapters",
+     "what": "Choose for each category whether its series are checked for new chapters, cause notifications and are downloaded automatically",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Check for New Chapters, Notifications, and Keep Unread Downloaded: Use Default, Off, Next 3, Next 5, Next 10 or All Unread",
+      "The settings of a series come first, then those of its categories, then the general ones",
+      "In several categories, turning something off in one of them is enough, and otherwise the highest number counts",
+      "Applies to the same series on linked trackers too",
+      "Series that aren't checked are still updated when they are opened",
+      "A series can have notifications although its category turns them off",
+      "Series without notifications are listed with the reason"
      ]
     },
     {
@@ -1351,7 +1448,8 @@
       "Series, read chapters, unread chapters and average score",
       "How your scores compare to those of other users, and where they differ most",
       "Distribution by status, score, type, genre and source",
-      "Tap a number to show its series"
+      "Tap a number to show its series",
+      "The authors with the most series, on trackers that include them in their lists"
      ]
     },
     {
@@ -1377,7 +1475,8 @@
      "details": [
       "Grouped by source, with what helps",
       "Gone as soon as the source answers again",
-      "Not shown without a connection"
+      "Not shown without a connection",
+      "Still there after the app was closed"
      ]
     },
     {
@@ -1397,7 +1496,9 @@
      "details": [
       "A notice shows how many, if they have reading progress, saved data or links",
       "Add them again with status, score and progress, or dismiss them",
-      "If the tracker joined a series with another entry, history, sources, notes and downloads move there"
+      "If the tracker joined a series with another entry, history, sources, notes and downloads move there",
+      "The page of the series says so in one line, also for a linked tracker, with the choice to add it again or to leave it out",
+      "A series that is added again continues where the linked trackers are"
      ]
     },
     {
@@ -1439,7 +1540,18 @@
      "ios": "done",
      "android": "done",
      "details": [
-      "Hold one to rename or delete it"
+      "Hold one to rename or delete it",
+      "Filter shows the filters of the open shelf. Others can be tried and saved to it, or saved as another shelf"
+     ]
+    },
+    {
+     "id": "library.ready-shelves",
+     "what": "Suggested shelves that fill themselves and can be added with one tap",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Recently added, planned over six months ago, planned and short, on hold for three months, completed without a score",
+      "None of them is there until you add it. Afterwards it can be renamed, sorted and deleted like your own"
      ]
     },
     {
@@ -1482,6 +1594,21 @@
       "Chapters that are only available from hidden groups, and series in hidden or locked categories aren't shown",
       "Read chapters are dimmed"
      ]
+    },
+    {
+     "id": "library.releases-swipe",
+     "what": "Swipe a row under New Chapters to mark its chapters as read, bookmark them or download them",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Does the same as a swipe in the list of chapters, and is set in the same place"
+     ]
+    },
+    {
+     "id": "library.releases-category",
+     "what": "New and expected chapters of a single category",
+     "ios": "done",
+     "android": "done"
     },
     {
      "id": "library.expected",
@@ -1549,7 +1676,18 @@
       "The ten most read series",
       "Included in backups",
       "Current and longest streak",
-      "By time of day and by genre. Tap one for its series"
+      "By time of day and by genre. Tap one for its series",
+      "By author, on trackers that include authors in their lists"
+     ]
+    },
+    {
+     "id": "history.earlier-statistics",
+     "what": "Go back to earlier weeks, months and years in the reading statistics",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "With the most read series, times of day, genres and authors of that time",
+      "A line compares the reading time with the period before"
      ]
     },
     {
@@ -1672,6 +1810,17 @@
      ]
     },
     {
+     "id": "reader.missing-pages",
+     "what": "Reading goes on when a page of a chapter is missing for good",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Automatic reading waits its usual time at the gap and moves on, instead of stopping there",
+      "A chapter counts as finished even if its last page is the missing one",
+      "Not while a page is still being retried, not without a connection, and not if most of the chapter fails"
+     ]
+    },
+    {
      "id": "reader.addresses",
      "what": "Expired page links are refreshed from the source while you read",
      "ios": "done",
@@ -1714,7 +1863,8 @@
      "ios": "done",
      "android": "done",
      "details": [
-      "Small, medium or large, with a preview"
+      "Small, medium or large, with a preview",
+      "In a long strip, a tap can go to the next page instead of scrolling a part of the screen, always or only where several pages are visible"
      ]
     },
     {
@@ -1780,6 +1930,21 @@
      ]
     },
     {
+     "id": "reader.unfolded",
+     "what": "Two pages when a folding phone is unfolded, one when it is folded",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "On Android, both pages leave the hinge free"
+     ]
+    },
+    {
+     "id": "reader.wide-page",
+     "what": "Wide Page in the menu of a page shows it whole or split into its halves, only for this page",
+     "ios": "done",
+     "android": "done"
+    },
+    {
      "id": "reader.whole-drawings",
      "what": "Wide pages are only split between two separate pages. Double-page art stays whole",
      "ios": "done",
@@ -1799,6 +1964,37 @@
      "details": [
       "Three strengths: Light leaves a margin and page numbers, Strong also cuts off larger marks"
      ]
+    },
+    {
+     "id": "reader.crop-alike",
+     "what": "All pages of a chapter can be cropped alike, so that they don't jump from page to page",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Two pages side by side are cut at the same height"
+     ]
+    },
+    {
+     "id": "reader.crop-by-hand",
+     "what": "Crop one page by hand and use that crop for the whole series: in the reader's settings for this series, below Crop Strength",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "reader.separate-pages",
+     "what": "Separate Joined Pages: shows single pages again when a website glued several into one image or cut them in the middle",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Off by default. Turned on for all series or for manga, it leaves out webtoons; turned on for one series, it always applies",
+      "Ads and pages of other sizes stay whole, and where it is unsure, pages stay together"
+     ]
+    },
+    {
+     "id": "reader.pages-by-hand",
+     "what": "The menu of a page joins it with the next one, splits it at a line, or shows the original pages again",
+     "ios": "done",
+     "android": "done"
     },
     {
      "id": "reader.picture",
@@ -1822,7 +2018,10 @@
      "id": "reader.camera",
      "what": "Pages can stay clear of the camera in the screen",
      "ios": "done",
-     "android": "done"
+     "android": "done",
+     "details": [
+      "They only move where the camera would cover the picture, and only on that side"
+     ]
     },
     {
      "id": "reader.fastest",
@@ -1865,6 +2064,12 @@
      "android": "done"
     },
     {
+     "id": "reader.rotate-side",
+     "what": "Wide pages rotate to the right or to the left, for either hand",
+     "ios": "done",
+     "android": "done"
+    },
+    {
      "id": "reader.slider",
      "what": "Page slider with a preview, page overview and chapter list",
      "ios": "done",
@@ -1882,11 +2087,11 @@
     },
     {
      "id": "reader.page-menu",
-     "what": "Share, copy, save and reload a page",
+     "what": "Hold a page to share, save or copy it, keep it as a favorite, cut out a part, select its text, use it as a cover, hide it or load it again",
      "ios": "done",
      "android": "done",
      "details": [
-      "Hold a page to open the menu",
+      "The most needed comes first, and what belongs together is one row that opens a menu: Share or Save, Wide Page and Hide",
       "Open the chapter on the website of its source, or on the tracker's website if the source has none"
      ]
     },
@@ -1987,6 +2192,7 @@
      "android": "done",
      "details": [
       "Quick settings while reading: reading mode, page fit or side margins, brightness, and a link to all other settings",
+      "The settings of a series can be used for all series, below the quick settings",
       "Brightness and the speed of automatic reading apply to all series",
       "Separate pages for page layout, long strip, taps, display, colours, chapters and advertisements",
       "The settings search also finds the names that other readers use"
@@ -2029,10 +2235,19 @@
      "android": "done"
     },
     {
+     "id": "reader.skip-filtered",
+     "what": "Chapters that the filter of the chapter list leaves out can be skipped while reading",
+     "ios": "done",
+     "android": "done"
+    },
+    {
      "id": "reader.back",
      "what": "After a jump, a button returns to the previous page",
      "ios": "done",
-     "android": "done"
+     "android": "done",
+     "details": [
+      "It stays while you read on in that chapter"
+     ]
     },
     {
      "id": "reader.opening",
@@ -2108,11 +2323,12 @@
     },
     {
      "id": "reader.line",
-     "what": "The info at the bottom can show the page number, progress in percent, chapter name, time left in the chapter, clock and battery",
+     "what": "The info line can show the page number, progress in percent, chapter name, time left in the chapter, clock and battery",
      "ios": "done",
      "android": "done",
      "details": [
-      "Both page numbers when two pages are side by side"
+      "Both page numbers when two pages are side by side",
+      "At the top or bottom, in the middle or a corner, in three text sizes"
      ]
     },
     {
@@ -2137,13 +2353,28 @@
      "id": "reader.keep-source",
      "what": "A source selected while reading can become the preferred source of the series",
      "ios": "done",
-     "android": "done"
+     "android": "done",
+     "details": [
+      "Says if the selected source didn't open the chapter, and where the pages are from instead"
+     ]
     },
     {
      "id": "reader.releases",
      "what": "Switch to the version of another group, at the same page",
      "ios": "done",
      "android": "done"
+    },
+    {
+     "id": "reader.compare-sources",
+     "what": "Compare a page at all linked sources and pick the one to read with",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Switching to another source keeps the page, the zoom and the visible part",
+      "A source is only asked once it is selected, and looking at it changes nothing in the reading history",
+      "Long strips show the same part, even if a source cuts them into other pieces",
+      "Where it isn't clear which chapter it is, it can be chosen from the source's list"
+     ]
     },
     {
      "id": "reader.add-at-end",
@@ -2349,6 +2580,12 @@
      "android": "done"
     },
     {
+     "id": "reader.waiting",
+     "what": "A page that takes longer to load says what it is waiting for",
+     "ios": "done",
+     "android": "done"
+    },
+    {
      "id": "reader.clock",
      "what": "Time and battery level next to the page number",
      "ios": "done",
@@ -2383,6 +2620,16 @@
      "details": [
       "Explains the problem and possible solutions",
       "Try Again, Dismiss"
+     ]
+    },
+    {
+     "id": "sources.test",
+     "what": "A page tests the sources that are turned on and says how well each works: working, slow, asking for a check or not working",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "One source after the other with a single request, can be stopped",
+      "Everyday use counts: how long answers take, and how many of the last requests failed"
      ]
     },
     {
@@ -2511,6 +2758,7 @@
      "android": "done",
      "details": [
       "Address, email and password",
+      "Takes chapter numbers from the file names if the server only counts the files",
       "Search, sorting, and filters for libraries, genres and status",
       "Uses the reading direction from the server",
       "Text-only books aren't shown"
@@ -2537,6 +2785,7 @@
       "The address or login of a server can be changed without losing linked series",
       "A login is only sent to the addresses it was entered for, and over HTTP only after the server was recognized",
       "Supports reverse proxies that ask for the same login, once it was entered for them",
+      "Accepts a certificate of your own once it is installed on the device. On Android, never for trackers",
       "An address without http or https uses HTTPS, except on the local network. The app warns if HTTP traffic can be read by others"
      ]
     },
@@ -2547,8 +2796,10 @@
      "android": "done",
      "details": [
       "Progress made offline is sent later",
-      "Never reduces the progress on the server",
-      "Chapters finished on other devices are marked as read when the chapter list loads"
+      "Chapters marked as read or unread are marked on the server too, all at once",
+      "Reading a chapter again doesn't reduce the progress on the server",
+      "Chapters finished on other devices are marked as read when the chapter list loads",
+      "The library on this device counts them as read, too, up to the first unread one"
      ]
     },
     {
@@ -2757,10 +3008,23 @@
      "android": "done",
      "details": [
       "Changes that a tracker refused, to send again",
-      "How many changes still have to be sent, counting down",
-      "The last checks in the background and what they found",
-      "Series without notifications, with the reason"
+      "How many changes still have to be sent, counting down"
      ]
+    },
+    {
+     "id": "settings.last-checks",
+     "what": "The last checks in the background: what they found, how many series they covered and what failed",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "When the next check can come"
+     ]
+    },
+    {
+     "id": "settings.silent-series",
+     "what": "A list of the series without notifications, with the reason",
+     "ios": "done",
+     "android": "done"
     },
     {
      "id": "settings.storage",
@@ -2808,7 +3072,7 @@
     },
     {
      "id": "settings.log-details",
-     "what": "More detailed logging of single parts of the app: network requests and their contents, trackers, sources, downloads, reader, screens and taps, database, and background work",
+     "what": "More detailed logging of single parts of the app: network requests and their contents, trackers, sources, downloads, reader, screens and taps, database, background work, and dropped frames with the screen they were on",
      "ios": "done",
      "android": "done",
      "details": [
@@ -2836,13 +3100,19 @@
     },
     {
      "id": "app.demo",
-     "what": "A demo with a sample library, account and chapters. Your data isn't changed, and nothing is sent",
+     "what": "A demo with a sample library, account, chapters, made-up sources and friends. Your data isn't changed, and nothing is sent",
      "ios": "done",
      "android": "done"
     },
     {
      "id": "app.touches",
      "what": "Show touches, for screenshots and recordings",
+     "ios": "done",
+     "android": "done"
+    },
+    {
+     "id": "app.frames",
+     "what": "Show the frame rate, dropped frames and the longest wait",
      "ios": "done",
      "android": "done"
     }
@@ -2857,6 +3127,7 @@
      "ios": "done",
      "android": "done",
      "details": [
+      "Each library keeps its own number of backups and copies, also if several share the folder",
       "Backups created before restoring another one, importing from another app or joining two series are marked in the list. The newest 3 of them are kept in addition to the automatic ones"
      ]
     },
@@ -2868,6 +3139,23 @@
      "details": [
       "The backup password is missing, the folder can't be reached, or there is no space",
       "The line disappears after the next copy that works"
+     ]
+    },
+    {
+     "id": "backup.server",
+     "what": "Copies each backup to a folder on the user's own server (WebDAV, such as Nextcloud)",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Address, user name and password. The password stays in the secure storage of the device and isn't in backups or logs",
+      "Creates the folder if it isn't there, and finds the files of a Nextcloud from its address alone",
+      "Lists the backups on the server, also those of other devices, to restore one of them on a new phone",
+      "Tests the connection by saving, reading and deleting a small file",
+      "A backup only gets its name once the server has all of it, so an interrupted upload never replaces one",
+      "Uses the backup password and the number of backups to keep, and only deletes backups of this device",
+      "Tries again after an hour, and says since when copying fails and why",
+      "Recognizes backups that are already there when the same server is connected again",
+      "Asks before it stops copying, and says that the backups on the server stay"
      ]
     },
     {
@@ -2886,6 +3174,19 @@
      "android": "done"
     },
     {
+     "id": "backup.earlier-libraries",
+     "what": "Lists libraries that were set aside when starting with an empty one, and opens them again",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Shows the date, the number of series and the size of each. Without any, the list isn't there",
+      "The current library is set aside in turn, so that it's possible to switch back",
+      "Export one as a backup, or delete it with the downloads and files that only it has",
+      "Finishes switching at the next start if the app was closed in the middle of it",
+      "Each library keeps its own automatic backups, and is signed out where the login is for another account"
+     ]
+    },
+    {
      "id": "backup.import",
      "what": "Import the library from a backup of Mihon, Aidoku, Paperback or Kotatsu",
      "ios": "done",
@@ -2894,7 +3195,21 @@
       "Shows all matches for correction before anything is added",
       "Marks entries that were matched with the same series",
       "Also imports a table (CSV) or a list with one title per line, from a file or the clipboard",
-      "Keeps the reading mode of each series"
+      "Keeps the reading mode of each series",
+      "Shows which series are new, different or already in the library",
+      "Remembers matches and choices for a week, so that a large import can be finished later"
+     ]
+    },
+    {
+     "id": "backup.account-import",
+     "what": "Import the library from an account on MangaDex",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Takes progress, statuses, ratings and lists, and changes nothing on MangaDex",
+      "Explains how to get the access that MangaDex requires",
+      "Can be stopped and continued within a day",
+      "Doesn't keep the password, and deletes the login when everything is loaded"
      ]
     },
     {
@@ -2913,9 +3228,10 @@
      "ios": "done",
      "android": "done",
      "details": [
-      "The copies in a selected folder are protected as well, and the latest one is replaced when the password changes",
+      "The copies in a selected folder and on a server are protected as well, and the latest one is replaced when the password changes",
       "Backups with a password ask for it wherever they are opened, unless this device already knows it",
-      "The app says that nobody can open such a backup without its password"
+      "The app says that nobody can open such a backup without its password, and that older copies keep the one they have",
+      "Asks before the password is removed"
      ]
     },
     {
@@ -2923,6 +3239,17 @@
      "what": "Before restoring, shows what each part of a backup adds, and which series are skipped because a signed-in tracker manages them",
      "ios": "done",
      "android": "done"
+    },
+    {
+     "id": "backup.mihon-export",
+     "what": "Save the library as a backup that Mihon and its forks can open",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "With progress, history, bookmarks, categories, reading modes and entries at AniList and MyAnimeList",
+      "Only has series with a source on this device, and says how many are left out, or that there is nothing to export",
+      "Leaves out locked series and their categories"
+     ]
     },
     {
      "id": "backup.table",
@@ -2960,7 +3287,8 @@
      "details": [
       "Progress in pages, size per series",
       "Try again, remove, open the series",
-      "Delete one series or everything"
+      "Delete one series or everything",
+      "Failed downloads have their own heading, above the ones that wait"
      ]
     },
     {
@@ -2969,6 +3297,7 @@
      "ios": "done",
      "android": "done",
      "details": [
+      "The first chapters of a new volume are noticed and counted too if the numbers start again in every volume",
       "Can be limited to series without unread chapters, and can hide the names of all or only of mature series",
       "Also for new sequels of the series that were completed last, and for new series by followed authors"
      ]
@@ -2979,7 +3308,8 @@
      "ios": "done",
      "android": "done",
      "details": [
-      "How often the app looks for new chapters while it is closed"
+      "How often the app looks for new chapters while it is closed",
+      "Can leave out series in the background while no chapter is due, but checks each of them at least once a day"
      ]
     },
     {
@@ -3026,7 +3356,18 @@
      "details": [
       "Only if it is certainly the same series and has enough chapters",
       "Can be undone in Recent Changes, and isn't done again after that",
-      "Only if finding sources automatically is turned on"
+      "Only if finding sources automatically is turned on",
+      "Also while the library is refreshed or checked in the background, for a few series each time",
+      "The user's matches of chapters move to the new page, and progress and downloads stay"
+     ]
+    },
+    {
+     "id": "sources.lost-series",
+     "what": "A notice above the chapters says that a source doesn't have the series anymore, and leads to the search for it",
+     "ios": "done",
+     "android": "done",
+     "details": [
+      "Only if no page at the source is certainly the new one"
      ]
     },
     {
@@ -3043,7 +3384,8 @@
      "details": [
       "The furthest progress is used",
       "All linked trackers share the same sources",
-      "A series from Sources can be linked to any tracker, even without an account"
+      "A series from Sources can be linked to any tracker, even without an account",
+      "A series that you remove from one tracker stays removed there"
      ]
     },
     {
@@ -3155,6 +3497,12 @@
      "android": "done"
     },
     {
+     "id": "downloads.not-in-library",
+     "what": "Delete the downloads of all series that aren't in the library, with the space it frees",
+     "ios": "done",
+     "android": "done"
+    },
+    {
      "id": "downloads.save",
      "what": "Export the downloaded chapters of a series as CBZ files to a selected folder",
      "ios": "done",
@@ -3166,17 +3514,14 @@
  "unusedCore": {
   "ios": {
    "eink_appearance": "only Android runs on e-readers",
-   "image_passes": "Core Graphics already mixes all pixels when it shrinks an image",
-   "fetch_source_chapters": "only for the command line tool, because find_source_chapter also returns the chapters",
-   "fetch_chapter_pages": "only for the command line tool, because open_chapter also returns the pages"
+   "image_passes": "Core Graphics already mixes all pixels when it shrinks an image"
   },
   "android": {
+   "has_folding_shape": "Android says itself whether the device folds",
    "plan_notifications": "Android checks again at the hour itself",
    "forget_planned_notifications": "Android checks again at the hour itself",
    "blend_inpainted": "paint already applies it there",
-   "unread_series_count": "Android doesn't support numbers on app icons",
-   "fetch_source_chapters": "only for the command line tool, because find_source_chapter also returns the chapters",
-   "fetch_chapter_pages": "only for the command line tool, because open_chapter also returns the pages"
+   "unread_series_count": "Android doesn't support numbers on app icons"
   }
  }
 }

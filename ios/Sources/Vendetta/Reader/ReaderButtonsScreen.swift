@@ -6,6 +6,7 @@ import VendettaCore
 struct ReaderButtonsScreen: View {
     @State private var shown: [ReaderButton] = []
     @State private var error: CoreError?
+    @State private var isResetting = false
     @Environment(AppModel.self) private var app
     private static let maxCount = 5
 
@@ -38,7 +39,10 @@ struct ReaderButtonsScreen: View {
                     }
                 }
             }
-            SwiftUI.Section { Button(T.readerButton.resetReaderButtons, role: .destructive) { set(nil) } }
+            SwiftUI.Section {
+                Button(T.readerButton.resetReaderButtons, role: .destructive) { isResetting = true }
+                    .confirmationDialog(T.readerButton.resetReaderButtons, isPresented: $isResetting, titleVisibility: .visible) { Button(T.common.reset, role: .destructive) { set(nil) } }
+            }
         }
         .environment(\.editMode, .constant(.active))
         // Otherwise rows that are added later have no drag handles.

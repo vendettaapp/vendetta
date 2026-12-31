@@ -4,8 +4,33 @@ import VendettaCore
 
 struct LongStripReader: UIViewRepresentable {
     let model: ReaderModel
-    func makeUIView(context: Context) -> LongStripView { LongStripView(model: model) }
-    func updateUIView(_ view: LongStripView, context: Context) {}
+    func makeUIView(context: Context) -> LongStripFrame { LongStripFrame(model: model) }
+    func updateUIView(_ view: LongStripFrame, context: Context) {}
+}
+
+/// Keeps the strip clear of the camera, on the side where it would cover the pages.
+// parity: reader.camera
+final class LongStripFrame: UIView {
+    private let model: ReaderModel
+    private let strip: LongStripView
+    private var cameraObservation: NSKeyValueObservation?
+
+    init(model: ReaderModel) {
+        (self.model, strip) = (model, LongStripView(model: model))
+        super.init(frame: .zero)
+        addSubview(strip)
+    }
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        cameraObservation = CameraArea.observe(self) { [weak self] in self?.setNeedsLayout() }
+    }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let picture = bounds.insetBy(dx: (bounds.width - strip.pageWidth(in: bounds.size)) / 2, dy: 0)
+        strip.frame = bounds.inset(by: model.options.showsBehindCamera ? .zero : CameraArea.insets(for: picture, in: self))
+    }
 }
 
 /// Shows the chapters below each other in one long strip.
@@ -74,9 +99,12 @@ final class LongStripView: UIScrollView, UIScrollViewDelegate, ReaderViewer {
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
-    private var pageWidth: CGFloat { (longStripWidth(width: bounds.width, height: bounds.height, pointSize: 1) * (1 - 2 * margin)).rounded() }
+    private var pageWidth: CGFloat { pageWidth(in: bounds.size) }
+    func pageWidth(in size: CGSize) -> CGFloat {
+        let margin = longStripMargin(padding: options.sidePadding, usage: options.sidePaddingUsage, isLandscape: size.width > size.height)
+        return (longStripWidth(width: size.width, height: size.height, pointSize: 1) * (1 - 2 * margin)).rounded()
+    }
     private var gap: CGFloat { model.mode == .longStripWithGaps ? options.longStripGap : 0 }
-    private var margin: CGFloat { longStripMargin(padding: options.sidePadding, usage: options.sidePaddingUsage, isLandscape: bounds.width > bounds.height) }
     /// `estimate` is the height ratio for pages of unknown size.
     private func height(_ row: LongStripRow, estimate: CGFloat) -> CGFloat {
         switch row {
@@ -121,6 +149,8 @@ final class LongStripView: UIScrollView, UIScrollViewDelegate, ReaderViewer {
     func reload() {
         needsReload = true
         setNeedsLayout()
+        // The space for the camera depends on the width of the pages.
+        superview?.setNeedsLayout()
     }
 
     private func reloadRows() {
@@ -135,10 +165,11 @@ final class LongStripView: UIScrollView, UIScrollViewDelegate, ReaderViewer {
             views.values.forEach { $0.removeFromSuperview() }
             views = [:]
         }
-        var rows = model.leadingTransition.map { [LongStripRow.transition($0)] } ?? []
-        for chapter in model.openChapters where chapter.isReady {
-            rows += chapter.pages.map { .page($0) }
-            if let transition = model.transition(after: chapter) { rows.append(.transition(transition)) }
+        let rows = model.parts.flatMap { part -> [LongStripRow] in
+            switch part {
+            case .pages(let chapter): model.openChapters[Int(chapter)].pages.map { .page($0) }
+            case .transition(let transition): [.transition(transition)]
+            }
         }
         // The height of the pages changes with their width, so the position is kept as a part of the page.
         if pageWidth != laidOutPageWidth, pendingPosition == nil, !self.rows.isEmpty { pendingPosition = pageInMiddle() }
@@ -211,7 +242,7 @@ final class LongStripView: UIScrollView, UIScrollViewDelegate, ReaderViewer {
     private func index(of row: LongStripRow) -> Int? {
         if let index = rows.firstIndex(of: row) { return index }
         guard case .transition(let transition) = row else { return nil }
-        return rows.firstIndex { if case .transition(let other) = $0 { transition.isSameTransition(other) } else { false } }
+        return transition.index(in: rows) { if case .transition(let other) = $0 { other } else { nil } }
     }
 
     private func frame(_ index: Int) -> CGRect {
@@ -247,7 +278,7 @@ final class LongStripView: UIScrollView, UIScrollViewDelegate, ReaderViewer {
             case .transition(let transition): view = TransitionView(transition, model: model)
             case .page(let page):
                 let pageView = PageView(page, regions[page] ?? .whole, model: model)
-                pageView.onLoad = { [weak self] in self?.setNeedsLayout() }
+                pageView.onSettled = { [weak self] in self?.setNeedsLayout() }
                 view = pageView
             }
             view.frame = frame(index)
@@ -265,8 +296,8 @@ final class LongStripView: UIScrollView, UIScrollViewDelegate, ReaderViewer {
             case .transition(let transition): model.transitionShown(transition)
             case .page(let page):
                 newVisiblePages.append(page)
-                // A page counts as seen once it is loaded and its end was visible.
-                if page.isLoaded, bottom >= tops[index + 1] - gap - 8 { model.pageEndSeen(page) }
+                // A page counts as seen once it is loaded or missing, and its end was visible.
+                if page.isSettled, bottom >= tops[index + 1] - gap - 8 { model.pageEndSeen(page) }
             }
         }
         if newVisiblePages != visiblePages, !newVisiblePages.isEmpty {
@@ -395,6 +426,7 @@ final class LongStripView: UIScrollView, UIScrollViewDelegate, ReaderViewer {
     }
 
     var isZoomed: Bool { zoomScale > 1.01 }
+    var size: CGSize { bounds.size }
     func turn(_ step: Int) {
         pendingPosition = nil
         let limit = max(contentSize.height - bounds.height, 0)
@@ -410,7 +442,6 @@ final class LongStripView: UIScrollView, UIScrollViewDelegate, ReaderViewer {
     /// The distance that a tap scrolls from `top`, without zoom.
     private func scrollDistance(from top: CGFloat, isForward: Bool) -> CGFloat {
         let height = bounds.height / zoomScale
-        let defaultDistance = height * options.tapScrollDistance
         let nearbyRows = rows.indices.filter { tops[$0 + 1] > top - height * 2 && tops[$0] < top + height * 3 }
         let items = nearbyRows.map { index in
             let (from, to) = (Double(tops[index] - top), Double(tops[index + 1] - top))
@@ -419,7 +450,7 @@ final class LongStripView: UIScrollView, UIScrollViewDelegate, ReaderViewer {
             case .transition: LongStripItem(top: from, bottom: to, gaps: [])
             }
         }
-        return longStripScrollDistance(items: items, height: height, step: defaultDistance, isForward: isForward)
+        return longStripScrollDistance(items: items, height: height, isForward: isForward, tap: options.longStripTap)
     }
 
     func redraw(_ page: ReaderPage) {
@@ -450,8 +481,8 @@ final class LongStripView: UIScrollView, UIScrollViewDelegate, ReaderViewer {
             if model.openChapters.last?.isLoading == false { model.isAutomatic = false }
             return
         }
-        // Waits for pages that aren't loaded.
-        if case .page(let page)? = rowInMiddle(of: bounds.height)?.row, !page.isLoaded { return }
+        // Waits for pages that are still loading.
+        if case .page(let page)? = rowInMiddle(of: bounds.height)?.row, !page.isSettled { return }
         // The offset is in whole pixels, so the rest is added to the next step.
         scrollRemainder += options.automaticScrollSpeed * (displayLink.targetTimestamp - displayLink.timestamp)
         let scale = traitCollection.displayScale

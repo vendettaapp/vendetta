@@ -2,20 +2,25 @@
 
 use std::collections::HashMap;
 
+use futures_util::{StreamExt, TryStreamExt, stream};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::error::{CoreError, Result};
 use crate::model::ReadingDirection;
+use crate::series::chapters::normalize_number;
 use crate::sources::catalog::{FilterChange, FilterState, SourceListing, SourceFilter, SortState, SourceDetails};
 use crate::sources::chapter_matching::SourceChapter;
 use crate::sources::file_names::{chapter_label, parse_file_name};
+use crate::sources::local_files::sort_newest_first_by;
 use crate::sources::progress::RemoteProgress;
-use crate::sources::servers::{ServerAccess, validate_id, server_filters};
+use crate::sources::servers::{CONVERT_TO_JPEG, ServerAccess, validate_id, server_filters};
 use crate::{dates, t};
 use super::*;
 
 const PER_PAGE: u32 = 40;
+/// Concurrent requests that mark chapters.
+const MAX_UPDATES: usize = 4;
 
 const STATUSES: [&str; 4] = ["ONGOING", "ENDED", "HIATUS", "ABANDONED"];
 fn status_names() -> [&'static str; 4] {
@@ -73,6 +78,11 @@ struct Author {
 struct Book {
     id: String,
     name: String,
+    /// Not every server that speaks this language sends it.
+    #[serde(default)]
+    series_title: String,
+    /// The position in the series, from 1.
+    number: u32,
     created: String,
     media: Media,
     metadata: BookData,
@@ -89,6 +99,9 @@ struct Media {
 struct BookData {
     title: String,
     number: String,
+    /// Whether the user has typed the number.
+    #[serde(default)]
+    number_lock: bool,
     release_date: Option<String>,
 }
 /// A book with its reading progress.
@@ -137,23 +150,44 @@ impl Komga {
     }
 }
 
-fn to_source_chapter(b: Book) -> SourceChapter {
-    let file = parse_file_name(&b.name);
-    // Komga numbers all files, so a volume would look like a chapter.
-    let is_volume = file.volume.is_some() && file.number.is_none();
-    let number = Some(b.metadata.number).filter(|n| !is_volume && n.parse::<f64>().is_ok()).map(|n| crate::series::chapters::normalize_number(&n));
-    let title = if b.metadata.title == b.name { file.title } else { b.metadata.title };
-    let name = chapter_label(file.volume.as_deref(), number.as_deref(), &title);
-    let release_day = b.metadata.release_date.as_deref().or(b.created.get(..10)).and_then(dates::parse_day);
-    SourceChapter {
-        id: b.id,
-        name: if name.is_empty() { b.name } else { name },
-        number,
-        volume: file.volume,
-        group: None,
-        released_at: release_day.map(|d| d * 24 * 3600),
-        detail: None,
-    }
+fn to_source_chapters(books: Vec<Book>) -> Vec<SourceChapter> {
+    let parsed: Vec<_> = books.iter().map(|b| parse_file_name(without_series_title(&b.name, &b.series_title))).collect();
+    // Without better information, Komga numbers all files of a series from 1, whatever numbers are in their names.
+    let has_own_number = |b: &Book| b.metadata.number_lock || b.metadata.number != b.number.to_string();
+    let are_names_numbered = parsed.iter().any(|f| f.number.is_some() || f.volume.is_some());
+    let is_in_order = !are_names_numbered || books.iter().all(has_own_number);
+    let chapters = books.into_iter().zip(parsed).map(|(b, file)| {
+        let number = match (&file.number, &file.volume) {
+            // A whole volume would look like a chapter.
+            (None, Some(_)) => None,
+            (Some(number), _) if !has_own_number(&b) => Some(number.clone()),
+            // Such as an extra between numbered files.
+            (None, None) if are_names_numbered && !has_own_number(&b) => None,
+            _ => Some(&b.metadata.number).filter(|n| n.parse::<f64>().is_ok()).map(|n| normalize_number(n)),
+        };
+        // Without numbers, the whole name is the title.
+        let own_title = if file.number.is_none() && file.volume.is_none() { file.series } else { file.title };
+        let title = if b.metadata.title == b.name { own_title } else { b.metadata.title };
+        let name = chapter_label(file.volume.as_deref(), number.as_deref(), &title);
+        let release_day = b.metadata.release_date.as_deref().and_then(dates::parse_day);
+        SourceChapter {
+            id: b.id,
+            name: if name.is_empty() { b.name } else { name },
+            number,
+            volume: file.volume,
+            group: None,
+            released_at: release_day.map(|d| d * 24 * 3600).or_else(|| dates::parse_timestamp(&b.created)),
+            detail: None,
+        }
+    }).collect();
+    // The server sorts by its own numbers.
+    if is_in_order { chapters } else { sort_newest_first_by(chapters, |c| (&c.volume, &c.number, &c.name)) }
+}
+/// The rest of a file name that starts with the title of the series, which can have numbers itself.
+fn without_series_title<'a>(name: &'a str, title: &str) -> &'a str {
+    let length: usize = name.chars().take(title.chars().count()).map(char::len_utf8).sum();
+    let (start, rest) = name.split_at(length);
+    if start.to_lowercase() == title.to_lowercase() && !rest.starts_with(char::is_alphanumeric) { rest } else { name }
 }
 
 #[async_trait::async_trait]
@@ -230,15 +264,15 @@ impl SourceProvider for Komga {
         ] });
         let books: Page<Book> = self.0.fetch_json("/api/v1/books/list?unpaged=true&sort=metadata.numberSort,desc", Some(json!({ "condition": condition }))).await?;
         // Text books have no page images.
-        Ok(books.content.into_iter().filter(|b| b.media.media_profile.as_deref() != Some("EPUB") || b.media.epub_divina_compatible).map(to_source_chapter).collect())
+        Ok(to_source_chapters(books.content.into_iter().filter(|b| b.media.media_profile.as_deref() != Some("EPUB") || b.media.epub_divina_compatible).collect()))
     }
     async fn fetch_pages(&self, _: &str, chapter: &SourceChapter) -> Result<Vec<String>> {
         let id = validate_id(&chapter.id)?;
         let pages: Vec<BookPage> = self.0.fetch_json(&format!("/api/v1/books/{id}/pages"), None).await?;
         Ok(pages.into_iter().map(|p| {
-            // Not every phone supports other formats.
-            let convert = if matches!(p.media_type.as_str(), "image/jpeg" | "image/png" | "image/webp" | "image/gif") { "" } else { "?convert=jpeg" };
-            self.0.image_url(&format!("/api/v1/books/{id}/pages/{}{convert}", p.number))
+            // Not every phone supports other formats. Without `contentNegotiation`, a request that accepts everything gets pages of a PDF as PDF.
+            let convert = if matches!(p.media_type.as_str(), "image/jpeg" | "image/png" | "image/webp" | "image/gif") { "" } else { CONVERT_TO_JPEG };
+            self.0.image_url(&format!("/api/v1/books/{id}/pages/{}?contentNegotiation=false{convert}", p.number))
         }).collect())
     }
     async fn chapter_url(&self, _: &SourceLink, chapter: &SourceChapter) -> Result<Option<String>> {
@@ -247,17 +281,37 @@ impl SourceProvider for Komga {
     async fn fetch_progress(&self, link: &SourceLink) -> Result<HashMap<String, RemoteProgress>> {
         let condition = json!({ "allOf": [{ "seriesId": { "operator": "is", "value": validate_id(&link.manga)? } }, { "readStatus": { "operator": "isNot", "value": "UNREAD" } }] });
         let books: Page<BookProgress> = self.0.fetch_json("/api/v1/books/list?unpaged=true", Some(json!({ "condition": condition }))).await?;
-        Ok(books.content.into_iter().filter_map(|b| {
-            let p = b.read_progress?;
-            Some((b.id, RemoteProgress { page: p.page.max(1) - 1, page_count: b.media.pages_count, is_finished: p.completed, read_at: dates::parse_timestamp(&p.read_date).unwrap_or(0) }))
-        }).collect())
+        Ok(books.content.into_iter().filter_map(|b| Some((b.id.clone(), b.progress()?))).collect())
+    }
+    async fn fetch_chapter_progress(&self, _: &SourceLink, chapter: &SourceChapter) -> Result<Option<RemoteProgress>> {
+        Ok(self.0.fetch_json::<BookProgress>(&format!("/api/v1/books/{}", validate_id(&chapter.id)?), None).await?.progress())
     }
     async fn save_progress(&self, _: &SourceLink, chapter: &SourceChapter, progress: &RemoteProgress) -> Result<()> {
         let body = if progress.is_finished { json!({ "completed": true }) } else { json!({ "page": progress.page + 1, "completed": false }) };
-        self.0.send_update("PATCH", &format!("/api/v1/books/{}/read-progress", validate_id(&chapter.id)?), body).await
+        self.0.send_update("PATCH", &progress_path(chapter)?, body).await
+    }
+    async fn mark_chapters(&self, _: &SourceLink, chapters: &[&SourceChapter], is_read: bool) -> Result<()> {
+        // Komga only has a request for a whole series.
+        let paths = chapters.iter().map(|c| progress_path(c)).collect::<Result<Vec<_>>>()?;
+        stream::iter(paths).map(|path| async move {
+            let sent = if is_read { self.0.send_update("PATCH", &path, json!({ "completed": true })).await } else { self.0.send_update("DELETE", &path, Value::Null).await };
+            match sent {
+                Err(CoreError::Http { status: 404 }) => Ok(()),
+                other => other,
+            }
+        }).buffer_unordered(MAX_UPDATES).try_collect().await
     }
 }
 
+fn progress_path(chapter: &SourceChapter) -> Result<String> {
+    Ok(format!("/api/v1/books/{}/read-progress", validate_id(&chapter.id)?))
+}
+impl BookProgress {
+    fn progress(self) -> Option<RemoteProgress> {
+        let p = self.read_progress?;
+        Some(RemoteProgress { page: p.page.max(1) - 1, page_count: self.media.pages_count, is_finished: p.completed, read_at: dates::parse_timestamp(&p.read_date).unwrap_or(0) })
+    }
+}
 impl Komga {
     async fn fetch_libraries(&self) -> Result<Vec<Library>> {
         self.0.fetch_json("/api/v1/libraries", None).await
@@ -271,16 +325,61 @@ impl Komga {
 mod tests {
     use super::*;
 
+    /// The names, volumes and numbers of the chapters. The books have a name, a title and a number; their position is that in the list.
+    fn convert(series: &str, books: &[(&str, &str, &str)]) -> Vec<(String, String, String)> {
+        let books = books.iter().enumerate().map(|(i, (name, title, number))| serde_json::from_value(json!({
+            "id": i.to_string(), "name": name, "seriesTitle": series, "number": i + 1, "created": "2026-12-24T18:01:04Z", "media": { "mediaProfile": "DIVINA" },
+            "metadata": { "title": title, "number": number, "numberLock": false, "releaseDate": null },
+        })).unwrap()).collect();
+        to_source_chapters(books).into_iter().map(|c| (c.name, c.volume.unwrap_or_default(), c.number.unwrap_or_default())).collect()
+    }
+    fn names(series: &str, files: &[&str]) -> Vec<String> {
+        let numbers: Vec<_> = (1..=files.len()).map(|n| n.to_string()).collect();
+        convert(series, &files.iter().zip(&numbers).map(|(f, n)| (*f, *f, n.as_str())).collect::<Vec<_>>()).into_iter().map(|c| c.0).collect()
+    }
+
     #[test]
     fn books_become_chapters() {
-        let convert = |name: &str, title: &str, number: &str| {
-            let book = json!({ "id": "a", "name": name, "created": "2026-12-24T18:01:04Z", "media": { "mediaProfile": "DIVINA" }, "metadata": { "title": title, "number": number, "releaseDate": null } });
-            let c = to_source_chapter(serde_json::from_value(book).unwrap());
-            (c.name, c.volume.unwrap_or_default(), c.number.unwrap_or_default())
-        };
-        assert_eq!(convert("The Lamp v02 (2003)", "The Lamp v02 (2003)", "2"), ("Vol.2".into(), "2".into(), "".into()));
-        assert_eq!(convert("Paper Boats c005", "Rain", "5"), ("Ch.5 - Rain".into(), "".into(), "5".into()));
-        assert_eq!(convert("Paper Boats", "Paper Boats", "1"), ("Ch.1".into(), "".into(), "1".into()));
+        let chapter = |name: &str, volume: &str, number: &str| (name.to_owned(), volume.to_owned(), number.to_owned());
+        assert_eq!(convert("The Lamp", &[("The Lamp v02 (2003)", "The Lamp v02 (2003)", "1")]), [chapter("Vol.2", "2", "")]);
+        assert_eq!(convert("Paper Boats", &[("Paper Boats c005", "Rain", "1")]), [chapter("Ch.5 - Rain", "", "5")]);
+        assert_eq!(convert("Paper Boats", &[("Paper Boats", "Paper Boats", "1")]), [chapter("Ch.1", "", "1")]);
+        // A number from ComicInfo or from the user.
+        assert_eq!(convert("Paper Boats", &[("pb 5", "Rain", "7.5")]), [chapter("Ch.7.5 - Rain", "", "7.5")]);
         assert!(validate_id("../../users").is_err());
+    }
+
+    #[test]
+    fn numbers_come_from_file_names() {
+        // The server numbers these files 1, 2, 3 and so on.
+        assert_eq!(names("Paper Boats", &["Paper Boats c000", "Paper Boats c001", "Paper Boats c010", "Paper Boats c010.5", "Paper Boats c012"]), ["Ch.12", "Ch.10.5", "Ch.10", "Ch.1", "Ch.0"]);
+        assert_eq!(names("Extra Hours", &["Extra Hours c001", "Extra Hours c002", "Extra Hours SP02 - Beach Day"]), ["Ch.2", "Ch.1", "SP02 - Beach Day"]);
+        // It also sorts them by name.
+        assert_eq!(names("Stone & Sea #1 50% off", &["Stone & Sea #1 50% off c007", "Stone & Sea #1 50% off v01 c001", "Stone & Sea #1 50% off v02 c004"]), ["Ch.7", "Vol.2 Ch.4", "Vol.1 Ch.1"]);
+        assert_eq!(names("7 Seeds", &["7 Seeds 03", "7 seeds 04"]), ["Ch.4", "Ch.3"]);
+        // Without any numbers, the order of the server is the best there is. It lists the newest first.
+        assert_eq!(names("Boat", &["Boathouse", "Rain"]), ["Ch.1 - Boathouse", "Ch.2 - Rain"]);
+    }
+
+    #[test]
+    fn books_need_no_series_title() {
+        let books = ["Paper Boats c000", "Paper Boats v02 c010.5", "Paper Boats 012"].iter().enumerate().map(|(i, name)| serde_json::from_value(json!({
+            "id": i.to_string(), "name": name, "number": i + 1, "created": "2026-12-24T18:01:04Z", "media": {}, "metadata": { "title": name, "number": (i + 1).to_string() },
+        })).unwrap()).collect();
+        let numbers: Vec<_> = to_source_chapters(books).into_iter().map(|c| c.number.unwrap_or_default()).collect();
+        assert_eq!(numbers, ["12", "10.5", "0"]);
+    }
+
+    /// Komga 1.30. Version 1.23 answers in the same way.
+    #[test]
+    fn recorded_books_become_chapters() {
+        let recorded = include_str!("../tests/recorded/komga-books.json");
+        let books: Page<Book> = serde_json::from_str(recorded).unwrap();
+        let chapters = to_source_chapters(books.content);
+        assert_eq!(chapters.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Ch.11", "Ch.10.5", "Ch.1", "Ch.0"]);
+        assert_eq!(chapters[0].released_at, dates::parse_timestamp("2026-12-29T13:45:59Z"));
+        let progress: Page<BookProgress> = serde_json::from_str(recorded).unwrap();
+        let progress: Vec<_> = progress.content.into_iter().filter_map(BookProgress::progress).map(|p| (p.page, p.page_count, p.is_finished)).collect();
+        assert_eq!(progress, [(2, 5, false)]);
     }
 }

@@ -67,6 +67,9 @@ class MatchOption<T>(val id: String, val title: String, val cover: String?, val 
 /** When it is certain, the first one is it. */
 class MatchResult<T>(val isCertain: Boolean, val options: List<MatchOption<T>>)
 
+/** Some of what was found, by what finishing does to it. The ids of the rows, each with a text in place of its own. */
+class MatchGroup(val title: String, val details: Map<String, String?>)
+
 /** Many series that are looked up, and what was picked for them. */
 class MatchModel<T>(
     val title: String,
@@ -78,9 +81,15 @@ class MatchModel<T>(
     val to: String,
     val rows: List<MatchRow>,
     /** What to know before agreeing. */
-    val warning: String,
+    val warning: String = "",
     private val findMatch: suspend (String) -> MatchResult<T>,
     val search: suspend (String) -> List<MatchOption<T>>,
+    /** Remembers a choice for the next time, with everything that was found for the row. */
+    private val savePick: (String, MatchResult<T>, T?) -> Unit = { _, _, _ -> },
+    /** Divides what was found. Without it, that is one section. */
+    private val compare: suspend (Map<String, T>) -> List<MatchGroup> = { emptyList() },
+    /** Says it by how many were picked and how many stay out, in place of `warning`. */
+    val explain: ((picked: Int, left: Int) -> String)? = null,
     val finish: suspend (Map<String, T>) -> Unit,
 ) {
     val results = mutableStateMapOf<String, MatchResult<T>>()
@@ -89,6 +98,14 @@ class MatchModel<T>(
     var error by mutableStateOf<CoreException?>(null)
         private set
     val isSearching get() = results.size < rows.size
+    var groups by mutableStateOf(emptyList<MatchGroup>())
+        private set
+
+    fun pick(id: String, option: MatchOption<T>?) {
+        if (option == null) selections.remove(id) else selections[id] = option
+        results[id]?.let { savePick(id, it, option?.value) }
+    }
+    suspend fun updateGroups() { groups = compare(selections.mapValues { it.value.value }) }
 
     suspend fun findMatches() {
         error = null
@@ -134,24 +151,24 @@ private fun <T> MatchList(model: MatchModel<T>, retry: () -> Unit) {
     val answers = model.results
     val picks = model.selections
     val left = model.rows.size - picks.size
+    val chosen = if (model.isSearching) null else picks.mapValues { it.value.id }
+    LaunchedEffect(chosen) { if (chosen != null) failure { model.updateGroups() }?.let { error = it } }
     Screen(model.title, actions = {
         if (isFinishing) CircularProgressIndicator(Modifier.padding(end = Sizes.margin).size(24.dp), strokeWidth = 2.dp)
         else BarTextButton(model.confirmLabel, !model.isSearching && picks.isNotEmpty()) { asks = true }
     }) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = padding + PaddingValues(bottom = 24.dp)) {
-            fun section(title: String, rows: List<MatchRow>) {
+            fun section(title: String, rows: List<MatchRow>, details: Map<String, String?> = emptyMap()) {
                 if (rows.isNotEmpty()) group("$title · ${rows.size}") {
                     rows.forEach { row ->
                         row {
                             val pick = picks[row.id]
                             FormRowLayout(onClick = { 
                                 perform.open(Place.Own {
-                                    MatchChoice(row, model.from, model.to, model.results[row.id]?.options.orEmpty(), model.selections[row.id], T.matching.leaveThisOneOut, model.search) {
-                                        if (it == null) model.selections.remove(row.id) else model.selections[row.id] = it
-                                    }
+                                    MatchChoice(row, model.from, model.to, model.results[row.id]?.options.orEmpty(), model.selections[row.id], T.matching.leaveThisOneOut, model.search) { model.pick(row.id, it) }
                                 })
                             }) {
-                                SeriesLine(pick?.cover ?: row.cover, pick?.title ?: row.title, row.detail, Modifier.weight(1f))
+                                SeriesLine(pick?.cover ?: row.cover, pick?.title ?: row.title, details[row.id] ?: row.detail, Modifier.weight(1f))
                                 Symbol(R.drawable.ic_chevron_right, size = 20.dp, tint = palette.muted)
                             }
                         }
@@ -167,10 +184,12 @@ private fun <T> MatchList(model: MatchModel<T>, retry: () -> Unit) {
             val twice = picks.values.groupingBy { it.id }.eachCount().filterValues { it > 1 }.keys
             val (doubtful, single) = found.partition { picks.getValue(it.id).id in twice }
             section(T.matching.sameOneTwice, doubtful)
-            section(T.matching.found, single)
+            model.groups.forEach { group -> section(group.title, single.filter { it.id in group.details }, group.details) }
+            section(T.matching.found, single.filter { row -> model.groups.none { row.id in it.details } })
         }
     }
-    if (asks) ConfirmDialog(model.confirmationText(picks.size), Texts.joinSentences(if (left > 0) T.matching.stayOut(left) else null, model.warning), model.confirmLabel, destructive = false, onClosed = { asks = false }) {
+    val explanation = model.explain?.invoke(picks.size, left) ?: Texts.joinSentences(if (left > 0) T.matching.stayOut(left) else null, model.warning)
+    if (asks) ConfirmDialog(model.confirmationText(picks.size), explanation, model.confirmLabel, destructive = false, onClosed = { asks = false }) {
         isFinishing = true
         app.scope.launch {
             error = failure { model.finish(picks.mapValues { it.value.value }) }
@@ -186,7 +205,7 @@ private fun LazyListScope.progress(model: MatchModel<*>, retry: () -> Unit) = gr
     val all = model.rows.size
     row {
         Column(Modifier.fillMaxWidth().padding(16.dp), Arrangement.spacedBy(8.dp)) {
-            LinearProgressIndicator({ done.toFloat() / all }, Modifier.fillMaxWidth(), palette.primary, palette.fill, drawStopIndicator = {})
+            LinearProgressIndicator({ done.toFloat() / all }, Modifier.fillMaxWidth(), palette.mark, palette.fill, drawStopIndicator = {})
             Text(T.matching.progress(number = done, total = all, name = model.to), style = Fonts.footnote.digits, color = palette.muted)
             model.error?.let { Text(it.short, style = Fonts.footnote, color = palette.muted) }
         }

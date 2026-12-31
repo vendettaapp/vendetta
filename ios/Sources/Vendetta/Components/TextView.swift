@@ -10,7 +10,7 @@ struct TextView: View {
             VStack(alignment: .leading, spacing: 6) {
                 if let title = set.title { Text(title).font(.subheadline.weight(.semibold)).padding(.horizontal, Sizes.margin) }
                 ExpandableText(text: set.text)
-                if let button = set.button { ActionRow(buttons: [button]).padding(.top, 6) }
+                if let button = set.button { ActionRow(buttons: [button], alignment: .leading).padding(.top, 6) }
             }
         case .box: NoticeView(title: set.title, text: set.text, icon: set.icon, tone: set.tone, button: set.button)
         case .intro: IntroView(set: set)
@@ -22,6 +22,7 @@ struct TextView: View {
             } actions: {
                 if let button = set.button { ActionRow(buttons: [button]) }
             }
+            .readableInCenter()
         }
     }
 }
@@ -52,7 +53,7 @@ private struct IntroView: View {
             }
             .padding(.horizontal, Sizes.margin)
             if !set.text.isEmpty { ExpandableText(text: set.text) }
-            if !set.buttons.isEmpty { ActionRow(buttons: set.buttons) }
+            if !set.buttons.isEmpty { ActionRow(buttons: set.buttons, alignment: .leading) }
         }
         .padding(.vertical, Sizes.margin)
         .panel(palette)
@@ -79,7 +80,7 @@ private struct NoticeView: View {
             if let icon = symbol(icon) { Image(systemName: icon).font(.headline).foregroundStyle(tint ?? palette.link).frame(width: 24) }
             VStack(alignment: .leading, spacing: 4) {
                 if let title { Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(palette.text) }
-                Text(text).font(.footnote).foregroundStyle(title == nil ? palette.text : palette.muted)
+                Text(text).font(.footnote).foregroundStyle(title == nil ? palette.text : palette.muted).readable()
                 if let button {
                     ActionLink(action: button.action) { Text(button.title).font(.footnote.weight(.semibold)).foregroundStyle(palette.link).frame(minHeight: 32).contentShape(.rect) }
                 }

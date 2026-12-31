@@ -29,7 +29,7 @@ struct LinkedTrackersScreen: View {
                         } label: { row(other) }
                     }
                 } footer: {
-                    Text(tracker.isBuiltIn ? T.trackers.linkedTakesItAlong : T.trackers.keptTheSame(tracker: tracker.site))
+                    Text(tracker.isBuiltIn ? T.trackers.linkedTakesItAlong : T.trackers.keptTheSame(tracker: tracker.site)).muted()
                 }
             }
             .navigationTitle(tracker.isBuiltIn ? T.trackers.linkToATracker : T.trackers.otherTrackers)
@@ -46,7 +46,7 @@ struct LinkedTrackersScreen: View {
             VStack(alignment: .leading, spacing: Sizes.lines) {
                 Text(other.name)
                 Text(other.item.map { [$0.title, other.detail].compactMap(\.self).joined(separator: " · ") } ?? T.trackers.notTrackedTogether)
-                    .font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                    .font(.footnote).muted().lineLimit(2)
             }
         }
         .accessibilityElement(children: .combine)
@@ -69,22 +69,23 @@ struct LinkedTrackersScreen: View {
     }
 }
 
-/// On the page of a series that could be one of several there.
-struct TrackerMatchPrompt: View {
-    let other: OtherTracker
-    let chooseMatch: () -> Void
-    let dismissMatch: () -> Void
+/// Something to decide about another tracker, on the page of a series.
+struct TrackerQuestion: View {
+    let iconPath: String?
+    let text: String
+    let yes: (title: String, action: () -> Void)
+    let no: (title: String, action: () -> Void)
     @Environment(\.palette) private var palette
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                TrackerIcon(path: other.iconPath, size: 24)
-                Text(T.trackers.whichOneOn(name: other.name)).font(.subheadline)
+                TrackerIcon(path: iconPath, size: 24)
+                Text(text).font(.subheadline)
             }
             HStack(spacing: 10) {
-                PillButton(title: T.trackers.choose, action: chooseMatch)
-                PillButton(title: T.trackers.dontAskAgain, action: dismissMatch)
+                PillButton(title: yes.title, action: yes.action)
+                PillButton(title: no.title, action: no.action)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -146,10 +147,10 @@ struct TrackerMatchReview: View {
 
     var body: some View {
         // In the list across all trackers, some are on that one already.
-        let items = Dictionary(entries.map(\.item).filter { !$0.id.hasPrefix("@\(other.id)/") }.map { ($0.id, $0) }) { a, _ in a }
+        let items = Dictionary(entries.map(\.item).filter { !isListedFrom(series: $0.id, tracker: other.id) }.map { ($0.id, $0) }) { a, _ in a }
         MatchReview(
             title: T.trackers.linkTo(name: other.name), confirmLabel: T.trackers.link, confirmationText: { T.trackers.linkQuestion($0) }, from: tracker.name, to: other.name,
-            rows: items.values.sorted { $0.title < $1.title }.map { MatchRow(id: $0.id, title: $0.title, cover: $0.cover, detail: $0.subtitle ?? "") },
+            rows: idsByTitle(titles: items.mapValues(\.title)).compactMap { items[$0] }.map { MatchRow(id: $0.id, title: $0.title, cover: $0.cover, detail: $0.subtitle ?? "") },
             findMatch: { series in
                 let found = try await app.core.matchOnTracker(tracker: tracker.id, series: series, other: other.id)
                 return MatchResult(isCertain: found.isCertain, options: found.candidates.map(option))

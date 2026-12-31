@@ -15,7 +15,9 @@ struct SeriesScreen: View {
     @State private var showsCovers = false
     @State private var showsOthers = false
     @State private var reading: SeriesReadingStatistics?
+    @State private var cachedNotificationChoices = Memoized<String, [NotificationChoice]>()
     @State private var cachedStatistics = Memoized<String, SeriesReadingStatistics?>()
+    @State private var notificationStatus: NotificationStatus?
     @State private var isEditingNote = false
     @State private var isEditingTitle = false
     @State private var isEditing = false
@@ -85,6 +87,7 @@ struct SeriesScreen: View {
         .sheet(isPresented: $isEditingNote) { NoteEditor(note: option(\.note)).environment(\.palette, palette) }
         .sheet(isPresented: $isEditing) { NavigationStack { SeriesPartsScreen(tracker: tracker, series: model.id) }.environment(\.palette, palette) }
         .modifier(CustomTitleAlert(isPresented: $isEditingTitle, info: info, own: option(\.title)))
+        .modifier(NotificationStatusAlert(status: $notificationStatus))
         .sheet(isPresented: $showsOthers, onDismiss: model.reload) { if let item = model.item { LinkedTrackersScreen(tracker: tracker, item: item) } }
         .sheet(isPresented: Bindable(model.sources).isLinking) { if let item = model.item { LinkSourceScreen(tracker: tracker, item: item, linked: model.sources.link) } }
         .fullScreenCover(isPresented: $showsCovers) {
@@ -96,6 +99,8 @@ struct SeriesScreen: View {
         .onChange(of: app.coverRevision) { model.refresh() }
         .onChange(of: app.pageRevision) { withAnimation(.snappy) { model.refresh() } }
         .onChange(of: settings.customLinks) { model.refresh() }
+        // The user may have added it again.
+        .onChange(of: isTracked) { model.reload() }
         // Its list goes, and may come back at another place.
         .onChange(of: model.tab) {
             model.chapters?.isScrolledFar = false
@@ -117,7 +122,10 @@ struct SeriesScreen: View {
     /// A part of the page that scrolls by itself, or all of it.
     private func scroll(hasHeader: Bool = false, @ViewBuilder _ content: () -> some View) -> some View {
         let content = VStack(alignment: .leading, spacing: 20, content: content)
-            .padding(.vertical, 12)
+            .padding(.top, 12)
+            // The last chapters can be scrolled out from under the button that floats there.
+            .padding(.bottom, model.chapters?.listed?.content.jumps.isEmpty == false ? 72 : 12)
+            .background { HiddenSections(sections: openSections) }
             .background(alignment: .top) { if hasHeader, !palette.style.hasGlow, palette.style.header != .overlap || typeSize.isAccessibilitySize { headerBackground } }
         return RefreshingScroll {
             await model.chapters?.refresh()
@@ -126,9 +134,12 @@ struct SeriesScreen: View {
             .modifier(TitleAfterHeader(shown: hasHeader ? $showsTitle : .constant(false)))
     }
 
+    /// All but those of the other tabs.
+    private var openSections: [SectionModel] { model.sections.filter { $0.section.tab == nil || $0.section.tab == model.tab } }
+
     /// What stands above the tabs: what the series is with its numbers, and the rest. Links wait in the menu.
     private var top: (introduction: [SectionModel], rest: [SectionModel]) {
-        let all = model.sections.filter { $0.section.tab == nil && !isActionSection($0) }
+        let all = model.sections.filter { $0.section.tab == nil && !isActionSection($0) && app.shows($0) }
         let isIntroduction = { (section: SectionModel) in if case .numbers? = section.content { true } else { section === all.first } }
         return (all.filter(isIntroduction), all.filter { !isIntroduction($0) })
     }
@@ -140,14 +151,21 @@ struct SeriesScreen: View {
         }
         if let item = model.item { SeriesActions(tracker: tracker, item: item, chapters: model.chapters) }
         if !model.options.note.isEmpty { NoteBox(note: model.options.note) { isEditingNote = true } }
-        if let other = model.linkedTrackers.first(where: \.needsChoice) { TrackerMatchPrompt(other: other, chooseMatch: { showsOthers = true }) { model.dismissMatch(other) } }
+        // parity: library.gone
+        if let gone = model.goneFrom.first {
+            TrackerQuestion(iconPath: gone.iconPath, text: T.library.goneFrom(tracker: gone.name),
+                            yes: (T.library.addAgain, { model.resolveGone(gone, bringsBack: true) }), no: (T.library.leaveOut, { model.resolveGone(gone, bringsBack: false) }))
+        } else if let other = model.linkedTrackers.first(where: \.needsChoice) {
+            TrackerQuestion(iconPath: other.iconPath, text: T.trackers.whichOneOn(name: other.name),
+                            yes: (T.trackers.choose, { showsOthers = true }), no: (T.trackers.dontAskAgain, { model.dismissMatch(other) }))
+        }
     }
 
     /// What there is to read about it, and its chapters.
     @ViewBuilder private func seriesContents(of page: Page) -> some View {
         ForEach(top.rest, id: \.section.id) { SectionView(model: $0, isLast: false) }
         if !page.tabs.isEmpty { tabs(page.tabs) }
-        let rest = model.sections.filter { $0.section.tab == model.tab }
+        let rest = model.sections.filter { $0.section.tab == model.tab && app.shows($0) }
         ForEach(rest, id: \.section.id) { SectionView(model: $0, isLast: $0 === rest.last) }
     }
 
@@ -158,11 +176,12 @@ struct SeriesScreen: View {
             ToolbarItem(placement: .topBarTrailing) {
                 SourcesButton(model: model.sources)
             }
+            .fitsVerticalBar()
         }
     }
     /// The same as in the library.
     @ToolbarContentBuilder private func selectionToolbar(_ selection: ChapterSelection) -> some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) { Button(selection.isAll ? T.series.selectNone : T.series.selectAll) { selection.toggleAll() } }
+        ToolbarItem(placement: .topBarLeading) { Button(selection.state.areAllPicked ? T.series.selectNone : T.series.selectAll) { selection.toggleAll() } }
         ToolbarItem(placement: .principal) { Text(T.counts.selectedChapters(selection.ids.count)).font(.headline).monospacedDigit() }
         ToolbarItem(placement: .confirmationAction) { Button(T.common.done) { withAnimation(.snappy) { model.chapters?.selection = nil } } }
     }
@@ -171,11 +190,11 @@ struct SeriesScreen: View {
     private func isActionSection(_ section: SectionModel) -> Bool { if case .buttons? = section.content { true } else { false } }
     private var more: some View {
         Menu {
-            if isTracked { Button(T.series.categories, systemImage: "folder") { isCategorizing = true } }
-            Button(model.options.note.isEmpty ? T.series.addANote : T.series.editNote, systemImage: "note.text") { isEditingNote = true }
-            Button(T.series.ownTitle, systemImage: "character.cursor.ibeam") { isEditingTitle = true }
-            if !model.linkedTrackers.isEmpty { Button(tracker.isBuiltIn ? T.series.linkToATracker : T.series.otherTrackers, systemImage: "arrow.triangle.2.circlepath") { showsOthers = true } }
             if let chapters = model.chapters, !chapters.links.isEmpty { DownloadMenu(model: chapters, autoDownload: option(\.autoDownload)) }
+            if isTracked { Button(T.series.categories, systemImage: "folder") { isCategorizing = true } }
+            if !model.linkedTrackers.isEmpty { Button(tracker.isBuiltIn ? T.series.linkToATracker : T.series.otherTrackers, systemImage: "arrow.triangle.2.circlepath") { showsOthers = true } }
+            // One that is there opens from the page.
+            if model.options.note.isEmpty { Button(T.series.addANote, systemImage: "note.text") { isEditingNote = true } }
             if let statistics = cachedStatistics.value(for: "\(app.historyRevision) \(model.key)", { app.core.logErrors { try $0.seriesReadingStatistics(tracker: tracker.id, series: model.key, clock: Dates.clock) } }) {
                 Button(T.statistics.yourReading, systemImage: "chart.bar") { reading = statistics }
             }
@@ -183,32 +202,48 @@ struct SeriesScreen: View {
             if app.library?.entry(model.key)?.previousTracking != nil { Button(T.library.stopRereading, systemImage: "arrow.uturn.backward") { model.cancelReread() } }
             // parity: series.private, series.quiet
             SwiftUI.Section {
+                if isTracked, settings.notifiesNewChapters { notificationsMenu }
                 Toggle(T.series.readPrivately, systemImage: "eye.slash", isOn: option(\.isPrivate))
-                if isTracked, settings.notifiesNewChapters {
-                    Picker(T.series.notifications, systemImage: "bell", selection: notifiesAfter) {
-                        ForEach(seriesNotificationChoices(), id: \.label) { Text($0.label).tag($0.afterCount) }
-                    }
-                    .pickerStyle(.menu)
-                }
-            }
-            ForEach(Array(model.buttons.enumerated()), id: \.offset) { _, button in
-                Button(button.title, systemImage: symbol(button.icon) ?? "arrow.up.right") { perform(button.action) }
             }
             SwiftUI.Section {
-                Button(T.pageEditor.editPage, systemImage: "slider.horizontal.3") { isEditing = true }
+                ForEach(Array(model.buttons.enumerated()), id: \.offset) { _, button in
+                    Button(button.title, systemImage: symbol(button.icon) ?? "arrow.up.right") { perform(button.action) }
+                }
+            }
+            SwiftUI.Section {
+                Menu(T.series.customize, systemImage: "slider.horizontal.3") {
+                    Button(T.series.ownTitle, systemImage: "character.cursor.ibeam") { isEditingTitle = true }
+                    Button(T.pageEditor.editPage, systemImage: "square.stack.3d.up") { isEditing = true }
+                }
                 if !isTracked, let item = model.item { HideButton(item: item) { dismiss() } }
             }
         } label: { Label(T.common.more, systemImage: "ellipsis") }
     }
 
-    /// Nil is never.
-    private var notifiesAfter: Binding<UInt32?> {
-        Binding(get: { model.options.isMuted ? nil : model.options.notifyAfterCount }, set: {
-            var new = model.options
-            new.isMuted = $0 == nil
-            new.notifyAfterCount = $0 ?? 0
-            model.updateOptions(new)
-        })
+    private var notificationsMenu: some View {
+        Menu {
+            Picker(T.series.notifications, selection: notificationRule) {
+                ForEach(notificationChoices, id: \.rule) { Text($0.label).tag($0.rule) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+            // parity: series.why-silent
+            Button(T.activity.why, systemImage: "questionmark.circle") {
+                Task { notificationStatus = try? await app.core.runInBackground { [tracker = tracker.id, series = model.key] in try $0.notificationStatus(tracker: tracker, series: series) } }
+            }
+        } label: {
+            Label(T.series.notifications, systemImage: "bell")
+            if let chosen = notificationChoices.first(where: { $0.rule == notificationRule.wrappedValue }) { Text(chosen.label) }
+        }
+    }
+    /// Its categories can turn them off.
+    private var notificationChoices: [NotificationChoice] {
+        cachedNotificationChoices.value(for: "\(app.library?.revision ?? 0) \(settings.revision) \(model.key)") {
+            app.core.logErrors { try $0.notificationChoices(tracker: tracker.id, series: model.key) } ?? []
+        }
+    }
+    private var notificationRule: Binding<NotificationRule> {
+        Binding(get: { model.options.notificationRule() }, set: { model.updateOptions(model.options.withNotificationRule(rule: $0)) })
     }
     private func option<Value>(_ path: WritableKeyPath<SeriesOptions, Value>) -> Binding<Value> {
         Binding(get: { model.options[keyPath: path] }, set: { value in

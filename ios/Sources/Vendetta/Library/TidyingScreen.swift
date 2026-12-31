@@ -36,6 +36,7 @@ struct TidyingScreen: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(T.common.done) { dismiss() } } }
         }
         .tint(palette.link)
+        .modifier(UndoBar(bottom: 8))
         .opaqueSheet()
         .task(id: library.revision) { await load() }
     }
@@ -47,13 +48,13 @@ struct TidyingScreen: View {
                     series(pair.first)
                     series(pair.second)
                     HStack(spacing: 8) {
-                        Button(T.tidying.join) { asked = pair }.disabled(isJoining)
+                        Button(T.tidying.join) { asked = pair }
                         Button(T.tidying.notTheSame) {
                             app.core.showErrors { try $0.dismissDuplicate(first: pair.first.id, second: pair.second.id) }
                             Task { await load() }
                         }
                     }
-                    .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
+                    .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small).disabled(isJoining)
                 }
             }
         }
@@ -68,7 +69,7 @@ struct TidyingScreen: View {
                 }
             }
             if group.changes.count > 1 { Button(group.buttonForAll) { set(group.changes) } }
-        } header: { Text(group.title) } footer: { Text(group.text) }
+        } header: { Text(group.title).muted() } footer: { Text(group.text).muted() }
     }
 
     private func series(_ item: SeriesItem) -> some View {
@@ -80,7 +81,7 @@ struct TidyingScreen: View {
                 Cover(url: item.cover, width: Sizes.cover, isMature: item.mature)
                 VStack(alignment: .leading, spacing: Sizes.lines) {
                     Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
-                    if let line = item.subtitle { Text(line).font(.footnote).foregroundStyle(.secondary) }
+                    if let line = item.subtitle { Text(line).font(.footnote).muted() }
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)

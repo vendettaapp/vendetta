@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard};
 
 use crate::error::{CoreError, SourceFault::*};
+use crate::t;
 use crate::log::{LogArea, LogLevel, LogOption, write_log, write_log_detail};
 
 /// The delays of the first retries in seconds. Most errors are temporary, so they aren't shown to the user.
@@ -11,10 +12,45 @@ const QUICK_RETRY_DELAYS: [f64; 3] = [1.0, 3.0, 8.0];
 /// The delay of all further retries, which last for about five minutes.
 const SLOW_RETRY_DELAY: f64 = 30.0;
 const MAX_RETRIES: usize = 13;
+/// If more pages of a chapter can't be loaded, the chapter is broken and not just a page.
+const MAX_MISSING_PAGES: usize = 3;
 /// The timeouts of the first and all further requests. A new request is often faster than waiting, unless the connection is slow.
 const TIMEOUTS: (f64, f64) = (15.0, 30.0);
 /// The timeout for servers, which may first have to fetch the page from a slow site.
 const SERVER_TIMEOUT: f64 = 90.0;
+
+/// How far a page is that isn't visible yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum PageLoadStage {
+    /// Other pages are downloaded first.
+    Queued,
+    Downloading,
+    /// The file is here. Now it is decoded, and hidden parts are erased.
+    Opening,
+    /// A request failed, and the next one follows soon.
+    Retrying,
+}
+
+/// Most pages are visible before the user could read a line of text.
+const SECONDS_UNTIL_TEXT: f64 = 3.0;
+
+/// The time after which a page that is still missing says what it is waiting for.
+#[uniffi::export]
+pub fn seconds_until_load_text() -> f64 {
+    SECONDS_UNTIL_TEXT
+}
+
+#[uniffi::export]
+impl PageLoadStage {
+    pub fn label(&self) -> String {
+        match self {
+            Self::Queued => t::page_wait::QUEUED,
+            Self::Downloading => t::page_wait::DOWNLOADING,
+            Self::Opening => t::page_wait::OPENING,
+            Self::Retrying => t::page_wait::RETRYING,
+        }.into()
+    }
+}
 
 /// What to do about a page that failed to load. Independent of it, all pages are retried when the connection is back or the user asks for it.
 #[derive(Debug, Clone, Copy, PartialEq, uniffi::Record)]
@@ -25,6 +61,8 @@ pub struct PageRetryPlan {
     pub shows_error: bool,
     /// Whether the urls of the chapter have expired and the source has to provide new ones.
     pub needs_new_urls: bool,
+    /// Whether only this page can't be had. Automatic reading goes on without it, and the chapter can be finished without it.
+    pub is_missing: bool,
 }
 
 #[derive(Default)]
@@ -35,6 +73,8 @@ struct State {
     expired_pages: HashMap<String, HashSet<String>>,
     /// The chapters whose urls were already requested again.
     renewed_chapters: HashSet<String>,
+    /// The pages of each chapter that aren't retried anymore.
+    missing_pages: HashMap<String, HashSet<String>>,
 }
 
 /// Tracks the failures of the pages of all open chapters.
@@ -83,6 +123,7 @@ impl PageRetryTracker {
     pub fn replace_pages(&self, chapter: String, pages: Vec<String>) {
         let mut state = self.state();
         state.expired_pages.remove(&chapter);
+        state.missing_pages.remove(&chapter);
         for page in pages {
             state.failure_counts.remove(&page);
         }
@@ -90,16 +131,16 @@ impl PageRetryTracker {
 }
 impl PageRetryTracker {
     fn plan_retry(&self, chapter: String, page: String, error: Option<CoreError>, is_downloaded: bool) -> PageRetryPlan {
-        let show_error = |seconds| PageRetryPlan { retry_after_seconds: seconds, shows_error: true, needs_new_urls: false };
+        let show_error = |seconds| PageRetryPlan { retry_after_seconds: seconds, shows_error: true, needs_new_urls: false, is_missing: false };
         if is_downloaded {
-            return show_error(None);
+            return PageRetryPlan { is_missing: self.state().is_only_page_missing(chapter, page), ..show_error(None) };
         }
         match error {
             // The error is independent of the page, which is also retried once the connection is back.
             Some(CoreError::Network { is_offline: true, .. }) => return show_error(Some(SLOW_RETRY_DELAY)),
             // The user has to do something first.
             Some(CoreError::Challenge { .. } | CoreError::LoginRequired | CoreError::MissingPermission { .. } | CoreError::Incompatible { .. }) => return show_error(None),
-            Some(CoreError::Source { fault: LoginRequired | NotInstalled | ServerLoginFailed | NoServerConfigured | TooLarge, .. }) => return show_error(None),
+            Some(CoreError::Source { fault: LoginRequired | NotInstalled | ServerLoginFailed | NoServerConfigured | Locked | TooLarge | FileTooLarge, .. }) => return show_error(None),
             _ => {}
         }
         let mut state = self.state();
@@ -109,10 +150,10 @@ impl PageRetryTracker {
         let is_expired = matches!(error, None | Some(CoreError::Http { status: 403 | 404 | 410 } | CoreError::Source { fault: NotFound | Forbidden, .. }));
         if is_expired {
             let expired_pages = state.expired_pages.entry(chapter.clone()).or_default();
-            expired_pages.insert(page);
+            expired_pages.insert(page.clone());
             // The image of a single page may just be missing.
-            if expired_pages.len() > 1 && state.renewed_chapters.insert(chapter) {
-                return PageRetryPlan { retry_after_seconds: Some(SLOW_RETRY_DELAY), shows_error: false, needs_new_urls: true };
+            if expired_pages.len() > 1 && state.renewed_chapters.insert(chapter.clone()) {
+                return PageRetryPlan { retry_after_seconds: Some(SLOW_RETRY_DELAY), shows_error: false, needs_new_urls: true, is_missing: false };
             }
         }
         let delay = match QUICK_RETRY_DELAYS.get(previous_failures) {
@@ -126,10 +167,24 @@ impl PageRetryTracker {
             Some(CoreError::Http { status: 429 }) => 10.0,
             _ => 0.0,
         };
-        PageRetryPlan { retry_after_seconds: delay.map(|p| p.max(min_delay)), shows_error: previous_failures >= QUICK_RETRY_DELAYS.len() || min_delay > QUICK_RETRY_DELAYS[2], needs_new_urls: false }
+        PageRetryPlan {
+            retry_after_seconds: delay.map(|p| p.max(min_delay)),
+            shows_error: previous_failures >= QUICK_RETRY_DELAYS.len() || min_delay > QUICK_RETRY_DELAYS[2],
+            needs_new_urls: false,
+            is_missing: delay.is_none() && state.is_only_page_missing(chapter, page),
+        }
     }
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+impl State {
+    /// Remembers a page that isn't retried anymore. Returns false if so many are missing that the whole chapter is broken.
+    fn is_only_page_missing(&mut self, chapter: String, page: String) -> bool {
+        let missing_pages = self.missing_pages.entry(chapter).or_default();
+        missing_pages.insert(page);
+        missing_pages.len() <= MAX_MISSING_PAGES
     }
 }
 
@@ -167,9 +222,12 @@ mod tests {
         }
         assert_eq!(failed(&tracker, "a", Some(CoreError::Challenge { url: String::new() })), (None, true, false));
         assert_eq!(failed(&tracker, "a", Some(CoreError::source_fault(LoginRequired))), (None, true, false));
+        let too_large = crate::reader::image_size::check_image_size(800, 190_000).unwrap_err();
+        assert_eq!(crate::describe_error(too_large.clone()).summary, "The file is too large");
+        assert_eq!(failed(&tracker, "a", Some(too_large)), (None, true, false), "it would be just as large the next time");
         assert_eq!(failed(&tracker, "a", http(500)).0, Some(1.0), "none of these errors counted");
         assert_eq!(failed(&tracker, "b", Some(CoreError::RateLimited { retry_after: 40 })), (Some(40.0), true, false));
-        assert_eq!(tracker.record_failure("c".into(), "/a".into(), None, true), PageRetryPlan { retry_after_seconds: None, shows_error: true, needs_new_urls: false });
+        assert_eq!(tracker.record_failure("c".into(), "/a".into(), None, true), PageRetryPlan { retry_after_seconds: None, shows_error: true, needs_new_urls: false, is_missing: true });
     }
 
     #[test]
@@ -188,6 +246,27 @@ mod tests {
         tracker.reset();
         failed(&tracker, "a", http(404));
         assert!(failed(&tracker, "b", None).2, "the user can retry");
+    }
+
+    // parity: reader.missing-pages
+    #[test]
+    fn single_pages_can_be_missing() {
+        let tracker = PageRetryTracker::new();
+        let give_up = |page: &str, error: fn() -> Option<CoreError>| loop {
+            let plan = tracker.record_failure("c".into(), page.into(), error(), false);
+            if plan.retry_after_seconds.is_none() {
+                return plan.is_missing;
+            }
+            assert!(!plan.is_missing, "it is still retried");
+        };
+        assert!(!give_up("a", || Some(CoreError::Challenge { url: String::new() })), "the user can do something about it");
+        assert!(give_up("a", || http(404)));
+        assert!(give_up("b", || http(502)));
+        assert!(give_up("b", || http(502)), "it counts once");
+        assert!(give_up("d", || None));
+        assert!(!give_up("e", || http(404)), "nothing is left of the chapter");
+        tracker.reset();
+        assert!(give_up("e", || http(404)));
     }
 
     #[test]
